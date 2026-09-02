@@ -101,6 +101,84 @@ The engine and the main Drop → Preview → Done flow are complete and tested. 
 
   A test plan alone would have sanitised almost nothing: the app's own bundle holds 4 tests and the other 519 live in the packages, which is where the concurrency is. `scripts/test-sanitised.sh` runs every package under `swift test --sanitize=thread` as well as the scheme's plan. All 523 pass clean — worth having, given the actor-reentrancy bug this project already shipped a fix for.
 
+## Acted on from the full code review (docs/06, 2026-09-02)
+
+The review found 2 Critical, 25 Major, 31 Minor and 12 Nit across the repository.
+All of them are now closed. The four themes it named, and what each turned into:
+
+- [x] **Silent failure via `try?`.** The journal now recovers from a corrupt file
+  the way the state store already did, and validates the schema version it was
+  writing but never reading. `AppStateStore.update` commits memory only once the
+  save has landed, and `setBookmark` throws instead of discarding a refreshed
+  grant. The scanner's enumerator has an error handler, so a scan that hits an
+  unreadable subdirectory says so instead of returning a short list. Notification
+  scheduling, the cross-volume copy path and the background watch refresh all
+  report rather than swallow. `Modules/TidyApplication/Logging.swift` carries a
+  debug line at the remaining deliberate swallow points — domain and code only,
+  never a path or a file name.
+
+- [x] **Check-then-act races and stale captured state.** Empty-folder cleanup is
+  one `rmdir` rather than a check followed by a recursive delete. Each watch task
+  looks its configuration up at the moment it reads, so edited rules reach a
+  folder already being watched. Every settings mutator whose result watching
+  counts by now goes through one funnel that tells the service — the previous
+  arrangement called `applyWatchedFolders()` exactly once, at launch, while its
+  own doc comment claimed otherwise. Accepting a suggestion re-checks that the
+  user has not moved on. A queued caller that is cancelled leaves the queue
+  instead of running late.
+
+- [x] **The composition root was the weak link.** `AppTidyWorkflow` — grant
+  minting, scope balancing, access-lost bookkeeping, undo folder resolution —
+  now takes four narrow protocols instead of concrete types, and has twelve
+  tests. `AppComposition` takes its directory, so its test no longer reads and
+  writes the state of whoever runs it. Quit is held until anything between a
+  move and its record has finished; Settings opened before launch waits rather
+  than calling `fatalError`; the delegate is observable, so the menu bar picks
+  up the real view model when the root lands.
+
+- [x] **The asymmetric test gap.** The rare, high-consequence paths the review
+  named are now covered: a corrupt journal, a failed save, cross-volume copy
+  failures, the planner's rename × already-in-place combination, calendar
+  determinism, and the `MainViewModel.accept` race.
+
+Two Criticals, and what they cost:
+
+- [x] **Undo resolved one root and used it for both ends.** A tidy that filed
+  into a second folder would have looked for every file in the one place it was
+  not — every restore failing, and the folders it created left behind.
+  `TidyRecord.destinationFolderID` was written at execute time and read nowhere
+  in the repository. The undo now matches the live references it is given to the
+  ids in the record, by identity rather than by argument order, and refuses
+  outright when one is missing rather than approximating.
+
+- [x] **A tidy was only written down after it had happened.** A crash, a force
+  quit or a flat battery between the first move and the journal write left files
+  somewhere new with nothing on record saying so. A tidy now writes an intent
+  before it moves anything (journal schema 2), retires it in the same write that
+  records the tidy, and the history lists any that were never retired as a tidy
+  that may have half happened. A failure to write the intent refuses the tidy,
+  because nothing has moved yet.
+
+Three things the review did not find, turned up while closing it:
+
+- [x] **A test that hung the whole `TidyApplication` bundle.** `stopAllFinishesSubscribers`
+  started its draining task and then stopped the service without waiting for
+  that task to be scheduled; when it was not, it subscribed afterwards to a
+  service with nobody left to finish it and waited forever. Run alone it passed,
+  which is the worst kind. The subscription is now taken on the test's own task,
+  before the stop.
+
+- [x] **A data race the sanitiser caught in the watch stub.** A watch that
+  rebuilds itself calls `events(forPath:)` from the service's task while the test
+  reads `watchedPaths`, and only the write took the lock the stub already had.
+
+- [x] **The menu bar counted a folder it could no longer read.** The watch
+  service learned to report a grant that has gone, and the mapping into
+  `WatchedFolderStatus` dropped the flag — so an unreachable folder still badged
+  the icon with the counts from the last time anybody could look, over a preview
+  that could only fail.
+
+
 ## Discovered during implementation
 
 - [x] **Folder names were sorted by scalar value, which is alphabetical in no language.** `sorted { $0.displayName < $1.displayName }` files "Zdjęcia" before "Zebra" and strands every accented name after "Z" — wrong in English too, not only in Polish. The menu-bar list now uses `localizedStandardCompare`, which is what the Finder uses; it also orders "Folder 2" before "Folder 10", which the old comparison did not. The ordering was pulled out as a pure function so it could be tested without adding a test-only seam to the service.
