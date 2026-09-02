@@ -26,8 +26,10 @@ final class AppComposition {
     /// Kept so the app can ask whether a tidy is mid-flight before it quits.
     private let coordinator: TidyCoordinator
 
-    init() throws {
-        let directory = ApplicationSupportLocation.directory()
+    /// - Parameter directory: where the app's state and journal live. Injectable
+    ///   so a test can build the whole root against a temporary folder instead of
+    ///   writing into the real `~/Library/Application Support`.
+    init(directory: URL = ApplicationSupportLocation.directory()) throws {
         let stateStore = try AppStateStore(directory: directory)
         let journal = JournalStore(directory: directory)
         let reminders = ReminderScheduler(backend: UserNotificationBackend())
@@ -213,19 +215,25 @@ final class AppComposition {
 /// Adapts the coordinator and the stores to what the UI needs, and owns the one
 /// piece neither of them can do alone: turning a URL the user just handed us
 /// into a persisted grant.
-private final class AppTidyWorkflow: TidyWorkflowProviding {
-    private let coordinator: TidyCoordinator
-    private let stateStore: AppStateStore
-    private let suggestionService: CategorySuggestionService
+final class AppTidyWorkflow: TidyWorkflowProviding {
+    private let coordinator: any TidyCoordinating
+    private let stateStore: any FolderStateStoring
+    private let suggestionService: any SuggestionProviding
+    private let bookmarks: any BookmarkMaking
+    private let now: @Sendable () -> Date
 
     init(
-        coordinator: TidyCoordinator,
-        stateStore: AppStateStore,
-        suggestionService: CategorySuggestionService
+        coordinator: any TidyCoordinating,
+        stateStore: any FolderStateStoring,
+        suggestionService: any SuggestionProviding,
+        bookmarks: any BookmarkMaking = SecurityScopedBookmarks(),
+        now: @escaping @Sendable () -> Date = Date.init
     ) {
         self.coordinator = coordinator
         self.stateStore = stateStore
         self.suggestionService = suggestionService
+        self.bookmarks = bookmarks
+        self.now = now
     }
 
     func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview {
@@ -233,15 +241,15 @@ private final class AppTidyWorkflow: TidyWorkflowProviding {
         // panel URL that was never started would be an unbalanced stop.
         defer {
             if origin == .drop {
-                BookmarkFactory.balanceDroppedURL(url)
+                bookmarks.balanceDroppedURL(url)
             }
         }
 
-        let bookmark = try BookmarkFactory.makeBookmark(for: url)
+        let bookmark = try bookmarks.makeBookmark(for: url)
         let remembered = try await stateStore.remember(
             url: url,
             bookmark: bookmark,
-            now: Date()
+            now: now()
         )
         return try await preview(folderID: remembered.id, url: url)
     }
@@ -293,6 +301,7 @@ private final class AppTidyWorkflow: TidyWorkflowProviding {
         do {
             let plan = try await coordinator.preview(
                 folder: folder,
+                destination: nil,
                 rules: rules,
                 exclusions: state.exclusions,
                 options: state.options,
@@ -313,11 +322,16 @@ private final class AppTidyWorkflow: TidyWorkflowProviding {
 
     func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {
         let options = await stateStore.currentState().options
-        return try await coordinator.execute(plan: plan, folder: folder, options: options)
+        return try await coordinator.execute(
+            plan: plan,
+            folder: folder,
+            destination: nil,
+            options: options
+        )
     }
 
     func undo(recordID: UUID, folder: FolderReference) async throws -> UndoReceipt {
-        try await coordinator.undo(recordID: recordID, folder: folder)
+        try await coordinator.undo(recordID: recordID, folder: folder, destination: nil)
     }
 
     /// Undo from the history: the record knows which folder it belongs to, so
@@ -336,7 +350,11 @@ private final class AppTidyWorkflow: TidyWorkflowProviding {
         // folder, so its grant has to be resolved too — the coordinator refuses
         // rather than guessing if it is not offered one.
         guard record.destinationFolderID != record.sourceFolderID else {
-            return try await coordinator.undo(recordID: record.id, folder: folder)
+            return try await coordinator.undo(
+                recordID: record.id,
+                folder: folder,
+                destination: nil
+            )
         }
         guard let destination = state.folders.first(
             where: { $0.id == record.destinationFolderID }

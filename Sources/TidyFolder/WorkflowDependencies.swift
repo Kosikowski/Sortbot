@@ -1,0 +1,86 @@
+import Foundation
+import TidyApplication
+import TidyDomain
+import TidyFileSystem
+import TidyIntelligence
+import TidyPersistence
+
+/// The seams `AppTidyWorkflow` is built on.
+///
+/// The composition root otherwise names only concrete production types, which
+/// left the one class in the app target holding real logic — grant minting,
+/// access-lost bookkeeping, deciding which folder an undo reads — impossible to
+/// drive without a sandbox, a real Application Support directory and a live
+/// on-device model. Each protocol below is exactly what that class uses and
+/// nothing more; the production types satisfy them as they already stand.
+
+/// The coordinator, as the workflow asks for it.
+protocol TidyCoordinating: Sendable {
+    func preview(
+        folder: FolderReference,
+        destination: FolderReference?,
+        rules: RuleSet,
+        exclusions: ExclusionPolicy,
+        options: TidyOptions,
+        acceptedSuggestions: [String: String]
+    ) async throws -> TidyPlan
+
+    func execute(
+        plan: TidyPlan,
+        folder: FolderReference,
+        destination: FolderReference?,
+        options: TidyOptions
+    ) async throws -> TidyReceipt
+
+    func undo(
+        recordID: UUID,
+        folder: FolderReference,
+        destination: FolderReference?
+    ) async throws -> UndoReceipt
+
+    func history() async throws -> [TidyRecord]
+    func unfinishedTidies() async throws -> [TidyIntent]
+    func clearHistory() async throws
+}
+
+extension TidyCoordinator: TidyCoordinating {}
+
+/// The persisted state, as the workflow asks for it.
+protocol FolderStateStoring: Sendable {
+    func currentState() async -> AppState
+    func remember(url: URL, bookmark: Data, now: Date) async throws -> RememberedFolder
+    func markAccessLost(id: FolderID) async throws
+}
+
+extension AppStateStore: FolderStateStoring {}
+
+/// What the app has to say about the files in a plan, if anything.
+protocol SuggestionProviding: Sendable {
+    func suggestions(
+        for plan: TidyPlan,
+        rules: RuleSet,
+        folder: FolderReference
+    ) async -> [CategorySuggestion]
+}
+
+extension CategorySuggestionService: SuggestionProviding {}
+
+/// Turning a URL the user just handed us into a grant that outlives the launch.
+///
+/// A seam because both halves touch the sandbox: minting reaches for a
+/// security-scoped bookmark, and balancing stops a scope the drop opened. A test
+/// that could do neither could not reach anything either method guards.
+protocol BookmarkMaking: Sendable {
+    func makeBookmark(for url: URL) throws -> Data
+    func balanceDroppedURL(_ url: URL)
+}
+
+struct SecurityScopedBookmarks: BookmarkMaking {
+    func makeBookmark(for url: URL) throws -> Data {
+        try BookmarkFactory.makeBookmark(for: url)
+    }
+
+    func balanceDroppedURL(_ url: URL) {
+        BookmarkFactory.balanceDroppedURL(url)
+    }
+}

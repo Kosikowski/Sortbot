@@ -1,0 +1,457 @@
+import Foundation
+import Testing
+import TidyApplication
+import TidyDomain
+import TidyIntelligence
+import TidyPersistence
+@testable import TidyFolder
+
+// MARK: Doubles
+
+/// Records what the workflow asked the coordinator to do, and replays a script.
+private final class CoordinatorSpy: TidyCoordinating, @unchecked Sendable {
+    private let lock = NSLock()
+
+    struct UndoCall: Sendable {
+        let recordID: UUID
+        let folder: FolderReference
+        let destination: FolderReference?
+    }
+
+    struct PreviewCall: Sendable {
+        let folder: FolderReference
+        let rules: RuleSet
+        let exclusions: ExclusionPolicy
+        let options: TidyOptions
+        let acceptedSuggestions: [String: String]
+    }
+
+    private var _previews: [PreviewCall] = []
+    private var _undos: [UndoCall] = []
+    private var _executes: [TidyOptions] = []
+
+    var previews: [PreviewCall] { lock.withLock { _previews } }
+    var undos: [UndoCall] { lock.withLock { _undos } }
+    var executes: [TidyOptions] { lock.withLock { _executes } }
+
+    var previewError: (any Error)?
+    var records: [TidyRecord] = []
+    var intents: [TidyIntent] = []
+
+    func preview(
+        folder: FolderReference,
+        destination: FolderReference?,
+        rules: RuleSet,
+        exclusions: ExclusionPolicy,
+        options: TidyOptions,
+        acceptedSuggestions: [String: String]
+    ) async throws -> TidyPlan {
+        lock.withLock {
+            _previews.append(
+                PreviewCall(
+                    folder: folder,
+                    rules: rules,
+                    exclusions: exclusions,
+                    options: options,
+                    acceptedSuggestions: acceptedSuggestions
+                )
+            )
+        }
+        if let previewError { throw previewError }
+        return TidyPlan()
+    }
+
+    func execute(
+        plan: TidyPlan,
+        folder: FolderReference,
+        destination: FolderReference?,
+        options: TidyOptions
+    ) async throws -> TidyReceipt {
+        lock.withLock { _executes.append(options) }
+        return TidyReceipt(
+            recordID: UUID(),
+            movedCount: 0,
+            folderCount: 0,
+            failures: [],
+            duration: 0
+        )
+    }
+
+    func undo(
+        recordID: UUID,
+        folder: FolderReference,
+        destination: FolderReference?
+    ) async throws -> UndoReceipt {
+        lock.withLock {
+            _undos.append(
+                UndoCall(recordID: recordID, folder: folder, destination: destination)
+            )
+        }
+        return UndoReceipt(
+            recordID: recordID,
+            restoredCount: 0,
+            failures: [],
+            state: .fullyUndone
+        )
+    }
+
+    func history() async throws -> [TidyRecord] { lock.withLock { records } }
+    func unfinishedTidies() async throws -> [TidyIntent] { lock.withLock { intents } }
+    func clearHistory() async throws { lock.withLock { records.removeAll() } }
+}
+
+/// In-memory state, with the two writes the workflow makes observable.
+private final class StateStoreSpy: FolderStateStoring, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _state: AppState
+    private var _remembered: [(url: URL, bookmark: Data, now: Date)] = []
+    private var _accessLost: [FolderID] = []
+
+    var remembered: [(url: URL, bookmark: Data, now: Date)] { lock.withLock { _remembered } }
+    var accessLost: [FolderID] { lock.withLock { _accessLost } }
+
+    /// Set when the workflow should find the state unwritable, as a full disk or
+    /// a revoked container would leave it.
+    var rememberError: (any Error)?
+    var markAccessLostError: (any Error)?
+
+    init(state: AppState = AppState()) {
+        self._state = state
+    }
+
+    func currentState() async -> AppState { lock.withLock { _state } }
+
+    func remember(url: URL, bookmark: Data, now: Date) async throws -> RememberedFolder {
+        lock.withLock { _remembered.append((url, bookmark, now)) }
+        if let rememberError { throw rememberError }
+        let folder = RememberedFolder(
+            id: FolderID(),
+            bookmark: bookmark,
+            lastKnownPath: url.path,
+            displayName: url.lastPathComponent,
+            lastUsedAt: now
+        )
+        lock.withLock { _state.folders.append(folder) }
+        return folder
+    }
+
+    func markAccessLost(id: FolderID) async throws {
+        lock.withLock { _accessLost.append(id) }
+        if let markAccessLostError { throw markAccessLostError }
+    }
+}
+
+private struct NoSuggestions: SuggestionProviding {
+    func suggestions(
+        for plan: TidyPlan,
+        rules: RuleSet,
+        folder: FolderReference
+    ) async -> [CategorySuggestion] { [] }
+}
+
+/// Stands in for the sandbox: mints a fixed blob and counts the balancing stops.
+private final class BookmarkSpy: BookmarkMaking, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _balanced: [URL] = []
+
+    var balanced: [URL] { lock.withLock { _balanced } }
+    var mintError: (any Error)?
+
+    func makeBookmark(for url: URL) throws -> Data {
+        if let mintError { throw mintError }
+        return Data("bookmark:\(url.path)".utf8)
+    }
+
+    func balanceDroppedURL(_ url: URL) {
+        lock.withLock { _balanced.append(url) }
+    }
+}
+
+private enum Sample {
+    static let now = Date(timeIntervalSince1970: 1_800_000_000)
+    static let url = URL(fileURLWithPath: "/Users/tester/Downloads", isDirectory: true)
+
+    static func folder(
+        id: FolderID = FolderID(),
+        path: String = "/Users/tester/Downloads"
+    ) -> RememberedFolder {
+        RememberedFolder(
+            id: id,
+            bookmark: Data("bookmark".utf8),
+            lastKnownPath: path,
+            displayName: URL(fileURLWithPath: path).lastPathComponent,
+            lastUsedAt: now
+        )
+    }
+
+    static func record(
+        source: FolderID,
+        destination: FolderID
+    ) -> TidyRecord {
+        TidyRecord(
+            performedAt: now,
+            sourceFolderID: source,
+            destinationFolderID: destination,
+            sourceFolderName: "Downloads",
+            entries: [
+                TidyRecordEntry(
+                    sourceRelativePath: "a.png",
+                    destinationRelativePath: "Images/a.png",
+                    strategy: .move
+                )
+            ],
+            appVersion: "1.0"
+        )
+    }
+
+    static func makeWorkflow(
+        coordinator: CoordinatorSpy,
+        stateStore: StateStoreSpy,
+        bookmarks: BookmarkSpy = BookmarkSpy()
+    ) -> AppTidyWorkflow {
+        AppTidyWorkflow(
+            coordinator: coordinator,
+            stateStore: stateStore,
+            suggestionService: NoSuggestions(),
+            bookmarks: bookmarks,
+            now: { now }
+        )
+    }
+}
+
+// MARK: Tests
+
+@Suite("AppTidyWorkflow — turning a URL into a grant")
+struct AppTidyWorkflowGrantTests {
+    @Test("A folder the user chose is remembered with a freshly minted bookmark")
+    func openFolderMintsAndRemembers() async throws {
+        let stateStore = StateStoreSpy()
+        let bookmarks = BookmarkSpy()
+        let workflow = Sample.makeWorkflow(
+            coordinator: CoordinatorSpy(),
+            stateStore: stateStore,
+            bookmarks: bookmarks
+        )
+
+        _ = try await workflow.openFolder(at: Sample.url, origin: .openPanel)
+
+        #expect(stateStore.remembered.count == 1)
+        #expect(stateStore.remembered.first?.url == Sample.url)
+        #expect(stateStore.remembered.first?.bookmark == Data("bookmark:\(Sample.url.path)".utf8))
+        // Injected, so the remembered moment is the test's and not the clock's.
+        #expect(stateStore.remembered.first?.now == Sample.now)
+    }
+
+    @Test("A dropped folder has its scope balanced; one from the panel does not")
+    func onlyADropIsBalanced() async throws {
+        let dropped = BookmarkSpy()
+        _ = try await Sample.makeWorkflow(
+            coordinator: CoordinatorSpy(),
+            stateStore: StateStoreSpy(),
+            bookmarks: dropped
+        ).openFolder(at: Sample.url, origin: .drop)
+
+        let picked = BookmarkSpy()
+        _ = try await Sample.makeWorkflow(
+            coordinator: CoordinatorSpy(),
+            stateStore: StateStoreSpy(),
+            bookmarks: picked
+        ).openFolder(at: Sample.url, origin: .openPanel)
+
+        // A drop arrives access-started; the panel does not. Stopping a scope
+        // nobody started is what would go one under the system's cap.
+        #expect(dropped.balanced == [Sample.url])
+        #expect(picked.balanced.isEmpty)
+    }
+
+    @Test("A drop whose bookmark cannot be minted is still balanced on the way out")
+    func aFailedMintStillBalances() async {
+        let bookmarks = BookmarkSpy()
+        bookmarks.mintError = TestFailure.scripted
+        let workflow = Sample.makeWorkflow(
+            coordinator: CoordinatorSpy(),
+            stateStore: StateStoreSpy(),
+            bookmarks: bookmarks
+        )
+
+        await #expect(throws: TestFailure.self) {
+            _ = try await workflow.openFolder(at: Sample.url, origin: .drop)
+        }
+        // The scope was opened by the drop whether or not the minting worked,
+        // so it has to be given back either way.
+        #expect(bookmarks.balanced == [Sample.url])
+    }
+}
+
+@Suite("AppTidyWorkflow — a grant that stopped working")
+struct AppTidyWorkflowAccessTests {
+    @Test("A folder whose grant is gone is written down, so it can be flagged")
+    func accessLossIsRecorded() async {
+        let folder = Sample.folder()
+        let coordinator = CoordinatorSpy()
+        coordinator.previewError = FolderAccessError.accessLost(folder.id)
+        var state = AppState()
+        state.folders = [folder]
+        let stateStore = StateStoreSpy(state: state)
+        let workflow = Sample.makeWorkflow(coordinator: coordinator, stateStore: stateStore)
+
+        await #expect(throws: FolderAccessError.self) {
+            _ = try await workflow.openRecentFolder(id: folder.id)
+        }
+
+        #expect(stateStore.accessLost == [folder.id])
+    }
+
+    @Test("A failure other than a lost grant is passed on without marking the folder")
+    func otherFailuresLeaveTheFolderAlone() async {
+        let folder = Sample.folder()
+        let coordinator = CoordinatorSpy()
+        coordinator.previewError = TestFailure.scripted
+        var state = AppState()
+        state.folders = [folder]
+        let stateStore = StateStoreSpy(state: state)
+        let workflow = Sample.makeWorkflow(coordinator: coordinator, stateStore: stateStore)
+
+        await #expect(throws: TestFailure.self) {
+            _ = try await workflow.openRecentFolder(id: folder.id)
+        }
+
+        // Marking a folder unreachable because a scan failed would put a
+        // re-grant prompt in front of a user whose grant is perfectly good.
+        #expect(stateStore.accessLost.isEmpty)
+    }
+
+    @Test("A folder the app never had a grant for is refused before anything is read")
+    func unknownFolderIsRefused() async {
+        let coordinator = CoordinatorSpy()
+        let workflow = Sample.makeWorkflow(coordinator: coordinator, stateStore: StateStoreSpy())
+
+        await #expect(throws: FolderAccessError.self) {
+            _ = try await workflow.openRecentFolder(id: FolderID())
+        }
+
+        #expect(coordinator.previews.isEmpty)
+    }
+}
+
+@Suite("AppTidyWorkflow — undoing from the history")
+struct AppTidyWorkflowUndoTests {
+    @Test("A tidy that stayed in one folder is undone against that folder alone")
+    func sameFolderUndoNamesNoDestination() async throws {
+        let folder = Sample.folder()
+        var state = AppState()
+        state.folders = [folder]
+        let coordinator = CoordinatorSpy()
+        let workflow = Sample.makeWorkflow(
+            coordinator: coordinator,
+            stateStore: StateStoreSpy(state: state)
+        )
+
+        _ = try await workflow.undo(
+            record: Sample.record(source: folder.id, destination: folder.id)
+        )
+
+        #expect(coordinator.undos.count == 1)
+        #expect(coordinator.undos.first?.folder.id == folder.id)
+        #expect(coordinator.undos.first?.destination == nil)
+    }
+
+    @Test("A tidy that filed into another folder is undone with both grants resolved")
+    func crossFolderUndoNamesBothFolders() async throws {
+        let source = Sample.folder(path: "/Users/tester/Downloads")
+        let destination = Sample.folder(path: "/Users/tester/Archive")
+        var state = AppState()
+        state.folders = [source, destination]
+        let coordinator = CoordinatorSpy()
+        let workflow = Sample.makeWorkflow(
+            coordinator: coordinator,
+            stateStore: StateStoreSpy(state: state)
+        )
+
+        _ = try await workflow.undo(
+            record: Sample.record(source: source.id, destination: destination.id)
+        )
+
+        // Undo reads the folder the files were filed into; without this the
+        // restore looks for every file in the one place it is not.
+        #expect(coordinator.undos.first?.folder.id == source.id)
+        #expect(coordinator.undos.first?.destination?.id == destination.id)
+        #expect(
+            coordinator.undos.first?.destination?.url.path == "/Users/tester/Archive"
+        )
+    }
+
+    @Test("An undo whose destination folder is no longer granted is refused, not guessed")
+    func aMissingDestinationGrantIsRefused() async {
+        let source = Sample.folder()
+        var state = AppState()
+        state.folders = [source]
+        let coordinator = CoordinatorSpy()
+        let workflow = Sample.makeWorkflow(
+            coordinator: coordinator,
+            stateStore: StateStoreSpy(state: state)
+        )
+
+        await #expect(throws: FolderAccessError.self) {
+            _ = try await workflow.undo(
+                record: Sample.record(source: source.id, destination: FolderID())
+            )
+        }
+
+        // Better to say so than to undo against the source root and report
+        // every file as one that could not be put back.
+        #expect(coordinator.undos.isEmpty)
+    }
+}
+
+@Suite("AppTidyWorkflow — what it reads back")
+struct AppTidyWorkflowHistoryTests {
+    @Test("Unfinished tidies are passed through to the history")
+    func unfinishedTidiesArePassedThrough() async throws {
+        let folderID = FolderID()
+        let coordinator = CoordinatorSpy()
+        coordinator.intents = [
+            TidyIntent(
+                startedAt: Sample.now,
+                sourceFolderID: folderID,
+                destinationFolderID: folderID,
+                sourceFolderName: "Downloads",
+                plannedMoves: [
+                    PlannedMove(
+                        sourceRelativePath: "a.png",
+                        destinationRelativePath: "Images/a.png"
+                    )
+                ],
+                appVersion: "1.0"
+            )
+        ]
+        let workflow = Sample.makeWorkflow(coordinator: coordinator, stateStore: StateStoreSpy())
+
+        let unfinished = try await workflow.unfinishedTidies()
+
+        #expect(unfinished.count == 1)
+        #expect(unfinished.first?.sourceFolderName == "Downloads")
+    }
+
+    @Test("A tidy runs with the options as they are now, not as they were at preview")
+    func executeReadsTheCurrentOptions() async throws {
+        var options = TidyOptions.standard
+        options.removesEmptiedFolders.toggle()
+        var state = AppState()
+        state.options = options
+        let coordinator = CoordinatorSpy()
+        let workflow = Sample.makeWorkflow(
+            coordinator: coordinator,
+            stateStore: StateStoreSpy(state: state)
+        )
+
+        _ = try await workflow.execute(
+            plan: TidyPlan(),
+            folder: FolderReference(id: FolderID(), url: Sample.url)
+        )
+
+        #expect(coordinator.executes == [options])
+    }
+}
+
+enum TestFailure: Error { case scripted }
