@@ -391,7 +391,9 @@ public actor TidyCoordinator {
                 failures.append(
                     MoveFailure(
                         operation: operation,
-                        reason: "Could not be downloaded from the cloud, so it was left where it is"
+                        reason: localised(
+                            "Could not be downloaded from the cloud, so it was left where it is"
+                        )
                     )
                 )
             }

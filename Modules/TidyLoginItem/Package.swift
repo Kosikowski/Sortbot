@@ -9,12 +9,17 @@ import PackageDescription
 /// cannot be faked without a protocol seam.
 let package = Package(
     name: "TidyLoginItem",
+    defaultLocalization: "en",
     platforms: [.macOS("26.0")],
     products: [
         .library(name: "TidyLoginItem", targets: ["TidyLoginItem"])
     ],
     targets: [
-        .target(name: "TidyLoginItem", swiftSettings: swiftSettings),
+        .target(
+            name: "TidyLoginItem",
+            resources: [.process("Resources")],
+            swiftSettings: swiftSettings
+        ),
         .testTarget(
             name: "TidyLoginItemTests",
             dependencies: ["TidyLoginItem"],

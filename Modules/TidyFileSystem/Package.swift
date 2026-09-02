@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "TidyFileSystem",
+    defaultLocalization: "en",
     platforms: [.macOS("26.0")],
     products: [
         .library(name: "TidyFileSystem", targets: ["TidyFileSystem"])
@@ -18,6 +19,7 @@ let package = Package(
                 .product(name: "TidyDomain", package: "TidyDomain"),
                 .product(name: "TidyApplication", package: "TidyApplication")
             ],
+            resources: [.process("Resources")],
             swiftSettings: swiftSettings
         ),
         .testTarget(

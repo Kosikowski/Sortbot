@@ -214,9 +214,9 @@ public enum MoveError: Error, Equatable, Sendable, CustomStringConvertible {
     public var description: String {
         switch self {
         case let .destinationOccupied(url):
-            "A file already exists at \(url.lastPathComponent)"
+            localised("A file already exists at \(url.lastPathComponent)")
         case let .copyVerificationFailed(url):
-            "The copy of \(url.lastPathComponent) could not be verified, so nothing was deleted"
+            localised("The copy of \(url.lastPathComponent) could not be verified, so nothing was deleted")
         case let .replacedFileStranded(original, strandedAt):
             """
             \(original.lastPathComponent) could not be replaced, and the original             is now named \(strandedAt.lastPathComponent)

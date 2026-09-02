@@ -13,7 +13,7 @@ public enum ReminderAuthorization: Hashable, Sendable {
     public var remediation: String? {
         switch self {
         case .denied:
-            "Turn on notifications for TidyFolder in System Settings › Notifications to be reminded."
+            localised("Turn on notifications for TidyFolder in System Settings › Notifications to be reminded.")
         case .notDetermined, .allowed:
             nil
         }
@@ -45,7 +45,7 @@ public struct Reminder: Hashable, Sendable {
     /// Says plainly that nothing has happened yet — the reminder is an offer,
     /// not a report of work already done.
     public var body: String {
-        "Open TidyFolder to see what would move. Nothing has been moved."
+        localised("Open TidyFolder to see what would move. Nothing has been moved.")
     }
 }
 

@@ -21,11 +21,11 @@ public enum LoginItemStatus: Hashable, Sendable {
     public var remediation: String? {
         switch self {
         case .requiresApproval:
-            "Approve TidyFolder in System Settings › General › Login Items."
+            localised("Approve TidyFolder in System Settings › General › Login Items.")
         case .notFound:
-            "Move TidyFolder to your Applications folder to open it at login."
+            localised("Move TidyFolder to your Applications folder to open it at login.")
         case let .unknown(rawValue):
-            "Login item status unavailable (code \(rawValue))."
+            localised("Login item status unavailable (code \(rawValue)).")
         case .notRegistered, .enabled:
             nil
         }

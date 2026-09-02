@@ -8,6 +8,7 @@ import PackageDescription
 /// cannot be faked without a protocol seam.
 let package = Package(
     name: "TidyNotifications",
+    defaultLocalization: "en",
     platforms: [.macOS("26.0")],
     products: [
         .library(name: "TidyNotifications", targets: ["TidyNotifications"])
@@ -19,6 +20,7 @@ let package = Package(
         .target(
             name: "TidyNotifications",
             dependencies: [.product(name: "TidyDomain", package: "TidyDomain")],
+            resources: [.process("Resources")],
             swiftSettings: swiftSettings
         ),
         .testTarget(
