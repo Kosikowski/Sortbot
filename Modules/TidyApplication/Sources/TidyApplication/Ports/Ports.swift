@@ -160,6 +160,19 @@ public protocol JournalStoring: Sendable {
     func deleteAll() async throws
 }
 
+/// How access to a folder can fail.
+///
+/// Defined beside the port rather than in whatever implements it: these are
+/// conditions the *user* is told about, so the layers that speak to the user
+/// have to be able to name them without depending on the file system.
+public enum FolderAccessError: Error, Equatable, Sendable {
+    /// No bookmark on file: the folder was never granted, or the grant was deleted.
+    case notGranted(FolderID)
+    /// The bookmark no longer resolves — folder deleted, volume gone, or the
+    /// grant revoked. The folder must be re-opened by the user.
+    case accessLost(FolderID)
+}
+
 /// Grants security-scoped access to a folder for the duration of one operation.
 ///
 /// Scoped by design: macOS caps the number of simultaneously open scopes, and

@@ -103,6 +103,10 @@ The engine and the main Drop → Preview → Done flow are complete and tested. 
 
 ## Discovered during implementation
 
+- [x] **A predictable failure was showing users developer text.** A stale or missing folder grant reached `MainViewModel.describe` as an unhandled case and fell through to `NSError.localizedDescription`: *"The operation couldn't be completed. (TidyFileSystem.FolderAccessError error 1.)"* — in every language. Found by auditing what the localisation work had missed, which is to say: found because nothing said it in Polish either.
+
+  The fix was architectural rather than a string. `FolderAccessError` lived in `TidyFileSystem`, and presentation must not depend on infrastructure, so the UI could not name the case even to handle it. The type now sits beside the `FolderAccessing` port in `TidyApplication` — where it belongs, since these are conditions the user is told about. Tests now assert that no predictable failure leaks a type name.
+
 - [x] **A dated destination cannot be inventoried up front**, because the folder depends on the files. Scanning and inventorying are now separate port calls, with classification in between — otherwise a clash inside "Desktop Archive/2026-09" would go unnoticed until the move failed.
 - [x] **SPM caches a package's file list**: a new source file in a dependency is invisible to a dependent package until its `.build` is cleared. Worth knowing before chasing a phantom "cannot find type" error.
 

@@ -215,3 +215,88 @@ struct MainViewModelSuggestionTests {
         #expect(CategorySuggestion(relativePath: "a.pdf", category: .unknown) == nil)
     }
 }
+
+@MainActor
+@Suite("What the user is told when something fails")
+struct FailureMessageTests {
+    private struct FailingWorkflow: TidyWorkflowProviding {
+        let error: any Error
+
+        func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview {
+            throw error
+        }
+
+        func openRecentFolder(id: FolderID) async throws -> FolderPreview { throw error }
+        func suggestions(for plan: TidyPlan, folder: FolderReference) async -> [CategorySuggestion] { [] }
+        func reopenFolder(
+            id: FolderID,
+            acceptingSuggestions accepted: [String: String]
+        ) async throws -> FolderPreview { throw error }
+        func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {
+            throw error
+        }
+        func undo(recordID: UUID, folder: FolderReference) async throws -> UndoReceipt { throw error }
+        func undo(record: TidyRecord) async throws -> UndoReceipt { throw error }
+        func recentFolders() async -> [RecentFolder] { [] }
+        func history() async throws -> [TidyRecord] { [] }
+        func clearHistory() async throws {}
+    }
+
+    private func message(for error: any Error) async -> String {
+        let viewModel = MainViewModel(workflow: FailingWorkflow(error: error))
+        await viewModel.open(url: URL(filePath: "/tmp/x"), origin: .drop)
+        guard case let .failure(message) = viewModel.state else { return "" }
+        return message
+    }
+
+    /// A stale grant is an ordinary thing that happens — a folder is renamed, a
+    /// disk is unplugged — and the user is the only one who can fix it. Falling
+    /// through to NSError told them "The operation couldn't be completed.
+    /// (TidyFileSystem.FolderAccessError error 1.)", which is true and useless.
+    @Test("Losing access says so, and says what to do about it")
+    func accessLostIsExplained() async {
+        let message = await message(for: FolderAccessError.accessLost(FolderID()))
+
+        #expect(message.contains("lost access"))
+        #expect(message.contains("Open it again"))
+        #expect(!message.contains("FolderAccessError"))
+    }
+
+    @Test("A folder that was never granted is explained too")
+    func notGrantedIsExplained() async {
+        let message = await message(for: FolderAccessError.notGranted(FolderID()))
+
+        #expect(message.contains("doesn't have access"))
+        #expect(!message.contains("FolderAccessError"))
+    }
+
+    @Test("Every refusal reason gets its own wording", arguments: [
+        ProtectedLocationReason.homeRoot,
+        .volumeRoot,
+        .systemLocation,
+        .libraryFolder,
+        .insideAPackage
+    ])
+    func everyRefusalIsWorded(reason: ProtectedLocationReason) async {
+        let message = await message(for: TidyError.folderRefused(reason))
+
+        #expect(!message.isEmpty)
+        #expect(!message.contains("couldn’t be completed"))
+        #expect(!message.contains("TidyError"))
+    }
+
+    @Test("No predictable failure leaks a type name at the user")
+    func noPredictableFailureLeaksTypeNames() async {
+        let predictable: [any Error] = [
+            FolderAccessError.accessLost(FolderID()),
+            FolderAccessError.notGranted(FolderID()),
+            TidyError.recordNotFound(UUID()),
+            TidyError.folderRefused(.homeRoot)
+        ]
+
+        for error in predictable {
+            let message = await message(for: error)
+            #expect(!message.contains("Error error"), "developer text for \(error)")
+        }
+    }
+}

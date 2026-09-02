@@ -261,7 +261,18 @@ public final class MainViewModel {
             }
         case TidyError.recordNotFound:
             localised("That tidy is no longer in the history, so it can't be undone.")
+        case FolderAccessError.accessLost:
+            localised(
+                "TidyFolder has lost access to that folder. Open it again to restore access."
+            )
+        case FolderAccessError.notGranted:
+            localised(
+                "TidyFolder doesn't have access to that folder. Open it once to grant access."
+            )
         default:
+            // Anything reaching here is unforeseen, so the system's own wording
+            // is the honest thing to show. Every condition the app can predict
+            // is named above.
             (error as NSError).localizedDescription
         }
     }

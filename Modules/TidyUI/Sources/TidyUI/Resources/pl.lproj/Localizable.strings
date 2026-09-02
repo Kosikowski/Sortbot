@@ -191,3 +191,5 @@
 "whose name contains" = "których nazwa zawiera";
 "with extension" = "z rozszerzeniem";
 "with the date in front" = "z datą z przodu";
+"TidyFolder has lost access to that folder. Open it again to restore access." = "TidyFolder utracił dostęp do tego folderu. Otwórz go ponownie, aby przywrócić dostęp.";
+"TidyFolder doesn't have access to that folder. Open it once to grant access." = "TidyFolder nie ma dostępu do tego folderu. Otwórz go raz, aby przyznać dostęp.";

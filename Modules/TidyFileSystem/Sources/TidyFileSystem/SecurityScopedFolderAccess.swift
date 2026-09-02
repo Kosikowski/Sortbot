@@ -10,14 +10,6 @@ public protocol BookmarkStoring: Sendable {
     func setBookmark(_ data: Data, resolvedPath: String, for id: FolderID) async
 }
 
-public enum FolderAccessError: Error, Equatable, Sendable {
-    /// No bookmark on file: the folder was never granted, or the grant was deleted.
-    case notGranted(FolderID)
-    /// The bookmark no longer resolves — folder deleted, volume gone, or the
-    /// grant revoked. The folder must be re-opened by the user.
-    case accessLost(FolderID)
-}
-
 /// Turns a stored bookmark into a usable URL for the duration of one operation.
 ///
 /// Deliberately scope-per-operation, never scope-per-file: macOS caps the number

@@ -191,3 +191,5 @@
 "whose name contains" = "whose name contains";
 "with extension" = "with extension";
 "with the date in front" = "with the date in front";
+"TidyFolder has lost access to that folder. Open it again to restore access." = "TidyFolder has lost access to that folder. Open it again to restore access.";
+"TidyFolder doesn't have access to that folder. Open it once to grant access." = "TidyFolder doesn't have access to that folder. Open it once to grant access.";
