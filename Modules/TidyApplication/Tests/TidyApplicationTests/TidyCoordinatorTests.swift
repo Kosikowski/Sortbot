@@ -1,0 +1,453 @@
+import Foundation
+import Testing
+import TidyApplication
+import TidyDomain
+
+@Suite("TidyCoordinator")
+struct TidyCoordinatorTests {
+    private func makeCoordinator(
+        scanner: ScannerStub = ScannerStub(),
+        mover: MoverSpy = MoverSpy(),
+        journal: JournalSpy = JournalSpy(),
+        access: AccessSpy = AccessSpy(),
+        materializer: MaterializerStub? = nil
+    ) -> TidyCoordinator {
+        TidyCoordinator(
+            scanner: scanner,
+            mover: mover,
+            journal: journal,
+            access: access,
+            materializer: materializer,
+            protectedLocations: ProtectedLocationPolicy(homeDirectoryPath: "/Users/tester"),
+            appVersion: "1.0",
+            now: { TestFixture.now }
+        )
+    }
+
+    // MARK: Preview
+
+    @Test("Preview turns a scan into a plan without moving anything")
+    func previewProducesPlan() async throws {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("photo.png", type: TestFixture.png),
+            TestFixture.file("invoice.pdf", type: TestFixture.pdf)
+        ])
+        let mover = MoverSpy()
+        let coordinator = makeCoordinator(scanner: scanner, mover: mover)
+
+        let plan = try await coordinator.preview(folder: TestFixture.folder(), rules: RuleSet())
+
+        #expect(plan.selectedCount == 2)
+        #expect(plan.groups.map(\.title) == ["Images", "PDFs"])
+        #expect(mover.requests.isEmpty)
+    }
+
+    @Test("Preview refuses protected folders before scanning")
+    func previewRefusesProtectedFolder() async throws {
+        let scanner = ScannerStub()
+        let coordinator = makeCoordinator(scanner: scanner)
+
+        await #expect(throws: TidyError.folderRefused(.homeRoot)) {
+            try await coordinator.preview(
+                folder: TestFixture.folder("/Users/tester"),
+                rules: RuleSet()
+            )
+        }
+        #expect(scanner.requests.isEmpty)
+    }
+
+    @Test("Preview scans the source and inventories the destination")
+    func previewPassesRoots() async throws {
+        let scanner = ScannerStub()
+        let coordinator = makeCoordinator(scanner: scanner)
+        let source = TestFixture.folder("/Users/tester/Downloads")
+        let destination = TestFixture.folder("/Users/tester/Sorted")
+
+        _ = try await coordinator.preview(
+            folder: source,
+            destination: destination,
+            rules: RuleSet()
+        )
+
+        #expect(scanner.requests.first?.sourceRoot == source.url)
+        #expect(scanner.requests.first?.destinationRoot == destination.url)
+    }
+
+    // MARK: Execute
+
+    @Test("Execute performs exactly the previewed operations")
+    func executePerformsPlannedOperations() async throws {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("photo.png", type: TestFixture.png)
+        ])
+        let mover = MoverSpy()
+        let coordinator = makeCoordinator(scanner: scanner, mover: mover)
+        let folder = TestFixture.folder()
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        let receipt = try await coordinator.execute(plan: plan, folder: folder)
+
+        #expect(mover.requests.count == 1)
+        #expect(
+            mover.requests[0].operations.map(\.destinationRelativePath) == ["Images/photo.png"]
+        )
+        #expect(receipt.movedCount == 1)
+        #expect(receipt.folderCount == 1)
+        #expect(!receipt.hasFailures)
+    }
+
+    @Test("Deselected entries are never handed to the mover")
+    func executeHonoursSelection() async throws {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("a.png", type: TestFixture.png),
+            TestFixture.file("b.png", type: TestFixture.png)
+        ])
+        let mover = MoverSpy()
+        let coordinator = makeCoordinator(scanner: scanner, mover: mover)
+        let folder = TestFixture.folder()
+
+        var plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        plan.setSelected(false, entryID: "a.png")
+        _ = try await coordinator.execute(plan: plan, folder: folder)
+
+        #expect(mover.requests[0].operations.map(\.sourceRelativePath) == ["b.png"])
+    }
+
+    @Test("A failed move is reported and does not stop the others")
+    func executeReportsFailures() async throws {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("a.png", type: TestFixture.png),
+            TestFixture.file("b.png", type: TestFixture.png)
+        ])
+        let mover = MoverSpy(script: .init(failingSources: ["a.png"]))
+        let journal = JournalSpy()
+        let coordinator = makeCoordinator(scanner: scanner, mover: mover, journal: journal)
+        let folder = TestFixture.folder()
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        let receipt = try await coordinator.execute(plan: plan, folder: folder)
+
+        #expect(receipt.movedCount == 1)
+        #expect(receipt.failures.map(\.operation.sourceRelativePath) == ["a.png"])
+
+        // Only the files that actually moved are journalled — undo must never
+        // try to restore something that never left.
+        let record = try #require(try await journal.allRecords().first)
+        #expect(record.entries.map(\.sourceRelativePath) == ["b.png"])
+    }
+
+    @Test("Execute journals the tidy with relative paths and the created folders")
+    func executeWritesJournal() async throws {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("photo.png", type: TestFixture.png)
+        ])
+        let journal = JournalSpy()
+        let coordinator = makeCoordinator(scanner: scanner, journal: journal)
+        let folder = TestFixture.folder()
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        let receipt = try await coordinator.execute(plan: plan, folder: folder)
+
+        let record = try #require(try await journal.allRecords().first)
+        #expect(record.id == receipt.recordID)
+        #expect(record.sourceFolderID == folder.id)
+        #expect(record.sourceFolderName == "Downloads")
+        #expect(record.appVersion == "1.0")
+        #expect(record.performedAt == TestFixture.now)
+        #expect(record.entries.map(\.destinationRelativePath) == ["Images/photo.png"])
+        #expect(record.createdDirectories == ["Images"])
+    }
+
+    @Test("An empty plan still completes cleanly")
+    func executeEmptyPlan() async throws {
+        let coordinator = makeCoordinator()
+        let folder = TestFixture.folder()
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        let receipt = try await coordinator.execute(plan: plan, folder: folder)
+
+        #expect(receipt.movedCount == 0)
+        #expect(!receipt.hasFailures)
+    }
+
+    // MARK: Emptied folders
+
+    @Test("Folders the tidy emptied are cleaned up when the option is on")
+    func removesEmptiedSourceFolders() async throws {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("old/a.png", type: TestFixture.png),
+            TestFixture.file("old/nested/b.png", type: TestFixture.png)
+        ])
+        let mover = MoverSpy()
+        let coordinator = makeCoordinator(scanner: scanner, mover: mover)
+        let folder = TestFixture.folder()
+        let options = TidyOptions(includesSubfolders: true, removesEmptiedFolders: true)
+
+        let plan = try await coordinator.preview(
+            folder: folder,
+            rules: RuleSet(),
+            options: options
+        )
+        _ = try await coordinator.execute(plan: plan, folder: folder, options: options)
+
+        // Deepest first, so a parent is considered only once its children are gone.
+        #expect(mover.removedDirectories == [["old/nested", "old"]])
+    }
+
+    @Test("Nothing is removed when the cleanup option is off")
+    func leavesFoldersWhenOptionOff() async throws {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("old/a.png", type: TestFixture.png)
+        ])
+        let mover = MoverSpy()
+        let coordinator = makeCoordinator(scanner: scanner, mover: mover)
+        let folder = TestFixture.folder()
+        let options = TidyOptions(includesSubfolders: true)
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet(), options: options)
+        _ = try await coordinator.execute(plan: plan, folder: folder, options: options)
+
+        #expect(mover.removedDirectories.isEmpty)
+    }
+
+    @Test("Top-level files leave no folder to clean up")
+    func noCleanupForTopLevelFiles() async throws {
+        let scanner = ScannerStub(candidates: [TestFixture.file("a.png", type: TestFixture.png)])
+        let mover = MoverSpy()
+        let coordinator = makeCoordinator(scanner: scanner, mover: mover)
+        let folder = TestFixture.folder()
+        let options = TidyOptions(removesEmptiedFolders: true)
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet(), options: options)
+        _ = try await coordinator.execute(plan: plan, folder: folder, options: options)
+
+        #expect(mover.removedDirectories.isEmpty)
+    }
+
+    // MARK: Cloud files
+
+    @Test("Files are downloaded before being moved when the user asked for that")
+    func downloadsBeforeMoving() async throws {
+        let scanner = ScannerStub(candidates: [
+            FileCandidate(
+                relativePath: "cloud.png",
+                type: TestFixture.png,
+                createdAt: TestFixture.now,
+                cloudStatus: .dataless
+            )
+        ])
+        let mover = MoverSpy()
+        let materializer = MaterializerStub()
+        let coordinator = makeCoordinator(
+            scanner: scanner,
+            mover: mover,
+            materializer: materializer
+        )
+        let folder = TestFixture.folder()
+        let options = TidyOptions(datalessPolicy: .download)
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet(), options: options)
+        let receipt = try await coordinator.execute(plan: plan, folder: folder, options: options)
+
+        #expect(materializer.requests == [["cloud.png"]])
+        #expect(receipt.movedCount == 1)
+    }
+
+    @Test("A file that never downloads is not moved as a placeholder")
+    func doesNotMoveUndownloadedPlaceholders() async throws {
+        let scanner = ScannerStub(candidates: [
+            FileCandidate(
+                relativePath: "cloud.png",
+                type: TestFixture.png,
+                createdAt: TestFixture.now,
+                cloudStatus: .dataless
+            ),
+            TestFixture.file("local.png", type: TestFixture.png)
+        ])
+        let mover = MoverSpy()
+        let coordinator = makeCoordinator(
+            scanner: scanner,
+            mover: mover,
+            materializer: MaterializerStub(succeeding: [])
+        )
+        let folder = TestFixture.folder()
+        let options = TidyOptions(datalessPolicy: .download)
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet(), options: options)
+        let receipt = try await coordinator.execute(plan: plan, folder: folder, options: options)
+
+        #expect(mover.requests[0].operations.map(\.sourceRelativePath) == ["local.png"])
+        #expect(receipt.movedCount == 1)
+    }
+
+    @Test("Nothing is downloaded when the policy is to skip cloud files")
+    func skipPolicyDoesNotDownload() async throws {
+        let scanner = ScannerStub(candidates: [
+            FileCandidate(
+                relativePath: "cloud.png",
+                type: TestFixture.png,
+                createdAt: TestFixture.now,
+                cloudStatus: .dataless
+            )
+        ])
+        let materializer = MaterializerStub()
+        let coordinator = makeCoordinator(scanner: scanner, materializer: materializer)
+        let folder = TestFixture.folder()
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        _ = try await coordinator.execute(plan: plan, folder: folder)
+
+        #expect(materializer.requests.isEmpty)
+    }
+
+    // MARK: Undo
+
+    @Test("Undo restores files to their original locations")
+    func undoRestoresFiles() async throws {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("photo.png", type: TestFixture.png)
+        ])
+        let mover = MoverSpy()
+        let journal = JournalSpy()
+        let coordinator = makeCoordinator(scanner: scanner, mover: mover, journal: journal)
+        let folder = TestFixture.folder()
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        let receipt = try await coordinator.execute(plan: plan, folder: folder)
+        let undo = try await coordinator.undo(recordID: receipt.recordID, folder: folder)
+
+        let undoRequest = try #require(mover.requests.last)
+        #expect(undoRequest.operations.map(\.sourceRelativePath) == ["Images/photo.png"])
+        #expect(undoRequest.operations.map(\.destinationRelativePath) == ["photo.png"])
+        #expect(undo.restoredCount == 1)
+        #expect(undo.state == .fullyUndone)
+    }
+
+    @Test("A fully undone tidy removes the folders it created")
+    func undoRemovesCreatedDirectories() async throws {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("photo.png", type: TestFixture.png)
+        ])
+        let mover = MoverSpy()
+        let coordinator = makeCoordinator(scanner: scanner, mover: mover)
+        let folder = TestFixture.folder()
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        let receipt = try await coordinator.execute(plan: plan, folder: folder)
+        _ = try await coordinator.undo(recordID: receipt.recordID, folder: folder)
+
+        #expect(mover.removedDirectories == [["Images"]])
+    }
+
+    @Test("A partial undo leaves the record undoable and keeps the folders")
+    func partialUndo() async throws {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("a.png", type: TestFixture.png),
+            TestFixture.file("b.png", type: TestFixture.png)
+        ])
+        let journal = JournalSpy()
+        let coordinator = makeCoordinator(
+            scanner: scanner,
+            mover: MoverSpy(),
+            journal: journal
+        )
+        let folder = TestFixture.folder()
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        let receipt = try await coordinator.execute(plan: plan, folder: folder)
+
+        // The second undo attempt fails for one of the two files.
+        let failingCoordinator = TidyCoordinator(
+            scanner: scanner,
+            mover: MoverSpy(script: .init(failingSources: ["Images/a.png"])),
+            journal: journal,
+            access: AccessSpy(),
+            protectedLocations: ProtectedLocationPolicy(homeDirectoryPath: "/Users/tester"),
+            appVersion: "1.0",
+            now: { TestFixture.now }
+        )
+        let undo = try await failingCoordinator.undo(recordID: receipt.recordID, folder: folder)
+
+        #expect(undo.state == .partiallyUndone)
+        #expect(undo.restoredCount == 1)
+        #expect(undo.failures.count == 1)
+
+        let record = try #require(try await journal.allRecords().first)
+        #expect(record.isUndoable)
+    }
+
+    @Test("Undoing an unknown record is an explicit error")
+    func undoUnknownRecord() async throws {
+        let coordinator = makeCoordinator()
+        let missing = UUID()
+
+        await #expect(throws: TidyError.recordNotFound(missing)) {
+            try await coordinator.undo(recordID: missing, folder: TestFixture.folder())
+        }
+    }
+
+    // MARK: History
+
+    @Test("History is newest first")
+    func historyOrdering() async throws {
+        let older = TidyRecord(
+            performedAt: TestFixture.now.addingTimeInterval(-3_600),
+            sourceFolderID: FolderID(),
+            destinationFolderID: FolderID(),
+            sourceFolderName: "Old",
+            entries: [],
+            appVersion: "1.0"
+        )
+        let newer = TidyRecord(
+            performedAt: TestFixture.now,
+            sourceFolderID: FolderID(),
+            destinationFolderID: FolderID(),
+            sourceFolderName: "New",
+            entries: [],
+            appVersion: "1.0"
+        )
+        let coordinator = makeCoordinator(journal: JournalSpy(records: [older, newer]))
+
+        #expect(try await coordinator.history().map(\.sourceFolderName) == ["New", "Old"])
+    }
+
+    @Test("Clearing history empties the journal")
+    func clearHistory() async throws {
+        let journal = JournalSpy(records: [
+            TidyRecord(
+                performedAt: TestFixture.now,
+                sourceFolderID: FolderID(),
+                destinationFolderID: FolderID(),
+                sourceFolderName: "Downloads",
+                entries: [],
+                appVersion: "1.0"
+            )
+        ])
+        let coordinator = makeCoordinator(journal: journal)
+
+        try await coordinator.clearHistory()
+
+        #expect(try await journal.allRecords().isEmpty)
+    }
+
+    // MARK: Sandbox scope discipline
+
+    @Test("Every file operation runs inside exactly one folder-wide access scope")
+    func accessIsScopedOncePerOperation() async throws {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("a.png", type: TestFixture.png),
+            TestFixture.file("b.png", type: TestFixture.png),
+            TestFixture.file("c.png", type: TestFixture.png)
+        ])
+        let access = AccessSpy()
+        let coordinator = makeCoordinator(scanner: scanner, access: access)
+        let folder = TestFixture.folder()
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        _ = try await coordinator.execute(plan: plan, folder: folder)
+
+        // One grant for the preview and one for the execution — never per file.
+        #expect(access.totalGrants == 2)
+        #expect(access.maximumConcurrent == 1)
+        #expect(access.isBalanced)
+    }
+}
