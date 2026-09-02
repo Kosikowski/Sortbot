@@ -177,13 +177,29 @@ public actor TidyCoordinator {
                     )
                 )
             )
+
+            // Classify first, then inventory exactly where the files are headed:
+            // a dated rule's folder is only knowable once the files are known.
+            let moment = now()
+            let directories = planner.destinationDirectories(
+                candidates: result.candidates,
+                rules: rules,
+                exclusions: exclusions,
+                options: options,
+                now: moment
+            )
+            let inventory = await scanner.inventory(
+                at: roots.destination,
+                directories: directories
+            )
+
             return planner.makePlan(
                 candidates: result.candidates,
                 rules: rules,
                 exclusions: exclusions,
                 options: options,
-                inventory: result.inventory,
-                now: now()
+                inventory: inventory,
+                now: moment
             )
         }
     }

@@ -328,3 +328,43 @@ struct FolderProfileScheduleTests {
         #expect(viewModel.reminderHint?.contains("System Settings") == true)
     }
 }
+
+@MainActor
+@Suite("FolderProfileViewModel — archive sweep")
+struct FolderProfileArchiveTests {
+    @Test("Sweeping is off unless the folder asks for it")
+    func sweepIsOptIn() async {
+        let viewModel = FolderProfileViewModel(
+            folder: summary(FolderID()),
+            store: ProfileStoreSpy()
+        )
+        await viewModel.load()
+
+        #expect(!viewModel.hasArchiveSweep)
+    }
+
+    @Test("Turning the sweep on adds it as a rule for that folder alone")
+    func enableSweep() async {
+        let id = FolderID()
+        let store = ProfileStoreSpy()
+        let viewModel = FolderProfileViewModel(folder: summary(id), store: store)
+
+        await viewModel.setArchiveSweep(true)
+
+        #expect(viewModel.hasArchiveSweep)
+        #expect(store.rulesByFolder[id]?.first?.id == RuleID("builtin.desktoparchive"))
+    }
+
+    @Test("Turning it off removes it again")
+    func disableSweep() async {
+        let id = FolderID()
+        let store = ProfileStoreSpy()
+        let viewModel = FolderProfileViewModel(folder: summary(id), store: store)
+        await viewModel.setArchiveSweep(true)
+
+        await viewModel.setArchiveSweep(false)
+
+        #expect(!viewModel.hasArchiveSweep)
+        #expect(store.rulesByFolder[id]?.isEmpty == true)
+    }
+}

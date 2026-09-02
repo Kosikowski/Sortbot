@@ -1,6 +1,6 @@
 public import Foundation
 public import TidyApplication
-internal import TidyDomain
+public import TidyDomain
 internal import UniformTypeIdentifiers
 
 /// Reads a folder with `FileManager`, never Spotlight.
@@ -39,6 +39,14 @@ public struct FileSystemScanner: FolderScanning {
             fileManager: fileManager
         )
         return ScanResult(candidates: candidates, inventory: inventory)
+    }
+
+    public func inventory(at root: URL, directories: [String]) async -> DestinationInventory {
+        buildInventory(
+            destinationRoot: root,
+            directories: directories,
+            fileManager: FileManager()
+        )
     }
 
     private func enumerateCandidates(

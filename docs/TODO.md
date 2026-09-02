@@ -26,7 +26,7 @@ Legend: `[ ]` open · `[x]` done · `[?]` needs a decision from Mateusz
 - [ ] **On-device smart categorisation** (Vision OCR + Foundation Models, suggestions only).
 - [ ] **Natural-language rule creation** (Foundation Models; English only — Polish is unsupported).
 - [x] **Smart renaming per rule** — opt-in date prefixes and a sortable rewrite ("Screenshot 2026-08-30 at 10.15.png" → "2026-08-30 Screenshot.png"); conflict numbering applies to the new name.
-- [ ] **Desktop archive sweep** — a dated archive folder ("Desktop Archive/2026-09/") as a built-in rule.
+- [x] **Desktop archive sweep** — an opt-in per-folder rule that sweeps everything into dated folders ("Desktop Archive/2026-09") instead of sorting by kind.
 
 ## Phase 1 — remaining work
 
@@ -54,6 +54,9 @@ The engine and the main Drop → Preview → Done flow are complete and tested. 
 - [ ] Consider adopting: xctestplans (a sanitised default plan with TSan/UBSan, plus a "Fast" plan for local iteration).
 
 ## Discovered during implementation
+
+- [x] **A dated destination cannot be inventoried up front**, because the folder depends on the files. Scanning and inventorying are now separate port calls, with classification in between — otherwise a clash inside "Desktop Archive/2026-09" would go unnoticed until the move failed.
+- [x] **SPM caches a package's file list**: a new source file in a dependency is invisible to a dependent package until its `.build` is cleared. Worth knowing before chasing a phantom "cannot find type" error.
 
 - [x] **Category order bug (same class as the reviewer's source-code finding):** `.psd` conforms to `public.image` and `.ai` conforms to `com.adobe.pdf`, so **Design must outrank Images and PDFs**; `.epub`/`.usdz` are zip containers so Ebooks/3D/Installers must outrank Archives. Fixed in `BuiltInCategories`, pinned by ordering tests, and the spec table in 03 §4.1 was corrected.
 - [x] **`FileManager.enumerator(at:)` returns a working enumerator for a folder that does not exist** — it just yields nothing, which would reproduce exactly the silent no-op that makes the incumbent "sort zero files". The scanner now verifies the root exists and is a directory first; both cases are tested.

@@ -170,6 +170,26 @@ public enum BuiltInCategories {
         ])
     )
 
+    /// A sweep rather than a category: everything loose goes into a dated
+    /// archive instead of being sorted by kind. Offered, never on by default —
+    /// it is a different intent from tidying, and the user picks which they want.
+    public static func desktopArchive(
+        destination: String = "Desktop Archive",
+        granularity: DateGranularity = .month
+    ) -> TidyRule {
+        TidyRule(
+            id: RuleID("builtin.desktoparchive"),
+            name: "Archive by date",
+            destinationSubpath: destination,
+            // Matches anything: a sweep is defined by where files go, not by
+            // what they are.
+            condition: .all([]),
+            isEnabled: true,
+            isBuiltIn: true,
+            destinationStyle: .dated(field: .modified, granularity: granularity)
+        )
+    }
+
     private static func rule(
         _ identifier: String,
         name: String,

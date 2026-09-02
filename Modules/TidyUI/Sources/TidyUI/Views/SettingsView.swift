@@ -408,6 +408,19 @@ private struct FolderProfileView: View {
                         .foregroundStyle(.secondary)
                 }
 
+                Section("Archive instead of sorting") {
+                    Toggle(
+                        "Sweep everything into dated folders",
+                        isOn: Binding(
+                            get: { viewModel.hasArchiveSweep },
+                            set: { value in Task { await viewModel.setArchiveSweep(value) } }
+                        )
+                    )
+                    Text("Files go to “Desktop Archive/2026-09” by the month they were last changed, instead of being sorted by kind.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 Section("Rules for this folder only") {
                     if viewModel.usesGlobalRulesOnly {
                         Text("Add a rule here to change what happens in this folder without affecting the others.")

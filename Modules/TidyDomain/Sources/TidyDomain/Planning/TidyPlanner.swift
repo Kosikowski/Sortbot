@@ -47,9 +47,9 @@ public struct TidyPlanner: Sendable {
                 continue
             }
 
-            let directory = RelativePath.joining(
-                options.destinationPrefix,
-                rule.destinationSubpath
+            let directory = rule.destinationDirectory(
+                for: candidate,
+                prefix: options.destinationPrefix
             )
 
             // A file already sitting in its category folder is left alone rather
@@ -76,6 +76,31 @@ public struct TidyPlanner: Sendable {
             unsorted: unsorted,
             skipped: skipped
         )
+    }
+
+    /// Every directory this plan could write into, worked out before planning so
+    /// the caller can inventory exactly those — a dated rule's folder depends on
+    /// the files themselves, and a shallow listing would never find it.
+    public func destinationDirectories(
+        candidates: [FileCandidate],
+        rules: RuleSet,
+        exclusions: ExclusionPolicy = .standard,
+        options: TidyOptions = .standard,
+        now: Date
+    ) -> [String] {
+        let orderedRules = rules.resolutionOrder
+        var directories: Set<String> = []
+
+        for candidate in candidates where isEligible(candidate, options: options) {
+            guard !exclusions.excludes(candidate) else { continue }
+            guard let rule = orderedRules.first(where: { $0.matches(candidate, now: now) }) else {
+                continue
+            }
+            directories.insert(
+                rule.destinationDirectory(for: candidate, prefix: options.destinationPrefix)
+            )
+        }
+        return directories.sorted()
     }
 
     private func isEligible(_ candidate: FileCandidate, options: TidyOptions) -> Bool {

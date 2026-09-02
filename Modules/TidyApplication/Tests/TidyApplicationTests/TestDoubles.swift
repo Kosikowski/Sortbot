@@ -16,9 +16,16 @@ final class ScannerStub: FolderScanning, @unchecked Sendable {
         self.result = ScanResult(candidates: candidates, inventory: inventory)
     }
 
+    private(set) var inventoryRequests: [(root: URL, directories: [String])] = []
+
     func scan(_ request: ScanRequest) async throws -> ScanResult {
         lock.withLock { _requests.append(request) }
         return result
+    }
+
+    func inventory(at root: URL, directories: [String]) async -> DestinationInventory {
+        lock.withLock { inventoryRequests.append((root, directories)) }
+        return result.inventory
     }
 }
 

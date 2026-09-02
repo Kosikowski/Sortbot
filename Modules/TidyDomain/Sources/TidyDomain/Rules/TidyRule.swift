@@ -25,6 +25,7 @@ public struct TidyRule: Hashable, Sendable, Codable, Identifiable {
     public var isEnabled: Bool
     public let isBuiltIn: Bool
     public var renameStyle: RenameStyle
+    public var destinationStyle: DestinationStyle
 
     public init(
         id: RuleID,
@@ -33,7 +34,8 @@ public struct TidyRule: Hashable, Sendable, Codable, Identifiable {
         condition: FileCondition,
         isEnabled: Bool = true,
         isBuiltIn: Bool = false,
-        renameStyle: RenameStyle = .keepOriginal
+        renameStyle: RenameStyle = .keepOriginal,
+        destinationStyle: DestinationStyle = .fixed
     ) {
         self.id = id
         self.name = name
@@ -42,6 +44,7 @@ public struct TidyRule: Hashable, Sendable, Codable, Identifiable {
         self.isEnabled = isEnabled
         self.isBuiltIn = isBuiltIn
         self.renameStyle = renameStyle
+        self.destinationStyle = destinationStyle
     }
 
     /// Decoded by hand so rules saved before renaming existed still load, rather
@@ -56,6 +59,19 @@ public struct TidyRule: Hashable, Sendable, Codable, Identifiable {
         isBuiltIn = try container.decode(Bool.self, forKey: .isBuiltIn)
         renameStyle = try container.decodeIfPresent(RenameStyle.self, forKey: .renameStyle)
             ?? .keepOriginal
+        destinationStyle = try container
+            .decodeIfPresent(DestinationStyle.self, forKey: .destinationStyle) ?? .fixed
+    }
+
+    /// Where this rule sends one file, which for a dated rule depends on the
+    /// file itself.
+    public func destinationDirectory(
+        for candidate: FileCandidate,
+        prefix: String = "",
+        calendar: Calendar = .current
+    ) -> String {
+        let dated = destinationStyle.subfolder(for: candidate, calendar: calendar)
+        return RelativePath.joining([prefix, destinationSubpath, dated].compactMap { $0 })
     }
 
     public func matches(_ candidate: FileCandidate, now: Date) -> Bool {

@@ -130,6 +130,27 @@ public final class FolderProfileViewModel: Identifiable {
         await onChange()
     }
 
+    public var hasArchiveSweep: Bool {
+        rules.contains { $0.id == RuleID("builtin.desktoparchive") }
+    }
+
+    /// Sweeping and sorting are different intentions, so this is offered per
+    /// folder rather than mixed into the categories.
+    public func setArchiveSweep(_ isEnabled: Bool) async {
+        do {
+            if isEnabled {
+                try await store.addFolderRule(BuiltInCategories.desktopArchive(), to: id)
+            } else {
+                try await store.deleteFolderRule(RuleID("builtin.desktoparchive"), from: id)
+            }
+            message = nil
+        } catch {
+            message = error.localizedDescription
+        }
+        await load()
+        await onChange()
+    }
+
     public func deleteRule(_ ruleID: RuleID) async {
         do {
             try await store.deleteFolderRule(ruleID, from: id)

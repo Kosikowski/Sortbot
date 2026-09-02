@@ -56,6 +56,12 @@ public struct ScanResult: Sendable {
 /// files while scanning.
 public protocol FolderScanning: Sendable {
     func scan(_ request: ScanRequest) async throws -> ScanResult
+    /// The names already present in specific directories.
+    ///
+    /// Separate from `scan` because which directories matter is only known once
+    /// the files have been classified: a dated rule's folder depends on the
+    /// files themselves.
+    func inventory(at root: URL, directories: [String]) async -> DestinationInventory
 }
 
 public struct CompletedMove: Hashable, Sendable {
