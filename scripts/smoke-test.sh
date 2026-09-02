@@ -12,6 +12,11 @@
 # Application Support state, and the app is removed from LaunchServices
 # afterwards so a temp copy cannot linger as a registered handler.
 #
+# It runs twice: once in English and once in Polish. A localised app can fail
+# on launch in one language only — a format specifier that does not match its
+# argument crashes when that string is first read, and never in the language it
+# was written in.
+#
 #   scripts/smoke-test.sh [--no-build] [--seconds=5]
 #
 set -euo pipefail
@@ -67,35 +72,42 @@ fi
 # Run a copy: the real product directory must not gain launch state.
 ditto "$BUILT_APP" "$WORK_DIR/TidyFolder.app"
 
-echo "==> launching with HOME=$WORK_DIR/home"
-mkdir -p "$WORK_DIR/home"
-HOME="$WORK_DIR/home" "$WORK_DIR/TidyFolder.app/Contents/MacOS/TidyFolder" &
-APP_PID=$!
-# Detach from job control so the expected SIGTERM is not reported as if the run
-# had failed.
-disown "$APP_PID" 2>/dev/null || true
+launch_in() {
+    local language="$1"
+    local home="$WORK_DIR/home-$language"
 
-sleep "$SETTLE_SECONDS"
+    echo "==> launching in $language"
+    mkdir -p "$home"
+    HOME="$home" "$WORK_DIR/TidyFolder.app/Contents/MacOS/TidyFolder" \
+        -AppleLanguages "($language)" &
+    APP_PID=$!
+    # Detach from job control so the expected SIGTERM is not reported as if the
+    # run had failed.
+    disown "$APP_PID" 2>/dev/null || true
 
-if ! kill -0 "$APP_PID" 2>/dev/null; then
-    wait "$APP_PID" 2>/dev/null || true
-    echo "FAIL: the app exited during bootstrap" >&2
-    exit 1
-fi
-echo "    still running after ${SETTLE_SECONDS}s"
+    sleep "$SETTLE_SECONDS"
 
-echo "==> terminating"
-kill -TERM "$APP_PID" 2>/dev/null || true
+    if ! kill -0 "$APP_PID" 2>/dev/null; then
+        wait "$APP_PID" 2>/dev/null || true
+        echo "FAIL: the app exited during bootstrap in $language" >&2
+        exit 1
+    fi
+    echo "    still running after ${SETTLE_SECONDS}s"
 
-for _ in $(seq 1 20); do
-    kill -0 "$APP_PID" 2>/dev/null || break
-    sleep 0.25
-done
+    kill -TERM "$APP_PID" 2>/dev/null || true
+    for _ in $(seq 1 20); do
+        kill -0 "$APP_PID" 2>/dev/null || break
+        sleep 0.25
+    done
 
-if kill -0 "$APP_PID" 2>/dev/null; then
-    echo "FAIL: the app ignored SIGTERM" >&2
-    exit 1
-fi
+    if kill -0 "$APP_PID" 2>/dev/null; then
+        echo "FAIL: the app ignored SIGTERM in $language" >&2
+        exit 1
+    fi
+    APP_PID=""
+}
 
-APP_PID=""
-echo "PASS: cold launch, bootstrap and shutdown are clean"
+launch_in en
+launch_in pl
+
+echo "PASS: cold launch, bootstrap and shutdown are clean in en and pl"
