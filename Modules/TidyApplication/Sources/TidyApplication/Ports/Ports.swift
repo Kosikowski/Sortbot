@@ -21,11 +21,22 @@ public struct ScanRequest: Sendable {
     public let sourceRoot: URL
     public let destinationRoot: URL
     public let options: TidyOptions
+    /// The directories the active rules can send files to, relative to the
+    /// destination root. Passed in because only the caller knows the rules, and
+    /// a category may target a nested path like "Media/Images" that a shallow
+    /// listing would never see.
+    public let destinationDirectories: [String]
 
-    public init(sourceRoot: URL, destinationRoot: URL, options: TidyOptions) {
+    public init(
+        sourceRoot: URL,
+        destinationRoot: URL,
+        options: TidyOptions,
+        destinationDirectories: [String] = []
+    ) {
         self.sourceRoot = sourceRoot
         self.destinationRoot = destinationRoot
         self.options = options
+        self.destinationDirectories = destinationDirectories
     }
 }
 

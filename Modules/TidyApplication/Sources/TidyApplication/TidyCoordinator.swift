@@ -106,7 +106,11 @@ public actor TidyCoordinator {
                 ScanRequest(
                     sourceRoot: sourceRoot,
                     destinationRoot: destination.url,
-                    options: options
+                    options: options,
+                    destinationDirectories: Self.destinationDirectories(
+                        for: rules,
+                        options: options
+                    )
                 )
             )
             return planner.makePlan(
@@ -193,6 +197,19 @@ public actor TidyCoordinator {
             failures: outcome.failures,
             duration: now().timeIntervalSince(startedAt)
         )
+    }
+
+    /// Every directory the enabled rules can send a file to, so the inventory
+    /// can spot a name clash before anything moves — including nested
+    /// destinations a shallow listing of the root would miss.
+    private static func destinationDirectories(
+        for rules: RuleSet,
+        options: TidyOptions
+    ) -> [String] {
+        let directories = rules.resolutionOrder.map {
+            RelativePath.joining(options.destinationPrefix, $0.destinationSubpath)
+        }
+        return Array(Set(directories)).sorted()
     }
 
     /// Downloads cloud placeholders the user asked to be downloaded, and drops

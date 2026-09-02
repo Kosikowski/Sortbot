@@ -167,3 +167,44 @@ struct FileSystemScannerTests {
         #expect(result.candidates.map(\.relativePath) == [".env"])
     }
 }
+
+@Suite("FileSystemScanner — nested destinations")
+struct NestedDestinationInventoryTests {
+    private let scanner = FileSystemScanner()
+
+    @Test("A nested destination is inventoried, so a clash there is still seen")
+    func inventoriesNestedDestination() async throws {
+        let directory = try TempDirectory()
+        // A category pointed at "Media/Images" already holds a file of this name.
+        try directory.makeFile("Media/Images/photo.png")
+        try directory.makeFile("photo.png")
+
+        let result = try await scanner.scan(
+            ScanRequest(
+                sourceRoot: directory.url,
+                destinationRoot: directory.url,
+                options: .standard,
+                destinationDirectories: ["Media/Images"]
+            )
+        )
+
+        #expect(result.inventory.contains("photo.png", in: "Media/Images"))
+    }
+
+    @Test("A destination that does not exist yet has nothing to clash with")
+    func handlesMissingDestination() async throws {
+        let directory = try TempDirectory()
+        try directory.makeFile("photo.png")
+
+        let result = try await scanner.scan(
+            ScanRequest(
+                sourceRoot: directory.url,
+                destinationRoot: directory.url,
+                options: .standard,
+                destinationDirectories: ["Media/Images"]
+            )
+        )
+
+        #expect(!result.inventory.contains("photo.png", in: "Media/Images"))
+    }
+}

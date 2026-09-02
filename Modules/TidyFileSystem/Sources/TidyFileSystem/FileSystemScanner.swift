@@ -35,6 +35,7 @@ public struct FileSystemScanner: FolderScanning {
         )
         let inventory = buildInventory(
             destinationRoot: request.destinationRoot,
+            directories: request.destinationDirectories,
             fileManager: fileManager
         )
         return ScanResult(candidates: candidates, inventory: inventory)
@@ -126,32 +127,48 @@ public struct FileSystemScanner: FolderScanning {
         }
     }
 
-    /// Names already in the destination's immediate subdirectories — where the
-    /// category folders live — plus the root itself.
+    /// Names already present where files are about to land: the destination root
+    /// itself, its immediate subdirectories, and every directory the rules
+    /// target — the last of these matters because a category can be pointed at a
+    /// nested path such as "Media/Images".
     private func buildInventory(
         destinationRoot: URL,
+        directories: [String],
         fileManager: FileManager
     ) -> DestinationInventory {
         var namesByDirectory: [String: Set<String>] = [:]
 
-        let rootContents = (try? fileManager.contentsOfDirectory(
+        func listNames(at relativePath: String) -> Set<String>? {
+            let url = relativePath.isEmpty
+                ? destinationRoot
+                : destinationRoot.appending(path: relativePath, directoryHint: .isDirectory)
+            guard let contents = try? fileManager.contentsOfDirectory(
+                at: url,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: []
+            ) else {
+                return nil
+            }
+            return Set(contents.map(\.lastPathComponent))
+        }
+
+        namesByDirectory[""] = listNames(at: "") ?? []
+
+        let rootChildren = (try? fileManager.contentsOfDirectory(
             at: destinationRoot,
-            includingPropertiesForKeys: [.isDirectoryKey],
+            includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey],
             options: []
         )) ?? []
-
-        namesByDirectory[""] = Set(rootContents.map(\.lastPathComponent))
-
-        for entry in rootContents {
+        for entry in rootChildren {
             let values = try? entry.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
             guard values?.isDirectory == true, values?.isPackage != true else { continue }
+            namesByDirectory[entry.lastPathComponent] = listNames(at: entry.lastPathComponent) ?? []
+        }
 
-            let children = (try? fileManager.contentsOfDirectory(
-                at: entry,
-                includingPropertiesForKeys: nil,
-                options: []
-            )) ?? []
-            namesByDirectory[entry.lastPathComponent] = Set(children.map(\.lastPathComponent))
+        for directory in directories where namesByDirectory[directory] == nil {
+            // A directory that does not exist yet simply has no names to clash
+            // with; recording it as empty keeps lookups uniform.
+            namesByDirectory[directory] = listNames(at: directory) ?? []
         }
 
         return DestinationInventory(namesByDirectory: namesByDirectory)
