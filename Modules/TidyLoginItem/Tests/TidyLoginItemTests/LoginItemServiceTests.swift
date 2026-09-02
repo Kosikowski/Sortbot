@@ -191,6 +191,48 @@ struct LoginItemServiceTests {
         #expect(service.status == backend.settledStatus)
     }
 
+    @Test("A refresh started during a write waits for it rather than reading half of it")
+    func refreshQueuesBehindAWrite() async {
+        let backend = SlowBackend()
+        let service = LoginItemService(backend: backend)
+
+        async let write = service.setEnabled(true)
+        async let read: Void = service.refreshOffMain()
+        _ = await (write, read)
+
+        // Whichever of the two took its turn first, they never overlapped, and
+        // what the switch shows is what the backend actually settled on rather
+        // than something read from the middle of the write.
+        #expect(backend.maximumInFlight == 1)
+        #expect(service.status == .enabled)
+        #expect(service.status == backend.settledStatus)
+    }
+
+    @Test("The synchronous refresh stands aside while queued work is in flight")
+    func refreshStandsAsideDuringAWrite() async {
+        let backend = GatedBackend()
+        let service = LoginItemService(backend: backend)
+
+        async let write = service.setEnabled(true)
+        // Returns once the write is inside the backend, so the refresh below
+        // genuinely lands in the middle of one.
+        for await _ in backend.registerStarted { break }
+
+        let readsBefore = backend.statusReads
+        service.refresh()
+
+        // It does not even ask: the answer would come from halfway through the
+        // write, and the write is about to report a truthful one.
+        #expect(backend.statusReads == readsBefore)
+        #expect(service.status == .notRegistered)
+
+        backend.release()
+        let achieved = await write
+
+        #expect(achieved == .enabled)
+        #expect(service.status == .enabled)
+    }
+
     @Test(
         "Every status maps to remediation copy only when the user must act",
         arguments: [
@@ -332,4 +374,47 @@ private final class SlowBackend: LoginItemBackend, @unchecked Sendable {
         defer { lock.withLock { inFlight -= 1 } }
         return lock.withLock { body(&status) }
     }
+}
+
+/// Holds a write inside the backend until the test lets go, so a read can be
+/// made to land in the middle of one.
+private final class GatedBackend: LoginItemBackend, @unchecked Sendable {
+    private let lock = NSLock()
+    private var state: LoginItemStatus = .notRegistered
+    private var reads = 0
+    private let entered: AsyncStream<Void>.Continuation
+    private let held = DispatchSemaphore(value: 0)
+
+    /// Yields once `register()` has begun and is waiting to be released.
+    let registerStarted: AsyncStream<Void>
+
+    init() {
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        self.registerStarted = stream
+        self.entered = continuation
+    }
+
+    var statusReads: Int { lock.withLock { reads } }
+
+    var currentStatus: LoginItemStatus {
+        lock.withLock {
+            reads += 1
+            return state
+        }
+    }
+
+    func register() throws {
+        // Announced before blocking, so the test waits on the write being in
+        // flight rather than on a length of time.
+        entered.yield()
+        held.wait()
+        lock.withLock { state = .enabled }
+    }
+
+    func unregister() throws {
+        lock.withLock { state = .notRegistered }
+    }
+
+    /// Lets the held write finish.
+    func release() { held.signal() }
 }

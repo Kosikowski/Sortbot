@@ -67,56 +67,99 @@ public final class LoginItemService {
         self.status = .notRegistered
     }
 
-    /// Re-reads the backend. Worth calling whenever the app comes to the
-    /// foreground: ServiceManagement posts no notification when the user
-    /// approves or revokes the login item in System Settings.
+    /// Re-reads the backend on the calling actor, blocking it for as long as
+    /// launchd takes. Worth calling whenever the app comes to the foreground:
+    /// ServiceManagement posts no notification when the user approves or revokes
+    /// the login item in System Settings.
+    ///
+    /// Stands aside while queued work is in flight. Being synchronous it cannot
+    /// take its turn in the queue, and reading over the top of a write in
+    /// progress would report the state from the middle of it — a state the
+    /// operation itself is about to replace with a truthful one anyway.
     public func refresh() {
+        guard unsettledOperations == 0 else { return }
         status = backend.currentStatus
     }
 
+    /// Re-reads the backend without blocking the main actor, taking its turn
+    /// behind whatever is already queued.
     public func refreshOffMain() async {
-        let backend = self.backend
-        status = await Task.detached(priority: .userInitiated) { backend.currentStatus }.value
+        await enqueue { .read($0.currentStatus) }
     }
 
-    /// The write still in flight, if any. Kept so the next one can queue behind
-    /// it; the toggle is a button a person can press twice.
-    @ObservationIgnored private var pendingWrite: Task<Outcome, Never>?
-
-    /// Applies the request and reports what was actually achieved — which is not
-    /// always what was asked, since macOS may require approval.
+    /// Applies the request and reports what that particular request achieved —
+    /// which is not always what was asked, since macOS may require approval.
     ///
-    /// Asynchronous for the same reason `refreshOffMain()` exists: every call
-    /// below is a synchronous round-trip to launchd, and a toggle that spends
+    /// Asynchronous for the same reason `refreshOffMain()` is: every call it
+    /// makes is a synchronous round-trip to launchd, and a toggle that spends
     /// two or three of them on the main actor freezes the window it lives in.
-    /// Only the state the UI observes is set back here.
-    ///
-    /// Writes queue behind one another rather than overlapping. Being off the
-    /// main actor is what makes that worth saying: two quick flips of the toggle
-    /// would otherwise have two launchd calls in the air at once, and the switch
-    /// would settle on whichever answered last instead of what was asked last.
     @discardableResult
     public func setEnabled(_ isEnabled: Bool) async -> LoginItemStatus {
-        let backend = self.backend
-        let inFlight = pendingWrite
-        let write = Task.detached(priority: .userInitiated) {
-            _ = await inFlight?.value
-            return Self.apply(isEnabled, using: backend)
-        }
-        pendingWrite = write
-
-        let outcome = await write.value
-        status = outcome.status
-        lastError = outcome.failure
-        return status
+        await enqueue { Self.write(isEnabled, using: $0) }.status
     }
 
-    /// One write's result, gathered while off the main actor so setting the
-    /// observable state afterwards costs nothing.
-    private struct Outcome: Sendable {
-        let status: LoginItemStatus
-        /// Carried rather than thrown, for `lastError` to show.
-        let failure: String?
+    /// The last operation queued, so the next one can wait for it.
+    @ObservationIgnored private var lastOperation: Task<Outcome, Never>?
+    /// Queued operations that have yet to settle, which is what tells the
+    /// synchronous `refresh()` to stand aside.
+    @ObservationIgnored private var unsettledOperations = 0
+
+    /// Runs `work` against the backend off the main actor, behind everything
+    /// already queued, and settles the observable state with what it found.
+    ///
+    /// Reads and writes share one queue. Two launchd calls in the air at once is
+    /// the thing to avoid — a person can press the switch twice, and the app can
+    /// come to the foreground mid-flip — and whichever answered last would win
+    /// rather than whichever was asked last.
+    ///
+    /// The state is settled *inside* the operation rather than after awaiting
+    /// it. That is what makes the order a fact rather than a hope: an operation
+    /// is not finished, and so the next one cannot start, until its answer is
+    /// already on screen. Settling in the caller instead would leave the order
+    /// to whenever each caller's continuation happened to be run.
+    @discardableResult
+    private func enqueue(
+        _ work: @escaping @Sendable (any LoginItemBackend) -> Outcome
+    ) async -> Outcome {
+        let backend = self.backend
+        let previous = lastOperation
+        unsettledOperations += 1
+
+        let operation = Task.detached(priority: .userInitiated) { [weak self] in
+            _ = await previous?.value
+            let outcome = work(backend)
+            await self?.settle(outcome)
+            return outcome
+        }
+        lastOperation = operation
+
+        return await operation.value
+    }
+
+    private func settle(_ outcome: Outcome) {
+        unsettledOperations -= 1
+        status = outcome.status
+        // A read has nothing to say about the last write's error, so it leaves
+        // it standing.
+        if case let .write(_, failure) = outcome {
+            lastError = failure
+        }
+    }
+
+    /// What one queued operation found: the status it left behind and, for a
+    /// write, whatever the write had to say for itself.
+    private enum Outcome: Sendable {
+        case read(LoginItemStatus)
+        /// `failure` is `nil` when the write went through; it is carried rather
+        /// than thrown, for `lastError` to show.
+        case write(status: LoginItemStatus, failure: String?)
+
+        var status: LoginItemStatus {
+            switch self {
+            case let .read(status): status
+            case let .write(status, _): status
+            }
+        }
     }
 
     /// Runs entirely off the main actor.
@@ -125,7 +168,7 @@ public final class LoginItemService {
     /// achieved — the second read is the only way to learn that registering
     /// produced `.requiresApproval` rather than `.enabled`. When the item is
     /// already as asked, neither the write nor the second read happens.
-    private nonisolated static func apply(
+    private nonisolated static func write(
         _ isEnabled: Bool,
         using backend: any LoginItemBackend
     ) -> Outcome {
@@ -133,7 +176,7 @@ public final class LoginItemService {
         // Registering an already-enabled service throws, and so does removing an
         // item that is not there; both are already what was asked for.
         guard isEnabled ? current != .enabled : current != .notRegistered else {
-            return Outcome(status: current, failure: nil)
+            return .write(status: current, failure: nil)
         }
 
         do {
@@ -142,14 +185,14 @@ public final class LoginItemService {
             } else {
                 try backend.unregister()
             }
-            return Outcome(status: backend.currentStatus, failure: nil)
+            return .write(status: backend.currentStatus, failure: nil)
         } catch {
             let failure = error as NSError
             let action = isEnabled ? "register" : "unregister"
             log.error(
                 "Login item \(action, privacy: .public) failed: \(failure.domain, privacy: .public) \(failure.code)"
             )
-            return Outcome(status: backend.currentStatus, failure: error.localizedDescription)
+            return .write(status: backend.currentStatus, failure: error.localizedDescription)
         }
     }
 }
