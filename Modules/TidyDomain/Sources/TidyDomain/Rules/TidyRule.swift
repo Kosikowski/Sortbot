@@ -20,6 +20,12 @@ public struct RuleID: Hashable, Sendable, Codable, RawRepresentable {
 public struct TidyRule: Hashable, Sendable, Codable, Identifiable {
     public let id: RuleID
     public var name: String
+    /// Where matching files go, relative to the folder being tidied.
+    ///
+    /// Empty means "leave them where they are", which earns its keep with a
+    /// renaming style: the rule then renames in place. Paired with
+    /// `.keepOriginal` there is nothing left for the rule to do, and every match
+    /// is reported as already in place.
     public var destinationSubpath: String
     public var condition: FileCondition
     public var isEnabled: Bool
@@ -65,13 +71,21 @@ public struct TidyRule: Hashable, Sendable, Codable, Identifiable {
 
     /// Where this rule sends one file, which for a dated rule depends on the
     /// file itself.
+    ///
+    /// The parts are taken component by component, with traversal dropped: a
+    /// rule is stored data, and stored data must not be able to name a folder
+    /// outside the one being tidied.
     public func destinationDirectory(
         for candidate: FileCandidate,
         prefix: String = "",
         calendar: Calendar = .current
     ) -> String {
         let dated = destinationStyle.subfolder(for: candidate, calendar: calendar)
-        return RelativePath.joining([prefix, destinationSubpath, dated].compactMap { $0 })
+        return RelativePath.joining(
+            [prefix, destinationSubpath, dated]
+                .compactMap { $0 }
+                .flatMap(RelativePath.sanitisedComponents)
+        )
     }
 
     public func matches(_ candidate: FileCandidate, now: Date) -> Bool {

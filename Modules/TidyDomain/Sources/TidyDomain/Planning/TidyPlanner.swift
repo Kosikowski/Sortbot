@@ -3,8 +3,9 @@ public import Foundation
 /// Turns a folder's contents into a reviewable plan.
 ///
 /// Pure by construction: everything it needs — the candidates, the destination's
-/// existing names, the clock — arrives as a parameter, so a plan is fully
-/// reproducible in tests and identical to what the executor will perform.
+/// existing names, the clock, the calendar that turns an instant into a date —
+/// arrives as a parameter, so a plan is fully reproducible in tests and
+/// identical to what the executor will perform.
 public struct TidyPlanner: Sendable {
     public init() {}
 
@@ -15,7 +16,8 @@ public struct TidyPlanner: Sendable {
         options: TidyOptions = .standard,
         inventory: DestinationInventory = .empty,
         acceptedSuggestions: [String: String] = [:],
-        now: Date
+        now: Date,
+        calendar: Calendar = .current
     ) -> TidyPlan {
         var inventory = inventory
         // Resolved once: rebuilding the ordered rule list for every candidate
@@ -62,12 +64,21 @@ public struct TidyPlanner: Sendable {
 
             let directory = rule.destinationDirectory(
                 for: candidate,
-                prefix: options.destinationPrefix
+                prefix: options.destinationPrefix,
+                calendar: calendar
             )
+            // Worked out before the skip below, not inside `makeEntry`: whether
+            // there is anything to do depends on the name the file would end up
+            // with as much as on the folder.
+            let intendedName = rule.renameStyle.newName(for: candidate, calendar: calendar)
 
-            // A file already sitting in its category folder is left alone rather
-            // than churned through a move to its own location.
-            if RelativePath.parent(of: candidate.relativePath) == directory {
+            // A file already sitting in its category folder under the name the
+            // rule would give it is left alone rather than churned through a move
+            // to its own location. A rule that renames it where it stands still
+            // has work to do, and saying otherwise would make "rename in place"
+            // quietly do nothing.
+            if RelativePath.parent(of: candidate.relativePath) == directory,
+               intendedName == candidate.name {
                 skipped.append(SkippedEntry(candidate: candidate, reason: .alreadyInPlace))
                 continue
             }
@@ -76,10 +87,10 @@ public struct TidyPlanner: Sendable {
                 for: candidate,
                 rule: rule,
                 directory: directory,
+                intendedName: intendedName,
                 options: options,
                 inventory: &inventory,
-                plannedNames: &plannedNames,
-                now: now
+                plannedNames: &plannedNames
             )
             entriesByRule[rule.id, default: []].append(entry)
         }
@@ -105,7 +116,8 @@ public struct TidyPlanner: Sendable {
         exclusions: ExclusionPolicy = .standard,
         options: TidyOptions = .standard,
         acceptedSuggestions: [String: String] = [:],
-        now: Date
+        now: Date,
+        calendar: Calendar = .current
     ) -> [String] {
         let orderedRules = rules.resolutionOrder
         var directories: Set<String> = []
@@ -124,7 +136,11 @@ public struct TidyPlanner: Sendable {
                 continue
             }
             directories.insert(
-                rule.destinationDirectory(for: candidate, prefix: options.destinationPrefix)
+                rule.destinationDirectory(
+                    for: candidate,
+                    prefix: options.destinationPrefix,
+                    calendar: calendar
+                )
             )
         }
         return directories.sorted()
@@ -145,18 +161,22 @@ public struct TidyPlanner: Sendable {
         "\(directory)/\(name.lowercased())"
     }
 
+    /// The entry for a file this rule has claimed, numbered when the destination
+    /// already holds the name.
+    ///
+    /// - Parameter intendedName: the name the rule gives the file, worked out by
+    ///   the caller because the "already in place" check needs it too. Numbering
+    ///   applies to the name the file will actually carry, not the one it
+    ///   arrived with.
     private func makeEntry(
         for candidate: FileCandidate,
         rule: TidyRule,
         directory: String,
+        intendedName: String,
         options: TidyOptions,
         inventory: inout DestinationInventory,
-        plannedNames: inout Set<String>,
-        now: Date
+        plannedNames: inout Set<String>
     ) -> PlanEntry {
-        // Rename first: the conflict numbering has to apply to the name the file
-        // will actually carry, not the one it arrived with.
-        let intendedName = rule.renameStyle.newName(for: candidate)
         let taken = inventory.contains(intendedName, in: directory)
         let resolution = taken ? options.defaultConflictResolution : .keepBoth
         // Distinguish the two reasons a name is unavailable: telling the user a
@@ -224,8 +244,13 @@ public struct TidyPlanner: Sendable {
         entriesByRule: [RuleID: [PlanEntry]],
         orderedRules: [TidyRule]
     ) -> [PlanGroup] {
-        orderedRules.compactMap { rule in
-            guard let entries = entriesByRule[rule.id], !entries.isEmpty else { return nil }
+        // The entries are keyed by rule id, so a second rule answering to an id
+        // already grouped would republish that group's entries — and every
+        // operation in them — under a second heading.
+        var grouped: Set<RuleID> = []
+        return orderedRules.compactMap { rule in
+            guard let entries = entriesByRule[rule.id], !entries.isEmpty,
+                  grouped.insert(rule.id).inserted else { return nil }
             return PlanGroup(
                 ruleID: rule.id,
                 title: rule.name,

@@ -78,3 +78,74 @@ struct RuleSetTests {
         #expect(RuleSet().resolutionOrder.count == BuiltInCategories.defaultRules.count)
     }
 }
+
+@Suite("RuleSet — one rule per id")
+struct RuleSetIdentityTests {
+    private func rule(
+        _ id: String,
+        destination: String,
+        enabled: Bool = true
+    ) -> TidyRule {
+        TidyRule(
+            id: RuleID(id),
+            name: destination,
+            destinationSubpath: destination,
+            condition: .pathExtensionIn(["pdf"]),
+            isEnabled: enabled
+        )
+    }
+
+    @Test("Two rules under one id resolve to the higher-priority one")
+    func duplicatesResolveToOne() {
+        let set = RuleSet(
+            custom: [rule("dup", destination: "First"), rule("dup", destination: "Second")],
+            builtIn: []
+        )
+
+        #expect(set.resolutionOrder.count == 1)
+        #expect(set.resolutionOrder.first?.destinationSubpath == "First")
+    }
+
+    @Test("A layer shadows the one below it when both answer to an id")
+    func layersShadowByIdentity() {
+        let set = RuleSet(
+            folderScoped: [rule("dup", destination: "Local")],
+            custom: [rule("dup", destination: "Global")],
+            builtIn: []
+        )
+
+        #expect(set.resolutionOrder.map(\.destinationSubpath) == ["Local"])
+    }
+
+    @Test("A disabled rule does not shadow the enabled one sharing its id")
+    func disabledRulesDoNotShadow() {
+        let set = RuleSet(
+            custom: [
+                rule("dup", destination: "Off", enabled: false),
+                rule("dup", destination: "On")
+            ],
+            builtIn: []
+        )
+
+        #expect(set.resolutionOrder.map(\.destinationSubpath) == ["On"])
+    }
+
+    @Test("A duplicated id is named rather than silently absorbed")
+    func duplicatesAreReported() {
+        let set = RuleSet(
+            folderScoped: [rule("b", destination: "B")],
+            custom: [rule("b", destination: "B again"), rule("a", destination: "A")],
+            builtIn: [rule("a", destination: "A again")]
+        )
+
+        #expect(set.duplicateRuleIDs == [RuleID("a"), RuleID("b")])
+    }
+
+    @Test("A well-formed set has nothing to report")
+    func wellFormedSetIsQuiet() {
+        #expect(RuleSet().duplicateRuleIDs.isEmpty)
+        #expect(
+            RuleSet(custom: [rule("a", destination: "A")], builtIn: []).duplicateRuleIDs.isEmpty
+        )
+    }
+}

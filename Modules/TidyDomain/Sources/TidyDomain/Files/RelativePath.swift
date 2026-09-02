@@ -44,15 +44,34 @@ public enum RelativePath {
     /// outside the folder being tidied.
     ///
     /// Component-based on purpose: a name like "v1.2 Archive" is perfectly fine,
-    /// so only whole "." and ".." components are rejected.
+    /// so only whole "." and ".." components are rejected. Each component is
+    /// trimmed, because "Finance / Invoices" names the same two folders as
+    /// "Finance/Invoices" and nobody typing the first meant the spaces.
     public static func sanitisedDirectory(_ path: String) -> String? {
-        let components = self.components(of: path.trimmingCharacters(in: .whitespacesAndNewlines))
+        let components = trimmedComponents(of: path)
         guard !components.isEmpty,
               !components.contains(".."),
               !components.contains(".") else {
             return nil
         }
         return joining(components)
+    }
+
+    /// The components of a path the app itself composes, trimmed and with the
+    /// traversal components dropped rather than refused.
+    ///
+    /// Lenient where `sanitisedDirectory` is strict, and deliberately so: a
+    /// destination the user names is worth refusing outright, but a path
+    /// assembled from stored settings has to resolve to *something*, and the one
+    /// thing it must never resolve to is a folder outside the one being tidied.
+    public static func sanitisedComponents(_ path: String) -> [String] {
+        trimmedComponents(of: path).filter { $0 != "." && $0 != ".." }
+    }
+
+    private static func trimmedComponents(of path: String) -> [String] {
+        components(of: path)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
     }
 
     /// Whether `path` is `ancestor` itself or sits underneath it.

@@ -41,8 +41,27 @@ public enum RenameStyle: Hashable, Sendable, Codable {
         }
     }
 
+    /// Adds the stamp unless the name already opens with a date of this shape —
+    /// any date, not only today's.
+    ///
+    /// A name that already leads with a date already sorts chronologically,
+    /// which is the whole point of the style, so a second stamp would buy
+    /// nothing and cost the reader ("2026-09-02 2020-01-01 Report.pdf").
+    /// Replacing the date that is there is not this style's business either: it
+    /// is part of the name the file arrived with, and overwriting it would
+    /// change what the name says. `.sortableDate` is the style that promises to
+    /// put the file's own date at the front, and it strips first.
     private static func join(prefix: String, name: String) -> String {
-        name.hasPrefix(prefix) ? name : "\(prefix) \(name)"
+        hasDatePrefix(name) ? name : "\(prefix) \(name)"
+    }
+
+    /// Whether the name opens with a "2026-09-02" run — the shape `stamp`
+    /// writes. Shape only: see `strippingDates` on why that is the trade.
+    private static func hasDatePrefix(_ name: String) -> Bool {
+        name.range(
+            of: "^\\d{4}-\\d{2}-\\d{2}(?!\\d)",
+            options: .regularExpression
+        ) != nil
     }
 
     private static func stamp(_ date: Date, calendar: Calendar) -> String {
@@ -53,6 +72,13 @@ public enum RenameStyle: Hashable, Sendable, Codable {
 
     /// Removes date-like runs and the filler words that surround them, so a name
     /// is not left saying "Screenshot at ." once its date has moved to the front.
+    ///
+    /// Shape-based, and knowingly so: nothing here can tell a date from a serial
+    /// number wearing the same digits, so "Part 12.34.56" loses its number the
+    /// way "Screenshot 10.15.44" loses its time. The trade is worth making for a
+    /// style whose entire purpose is to move a date to the front — a name whose
+    /// digits must survive intact belongs under `.datePrefix`, which adds and
+    /// never removes.
     private static func strippingDates(from name: String) -> String {
         var result = name
 

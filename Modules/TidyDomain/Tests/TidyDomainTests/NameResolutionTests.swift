@@ -72,6 +72,37 @@ struct NameResolverTests {
         #expect(name == "backup.tar 2.gz")
     }
 
+    @Test("Numbering carries on past the four-figure run that used to exhaust it")
+    func longNumberedRun() {
+        let inventory = DestinationInventory(
+            namesByDirectory: ["PDFs": Self.numberedRun(to: 10_000)]
+        )
+
+        let name = NameResolver.availableName(for: "report.pdf", in: "PDFs", inventory: inventory)
+
+        #expect(name == "report 10001.pdf")
+    }
+
+    @Test("The name handed back is never one the destination already holds")
+    func neverHandsBackATakenName() {
+        let inventory = DestinationInventory(
+            namesByDirectory: ["PDFs": Self.numberedRun(to: 10_000)]
+        )
+
+        let name = NameResolver.availableName(for: "report.pdf", in: "PDFs", inventory: inventory)
+
+        // The point of `.keepBoth`: whatever else happens, the name it lands on
+        // cannot be one that would overwrite a file.
+        #expect(!inventory.contains(name, in: "PDFs"))
+    }
+
+    /// "report.pdf" plus "report 2.pdf" … "report N.pdf", with no gaps.
+    private static func numberedRun(to last: Int) -> Set<String> {
+        var names: Set<String> = ["report.pdf"]
+        for suffix in 2 ... last { names.insert("report \(suffix).pdf") }
+        return names
+    }
+
     @Test("Collision detection ignores case")
     func caseInsensitiveCollision() {
         let inventory = DestinationInventory(namesByDirectory: ["PDFs": ["Report.pdf"]])

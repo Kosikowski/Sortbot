@@ -107,6 +107,88 @@ struct TidyScheduleTests {
         #expect(TidySchedule(cadence: .weekly(weekday: 6)).weekday == 6)
     }
 
+    @Test("A time outside the clock is clamped to one that exists")
+    func clampsTimeOfDay() {
+        let tooLate = TidySchedule(hour: 25, minute: 99)
+        #expect(tooLate.hour == 23)
+        #expect(tooLate.minute == 59)
+
+        let tooEarly = TidySchedule(hour: -1, minute: -30)
+        #expect(tooEarly.hour == 0)
+        #expect(tooEarly.minute == 0)
+    }
+
+    @Test("A time assigned after the fact is clamped as well")
+    func clampsOnAssignment() {
+        var schedule = TidySchedule(isEnabled: true, cadence: .daily)
+        schedule.hour = 99
+        schedule.minute = 61
+
+        #expect(schedule.hour == 23)
+        #expect(schedule.minute == 59)
+    }
+
+    @Test("A schedule given an impossible time still comes round")
+    func clampedScheduleStillFires() throws {
+        let schedule = TidySchedule(isEnabled: true, cadence: .daily, hour: 25, minute: 0)
+
+        // Unclamped, no date would ever match these components, and the reminder
+        // would go quiet without anything looking wrong.
+        let next = try #require(
+            schedule.nextFireDate(after: date("2026-09-02T12:00:00+02:00"), calendar: calendar)
+        )
+
+        #expect(calendar.component(.hour, from: next) == 23)
+    }
+
+    @Test("A weekday outside the week is clamped into it")
+    func clampsWeekday() throws {
+        let schedule = TidySchedule(isEnabled: true, cadence: .weekly(weekday: 9), hour: 9, minute: 0)
+
+        #expect(schedule.weekday == 7)
+        #expect(schedule.matchingComponents.weekday == 7)
+
+        let next = try #require(
+            schedule.nextFireDate(after: date("2026-09-02T12:00:00+02:00"), calendar: calendar)
+        )
+        #expect(calendar.component(.weekday, from: next) == 7)
+    }
+
+    @Test("A stored time outside the clock is clamped on the way in")
+    func decodingClampsTime() throws {
+        // Built by encoding a current schedule and editing the fields, so the
+        // fixture cannot drift from the real encoding.
+        let encoded = try JSONEncoder().encode(
+            TidySchedule(isEnabled: true, cadence: .weekly(weekday: 3), hour: 6, minute: 45)
+        )
+        var fields = try #require(
+            try JSONSerialization.jsonObject(with: encoded) as? [String: Any]
+        )
+        fields["hour"] = 30
+        fields["minute"] = -5
+        let stored = try JSONSerialization.data(withJSONObject: fields)
+
+        let schedule = try JSONDecoder().decode(TidySchedule.self, from: stored)
+
+        #expect(schedule.hour == 23)
+        #expect(schedule.minute == 0)
+        #expect(schedule.isEnabled)
+        #expect(schedule.cadence == .weekly(weekday: 3))
+    }
+
+    @Test("A schedule saved before the times were clamped still decodes")
+    func decodesSchedulesSavedEarlier() throws {
+        let legacy = Data(
+            #"{"isEnabled":true,"cadence":{"weekly":{"weekday":3}},"hour":6,"minute":45}"#.utf8
+        )
+
+        let schedule = try JSONDecoder().decode(TidySchedule.self, from: legacy)
+
+        #expect(
+            schedule == TidySchedule(isEnabled: true, cadence: .weekly(weekday: 3), hour: 6, minute: 45)
+        )
+    }
+
     @Test("Schedules round-trip through Codable")
     func codableRoundTrip() throws {
         let schedule = TidySchedule(isEnabled: true, cadence: .weekly(weekday: 3), hour: 6, minute: 45)

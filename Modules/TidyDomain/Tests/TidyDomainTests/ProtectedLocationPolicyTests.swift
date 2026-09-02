@@ -48,6 +48,39 @@ struct ProtectedLocationPolicyTests {
         )
     }
 
+    @Test("The user's own Applications folder is a system location, not a library")
+    func homeApplicationsIsASystemLocation() {
+        // It holds applications, exactly as "/Applications" does. Telling the
+        // user it is their Library would simply be untrue.
+        #expect(policy.rejectionReason(forPath: "/Users/tester/Applications") == .systemLocation)
+        #expect(
+            policy.rejectionReason(forPath: "/Users/tester/Applications/Utilities")
+                == .systemLocation
+        )
+    }
+
+    @Test(
+        "Case does not defeat the guard, because the volume ignores it too",
+        arguments: [
+            ("/system/library", ProtectedLocationReason.systemLocation),
+            ("/LIBRARY/Fonts", .libraryFolder),
+            ("/USERS/TESTER", .homeRoot),
+            ("/Users/Tester/library/Caches", .libraryFolder),
+            ("/users/tester/applications", .systemLocation),
+            ("/Users/tester/TOOL.APP", .insideAPackage),
+            ("/VOLUMES/Backup", .volumeRoot)
+        ]
+    )
+    func comparisonIgnoresCase(path: String, reason: ProtectedLocationReason) {
+        #expect(policy.rejectionReason(forPath: path) == reason)
+    }
+
+    @Test("Case-folding does not turn an ordinary folder into a protected one")
+    func caseFoldingDoesNotOvermatch() {
+        #expect(policy.allows(path: "/Users/tester/librarynotes"))
+        #expect(policy.allows(path: "/Users/tester/APPLICATIONS NOTES"))
+    }
+
     @Test("A similarly named folder is not mistaken for a protected one")
     func prefixMatchingIsComponentWise() {
         #expect(policy.allows(path: "/Users/tester/LibraryNotes"))

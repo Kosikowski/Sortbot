@@ -72,6 +72,13 @@ struct RelativePathSanitisingTests {
         arguments: [
             ("Finance/Invoices", "Finance/Invoices"),
             ("  Finance  ", "Finance"),
+            // Whitespace around a separator belongs to nobody: "Finance /
+            // Invoices" names the same two folders as "Finance/Invoices".
+            ("Finance / Invoices", "Finance/Invoices"),
+            ("Finance/   /Invoices", "Finance/Invoices"),
+            // Trimming must not smuggle traversal past the check.
+            (" .. ", nil),
+            ("Finance/ .. /etc", nil),
             ("/Finance/", "Finance"),
             // A dot inside a name is ordinary; only whole components are refused.
             ("v1.2 Archive", "v1.2 Archive"),
@@ -85,5 +92,23 @@ struct RelativePathSanitisingTests {
     )
     func sanitising(input: String, expected: String?) {
         #expect(RelativePath.sanitisedDirectory(input) == expected)
+    }
+}
+
+@Suite("RelativePath — component sanitising")
+struct RelativePathComponentTests {
+    @Test("Traversal is dropped rather than refused, and whitespace with it")
+    func dropsTraversalAndWhitespace() {
+        #expect(RelativePath.sanitisedComponents("Finance / Invoices") == ["Finance", "Invoices"])
+        #expect(RelativePath.sanitisedComponents("../../etc") == ["etc"])
+        #expect(RelativePath.sanitisedComponents("./Finance") == ["Finance"])
+        #expect(RelativePath.sanitisedComponents("..").isEmpty)
+        #expect(RelativePath.sanitisedComponents("").isEmpty)
+    }
+
+    @Test("A dot inside a name is ordinary, as it is on disk")
+    func keepsDotsInsideNames() {
+        #expect(RelativePath.sanitisedComponents("v1.2 Archive") == ["v1.2 Archive"])
+        #expect(RelativePath.sanitisedComponents(".gitignore") == [".gitignore"])
     }
 }

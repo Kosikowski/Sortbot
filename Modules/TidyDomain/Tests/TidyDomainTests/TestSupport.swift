@@ -11,6 +11,27 @@ enum Fixture {
         now.addingTimeInterval(-Double(days) * 86_400)
     }
 
+    /// An instant named in UTC, for the tests that care which side of midnight
+    /// they are on.
+    static func instant(_ iso8601: String) -> Date {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.date(from: iso8601)!
+    }
+
+    /// A calendar pinned to one zone, so a date-sensitive expectation can be
+    /// written as the exact string a reader in that zone would see.
+    static func calendar(in timeZone: String) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: timeZone)!
+        calendar.locale = Locale(identifier: "en_US_POSIX")
+        return calendar
+    }
+
+    static let utc = calendar(in: "UTC")
+    /// Two hours ahead of UTC in summer: the same instant, a different date.
+    static let warsaw = calendar(in: "Europe/Warsaw")
+
     static func file(
         _ relativePath: String,
         type: FileTypeDescriptor? = nil,

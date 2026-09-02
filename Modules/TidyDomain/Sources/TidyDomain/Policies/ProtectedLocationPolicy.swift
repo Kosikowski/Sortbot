@@ -13,6 +13,10 @@ public enum ProtectedLocationReason: String, Hashable, Sendable, Codable {
 ///
 /// Absolute paths in, verdict out, no file system access — the caller supplies
 /// the home directory, which keeps this pure and testable.
+///
+/// Comparison ignores case, like the volume the paths live on: "/system" opens
+/// the same folder as "/System" on a default macOS install, and a guard that
+/// only recognised one spelling would not be a guard.
 public struct ProtectedLocationPolicy: Sendable {
     private static let protectedPrefixes = [
         "/System",
@@ -28,11 +32,6 @@ public struct ProtectedLocationPolicy: Sendable {
         "/Volumes/com.apple"
     ]
 
-    private static let protectedHomeChildren = [
-        "Library",
-        "Applications"
-    ]
-
     private static let packageExtensions: Set<String> = [
         "app", "bundle", "framework", "photoslibrary", "photolibrary", "musiclibrary",
         "tvlibrary", "rtfd", "logicx", "fcpbundle", "sparsebundle", "aplibrary"
@@ -45,24 +44,32 @@ public struct ProtectedLocationPolicy: Sendable {
     }
 
     public func rejectionReason(forPath path: String) -> ProtectedLocationReason? {
-        let path = Self.normalised(path)
-        let home = Self.normalised(homeDirectoryPath)
+        let path = Self.comparable(path)
+        let home = Self.comparable(homeDirectoryPath)
 
         if path == "/" { return .volumeRoot }
         if path == home { return .homeRoot }
 
         // A bare "/Volumes/Disk" is a volume root; anything deeper is fair game.
         let components = RelativePath.components(of: path)
-        if components.count == 2, components[0] == "Volumes" { return .volumeRoot }
-
-        if Self.protectedPrefixes.contains(where: { isDescendant(path, of: $0) }) {
-            return path.hasPrefix("/Library") ? .libraryFolder : .systemLocation
+        if components.count == 2, components[0] == Self.comparable("Volumes") {
+            return .volumeRoot
         }
 
-        if Self.protectedHomeChildren.contains(where: {
-            isDescendant(path, of: "\(home)/\($0)")
+        if let prefix = Self.protectedPrefixes.first(where: {
+            RelativePath.isDescendant(path, of: Self.comparable($0))
         }) {
+            return prefix == "/Library" ? .libraryFolder : .systemLocation
+        }
+
+        if RelativePath.isDescendant(path, of: homeChild("Library")) {
             return .libraryFolder
+        }
+        // Not a library: "~/Applications" holds applications, exactly as
+        // "/Applications" does, and calling it the Library folder would tell the
+        // user something that is simply not true of the folder they picked.
+        if RelativePath.isDescendant(path, of: homeChild("Applications")) {
+            return .systemLocation
         }
 
         if components.dropLast().contains(where: {
@@ -83,12 +90,14 @@ public struct ProtectedLocationPolicy: Sendable {
         rejectionReason(forPath: path) == nil
     }
 
-    private func isDescendant(_ path: String, of ancestor: String) -> Bool {
-        path == ancestor || path.hasPrefix(ancestor + "/")
+    private func homeChild(_ name: String) -> String {
+        Self.comparable("\(homeDirectoryPath)/\(name)")
     }
 
-    private static func normalised(_ path: String) -> String {
-        guard path.count > 1, path.hasSuffix("/") else { return path }
-        return String(path.dropLast())
+    /// The form every comparison here is made in: no trailing separator, and
+    /// case-folded to match the volume.
+    private static func comparable(_ path: String) -> String {
+        let path = path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+        return path.lowercased()
     }
 }

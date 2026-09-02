@@ -19,10 +19,38 @@ public struct RuleSet: Hashable, Sendable, Codable {
         self.builtIn = builtIn
     }
 
+    /// Every rule, in resolution order and regardless of whether it is enabled.
+    private var layered: [TidyRule] {
+        folderScoped + custom + builtIn
+    }
+
     /// Every enabled rule in resolution order: folder-scoped, then the user's
     /// global rules, then the built-in categories.
+    ///
+    /// One rule per `RuleID`, the highest-priority occurrence winning. The id
+    /// identifies the rule everywhere downstream — a plan groups its entries by
+    /// it — so two rules sharing one would file the same file twice, under two
+    /// headings, and move it twice when the plan ran. Resolving it here makes
+    /// that unrepresentable in a plan; `duplicateRuleIDs` is how a caller learns
+    /// it happened.
     public var resolutionOrder: [TidyRule] {
-        (folderScoped + custom + builtIn).filter(\.isEnabled)
+        var seen: Set<RuleID> = []
+        return layered.filter { $0.isEnabled && seen.insert($0.id).inserted }
+    }
+
+    /// The ids carried by more than one rule, in a stable order.
+    ///
+    /// Empty for a well-formed set. A rule set is assembled from stored layers
+    /// that were written at different times, so this cannot be refused at
+    /// construction — but it is a bug wherever it comes from, and a bug that is
+    /// only ever silently absorbed is one nobody fixes.
+    public var duplicateRuleIDs: [RuleID] {
+        var seen: Set<RuleID> = []
+        var duplicates: Set<RuleID> = []
+        for rule in layered where !seen.insert(rule.id).inserted {
+            duplicates.insert(rule.id)
+        }
+        return duplicates.sorted { $0.rawValue < $1.rawValue }
     }
 
     /// The first rule that claims the candidate, or `nil` when nothing matches

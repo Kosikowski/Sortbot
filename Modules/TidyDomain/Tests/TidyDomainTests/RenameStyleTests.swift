@@ -41,6 +41,37 @@ struct RenameStyleTests {
         #expect(name == "2026-08-29 Report.pdf")
     }
 
+    @Test(
+        "A name that already opens with a date is left to keep it",
+        arguments: [
+            // The file's own date, and somebody else's: neither earns a second
+            // stamp, and neither is overwritten by this style.
+            ("2026-08-29 Report.pdf", "2026-08-29 Report.pdf"),
+            ("2020-01-01 Report.pdf", "2020-01-01 Report.pdf"),
+            // Only the shape this style writes counts as a date prefix.
+            ("20260829 Report.pdf", "2026-08-29 20260829 Report.pdf"),
+            ("2026-08-2900 Report.pdf", "2026-08-29 2026-08-2900 Report.pdf"),
+            ("Report 2020-01-01.pdf", "2026-08-29 Report 2020-01-01.pdf")
+        ]
+    )
+    func doesNotStackDatePrefixes(name: String, expected: String) {
+        #expect(
+            RenameStyle.datePrefix(field: .created).newName(for: file(name), calendar: calendar)
+                == expected
+        )
+    }
+
+    @Test("The sortable style does replace a date already in the name")
+    func sortableDateReplacesAnExistingDate() {
+        // The division of labour between the two styles: `.datePrefix` adds and
+        // never removes, `.sortableDate` promises the file's own date at the
+        // front and strips first to keep that promise.
+        let name = RenameStyle.sortableDate(field: .created)
+            .newName(for: file("2020-01-01 Report.pdf"), calendar: calendar)
+
+        #expect(name == "2026-08-29 Report.pdf")
+    }
+
     @Test("A screenshot's own date is moved to the front rather than repeated")
     func sortableDateRewritesScreenshots() {
         let name = RenameStyle.sortableDate(field: .created)
@@ -153,6 +184,88 @@ struct TidyPlannerRenamingTests {
         #expect(entry.resolvedName.hasSuffix("Report.pdf"))
         #expect(entry.resolvedName != "Report.pdf")
         #expect(entry.wasRenamed)
+    }
+
+    /// A rule that moves nothing and only renames: the destination is where the
+    /// file already is.
+    private func renameInPlaceRule(_ style: RenameStyle) -> TidyRule {
+        TidyRule(
+            id: RuleID("custom.renameinplace"),
+            name: "Renamed",
+            destinationSubpath: "",
+            condition: .pathExtensionIn(["pdf"]),
+            renameStyle: style
+        )
+    }
+
+    private var created: Date { Fixture.instant("2026-08-29T10:40:00Z") }
+
+    private func file(_ path: String) -> FileCandidate {
+        Fixture.file(path, created: created, modified: created)
+    }
+
+    @Test("A rule that renames a file where it stands is not called already in place")
+    func renamesInPlace() throws {
+        let plan = planner.makePlan(
+            candidates: [file("Report.pdf")],
+            rules: RuleSet(custom: [renameInPlaceRule(.datePrefix(field: .created))], builtIn: []),
+            now: Fixture.now,
+            calendar: Fixture.utc
+        )
+
+        let entry = try #require(plan.allEntries.first)
+        #expect(plan.skipped.isEmpty)
+        #expect(entry.destinationDirectory == "")
+        #expect(entry.destinationRelativePath == "2026-08-29 Report.pdf")
+        #expect(plan.operations().map(\.destinationRelativePath) == ["2026-08-29 Report.pdf"])
+    }
+
+    @Test("A rule with nowhere to move a file and no new name for it has nothing to do")
+    func inPlaceWithoutRenamingIsSkipped() {
+        let plan = planner.makePlan(
+            candidates: [file("Report.pdf")],
+            rules: RuleSet(custom: [renameInPlaceRule(.keepOriginal)], builtIn: []),
+            now: Fixture.now,
+            calendar: Fixture.utc
+        )
+
+        #expect(plan.groups.isEmpty)
+        #expect(plan.skipped.map(\.reason) == [.alreadyInPlace])
+    }
+
+    @Test("A file already in its category folder is still renamed when the rule renames")
+    func renamesInsideTheCategoryFolder() throws {
+        var rule = renameInPlaceRule(.datePrefix(field: .created))
+        rule.destinationSubpath = "Filed"
+
+        let plan = planner.makePlan(
+            candidates: [file("Filed/Report.pdf")],
+            rules: RuleSet(custom: [rule], builtIn: []),
+            options: TidyOptions(includesSubfolders: true),
+            now: Fixture.now,
+            calendar: Fixture.utc
+        )
+
+        let entry = try #require(plan.allEntries.first)
+        #expect(entry.destinationDirectory == "Filed")
+        #expect(entry.resolvedName == "2026-08-29 Report.pdf")
+    }
+
+    @Test("A file already carrying the name the rule would give it is left alone")
+    func alreadyRenamedIsSkipped() {
+        var rule = renameInPlaceRule(.datePrefix(field: .created))
+        rule.destinationSubpath = "Filed"
+
+        let plan = planner.makePlan(
+            candidates: [file("Filed/2026-08-29 Report.pdf")],
+            rules: RuleSet(custom: [rule], builtIn: []),
+            options: TidyOptions(includesSubfolders: true),
+            now: Fixture.now,
+            calendar: Fixture.utc
+        )
+
+        #expect(plan.groups.isEmpty)
+        #expect(plan.skipped.map(\.reason) == [.alreadyInPlace])
     }
 
     @Test("Conflict numbering applies to the new name, not the old one")

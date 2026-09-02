@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import TidyDomain
 
@@ -381,5 +382,154 @@ struct TidyPlannerConflictTests {
 
         #expect(result.skipped.map(\.reason) == [.dataless])
         #expect(result.movingCount == 0)
+    }
+}
+
+@Suite("TidyPlanner — one group per rule")
+struct TidyPlannerIdentityTests {
+    private let planner = TidyPlanner()
+
+    private func rule(_ id: String, destination: String) -> TidyRule {
+        TidyRule(
+            id: RuleID(id),
+            name: destination,
+            destinationSubpath: destination,
+            condition: .pathExtensionIn(["pdf"])
+        )
+    }
+
+    @Test("A rule set carrying one id twice cannot file a file twice")
+    func duplicateRuleIDsFileOnce() {
+        let plan = planner.makePlan(
+            candidates: [
+                Fixture.file("invoice.pdf", type: Fixture.UTI.pdf),
+                Fixture.file("receipt.pdf", type: Fixture.UTI.pdf)
+            ],
+            rules: RuleSet(
+                custom: [
+                    rule("custom.dup", destination: "Finance"),
+                    rule("custom.dup", destination: "Legal")
+                ],
+                builtIn: []
+            ),
+            now: Fixture.now
+        )
+
+        #expect(plan.groups.count == 1)
+        #expect(plan.movingCount == 2)
+        #expect(
+            plan.operations().map(\.destinationRelativePath)
+                == ["Finance/invoice.pdf", "Finance/receipt.pdf"]
+        )
+    }
+
+    @Test("A rule answering to a suggestion's id does not republish its group")
+    func suggestionIdentityCollision() {
+        // The stand-in rule for an accepted suggestion is keyed by destination,
+        // so a stored rule can end up sharing its id — and the entries are keyed
+        // by id, so the group must still be published once.
+        let impostor = TidyRule(
+            id: RuleID("suggestion.Finance"),
+            name: "Impostor",
+            destinationSubpath: "Finance",
+            condition: .all([])
+        )
+
+        let plan = planner.makePlan(
+            candidates: [Fixture.file("invoice.pdf", type: Fixture.UTI.pdf)],
+            rules: RuleSet(custom: [impostor], builtIn: []),
+            acceptedSuggestions: ["invoice.pdf": "Finance"],
+            now: Fixture.now
+        )
+
+        #expect(plan.groups.count == 1)
+        #expect(plan.operations().map(\.sourceRelativePath) == ["invoice.pdf"])
+    }
+}
+
+@Suite("TidyPlanner — the calendar it is given")
+struct TidyPlannerCalendarTests {
+    private let planner = TidyPlanner()
+
+    /// Half an hour before midnight UTC on the last day of August — which is
+    /// already September in Warsaw. A plan that consulted the machine's calendar
+    /// would file this file differently on two machines.
+    private let lateOnTheLastOfAugust = Fixture.instant("2026-08-31T23:30:00Z")
+
+    private func rules(
+        _ style: DestinationStyle,
+        renameStyle: RenameStyle = .keepOriginal
+    ) -> RuleSet {
+        RuleSet(
+            custom: [
+                TidyRule(
+                    id: RuleID("custom.archive"),
+                    name: "Archive",
+                    destinationSubpath: "Archive",
+                    condition: .all([]),
+                    renameStyle: renameStyle,
+                    destinationStyle: style
+                )
+            ],
+            builtIn: []
+        )
+    }
+
+    private var candidate: FileCandidate {
+        Fixture.file(
+            "notes.txt",
+            created: lateOnTheLastOfAugust,
+            modified: lateOnTheLastOfAugust
+        )
+    }
+
+    private func directory(in calendar: Calendar) -> String? {
+        planner.makePlan(
+            candidates: [candidate],
+            rules: rules(.dated(field: .modified, granularity: .month)),
+            now: Fixture.now,
+            calendar: calendar
+        )
+        .allEntries.first?.destinationDirectory
+    }
+
+    @Test("A dated destination is dated in the given calendar, not the machine's")
+    func datedDestinationFollowsTheCalendar() {
+        #expect(directory(in: Fixture.utc) == "Archive/2026-08")
+        #expect(directory(in: Fixture.warsaw) == "Archive/2026-09")
+    }
+
+    @Test("A date rename is stamped in the given calendar")
+    func renameFollowsTheCalendar() {
+        func name(in calendar: Calendar) -> String? {
+            planner.makePlan(
+                candidates: [candidate],
+                rules: rules(.fixed, renameStyle: .datePrefix(field: .modified)),
+                now: Fixture.now,
+                calendar: calendar
+            )
+            .allEntries.first?.resolvedName
+        }
+
+        #expect(name(in: Fixture.utc) == "2026-08-31 notes.txt")
+        #expect(name(in: Fixture.warsaw) == "2026-09-01 notes.txt")
+    }
+
+    @Test("The directories to inventory are dated in that same calendar")
+    func inventoriedDirectoriesFollowTheCalendar() {
+        func directories(in calendar: Calendar) -> [String] {
+            planner.destinationDirectories(
+                candidates: [candidate],
+                rules: rules(.dated(field: .modified, granularity: .month)),
+                now: Fixture.now,
+                calendar: calendar
+            )
+        }
+
+        // The two passes must agree: a directory the inventory missed is a
+        // collision nobody sees until the move fails.
+        #expect(directories(in: Fixture.utc) == ["Archive/2026-08"])
+        #expect(directories(in: Fixture.warsaw) == ["Archive/2026-09"])
+        #expect(directories(in: Fixture.utc) == [directory(in: Fixture.utc)])
     }
 }
