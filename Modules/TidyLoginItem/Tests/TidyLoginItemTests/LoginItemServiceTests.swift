@@ -26,11 +26,11 @@ struct LoginItemServiceTests {
     }
 
     @Test("Enabling registers and reports the achieved status")
-    func enableRegisters() {
+    func enableRegisters() async {
         let backend = RecordingBackend(initial: .notRegistered)
         let service = LoginItemService(backend: backend)
 
-        let achieved = service.setEnabled(true)
+        let achieved = await service.setEnabled(true)
 
         #expect(backend.registerCount == 1)
         #expect(achieved == .enabled)
@@ -39,44 +39,45 @@ struct LoginItemServiceTests {
     }
 
     @Test("Disabling unregisters")
-    func disableUnregisters() {
+    func disableUnregisters() async {
         let backend = RecordingBackend(initial: .enabled)
         let service = LoginItemService(backend: backend)
 
-        let achieved = service.setEnabled(false)
+        let achieved = await service.setEnabled(false)
 
         #expect(backend.unregisterCount == 1)
         #expect(achieved == .notRegistered)
+        #expect(service.status == .notRegistered)
     }
 
     @Test("Enabling an already-enabled item does not register twice")
-    func enableIsIdempotent() {
+    func enableIsIdempotent() async {
         let backend = RecordingBackend(initial: .enabled)
         let service = LoginItemService(backend: backend)
 
-        service.setEnabled(true)
+        await service.setEnabled(true)
 
         #expect(backend.registerCount == 0)
         #expect(service.status == .enabled)
     }
 
     @Test("Disabling an unregistered item does nothing")
-    func disableIsIdempotent() {
+    func disableIsIdempotent() async {
         let backend = RecordingBackend(initial: .notRegistered)
         let service = LoginItemService(backend: backend)
 
-        service.setEnabled(false)
+        await service.setEnabled(false)
 
         #expect(backend.unregisterCount == 0)
     }
 
     @Test("An item awaiting approval is reported as such, never as plain 'off'")
-    func requiresApprovalIsVisible() {
+    func requiresApprovalIsVisible() async {
         let backend = RecordingBackend(initial: .notRegistered)
         backend.statusAfterRegister = .requiresApproval
         let service = LoginItemService(backend: backend)
 
-        let achieved = service.setEnabled(true)
+        let achieved = await service.setEnabled(true)
 
         #expect(achieved == .requiresApproval)
         #expect(!achieved.isOn)
@@ -84,7 +85,7 @@ struct LoginItemServiceTests {
     }
 
     @Test("A registration failure is captured rather than thrown, and status stays truthful")
-    func registerFailureIsCaptured() {
+    func registerFailureIsCaptured() async {
         let backend = RecordingBackend(initial: .notRegistered)
         backend.nextRegisterError = NSError(
             domain: "Test",
@@ -93,7 +94,7 @@ struct LoginItemServiceTests {
         )
         let service = LoginItemService(backend: backend)
 
-        let achieved = service.setEnabled(true)
+        let achieved = await service.setEnabled(true)
 
         #expect(service.lastError == "registration refused")
         #expect(achieved == .notRegistered)
@@ -101,14 +102,14 @@ struct LoginItemServiceTests {
     }
 
     @Test("A later success clears the previous error")
-    func successClearsError() {
+    func successClearsError() async {
         let backend = RecordingBackend(initial: .notRegistered)
         backend.nextRegisterError = NSError(domain: "Test", code: 1)
         let service = LoginItemService(backend: backend)
-        service.setEnabled(true)
+        await service.setEnabled(true)
         #expect(service.lastError != nil)
 
-        service.setEnabled(true)
+        await service.setEnabled(true)
 
         #expect(service.lastError == nil)
         #expect(service.status == .enabled)
@@ -136,6 +137,58 @@ struct LoginItemServiceTests {
         await service.refreshOffMain()
 
         #expect(service.status == .enabled)
+    }
+
+    @Test("Writing the setting never blocks the main thread")
+    func setEnabledStaysOffTheMainThread() async {
+        let backend = RecordingBackend(initial: .notRegistered)
+        let service = LoginItemService(backend: backend)
+
+        await service.setEnabled(true)
+
+        // The launchd round-trips are the 50–200 ms the Settings window cannot
+        // afford to spend on its own thread.
+        #expect(!backend.sawMainThread)
+        #expect(service.status == .enabled)
+    }
+
+    @Test("A write costs one status read, the write, and one read back")
+    func writeCostsOneRoundTripEach() async {
+        let backend = RecordingBackend(initial: .notRegistered)
+        let service = LoginItemService(backend: backend)
+
+        await service.setEnabled(true)
+
+        #expect(backend.registerCount == 1)
+        #expect(backend.statusReads == 2)
+    }
+
+    @Test("Asking for what is already so costs a single read and no write")
+    func idempotentWriteCostsOneRoundTrip() async {
+        let backend = RecordingBackend(initial: .enabled)
+        let service = LoginItemService(backend: backend)
+
+        await service.setEnabled(true)
+
+        #expect(backend.registerCount == 0)
+        #expect(backend.statusReads == 1)
+    }
+
+    @Test("Two quick flips of the toggle queue up rather than racing launchd")
+    func writesDoNotOverlap() async {
+        let backend = SlowBackend()
+        let service = LoginItemService(backend: backend)
+
+        // Both issued before either can finish, which is what a person pressing
+        // the switch twice does.
+        async let first = service.setEnabled(true)
+        async let second = service.setEnabled(false)
+        _ = await (first, second)
+
+        #expect(backend.maximumInFlight == 1)
+        // The switch shows what the system actually ended up doing, rather than
+        // whichever of the two calls happened to answer last.
+        #expect(service.status == backend.settledStatus)
     }
 
     @Test(
@@ -170,6 +223,9 @@ private final class RecordingBackend: LoginItemBackend, @unchecked Sendable {
     private(set) var registerCount = 0
     private(set) var unregisterCount = 0
     private(set) var statusReads = 0
+    /// Whether any call so far arrived on the main thread — where a real one
+    /// would stall the window for as long as launchd takes to answer.
+    private(set) var sawMainThread = false
 
     /// Overrides the status entirely — stands in for the user changing it in
     /// System Settings while the app was in the background.
@@ -186,6 +242,7 @@ private final class RecordingBackend: LoginItemBackend, @unchecked Sendable {
     var currentStatus: LoginItemStatus {
         lock.withLock {
             statusReads += 1
+            noteThread()
             return simulatedStatus ?? status
         }
     }
@@ -193,6 +250,7 @@ private final class RecordingBackend: LoginItemBackend, @unchecked Sendable {
     func register() throws {
         try lock.withLock {
             registerCount += 1
+            noteThread()
             if let error = nextRegisterError {
                 nextRegisterError = nil
                 throw error
@@ -204,7 +262,47 @@ private final class RecordingBackend: LoginItemBackend, @unchecked Sendable {
     func unregister() throws {
         lock.withLock {
             unregisterCount += 1
+            noteThread()
             status = .notRegistered
         }
+    }
+
+    private func noteThread() {
+        if Thread.isMainThread { sawMainThread = true }
+    }
+}
+
+/// Takes long enough over each call for two overlapping writes to be visible,
+/// which is how a real ServiceManagement call behaves and why they are not run
+/// on the main actor.
+private final class SlowBackend: LoginItemBackend, @unchecked Sendable {
+    private let lock = NSLock()
+    private var status: LoginItemStatus = .notRegistered
+    private var inFlight = 0
+    private(set) var maximumInFlight = 0
+
+    /// The status the backend was left in, whichever write got there last.
+    var settledStatus: LoginItemStatus { lock.withLock { status } }
+
+    var currentStatus: LoginItemStatus {
+        work { $0 }
+    }
+
+    func register() throws {
+        work { $0 = .enabled }
+    }
+
+    func unregister() throws {
+        work { $0 = .notRegistered }
+    }
+
+    private func work<T>(_ body: (inout LoginItemStatus) -> T) -> T {
+        lock.withLock {
+            inFlight += 1
+            maximumInFlight = max(maximumInFlight, inFlight)
+        }
+        Thread.sleep(forTimeInterval: 0.02)
+        defer { lock.withLock { inFlight -= 1 } }
+        return lock.withLock { body(&status) }
     }
 }

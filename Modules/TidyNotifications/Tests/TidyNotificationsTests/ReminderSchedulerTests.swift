@@ -1,7 +1,13 @@
 import Foundation
 import Testing
 import TidyDomain
+import UserNotifications
 @testable import TidyNotifications
+
+/// Stands in for whatever the notification centre says no with.
+private enum CentreRefusal: Error {
+    case refused
+}
 
 private actor BackendSpy: ReminderBackend {
     var authorization: ReminderAuthorization
@@ -10,6 +16,9 @@ private actor BackendSpy: ReminderBackend {
     private(set) var cancelCount = 0
     /// What answering the permission prompt yields.
     var grantOnRequest: ReminderAuthorization = .allowed
+    /// Folders the centre refuses to file, so a partial result has something to
+    /// be partial about.
+    private var refusedFolders: Set<String> = []
 
     init(authorization: ReminderAuthorization = .notDetermined) {
         self.authorization = authorization
@@ -23,8 +32,14 @@ private actor BackendSpy: ReminderBackend {
         return authorization
     }
 
-    func replaceScheduled(_ reminders: [Reminder]) async {
+    func replaceScheduled(_ reminders: [Reminder]) async -> ReminderSchedulingOutcome {
         scheduled.append(reminders)
+        return ReminderSchedulingOutcome(
+            scheduled: reminders.filter { !refusedFolders.contains($0.folderName) },
+            unscheduled: reminders
+                .filter { refusedFolders.contains($0.folderName) }
+                .map { UnscheduledReminder(reminder: $0, reason: .refused(CentreRefusal.refused)) }
+        )
     }
 
     func cancelAll() async {
@@ -32,13 +47,21 @@ private actor BackendSpy: ReminderBackend {
     }
 
     func setGrant(_ value: ReminderAuthorization) { grantOnRequest = value }
+    /// Stands in for the user changing their mind in System Settings.
+    func setAuthorization(_ value: ReminderAuthorization) { authorization = value }
+    func setRefusedFolders(_ names: Set<String>) { refusedFolders = names }
 }
 
-private func reminder(_ name: String, enabled: Bool = true) -> Reminder {
+private func reminder(
+    _ name: String,
+    enabled: Bool = true,
+    hour: Int = 17,
+    minute: Int = 0
+) -> Reminder {
     Reminder(
         folderID: FolderID(),
         folderName: name,
-        schedule: TidySchedule(isEnabled: enabled, cadence: .daily, hour: 17, minute: 0)
+        schedule: TidySchedule(isEnabled: enabled, cadence: .daily, hour: hour, minute: minute)
     )
 }
 
@@ -60,24 +83,101 @@ struct ReminderSchedulerTests {
         let backend = BackendSpy()
         let scheduler = ReminderScheduler(backend: backend)
 
-        await scheduler.apply([reminder("Downloads")])
+        let outcome = await scheduler.apply([reminder("Downloads")])
 
         #expect(await backend.requestCount == 1)
         #expect(await backend.scheduled.count == 1)
         #expect(await backend.scheduled.first?.map(\.folderName) == ["Downloads"])
+        #expect(outcome.isComplete)
+        #expect(outcome.scheduled.map(\.folderName) == ["Downloads"])
     }
 
     @Test("A refused prompt registers nothing and says why")
-    func refusedPermission() async {
+    func refusedPermission() async throws {
         let backend = BackendSpy()
         await backend.setGrant(.denied)
         let scheduler = ReminderScheduler(backend: backend)
 
-        await scheduler.apply([reminder("Downloads")])
+        let outcome = await scheduler.apply([reminder("Downloads")])
 
         #expect(await backend.scheduled.isEmpty)
         #expect(await scheduler.currentAuthorization() == .denied)
         #expect(ReminderAuthorization.denied.remediation?.contains("System Settings") == true)
+        #expect(!outcome.isComplete)
+        guard case .notPermitted(.denied) = try #require(outcome.unscheduled.first).reason else {
+            Issue.record("a reminder left out for want of permission should say so")
+            return
+        }
+    }
+
+    @Test("Permission taken away in System Settings is noticed on the next apply")
+    func revocationIsNoticedWhenScheduling() async throws {
+        let backend = BackendSpy(authorization: .allowed)
+        let scheduler = ReminderScheduler(backend: backend)
+        await scheduler.apply([reminder("Downloads")])
+        #expect(await backend.scheduled.count == 1)
+
+        // Switched off in System Settings, which announces itself to nobody.
+        await backend.setAuthorization(.denied)
+        let outcome = await scheduler.apply([reminder("Downloads")])
+
+        // Nothing new registered, and the caller is told rather than left to
+        // believe the reminder is still set.
+        #expect(await backend.scheduled.count == 1)
+        #expect(await scheduler.currentAuthorization() == .denied)
+        #expect(outcome.scheduled.isEmpty)
+        guard case .notPermitted(.denied) = try #require(outcome.unscheduled.first).reason else {
+            Issue.record("a revoked permission should be reported as such")
+            return
+        }
+    }
+
+    @Test("A reminder the system refuses is reported, never silently dropped")
+    func refusalIsReported() async throws {
+        let backend = BackendSpy(authorization: .allowed)
+        await backend.setRefusedFolders(["Desktop"])
+        let scheduler = ReminderScheduler(backend: backend)
+
+        let outcome = await scheduler.apply([reminder("Downloads"), reminder("Desktop")])
+
+        #expect(outcome.scheduled.map(\.folderName) == ["Downloads"])
+        #expect(!outcome.isComplete)
+        let left = try #require(outcome.unscheduled.first)
+        #expect(left.reminder.folderName == "Desktop")
+        guard case .refused = left.reason else {
+            Issue.record("a refused reminder should carry the refusal")
+            return
+        }
+    }
+
+    @Test("More reminders than the system will hold: the soonest ones win")
+    func capsAtTheSchedulingBudget() async throws {
+        let backend = BackendSpy(authorization: .allowed)
+        let scheduler = ReminderScheduler(backend: backend)
+        let morning = try #require(
+            Calendar.current.date(bySettingHour: 8, minute: 0, second: 0, of: Date())
+        )
+        // One a minute from 09:00, and one an hour later that cannot fit.
+        let soon = (0 ..< ReminderScheduler.schedulingBudget).map {
+            reminder("Folder \($0)", hour: 9, minute: $0)
+        }
+        let latest = reminder("Latest", hour: 10, minute: 0)
+
+        let outcome = await scheduler.apply(soon.shuffled() + [latest], now: morning)
+
+        #expect(await backend.scheduled.first?.count == ReminderScheduler.schedulingBudget)
+        #expect(outcome.scheduled.count == ReminderScheduler.schedulingBudget)
+        #expect(!outcome.scheduled.contains { $0.folderName == "Latest" })
+        #expect(outcome.unscheduled.map(\.reminder.folderName) == ["Latest"])
+        guard case .overBudget = try #require(outcome.unscheduled.first).reason else {
+            Issue.record("the reminder left out should say the budget is why")
+            return
+        }
+    }
+
+    @Test("The budget stays clear of the 64 pending requests the system allows")
+    func budgetIsUnderTheSystemLimit() {
+        #expect(ReminderScheduler.schedulingBudget < 64)
     }
 
     @Test("Reminders that are switched off are not registered")
@@ -86,10 +186,12 @@ struct ReminderSchedulerTests {
         let scheduler = ReminderScheduler(backend: backend)
         await scheduler.refreshAuthorization()
 
-        await scheduler.apply([reminder("Downloads", enabled: false)])
+        let outcome = await scheduler.apply([reminder("Downloads", enabled: false)])
 
         #expect(await backend.scheduled.isEmpty)
         #expect(await backend.cancelCount == 1)
+        // Nothing was wanted, so nothing is missing.
+        #expect(outcome.isComplete)
     }
 
     @Test("Turning the last reminder off clears what was registered")
@@ -141,5 +243,58 @@ struct ReminderSchedulerTests {
         await scheduler.cancelAll()
 
         #expect(await backend.cancelCount == 1)
+    }
+}
+
+@Suite("What the notification centre is actually given")
+struct UserNotificationBackendTests {
+    @Test("The app recognises its own notifications, and only its own")
+    func recognisesItsOwnNotifications() {
+        let due = reminder("Downloads")
+
+        // The name a reminder is filed under and the name clearing looks it up
+        // by have to agree; this is the one place that can be checked.
+        #expect(Reminder.isOurs(due.requestIdentifier))
+        #expect(due.requestIdentifier.hasPrefix(Reminder.identifierPrefix))
+        #expect(!Reminder.isOurs("com.apple.reminders.something-else"))
+        #expect(!Reminder.isOurs(""))
+    }
+
+    @Test("A reminder is filed under its folder's own identifier")
+    func requestIsFiledUnderTheFolder() throws {
+        let due = reminder("Downloads")
+
+        let request = UserNotificationBackend.request(for: due)
+
+        #expect(request.identifier == due.requestIdentifier)
+        #expect(
+            request.content.userInfo[UserNotificationBackend.folderIdentifierKey] as? String
+                == due.folderID.rawValue.uuidString
+        )
+    }
+
+    @Test("The reminder makes a sound, since a silent reminder reminds nobody")
+    func requestMakesASound() {
+        // The authorisation request asks for sound; a notification that never
+        // sets one asks the user to grant something the app then never uses.
+        #expect(UserNotificationBackend.request(for: reminder("Downloads")).content.sound == .default)
+    }
+
+    @Test("The reminder says which folder, and what has not happened")
+    func requestCarriesTheWording() {
+        let content = UserNotificationBackend.request(for: reminder("Downloads")).content
+
+        #expect(content.title == "Downloads could use a tidy")
+        #expect(content.body.contains("Nothing has been moved"))
+    }
+
+    @Test("The trigger repeats at the time the schedule asks for")
+    func requestRepeatsOnSchedule() throws {
+        let request = UserNotificationBackend.request(for: reminder("Downloads", hour: 9, minute: 30))
+
+        let trigger = try #require(request.trigger as? UNCalendarNotificationTrigger)
+        #expect(trigger.repeats)
+        #expect(trigger.dateComponents.hour == 9)
+        #expect(trigger.dateComponents.minute == 30)
     }
 }

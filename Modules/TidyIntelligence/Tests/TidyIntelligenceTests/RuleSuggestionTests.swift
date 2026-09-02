@@ -85,6 +85,17 @@ struct RuleSuggestionTests {
     func emptyCodeReads() {
         #expect(!IntelligenceAvailability.languageName("").isEmpty)
     }
+
+    @Test("A language with no name is described in the reader's own language")
+    func emptyCodeIsTranslated() {
+        // The branch only runs for a genuinely empty code, so a stand-in like
+        // "this language" put in place of a missing one would step over it and
+        // land an English phrase inside a translated sentence.
+        #expect(IntelligenceAvailability.languageName("") == "this language")
+
+        let explanation = IntelligenceAvailability.languageNotSupported(languageCode: "").explanation
+        #expect(explanation?.contains("this language") == true)
+    }
 }
 
 @Suite("FoundationModelsRuleSuggester")
@@ -116,6 +127,45 @@ struct FoundationModelsRuleSuggesterTests {
         await #expect(throws: RuleSuggestionError.notUnderstood) {
             try await suggester.suggestRule(describedBy: "   ")
         }
+    }
+
+    @Test("A locale with no language of its own is described in words, not by code")
+    func unnamedLanguageIsDescribed() {
+        let suggester = FoundationModelsRuleSuggester(locale: Locale(identifier: ""))
+
+        guard case let .languageNotSupported(code) = suggester.availability else {
+            // The model is unavailable on this machine for a more basic reason,
+            // which is reported first and leaves this case unreachable.
+            #expect(!suggester.availability.isAvailable)
+            return
+        }
+
+        #expect(code.isEmpty)
+        #expect(suggester.availability.explanation?.contains("this language") == true)
+    }
+
+    @Test("A description longer than the model can usefully read is cut, not refused")
+    func capsALongDescription() throws {
+        let rambling = String(repeating: "put invoices in Finance, ", count: 200)
+
+        let prompt = try #require(FoundationModelsRuleSuggester.promptText(from: rambling))
+
+        #expect(prompt.count == FoundationModelsRuleSuggester.usefulDescriptionLength)
+        #expect(rambling.hasPrefix(prompt))
+    }
+
+    @Test("A description short enough to read is passed on as the person wrote it")
+    func keepsAShortDescription() {
+        #expect(
+            FoundationModelsRuleSuggester.promptText(from: "  invoices to Finance  ")
+                == "invoices to Finance"
+        )
+    }
+
+    @Test("A description with nothing in it never reaches the model")
+    func blankDescriptionHasNothingToSend() {
+        #expect(FoundationModelsRuleSuggester.promptText(from: "   \n\t ") == nil)
+        #expect(FoundationModelsRuleSuggester.promptText(from: "") == nil)
     }
 
     @Test("The kinds offered to the model are the ones the editor can show")

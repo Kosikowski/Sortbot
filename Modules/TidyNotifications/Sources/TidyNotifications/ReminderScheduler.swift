@@ -22,6 +22,15 @@ public enum ReminderAuthorization: Hashable, Sendable {
 
 /// One folder's reminder.
 public struct Reminder: Hashable, Sendable {
+    /// Every request the app files is named with this in front, so it can find
+    /// its own among whatever else the notification centre is holding — and so
+    /// clearing them cannot reach a notification that belongs to somebody else.
+    ///
+    /// Shared rather than written out at each end: the name a reminder is filed
+    /// under and the name it is looked up by have to be the same string, and two
+    /// copies of a literal is how they stop being.
+    static let identifierPrefix = "tidyfolder.reminder."
+
     public let folderID: FolderID
     public let folderName: String
     public let schedule: TidySchedule
@@ -35,7 +44,12 @@ public struct Reminder: Hashable, Sendable {
     /// The identifier the system request is filed under, so re-registering
     /// replaces a folder's reminder rather than stacking another one.
     public var requestIdentifier: String {
-        "tidyfolder.reminder.\(folderID.rawValue.uuidString)"
+        "\(Self.identifierPrefix)\(folderID.rawValue.uuidString)"
+    }
+
+    /// Whether a notification the system is holding is one of this app's.
+    static func isOurs(_ requestIdentifier: String) -> Bool {
+        requestIdentifier.hasPrefix(identifierPrefix)
     }
 
     public var title: String {
@@ -49,17 +63,76 @@ public struct Reminder: Hashable, Sendable {
     }
 }
 
+/// A reminder the user asked for that is not registered, and why.
+///
+/// Carried back rather than dropped: a reminder that never fires looks exactly
+/// like one that was never wanted, and only the caller is in a position to tell
+/// the user which of the two happened.
+public struct UnscheduledReminder: Sendable {
+    public enum Reason: Sendable {
+        /// The app may not post notifications at all.
+        case notPermitted(ReminderAuthorization)
+        /// Left out to stay inside the system's budget for pending requests.
+        case overBudget
+        /// The notification centre refused this one request.
+        case refused(any Error)
+    }
+
+    public let reminder: Reminder
+    public let reason: Reason
+
+    public init(reminder: Reminder, reason: Reason) {
+        self.reminder = reminder
+        self.reason = reason
+    }
+}
+
+/// What a scheduling attempt actually achieved.
+///
+/// Returned rather than thrown: one refused reminder says nothing about the
+/// others, and a caller that cannot tell all of them from most of them has no
+/// way to be honest with the person who asked for them.
+public struct ReminderSchedulingOutcome: Sendable {
+    /// The reminders now registered with the system.
+    public let scheduled: [Reminder]
+    /// Everything the user wanted that is not registered.
+    public let unscheduled: [UnscheduledReminder]
+
+    /// Whether every wanted reminder is registered.
+    public var isComplete: Bool { unscheduled.isEmpty }
+
+    public init(scheduled: [Reminder] = [], unscheduled: [UnscheduledReminder] = []) {
+        self.scheduled = scheduled
+        self.unscheduled = unscheduled
+    }
+}
+
 /// The system boundary, so the scheduling rules can be tested without asking a
 /// real notification centre for permission.
 public protocol ReminderBackend: Sendable {
     func currentAuthorization() async -> ReminderAuthorization
     func requestAuthorization() async -> ReminderAuthorization
-    func replaceScheduled(_ reminders: [Reminder]) async
+    /// Registers exactly these, replacing whatever was registered before, and
+    /// reports which of them the system actually took.
+    ///
+    /// Given no more than `ReminderScheduler.schedulingBudget` of them: keeping
+    /// inside the system's limit is the scheduler's job, since it is the one
+    /// that knows which reminders come round soonest.
+    func replaceScheduled(_ reminders: [Reminder]) async -> ReminderSchedulingOutcome
     func cancelAll() async
 }
 
 /// Keeps the system's scheduled reminders in step with the user's settings.
 public actor ReminderScheduler {
+    /// The most reminders one `apply` will register.
+    ///
+    /// `UNUserNotificationCenter` holds 64 pending requests per app and drops
+    /// everything past that without saying so. Stopping short of the limit keeps
+    /// the app on the right side of it and leaves room for anything else it may
+    /// come to file. Someone watching more folders than this keeps the reminders
+    /// that come round soonest; the outcome names the ones left out.
+    public static let schedulingBudget = 60
+
     private let backend: any ReminderBackend
     private var authorization: ReminderAuthorization = .notDetermined
 
@@ -87,30 +160,63 @@ public actor ReminderScheduler {
     }
 
     /// Registers exactly the reminders that are switched on, replacing whatever
-    /// was registered before.
-    public func apply(_ reminders: [Reminder]) async {
+    /// was registered before, and reports what was achieved.
+    @discardableResult
+    public func apply(_ reminders: [Reminder]) async -> ReminderSchedulingOutcome {
+        await apply(reminders, now: .now)
+    }
+
+    /// Takes the moment to measure "soonest" from, so the ordering the budget
+    /// depends on can be tested rather than left to whenever the suite runs.
+    @discardableResult
+    func apply(_ reminders: [Reminder], now: Date) async -> ReminderSchedulingOutcome {
         let wanted = reminders.filter(\.schedule.isEnabled)
 
         guard !wanted.isEmpty else {
             await backend.cancelAll()
-            return
+            return ReminderSchedulingOutcome()
         }
 
-        if authorization == .notDetermined {
-            await requestAuthorizationIfNeeded()
-        }
+        // Asked afresh every time rather than trusted from last time: permission
+        // withdrawn in System Settings is announced to nobody, and scheduling
+        // against a stale "allowed" fails one request at a time down at the
+        // system boundary, where nothing can say so.
+        await requestAuthorizationIfNeeded()
 
         guard authorization.canRemind else {
             // Without permission there is nothing to register; the settings
             // window reports why rather than leaving a switch that does nothing.
             await backend.cancelAll()
-            return
+            return ReminderSchedulingOutcome(
+                unscheduled: wanted.map {
+                    UnscheduledReminder(reminder: $0, reason: .notPermitted(authorization))
+                }
+            )
         }
 
-        await backend.replaceScheduled(wanted)
+        let ordered = Self.soonestFirst(wanted, from: now)
+        let outcome = await backend.replaceScheduled(Array(ordered.prefix(Self.schedulingBudget)))
+        let overBudget = ordered
+            .dropFirst(Self.schedulingBudget)
+            .map { UnscheduledReminder(reminder: $0, reason: .overBudget) }
+
+        return ReminderSchedulingOutcome(
+            scheduled: outcome.scheduled,
+            unscheduled: outcome.unscheduled + overBudget
+        )
     }
 
     public func cancelAll() async {
         await backend.cancelAll()
+    }
+
+    /// Ordered by when each next comes round, so a budget that cannot hold them
+    /// all keeps the reminders the user is due to see first. Ties break on the
+    /// identifier, so the same set of folders always registers the same way.
+    static func soonestFirst(_ reminders: [Reminder], from now: Date) -> [Reminder] {
+        reminders
+            .map { ($0, $0.schedule.nextFireDate(after: now) ?? .distantFuture) }
+            .sorted { ($0.1, $0.0.requestIdentifier) < ($1.1, $1.0.requestIdentifier) }
+            .map(\.0)
     }
 }

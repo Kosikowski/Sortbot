@@ -11,40 +11,24 @@ public struct FoundationModelsFileCategoriser: FileCategorising {
     /// announces itself in the first few lines.
     public let usefulTextLength = 1200
 
-    private let locale: Locale
     /// A ceiling on how many files one preview will ask about, so a folder of a
     /// thousand strays cannot turn a preview into a several-minute wait.
     private let fileLimit: Int
+    private let reader: any DocumentCategoryReading
 
     public init(locale: Locale = .current, fileLimit: Int = 20) {
-        self.locale = locale
+        self.init(reader: OnDeviceCategoryReader(locale: locale), fileLimit: fileLimit)
+    }
+
+    /// Takes the model as a seam, so everything around it — the file limit, the
+    /// cancellation check, what an unrecognised answer comes to — can be tested
+    /// on a machine where the model is unavailable, which is most of them.
+    init(reader: any DocumentCategoryReading, fileLimit: Int = 20) {
+        self.reader = reader
         self.fileLimit = fileLimit
     }
 
-    public var availability: IntelligenceAvailability {
-        let model = SystemLanguageModel.default
-
-        switch model.availability {
-        case .available:
-            break
-        case let .unavailable(reason):
-            return switch reason {
-            case .deviceNotEligible: .deviceNotEligible
-            case .appleIntelligenceNotEnabled: .notEnabled
-            case .modelNotReady: .modelNotReady
-            @unknown default: .unknown
-            }
-        @unknown default:
-            return .unknown
-        }
-
-        guard model.supportsLocale(locale) else {
-            return .languageNotSupported(
-                languageCode: locale.language.languageCode?.identifier ?? "this language"
-            )
-        }
-        return .available
-    }
+    public var availability: IntelligenceAvailability { reader.availability }
 
     public func suggestCategories(for files: [FileSummary]) async -> [CategorySuggestion] {
         guard availability.isAvailable else { return [] }
@@ -62,20 +46,18 @@ public struct FoundationModelsFileCategoriser: FileCategorising {
     }
 
     private func suggestCategory(for file: FileSummary) async -> CategorySuggestion? {
-        let session = LanguageModelSession(instructions: Self.instructions)
-        guard let reading = try? await session.respond(
-            to: prompt(for: file),
-            generating: DraftCategory.self
-        ).content else {
-            // A file the model could not read is left alone. There is no useful
-            // difference here between "no opinion" and "went wrong": both mean
-            // the preview shows the file with nothing added.
+        // A file the model could not read is left alone. There is no useful
+        // difference here between "no opinion" and "went wrong": both mean the
+        // preview shows the file with nothing added.
+        guard let reading = await reader.readCategoryName(for: prompt(for: file)) else {
             return nil
         }
 
         return CategorySuggestion(
             relativePath: file.relativePath,
-            category: DocumentCategory(rawValue: reading.category.rawValue) ?? .unknown
+            // A name this app has no category for says nothing, exactly as a
+            // model that declined to answer says nothing.
+            category: DocumentCategory(rawValue: reading) ?? .unknown
         )
     }
 
@@ -86,6 +68,44 @@ public struct FoundationModelsFileCategoriser: FileCategorising {
             prompt += "\n\nText in the file:\n\(String(text.prefix(usefulTextLength)))"
         }
         return prompt
+    }
+}
+
+/// The model, reduced to the two things categorising asks of it.
+///
+/// Internal: the app always gets the real one. It exists so the loop around the
+/// model can be tested, since the model itself cannot be.
+protocol DocumentCategoryReading: Sendable {
+    var availability: IntelligenceAvailability { get }
+    /// The name of the kind the model read, or `nil` when it had nothing to say.
+    func readCategoryName(for prompt: String) async -> String?
+}
+
+/// The real model.
+struct OnDeviceCategoryReader: DocumentCategoryReading {
+    let locale: Locale
+
+    var availability: IntelligenceAvailability { ModelAvailability.current(in: locale) }
+
+    func readCategoryName(for prompt: String) async -> String? {
+        let session = LanguageModelSession(instructions: Self.instructions)
+        do {
+            return try await session
+                .respond(to: prompt, generating: DraftCategory.self)
+                .content
+                .category
+                .rawValue
+        } catch {
+            // Silence is the right answer for the person — the preview simply
+            // shows the file with nothing added — but a model that declines
+            // every file should leave a trail rather than look like a folder
+            // nobody had an opinion about.
+            let failure = error as NSError
+            IntelligenceLog.model.debug(
+                "The model gave no reading: \(failure.domain, privacy: .public) \(failure.code)"
+            )
+            return nil
+        }
     }
 
     /// "Unknown is a real answer" earns its place: without it the model files

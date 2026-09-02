@@ -10,6 +10,14 @@ public struct FoundationModelsRuleSuggester: RuleSuggesting {
     /// The kinds the editor offers, so a suggestion can always be shown in it.
     static let offeredKinds = ["image", "video", "audio", "pdf", "text", "archive"]
 
+    /// The most of a description the model is asked to read.
+    ///
+    /// Someone who pastes half a document still means the sentence they started
+    /// with, and the model's context is finite: spending it on the rest makes
+    /// the rule worse rather than better. Cut rather than refused, because a
+    /// long description is a person being thorough, not a mistake.
+    public static let usefulDescriptionLength = 500
+
     private let locale: Locale
 
     public init(locale: Locale = .current) {
@@ -17,31 +25,7 @@ public struct FoundationModelsRuleSuggester: RuleSuggesting {
     }
 
     public var availability: IntelligenceAvailability {
-        let model = SystemLanguageModel.default
-
-        switch model.availability {
-        case .available:
-            break
-        case let .unavailable(reason):
-            return switch reason {
-            case .deviceNotEligible: .deviceNotEligible
-            case .appleIntelligenceNotEnabled: .notEnabled
-            case .modelNotReady: .modelNotReady
-            @unknown default: .unknown
-            }
-        @unknown default:
-            return .unknown
-        }
-
-        // Checked separately from availability: the model reports itself
-        // available on a Mac set to an unsupported language, and prompting it
-        // anyway produces answers its own guardrails were not built for.
-        guard model.supportsLocale(locale) else {
-            return .languageNotSupported(
-                languageCode: locale.language.languageCode?.identifier ?? "this language"
-            )
-        }
-        return .available
+        ModelAvailability.current(in: locale)
     }
 
     public func suggestRule(describedBy text: String) async throws -> RuleSuggestion {
@@ -50,21 +34,38 @@ public struct FoundationModelsRuleSuggester: RuleSuggesting {
             throw RuleSuggestionError.unavailable(availability)
         }
 
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw RuleSuggestionError.notUnderstood }
+        guard let description = Self.promptText(from: text) else {
+            throw RuleSuggestionError.notUnderstood
+        }
 
         let session = LanguageModelSession(instructions: Self.instructions)
         let draft: DraftRule
         do {
-            draft = try await session.respond(to: trimmed, generating: DraftRule.self).content
+            draft = try await session.respond(to: description, generating: DraftRule.self).content
         } catch {
+            // The user is told the sentence was not understood, which is all
+            // they can act on; the log keeps what was lost on the way there.
+            let failure = error as NSError
+            IntelligenceLog.model.debug(
+                "The model drafted no rule: \(failure.domain, privacy: .public) \(failure.code)"
+            )
             throw RuleSuggestionError.notUnderstood
         }
 
+        // Grounded against what the model was actually shown, so a condition
+        // cannot be justified by words beyond the cut that it never saw.
         let suggestion = draft.asSuggestion
-            .grounded(in: trimmed, kinds: KindVocabulary.forLanguage(locale))
+            .grounded(in: description, kinds: KindVocabulary.forLanguage(locale))
         guard suggestion.hasAnyCondition else { throw RuleSuggestionError.notUnderstood }
         return suggestion
+    }
+
+    /// The part of a description worth prompting with, or `nil` when there is
+    /// nothing in it to read.
+    static func promptText(from text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return String(trimmed.prefix(usefulDescriptionLength))
     }
 
     /// Naming the empty value is what makes the fields get filled: the model

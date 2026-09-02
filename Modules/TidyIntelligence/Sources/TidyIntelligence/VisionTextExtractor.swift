@@ -70,14 +70,24 @@ public struct VisionTextExtractor: DocumentTextExtracting {
         request.recognitionLevel = .fast
         request.usesLanguageCorrection = false
 
-        guard let observations = try? await request.perform(on: image) else { return nil }
+        do {
+            let text = try await request.perform(on: image)
+                .compactMap { $0.topCandidates(1).first?.string }
+                .joined(separator: "\n")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
 
-        let text = observations
-            .compactMap { $0.topCandidates(1).first?.string }
-            .joined(separator: "\n")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-
-        return text.isEmpty ? nil : String(text.prefix(limit))
+            return text.isEmpty ? nil : String(text.prefix(limit))
+        } catch {
+            // The file is left with no text, which reads to the rest of the app
+            // as a file with nothing worth reading in it. Logged because a Mac
+            // where recognition always fails would otherwise look like a Mac
+            // full of documents nobody has an opinion about.
+            let failure = error as NSError
+            IntelligenceLog.vision.error(
+                "Recognising text failed: \(failure.domain, privacy: .public) \(failure.code)"
+            )
+            return nil
+        }
     }
 
     private func plainText(at url: URL, limit: Int) -> String? {

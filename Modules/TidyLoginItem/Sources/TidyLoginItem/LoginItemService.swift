@@ -1,5 +1,6 @@
 public import Foundation
 internal import Observation
+internal import os
 @preconcurrency public import ServiceManagement
 
 /// The login item's real state.
@@ -40,6 +41,13 @@ public protocol LoginItemBackend: Sendable {
     func unregister() throws
 }
 
+/// Nothing the user typed or opened: a login item failure is a launchd fault,
+/// and the domain and code are what identify it.
+private let log = Logger(
+    subsystem: "com.mateuszkosikowski.TidyFolder.TidyLoginItem",
+    category: "LoginItemService"
+)
+
 @MainActor
 @Observable
 public final class LoginItemService {
@@ -71,26 +79,78 @@ public final class LoginItemService {
         status = await Task.detached(priority: .userInitiated) { backend.currentStatus }.value
     }
 
+    /// The write still in flight, if any. Kept so the next one can queue behind
+    /// it; the toggle is a button a person can press twice.
+    @ObservationIgnored private var pendingWrite: Task<Outcome, Never>?
+
     /// Applies the request and reports what was actually achieved — which is not
     /// always what was asked, since macOS may require approval.
+    ///
+    /// Asynchronous for the same reason `refreshOffMain()` exists: every call
+    /// below is a synchronous round-trip to launchd, and a toggle that spends
+    /// two or three of them on the main actor freezes the window it lives in.
+    /// Only the state the UI observes is set back here.
+    ///
+    /// Writes queue behind one another rather than overlapping. Being off the
+    /// main actor is what makes that worth saying: two quick flips of the toggle
+    /// would otherwise have two launchd calls in the air at once, and the switch
+    /// would settle on whichever answered last instead of what was asked last.
     @discardableResult
-    public func setEnabled(_ isEnabled: Bool) -> LoginItemStatus {
-        do {
-            if isEnabled {
-                // Registering an already-enabled service throws; that is success.
-                if backend.currentStatus != .enabled {
-                    try backend.register()
-                }
-            } else if backend.currentStatus != .notRegistered {
-                try backend.unregister()
-            }
-            lastError = nil
-        } catch {
-            lastError = error.localizedDescription
+    public func setEnabled(_ isEnabled: Bool) async -> LoginItemStatus {
+        let backend = self.backend
+        let inFlight = pendingWrite
+        let write = Task.detached(priority: .userInitiated) {
+            _ = await inFlight?.value
+            return Self.apply(isEnabled, using: backend)
+        }
+        pendingWrite = write
+
+        let outcome = await write.value
+        status = outcome.status
+        lastError = outcome.failure
+        return status
+    }
+
+    /// One write's result, gathered while off the main actor so setting the
+    /// observable state afterwards costs nothing.
+    private struct Outcome: Sendable {
+        let status: LoginItemStatus
+        /// Carried rather than thrown, for `lastError` to show.
+        let failure: String?
+    }
+
+    /// Runs entirely off the main actor.
+    ///
+    /// The status is read once to decide and once to see what the write actually
+    /// achieved — the second read is the only way to learn that registering
+    /// produced `.requiresApproval` rather than `.enabled`. When the item is
+    /// already as asked, neither the write nor the second read happens.
+    private nonisolated static func apply(
+        _ isEnabled: Bool,
+        using backend: any LoginItemBackend
+    ) -> Outcome {
+        let current = backend.currentStatus
+        // Registering an already-enabled service throws, and so does removing an
+        // item that is not there; both are already what was asked for.
+        guard isEnabled ? current != .enabled : current != .notRegistered else {
+            return Outcome(status: current, failure: nil)
         }
 
-        refresh()
-        return status
+        do {
+            if isEnabled {
+                try backend.register()
+            } else {
+                try backend.unregister()
+            }
+            return Outcome(status: backend.currentStatus, failure: nil)
+        } catch {
+            let failure = error as NSError
+            let action = isEnabled ? "register" : "unregister"
+            log.error(
+                "Login item \(action, privacy: .public) failed: \(failure.domain, privacy: .public) \(failure.code)"
+            )
+            return Outcome(status: backend.currentStatus, failure: error.localizedDescription)
+        }
     }
 }
 
