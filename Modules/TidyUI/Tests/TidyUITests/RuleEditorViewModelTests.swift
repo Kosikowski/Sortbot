@@ -350,3 +350,59 @@ struct RuleEditorInputTests {
         #expect(RuleEditorViewModel.sanitisedDestination(input) == expected)
     }
 }
+
+@MainActor
+@Suite("RuleEditorViewModel — renaming")
+struct RuleEditorRenamingTests {
+    private func makeViewModel() -> (RuleEditorViewModel, RuleStoreSpy) {
+        let store = RuleStoreSpy()
+        return (RuleEditorViewModel(store: store), store)
+    }
+
+    @Test("Renaming is off unless the user asks for it")
+    func renamingIsOptIn() {
+        let (viewModel, _) = makeViewModel()
+
+        #expect(viewModel.renameStyle == .keepOriginal)
+        #expect(!viewModel.renameStyle.isRenaming)
+    }
+
+    @Test("A renaming rule says so in the sentence")
+    func sentenceMentionsRenaming() {
+        let (viewModel, _) = makeViewModel()
+        var draft = viewModel.conditions[0]
+        draft.kind = .fileKind
+        draft.fileKind = .pdf
+        viewModel.update(draft)
+        viewModel.destination = "Finance"
+
+        #expect(viewModel.sentence == "Move PDFs to Finance")
+
+        viewModel.renameStyle = .datePrefix(field: .created)
+
+        #expect(viewModel.sentence == "Move PDFs to Finance, renaming them with the date in front")
+    }
+
+    @Test("The chosen renaming is carried into the saved rule")
+    func savesRenameStyle() async throws {
+        let (viewModel, store) = makeViewModel()
+        var draft = viewModel.conditions[0]
+        draft.kind = .fileKind
+        viewModel.update(draft)
+        viewModel.destination = "Filed"
+        viewModel.renameStyle = .sortableDate(field: .created)
+
+        _ = await viewModel.save()
+
+        let rule = try #require(store.addedRules.first)
+        #expect(rule.renameStyle == .sortableDate(field: .created))
+    }
+
+    @Test("Every offered style has wording, and keeping names is the first option")
+    func offeredStyles() {
+        #expect(RuleEditorViewModel.offeredRenameStyles.first == .keepOriginal)
+        for style in RuleEditorViewModel.offeredRenameStyles {
+            #expect(!RuleEditorViewModel.describe(style).isEmpty)
+        }
+    }
+}

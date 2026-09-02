@@ -39,6 +39,15 @@ struct RuleEditorView: View {
                     TextField("Folder, e.g. Finance/Invoices", text: $viewModel.destination)
                 }
 
+                Section("Rename them") {
+                    Picker("Names", selection: $viewModel.renameStyle) {
+                        ForEach(RuleEditorViewModel.offeredRenameStyles, id: \.self) { style in
+                            Text(RuleEditorViewModel.describe(style)).tag(style)
+                        }
+                    }
+                    .labelsHidden()
+                }
+
                 Section("Name") {
                     TextField("Optional — defaults to the folder name", text: $viewModel.name)
                 }

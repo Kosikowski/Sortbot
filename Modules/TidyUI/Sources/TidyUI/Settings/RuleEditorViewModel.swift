@@ -141,6 +141,9 @@ public final class RuleEditorViewModel: Identifiable {
     public let id = UUID()
     public var name: String = ""
     public var destination: String = ""
+    /// Renaming is off unless asked for: a file's name is the user's, and
+    /// changing it is a bigger liberty than moving it.
+    public var renameStyle: RenameStyle = .keepOriginal
     public private(set) var conditions: [RuleConditionDraft] = [RuleConditionDraft()]
     public private(set) var validationMessage: String?
 
@@ -175,7 +178,8 @@ public final class RuleEditorViewModel: Identifiable {
         let clauses = conditions.compactMap(Self.describe)
         let subject = clauses.isEmpty ? "files" : clauses.joined(separator: ", and ")
         let target = destination.trimmingCharacters(in: .whitespacesAndNewlines)
-        return "Move \(subject) to \(target.isEmpty ? "…" : target)"
+        let move = "Move \(subject) to \(target.isEmpty ? "…" : target)"
+        return renameStyle.isRenaming ? "\(move), renaming them \(Self.describe(renameStyle))" : move
     }
 
     public var canSave: Bool {
@@ -221,7 +225,8 @@ public final class RuleEditorViewModel: Identifiable {
             id: RuleID("custom.\(UUID().uuidString)"),
             name: trimmedName.isEmpty ? destination : trimmedName,
             destinationSubpath: destination,
-            condition: usable.count == 1 ? usable[0] : .all(usable)
+            condition: usable.count == 1 ? usable[0] : .all(usable),
+            renameStyle: renameStyle
         )
 
         do {
@@ -245,6 +250,22 @@ public final class RuleEditorViewModel: Identifiable {
     static func sanitisedDestination(_ destination: String) -> String? {
         RelativePath.sanitisedDirectory(destination)
     }
+
+    static func describe(_ style: RenameStyle) -> String {
+        switch style {
+        case .keepOriginal: "as they are"
+        case .datePrefix: "with the date in front"
+        case .sortableDate: "date first, tidied up"
+        }
+    }
+
+    /// The renaming choices offered, in the order they read as increasingly
+    /// opinionated.
+    public static let offeredRenameStyles: [RenameStyle] = [
+        .keepOriginal,
+        .datePrefix(field: .created),
+        .sortableDate(field: .created)
+    ]
 
     private static func describe(_ draft: RuleConditionDraft) -> String? {
         guard draft.makeCondition() != nil else { return nil }

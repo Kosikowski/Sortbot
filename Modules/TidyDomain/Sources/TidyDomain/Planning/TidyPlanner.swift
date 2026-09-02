@@ -65,7 +65,8 @@ public struct TidyPlanner: Sendable {
                 directory: directory,
                 options: options,
                 inventory: &inventory,
-                plannedNames: &plannedNames
+                plannedNames: &plannedNames,
+                now: now
             )
             entriesByRule[rule.id, default: []].append(entry)
         }
@@ -98,33 +99,37 @@ public struct TidyPlanner: Sendable {
         directory: String,
         options: TidyOptions,
         inventory: inout DestinationInventory,
-        plannedNames: inout Set<String>
+        plannedNames: inout Set<String>,
+        now: Date
     ) -> PlanEntry {
-        let taken = inventory.contains(candidate.name, in: directory)
+        // Rename first: the conflict numbering has to apply to the name the file
+        // will actually carry, not the one it arrived with.
+        let intendedName = rule.renameStyle.newName(for: candidate)
+        let taken = inventory.contains(intendedName, in: directory)
         let resolution = taken ? options.defaultConflictResolution : .keepBoth
         // Distinguish the two reasons a name is unavailable: telling the user a
         // file "already exists at the destination" when in fact two files in
         // this very plan want the name is simply wrong.
         let conflict: ConflictKind? = taken
-            ? (plannedNames.contains(Self.key(candidate.name, directory)) ? .planCollision : .existingFile)
+            ? (plannedNames.contains(Self.key(intendedName, directory)) ? .planCollision : .existingFile)
             : nil
 
         let resolvedName: String
         switch (taken, resolution) {
         case (true, .keepBoth):
             resolvedName = NameResolver.availableName(
-                for: candidate.name,
+                for: intendedName,
                 in: directory,
                 inventory: inventory
             )
         case (true, .replace), (true, .skip), (false, _):
-            resolvedName = candidate.name
+            resolvedName = intendedName
         }
 
         // Reserved even for skip/replace so a later file in this same plan
         // cannot silently claim the same name.
         inventory.reserve(resolvedName, in: directory)
-        plannedNames.insert(Self.key(candidate.name, directory))
+        plannedNames.insert(Self.key(intendedName, directory))
         plannedNames.insert(Self.key(resolvedName, directory))
 
         return PlanEntry(

@@ -24,6 +24,7 @@ public struct TidyRule: Hashable, Sendable, Codable, Identifiable {
     public var condition: FileCondition
     public var isEnabled: Bool
     public let isBuiltIn: Bool
+    public var renameStyle: RenameStyle
 
     public init(
         id: RuleID,
@@ -31,7 +32,8 @@ public struct TidyRule: Hashable, Sendable, Codable, Identifiable {
         destinationSubpath: String,
         condition: FileCondition,
         isEnabled: Bool = true,
-        isBuiltIn: Bool = false
+        isBuiltIn: Bool = false,
+        renameStyle: RenameStyle = .keepOriginal
     ) {
         self.id = id
         self.name = name
@@ -39,6 +41,21 @@ public struct TidyRule: Hashable, Sendable, Codable, Identifiable {
         self.condition = condition
         self.isEnabled = isEnabled
         self.isBuiltIn = isBuiltIn
+        self.renameStyle = renameStyle
+    }
+
+    /// Decoded by hand so rules saved before renaming existed still load, rather
+    /// than the whole rule set failing on one missing key.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(RuleID.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        destinationSubpath = try container.decode(String.self, forKey: .destinationSubpath)
+        condition = try container.decode(FileCondition.self, forKey: .condition)
+        isEnabled = try container.decode(Bool.self, forKey: .isEnabled)
+        isBuiltIn = try container.decode(Bool.self, forKey: .isBuiltIn)
+        renameStyle = try container.decodeIfPresent(RenameStyle.self, forKey: .renameStyle)
+            ?? .keepOriginal
     }
 
     public func matches(_ candidate: FileCandidate, now: Date) -> Bool {

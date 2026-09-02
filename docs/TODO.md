@@ -25,7 +25,8 @@ Legend: `[ ]` open · `[x]` done · `[?]` needs a decision from Mateusz
 - [x] **Drag-back learning** — a file found back where a past tidy moved it from is taken as the user putting it there, and the lesson is persisted so the move is never proposed again.
 - [ ] **On-device smart categorisation** (Vision OCR + Foundation Models, suggestions only).
 - [ ] **Natural-language rule creation** (Foundation Models; English only — Polish is unsupported).
-- [ ] **Smart renaming per rule** and the **Desktop archive sweep**.
+- [x] **Smart renaming per rule** — opt-in date prefixes and a sortable rewrite ("Screenshot 2026-08-30 at 10.15.png" → "2026-08-30 Screenshot.png"); conflict numbering applies to the new name.
+- [ ] **Desktop archive sweep** — a dated archive folder ("Desktop Archive/2026-09/") as a built-in rule.
 
 ## Phase 1 — remaining work
 
