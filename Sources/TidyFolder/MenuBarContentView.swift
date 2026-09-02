@@ -12,7 +12,12 @@ struct MenuBarContentView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("TidyFolder", systemImage: "folder")
+            // The product name, which is not translated.
+            Label {
+                Text(verbatim: "TidyFolder")
+            } icon: {
+                Image(systemName: "folder")
+            }
                 .font(.headline)
 
             if viewModel.isWatching {

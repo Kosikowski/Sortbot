@@ -33,7 +33,7 @@ INTEGER_EXPRESSIONS = frozenset({
     "group.entries.count", "hours", "hours / 24", "plan.candidateCount",
     "plan.movingCount", "plan.unsorted.count", "ready", "ready.count",
     "receipt.failures.count", "receipt.folderCount", "receipt.movedCount",
-    "receipt.restoredCount", "restoredCount", "selected", "total",
+    "rawValue", "receipt.restoredCount", "restoredCount", "selected", "total",
     "viewModel.watchPolicy.learnedExceptions.count", "waiting",
 })
 
@@ -87,6 +87,12 @@ def catalog_keys(resources: pathlib.Path, language: str) -> set[str]:
     return keys
 
 
+# Keys some modules compose at runtime, which no extractor can see. Listed by
+# prefix so they are not reported as unused; they have their own tests, which
+# assert every one of them resolves.
+COMPOSED_PREFIXES = {"TidyDomain": ("category.",)}
+
+
 def module_paths(module: str) -> tuple[pathlib.Path, pathlib.Path]:
     root = pathlib.Path("Modules") / module / "Sources" / module
     return root, root / "Resources"
@@ -111,9 +117,12 @@ def main() -> int:
                 print(f"{module} [{language}] missing: {key}")
                 failures += 1
 
-        unused = set()
-        for language in ("en",):
-            unused = catalog_keys(resources, language) - used
+        composed = COMPOSED_PREFIXES.get(module, ())
+        unused = {
+            key
+            for key in catalog_keys(resources, "en") - used
+            if not key.startswith(composed)
+        }
         for key in sorted(unused):
             print(f"{module} [en] unused: {key}")
             failures += 1

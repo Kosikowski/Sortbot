@@ -126,7 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     private func presentFatal(_ error: any Error) {
         let alert = NSAlert()
-        alert.messageText = "TidyFolder can't start"
+        alert.messageText = String(localized: "TidyFolder can't start")
         alert.informativeText = error.localizedDescription
         alert.alertStyle = .critical
         alert.runModal()

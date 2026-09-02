@@ -66,7 +66,7 @@ struct TidyUICatalogueTests {
         #expect(polish.localizedString(forKey: "Cancel", value: nil, table: nil) == "Anuluj")
         #expect(
             polish.localizedString(forKey: "Drop a folder to tidy", value: nil, table: nil)
-                == "Upuść folder do uporządkowania"
+                == "Upuść folder, aby go uporządkować"
         )
     }
 
