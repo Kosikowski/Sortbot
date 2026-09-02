@@ -77,13 +77,21 @@ public final class SettingsViewModel {
 
     public func setCategoryDestination(_ destination: String, id: RuleID) async {
         guard let index = snapshot.categories.firstIndex(where: { $0.id == id }) else { return }
+
         let trimmed = destination.trimmingCharacters(in: .whitespacesAndNewlines)
         // An empty destination would silently move files to the folder root.
         guard !trimmed.isEmpty else {
             warning = "A category needs a folder name."
             return
         }
-        snapshot.categories[index].destinationSubpath = trimmed
+        // Editable here as well as in the rule editor, so it needs the same
+        // guard: a folder that steps outside the tidied folder can never be
+        // honoured, and the preview must not promise one.
+        guard let sanitised = RelativePath.sanitisedDirectory(trimmed) else {
+            warning = "A folder name can't step outside the folder being tidied."
+            return
+        }
+        snapshot.categories[index].destinationSubpath = sanitised
         let setting = snapshot.categories[index]
         await perform { try await self.store.setCategory(setting) }
     }

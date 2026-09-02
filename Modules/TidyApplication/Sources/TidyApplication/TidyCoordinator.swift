@@ -106,6 +106,26 @@ public actor TidyCoordinator {
         self.now = now
     }
 
+    /// Holds every folder an operation touches.
+    ///
+    /// Acquired in a stable order so two operations that share a folder can
+    /// never deadlock waiting on each other.
+    private func beginExclusive(_ ids: [FolderID]) async {
+        for id in Self.acquisitionOrder(ids) {
+            await beginExclusive(id)
+        }
+    }
+
+    private func endExclusive(_ ids: [FolderID]) {
+        for id in Self.acquisitionOrder(ids).reversed() {
+            endExclusive(id)
+        }
+    }
+
+    private static func acquisitionOrder(_ ids: [FolderID]) -> [FolderID] {
+        Array(Set(ids)).sorted { $0.rawValue.uuidString < $1.rawValue.uuidString }
+    }
+
     private func beginExclusive(_ id: FolderID) async {
         while busyFolders.contains(id) {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
@@ -132,10 +152,12 @@ public actor TidyCoordinator {
         exclusions: ExclusionPolicy = .standard,
         options: TidyOptions = .standard
     ) async throws -> TidyPlan {
-        await beginExclusive(folder.id)
-        defer { endExclusive(folder.id) }
-
         let destination = destination ?? folder
+        // Both folders, because a shared destination must not be written by two
+        // operations at once.
+        await beginExclusive([folder.id, destination.id])
+        defer { endExclusive([folder.id, destination.id]) }
+
         return try await withResolvedRoots(source: folder, destination: destination) { roots in
             // Checked against the resolved path, not the remembered one: a
             // folder that has been renamed still resolves through its bookmark,
@@ -199,10 +221,10 @@ public actor TidyCoordinator {
         destination: FolderReference? = nil,
         options: TidyOptions = .standard
     ) async throws -> TidyReceipt {
-        await beginExclusive(folder.id)
-        defer { endExclusive(folder.id) }
-
         let destination = destination ?? folder
+        await beginExclusive([folder.id, destination.id])
+        defer { endExclusive([folder.id, destination.id]) }
+
         let startedAt = now()
         let plannedOperations = plan.operations()
 
@@ -367,8 +389,8 @@ public actor TidyCoordinator {
     }
 
     public func undo(recordID: UUID, folder: FolderReference) async throws -> UndoReceipt {
-        await beginExclusive(folder.id)
-        defer { endExclusive(folder.id) }
+        await beginExclusive([folder.id])
+        defer { endExclusive([folder.id]) }
 
         guard var record = try await journal.allRecords().first(where: { $0.id == recordID }) else {
             throw TidyError.recordNotFound(recordID)

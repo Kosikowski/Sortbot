@@ -85,8 +85,11 @@ public struct FileSystemMover: FileMoving {
             case .replace:
                 // Move the existing file aside rather than deleting it: if the
                 // move then fails, the user would be left with neither file.
-                let aside = destination.appendingPathExtension("tidyfolder-replacing")
-                try? fileManager.removeItem(at: aside)
+                // The name is unique so it cannot clobber a real file that
+                // happens to sit there.
+                let aside = destination.appendingPathExtension(
+                    "tidyfolder-replacing-\(UUID().uuidString)"
+                )
                 try fileManager.moveItem(at: destination, to: aside)
                 displaced = aside
             case .skip, .keepBoth:
@@ -110,9 +113,18 @@ public struct FileSystemMover: FileMoving {
             }
             return strategy
         } catch {
-            // Put the displaced file back before reporting the failure.
+            // Put the displaced file back before reporting the failure. If even
+            // that fails the file still exists, so say where — silence would
+            // leave the user hunting for it.
             if let displaced {
-                try? fileManager.moveItem(at: displaced, to: destination)
+                do {
+                    try fileManager.moveItem(at: displaced, to: destination)
+                } catch {
+                    throw MoveError.replacedFileStranded(
+                        original: destination,
+                        strandedAt: displaced
+                    )
+                }
             }
             throw error
         }
@@ -195,6 +207,9 @@ public struct FileSystemMover: FileMoving {
 public enum MoveError: Error, Equatable, Sendable, CustomStringConvertible {
     case destinationOccupied(URL)
     case copyVerificationFailed(URL)
+    /// The move failed and the file it was replacing could not be put back. The
+    /// file still exists, under the name reported here.
+    case replacedFileStranded(original: URL, strandedAt: URL)
 
     public var description: String {
         switch self {
@@ -202,6 +217,10 @@ public enum MoveError: Error, Equatable, Sendable, CustomStringConvertible {
             "A file already exists at \(url.lastPathComponent)"
         case let .copyVerificationFailed(url):
             "The copy of \(url.lastPathComponent) could not be verified, so nothing was deleted"
+        case let .replacedFileStranded(original, strandedAt):
+            """
+            \(original.lastPathComponent) could not be replaced, and the original             is now named \(strandedAt.lastPathComponent)
+            """
         }
     }
 }

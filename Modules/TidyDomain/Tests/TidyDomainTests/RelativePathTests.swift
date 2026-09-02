@@ -64,3 +64,26 @@ struct RelativePathTests {
         #expect(RelativePath.components(of: "").isEmpty)
     }
 }
+
+@Suite("RelativePath — destination sanitising")
+struct RelativePathSanitisingTests {
+    @Test(
+        "Ordinary folder names survive; traversal does not",
+        arguments: [
+            ("Finance/Invoices", "Finance/Invoices"),
+            ("  Finance  ", "Finance"),
+            ("/Finance/", "Finance"),
+            // A dot inside a name is ordinary; only whole components are refused.
+            ("v1.2 Archive", "v1.2 Archive"),
+            ("..", nil),
+            ("../Elsewhere", nil),
+            ("Finance/../../etc", nil),
+            ("./Finance", nil),
+            ("", nil),
+            ("   ", nil)
+        ]
+    )
+    func sanitising(input: String, expected: String?) {
+        #expect(RelativePath.sanitisedDirectory(input) == expected)
+    }
+}

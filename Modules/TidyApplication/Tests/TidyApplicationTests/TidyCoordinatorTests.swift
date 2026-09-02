@@ -567,3 +567,41 @@ struct TidyCoordinatorGrantTests {
         #expect(mover.maximumConcurrentPerforms == 1)
     }
 }
+
+@Suite("TidyCoordinator — shared destinations")
+struct SharedDestinationTests {
+    @Test("Two folders tidied into one destination do not write it at once")
+    func sharedDestinationSerialises() async throws {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("a.png", type: TestFixture.png)
+        ])
+        let mover = MoverSpy(script: .init(delay: .milliseconds(60)))
+        let coordinator = TidyCoordinator(
+            scanner: scanner,
+            mover: mover,
+            journal: JournalSpy(),
+            access: AccessSpy(),
+            protectedLocations: ProtectedLocationPolicy(homeDirectoryPath: "/Users/tester"),
+            appVersion: "1.0",
+            now: { TestFixture.now }
+        )
+        let sourceA = TestFixture.folder("/Users/tester/A")
+        let sourceB = TestFixture.folder("/Users/tester/B")
+        let shared = TestFixture.folder("/Users/tester/Sorted")
+
+        let planA = try await coordinator.preview(
+            folder: sourceA, destination: shared, rules: RuleSet()
+        )
+        let planB = try await coordinator.preview(
+            folder: sourceB, destination: shared, rules: RuleSet()
+        )
+
+        async let first = coordinator.execute(plan: planA, folder: sourceA, destination: shared)
+        async let second = coordinator.execute(plan: planB, folder: sourceB, destination: shared)
+        _ = try await (first, second)
+
+        // Different sources, but the destination they share must be written by
+        // one operation at a time.
+        #expect(mover.maximumConcurrentPerforms == 1)
+    }
+}

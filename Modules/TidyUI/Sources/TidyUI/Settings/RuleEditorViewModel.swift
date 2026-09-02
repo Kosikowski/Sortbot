@@ -222,13 +222,7 @@ public final class RuleEditorViewModel: Identifiable {
     /// The sandbox would refuse the move anyway, but the preview must not
     /// promise a destination the app cannot honour.
     static func sanitisedDestination(_ destination: String) -> String? {
-        let components = RelativePath.components(of: destination)
-        guard !components.isEmpty,
-              !components.contains(".."),
-              !components.contains(".") else {
-            return nil
-        }
-        return RelativePath.joining(components)
+        RelativePath.sanitisedDirectory(destination)
     }
 
     private static func describe(_ draft: RuleConditionDraft) -> String? {

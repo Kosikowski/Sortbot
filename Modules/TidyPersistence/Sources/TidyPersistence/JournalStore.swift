@@ -40,6 +40,10 @@ public actor JournalStore: JournalStoring {
     /// Updating a record that is no longer there is not an error: the only way
     /// that happens is the history being cleared while an undo was in flight,
     /// and there is then nothing left to update.
+    ///
+    /// This is safe *because* `deleteAll` is the only removal path. If a
+    /// per-record delete is ever added, this silent return becomes a lost write
+    /// and must be revisited.
     public func replace(_ record: TidyRecord) async throws {
         var records = try await allRecords()
         guard let index = records.firstIndex(where: { $0.id == record.id }) else { return }

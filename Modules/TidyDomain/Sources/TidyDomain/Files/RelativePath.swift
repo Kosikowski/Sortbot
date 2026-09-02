@@ -40,6 +40,21 @@ public enum RelativePath {
         path.split(separator: "/").map(String.init)
     }
 
+    /// A destination directory the app can honour, or `nil` when it would step
+    /// outside the folder being tidied.
+    ///
+    /// Component-based on purpose: a name like "v1.2 Archive" is perfectly fine,
+    /// so only whole "." and ".." components are rejected.
+    public static func sanitisedDirectory(_ path: String) -> String? {
+        let components = self.components(of: path.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !components.isEmpty,
+              !components.contains(".."),
+              !components.contains(".") else {
+            return nil
+        }
+        return joining(components)
+    }
+
     /// Whether `path` is `ancestor` itself or sits underneath it.
     public static func isDescendant(_ path: String, of ancestor: String) -> Bool {
         guard !ancestor.isEmpty else { return true }
