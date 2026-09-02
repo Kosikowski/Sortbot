@@ -23,15 +23,15 @@ private final class TempDirectory {
     }
 }
 
-/// Waits for the first change, or gives up — a hung await here would stall the
+/// Waits for the first event, or gives up — a hung await here would stall the
 /// whole suite rather than failing it.
-private func firstChange(
-    in stream: AsyncStream<FolderChange>,
+private func firstEvent(
+    in stream: AsyncStream<FolderWatchEvent>,
     timeout: Duration = .seconds(10)
-) async -> FolderChange? {
-    await withTaskGroup(of: FolderChange?.self) { group in
+) async -> FolderWatchEvent? {
+    await withTaskGroup(of: FolderWatchEvent?.self) { group in
         group.addTask {
-            for await change in stream { return change }
+            for await event in stream { return event }
             return nil
         }
         group.addTask {
@@ -53,22 +53,22 @@ struct FolderChangeStreamTests {
     @Test("A file appearing in a watched folder is reported")
     func reportsNewFile() async throws {
         let directory = try TempDirectory()
-        let stream = observer.changes(forPath: directory.url.path)
+        let stream = observer.events(forPath: directory.url.path)
 
         // Give FSEvents a moment to arm before making the change it should see.
         try await Task.sleep(for: .milliseconds(300))
         try directory.makeFile("arrived.png")
 
-        let change = await firstChange(in: stream)
+        let event = await firstEvent(in: stream)
 
-        #expect(change != nil)
-        #expect(change?.watchedPath == directory.url.path)
+        #expect(event != nil)
+        #expect(event?.change.watchedPath == directory.url.path)
     }
 
     @Test("Watching keeps reporting after the first change")
     func reportsRepeatedChanges() async throws {
         let directory = try TempDirectory()
-        let stream = observer.changes(forPath: directory.url.path)
+        let stream = observer.events(forPath: directory.url.path)
         try await Task.sleep(for: .milliseconds(300))
 
         var iterator = stream.makeAsyncIterator()
@@ -87,25 +87,25 @@ struct FolderChangeStreamTests {
         let directory = try TempDirectory()
         let fixed = Date(timeIntervalSince1970: 1_800_000_000)
         let observer = FSEventsFolderObserver(latency: 0.1, now: { fixed })
-        let stream = observer.changes(forPath: directory.url.path)
+        let stream = observer.events(forPath: directory.url.path)
         try await Task.sleep(for: .milliseconds(300))
 
         try directory.makeFile("arrived.png")
-        let change = await firstChange(in: stream)
+        let event = await firstEvent(in: stream)
 
-        #expect(change?.observedAt == fixed)
+        #expect(event?.change.observedAt == fixed)
     }
 
     @Test("Watching a folder that does not exist ends rather than hanging")
     func missingFolderFinishes() async {
         let missing = "/nonexistent-\(UUID().uuidString)"
-        let stream = observer.changes(forPath: missing)
+        let stream = observer.events(forPath: missing)
 
         // No events can ever arrive; the point is that nothing crashes and the
         // caller is not left waiting forever on a folder that is not there.
-        let change = await firstChange(in: stream, timeout: .milliseconds(600))
+        let event = await firstEvent(in: stream, timeout: .milliseconds(600))
 
-        #expect(change == nil)
+        #expect(event == nil)
     }
 
     @Test("Cancelling the stream tears the watch down")
@@ -114,7 +114,7 @@ struct FolderChangeStreamTests {
 
         let task = Task {
             var count = 0
-            for await _ in observer.changes(forPath: directory.url.path) {
+            for await _ in observer.events(forPath: directory.url.path) {
                 count += 1
             }
             return count

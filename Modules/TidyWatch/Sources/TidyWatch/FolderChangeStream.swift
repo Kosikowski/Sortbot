@@ -50,21 +50,12 @@ public struct FSEventsFolderObserver: FolderChangeObserving {
         self.now = now
     }
 
-    public func changes(forPath path: String) -> AsyncStream<FolderChange> {
-        stream(forPath: path) { continuation, event in
-            // A `FolderChange` says only "read the folder again", so a coalesced
-            // one takes nothing with it that the newest does not already say.
-            _ = continuation.yield(event.change)
-        }
-    }
-
-    /// The same watch, reporting the conditions under which it has stopped being
+    /// Every change, and the conditions under which the watch has stopped being
     /// able to account for the folder.
     ///
-    /// Ordinary changes arrive exactly as they do from `changes(forPath:)`; an
-    /// event whose `isWatchCompromised` is true additionally means the folder
-    /// must be re-read, and — for anything but `eventsDropped` — the watch
-    /// itself rebuilt.
+    /// An event whose `isWatchCompromised` is true means the folder must be
+    /// re-read, and — for anything but `eventsDropped` — the watch itself
+    /// rebuilt.
     public func events(forPath path: String) -> AsyncStream<FolderWatchEvent> {
         stream(forPath: path, deliver: Self.yieldMergingDisruptions)
     }
