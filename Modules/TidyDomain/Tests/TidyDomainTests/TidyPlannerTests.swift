@@ -300,3 +300,28 @@ struct TidyPlannerTests {
         #expect(plan(candidates) == plan(candidates))
     }
 }
+
+@Suite("TidyPlanner — traversal scope")
+struct TidyPlannerScopeTests {
+    @Test("A nested folder is out of scope unless recursion is on, even when folders move")
+    func nestedFolderRespectsRecursionSetting() {
+        let planner = TidyPlanner()
+        let nested = Fixture.folder("Projects/Archive")
+
+        let withoutRecursion = planner.makePlan(
+            candidates: [nested],
+            rules: RuleSet(),
+            options: TidyOptions(movesFolders: true),
+            now: Fixture.now
+        )
+        #expect(withoutRecursion.candidateCount == 0)
+
+        let withRecursion = planner.makePlan(
+            candidates: [nested],
+            rules: RuleSet(),
+            options: TidyOptions(includesSubfolders: true, movesFolders: true),
+            now: Fixture.now
+        )
+        #expect(withRecursion.candidateCount == 1)
+    }
+}

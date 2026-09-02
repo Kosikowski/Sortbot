@@ -17,6 +17,9 @@ public struct TidyPlanner: Sendable {
         now: Date
     ) -> TidyPlan {
         var inventory = inventory
+        // Resolved once: rebuilding the ordered rule list for every candidate
+        // would allocate it thousands of times on a large folder.
+        let orderedRules = rules.resolutionOrder
         var entriesByRule: [RuleID: [PlanEntry]] = [:]
         var unsorted: [FileCandidate] = []
         var skipped: [SkippedEntry] = []
@@ -34,7 +37,7 @@ public struct TidyPlanner: Sendable {
                 continue
             }
 
-            guard let rule = rules.firstMatch(for: candidate, now: now) else {
+            guard let rule = orderedRules.first(where: { $0.matches(candidate, now: now) }) else {
                 unsorted.append(candidate)
                 continue
             }
@@ -62,18 +65,19 @@ public struct TidyPlanner: Sendable {
         }
 
         return TidyPlan(
-            groups: orderedGroups(entriesByRule: entriesByRule, rules: rules),
+            groups: orderedGroups(entriesByRule: entriesByRule, orderedRules: orderedRules),
             unsorted: unsorted,
             skipped: skipped
         )
     }
 
     private func isEligible(_ candidate: FileCandidate, options: TidyOptions) -> Bool {
-        if candidate.isDirectory, !candidate.isPackage {
-            return options.movesFolders
-        }
+        // Depth first: a nested item is out of scope whatever kind it is.
         if !options.includesSubfolders, !RelativePath.parent(of: candidate.relativePath).isEmpty {
             return false
+        }
+        if candidate.isDirectory, !candidate.isPackage {
+            return options.movesFolders
         }
         return true
     }
@@ -116,9 +120,9 @@ public struct TidyPlanner: Sendable {
 
     private func orderedGroups(
         entriesByRule: [RuleID: [PlanEntry]],
-        rules: RuleSet
+        orderedRules: [TidyRule]
     ) -> [PlanGroup] {
-        rules.resolutionOrder.compactMap { rule in
+        orderedRules.compactMap { rule in
             guard let entries = entriesByRule[rule.id], !entries.isEmpty else { return nil }
             return PlanGroup(
                 ruleID: rule.id,
