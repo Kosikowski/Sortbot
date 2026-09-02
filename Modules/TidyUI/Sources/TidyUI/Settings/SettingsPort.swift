@@ -40,6 +40,7 @@ public struct FolderSummary: Identifiable, Hashable, Sendable {
     public let hasLostAccess: Bool
     public let ownRuleCount: Int
     public let ownCategoryOverrideCount: Int
+    public let watchPolicy: WatchPolicy
 
     public var usesGlobalRulesOnly: Bool {
         ownRuleCount == 0 && ownCategoryOverrideCount == 0
@@ -51,7 +52,8 @@ public struct FolderSummary: Identifiable, Hashable, Sendable {
         path: String,
         hasLostAccess: Bool,
         ownRuleCount: Int = 0,
-        ownCategoryOverrideCount: Int = 0
+        ownCategoryOverrideCount: Int = 0,
+        watchPolicy: WatchPolicy = .disabled
     ) {
         self.id = id
         self.displayName = displayName
@@ -59,6 +61,7 @@ public struct FolderSummary: Identifiable, Hashable, Sendable {
         self.hasLostAccess = hasLostAccess
         self.ownRuleCount = ownRuleCount
         self.ownCategoryOverrideCount = ownCategoryOverrideCount
+        self.watchPolicy = watchPolicy
     }
 }
 
@@ -101,6 +104,7 @@ public protocol SettingsStoring: Sendable {
     func folderRules(for id: FolderID) async -> [TidyRule]
     func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws
     func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws
+    func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws
     /// Returns the state actually achieved, which is not always what was asked:
     /// macOS may require approval, and the user can revoke the item at any time.
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState

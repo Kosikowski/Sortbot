@@ -5,6 +5,7 @@ import TidyFileSystem
 import TidyLoginItem
 import TidyPersistence
 import TidyUI
+import TidyWatch
 
 /// The composition root: the one place that knows every concrete type.
 ///
@@ -14,8 +15,11 @@ import TidyUI
 final class AppComposition {
     let mainViewModel: MainViewModel
     let historyViewModel: HistoryViewModel
+    let menuBarViewModel: MenuBarViewModel
     private let workflow: AppTidyWorkflow
     private let settingsStore: AppSettingsStore
+    private let stateStore: AppStateStore
+    private let watchService: FolderWatchService
 
     init() throws {
         let directory = ApplicationSupportLocation.directory()
@@ -38,6 +42,56 @@ final class AppComposition {
         workflow = AppTidyWorkflow(coordinator: coordinator, stateStore: stateStore)
         mainViewModel = MainViewModel(workflow: workflow)
         historyViewModel = HistoryViewModel(workflow: workflow)
+
+        self.stateStore = stateStore
+        watchService = FolderWatchService(
+            observer: FSEventsFolderObserver(),
+            coordinator: coordinator
+        )
+        menuBarViewModel = MenuBarViewModel()
+    }
+
+    /// Starts watching whatever the user has opted into, and keeps the menu bar
+    /// in step with it.
+    func startWatching() {
+        Task { [watchService, menuBarViewModel] in
+            await self.applyWatchedFolders()
+            for await statuses in await watchService.statusUpdates() {
+                await menuBarViewModel.update(
+                    statuses.map {
+                        WatchedFolderStatus(
+                            id: $0.folderID,
+                            displayName: $0.displayName,
+                            readyCount: $0.readyCount,
+                            waitingCount: $0.waitingCount
+                        )
+                    }
+                )
+            }
+        }
+    }
+
+    /// Re-reads which folders should be watched. Called after any settings
+    /// change, so turning watching off takes effect at once.
+    func applyWatchedFolders() async {
+        let state = await stateStore.currentState()
+        let watched = state.watchedFolders.map { folder in
+            WatchedFolder(
+                folder: FolderReference(
+                    id: folder.id,
+                    url: URL(fileURLWithPath: folder.lastKnownPath)
+                ),
+                policy: folder.profile.watchPolicy,
+                rules: state.ruleSet(forFolder: folder.id),
+                exclusions: state.exclusions,
+                options: state.options
+            )
+        }
+        await watchService.setWatchedFolders(watched)
+    }
+
+    func stopWatching() async {
+        await watchService.stopAll()
     }
 
     func openFolder(_ url: URL, origin: FolderOrigin = .openPanel) {

@@ -271,8 +271,14 @@ private struct FolderRow: View {
     }
 
     private var scope: String {
-        guard !folder.usesGlobalRulesOnly else { return "Uses the global rules" }
         var parts: [String] = []
+        if folder.watchPolicy.isEnabled {
+            parts.append("Watched")
+        }
+        guard !folder.usesGlobalRulesOnly else {
+            parts.append("uses the global rules")
+            return parts.joined(separator: " · ")
+        }
         if folder.ownRuleCount > 0 {
             parts.append(folder.ownRuleCount == 1 ? "1 own rule" : "\(folder.ownRuleCount) own rules")
         }
@@ -280,6 +286,16 @@ private struct FolderRow: View {
             parts.append("\(folder.ownCategoryOverrideCount) category changes")
         }
         return parts.joined(separator: ", ")
+    }
+}
+
+private func gracePeriodLabel(_ seconds: Int) -> String {
+    let hours = seconds / 3_600
+    switch hours {
+    case 1: return "1 hour"
+    case ..<24: return "\(hours) hours"
+    case 24: return "1 day"
+    default: return "\(hours / 24) days"
     }
 }
 
@@ -299,6 +315,50 @@ private struct FolderProfileView: View {
             Divider()
 
             Form {
+                Section("Watching") {
+                    Toggle(
+                        "Keep an eye on this folder",
+                        isOn: Binding(
+                            get: { viewModel.watchPolicy.isEnabled },
+                            set: { value in Task { await viewModel.setWatching(value) } }
+                        )
+                    )
+                    Text("TidyFolder will tell you when files are ready, and never move anything on its own.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    if viewModel.watchPolicy.isEnabled {
+                        Picker(
+                            "Leave new files alone for",
+                            selection: Binding(
+                                get: { viewModel.watchPolicy.gracePeriodSeconds },
+                                set: { value in Task { await viewModel.setGracePeriod(seconds: value) } }
+                            )
+                        ) {
+                            ForEach(WatchPolicy.offeredGracePeriods, id: \.self) { seconds in
+                                Text(gracePeriodLabel(seconds)).tag(seconds)
+                            }
+                        }
+
+                        if !viewModel.watchPolicy.learnedExceptions.isEmpty {
+                            DisclosureGroup("Files you moved back (\(viewModel.watchPolicy.learnedExceptions.count))") {
+                                ForEach(Array(viewModel.watchPolicy.learnedExceptions).sorted(), id: \.self) { path in
+                                    HStack {
+                                        Text(path)
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
+                                        Spacer()
+                                        Button("Forget", role: .destructive) {
+                                            Task { await viewModel.forgetException(path) }
+                                        }
+                                        .buttonStyle(.borderless)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Section("Rules for this folder only") {
                     if viewModel.usesGlobalRulesOnly {
                         Text("Add a rule here to change what happens in this folder without affecting the others.")

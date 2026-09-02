@@ -1,4 +1,5 @@
 import AppKit
+import TidyDomain
 import TidyFileSystem
 import TidyUI
 
@@ -6,6 +7,14 @@ import TidyUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var composition: AppComposition?
     private var mainWindowController: MainWindowController?
+
+    /// A placeholder until the composition root is built, so the menu bar scene
+    /// can be described before the app has finished launching.
+    private let placeholderMenuBar = MenuBarViewModel()
+
+    var menuBarViewModel: MenuBarViewModel {
+        composition?.menuBarViewModel ?? placeholderMenuBar
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Reading a dataless file materialises it, so a preview of a cloud-synced
@@ -31,6 +40,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.showMainWindow() }
         }
+
+        composition?.startWatching()
 
         // A login launch stays hidden in the menu bar; a launch the user asked
         // for opens the window.
@@ -62,6 +73,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
         }
         mainWindowController?.show()
+    }
+
+    func openWatchedFolder(_ id: FolderID) {
+        showMainWindow()
+        Task { await composition?.openRecentFolder(id: id) }
     }
 
     func makeSettingsViewModel() async -> SettingsViewModel {

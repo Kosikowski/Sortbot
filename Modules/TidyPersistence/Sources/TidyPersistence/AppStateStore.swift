@@ -13,19 +13,28 @@ public struct FolderProfile: Codable, Sendable, Hashable {
     /// Category changes that apply to this folder only, on top of the global
     /// overrides.
     public var categoryOverrides: [BuiltInCategoryOverride]
+    /// Optional so a profile written before watching existed still decodes.
+    public var storedWatchPolicy: WatchPolicy?
+
+    public var watchPolicy: WatchPolicy {
+        get { storedWatchPolicy ?? .disabled }
+        set { storedWatchPolicy = newValue == .disabled ? nil : newValue }
+    }
 
     public static let empty = FolderProfile()
 
     public var isEmpty: Bool {
-        customRules.isEmpty && categoryOverrides.isEmpty
+        customRules.isEmpty && categoryOverrides.isEmpty && watchPolicy == .disabled
     }
 
     public init(
         customRules: [TidyRule] = [],
-        categoryOverrides: [BuiltInCategoryOverride] = []
+        categoryOverrides: [BuiltInCategoryOverride] = [],
+        watchPolicy: WatchPolicy = .disabled
     ) {
         self.customRules = customRules
         self.categoryOverrides = categoryOverrides
+        self.storedWatchPolicy = watchPolicy == .disabled ? nil : watchPolicy
     }
 }
 
@@ -174,6 +183,11 @@ public struct AppState: Codable, Sendable {
     /// Most recently used first.
     public var recentFolders: [RememberedFolder] {
         folders.sorted { $0.lastUsedAt > $1.lastUsedAt }
+    }
+
+    /// Folders the user asked to be watched.
+    public var watchedFolders: [RememberedFolder] {
+        folders.filter { $0.profile.watchPolicy.isEnabled }
     }
 
     /// The subset shown as chips. Capping happens here, at the presentation

@@ -17,6 +17,16 @@ Legend: `[ ]` open · `[x]` done · `[?]` needs a decision from Mateusz
 - [ ] Week-1 glass spike — does `glassEffectID` morph fire on `.buttonStyle(.glass)` buttons? Fallback `.materialize`. (Not blocking: the current UI uses `GlassEffectContainer` + glass button styles without the morph.)
 - [ ] Delete `Spikes/MenuBarSpike/` once nothing else needs re-running (kept for now as the record of how the findings were obtained).
 
+## Phase 2 — in progress
+
+- [x] **Folder profiles** — per-folder rules and category changes, layered over the global set; the preview names its rule sources.
+- [x] **Watch mode** — `WatchPolicy` (grace period, learned exceptions), FSEvents observing in `Modules/TidyWatch`, `FolderWatchService`, per-folder settings, and menu-bar status. It counts, it never moves.
+- [ ] **Scheduled re-tidy** ("Re-tidy Downloads every Friday at 5 pm") — a notification with a Preview button, never an unattended move. Needs `UNUserNotificationCenter` authorisation with the pre-prompt described in spec 03 §5.1.
+- [ ] **Drag-back learning** — dragging a file out of a category folder should call `WatchPolicy.learnException`. The policy and its settings UI are done; the gesture that feeds it is not.
+- [ ] **On-device smart categorisation** (Vision OCR + Foundation Models, suggestions only).
+- [ ] **Natural-language rule creation** (Foundation Models; English only — Polish is unsupported).
+- [ ] **Smart renaming per rule** and the **Desktop archive sweep**.
+
 ## Phase 1 — remaining work
 
 The engine and the main Drop → Preview → Done flow are complete and tested. Still to build:

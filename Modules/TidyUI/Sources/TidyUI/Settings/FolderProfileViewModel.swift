@@ -9,6 +9,7 @@ public final class FolderProfileViewModel: Identifiable {
     public let id: FolderID
     public let displayName: String
     public private(set) var rules: [TidyRule] = []
+    public private(set) var watchPolicy: WatchPolicy
     public private(set) var message: String?
 
     private let store: any SettingsStoring
@@ -21,6 +22,7 @@ public final class FolderProfileViewModel: Identifiable {
     ) {
         self.id = folder.id
         self.displayName = folder.displayName
+        self.watchPolicy = folder.watchPolicy
         self.store = store
         self.onChange = onChange
     }
@@ -48,6 +50,39 @@ public final class FolderProfileViewModel: Identifiable {
             await self?.load()
             await self?.onChange()
         }
+    }
+
+    /// Turning watching on is the moment the app starts looking at a folder by
+    /// itself, so it is opt-in per folder and never implied by anything else.
+    public func setWatching(_ isEnabled: Bool) async {
+        var policy = watchPolicy
+        policy.isEnabled = isEnabled
+        await applyWatchPolicy(policy)
+    }
+
+    public func setGracePeriod(seconds: Int) async {
+        var policy = watchPolicy
+        policy.gracePeriodSeconds = seconds
+        await applyWatchPolicy(policy)
+    }
+
+    public func forgetException(_ relativePath: String) async {
+        var policy = watchPolicy
+        policy.forgetException(relativePath)
+        await applyWatchPolicy(policy)
+    }
+
+    private func applyWatchPolicy(_ policy: WatchPolicy) async {
+        let previous = watchPolicy
+        watchPolicy = policy
+        do {
+            try await store.setWatchPolicy(policy, for: id)
+            message = nil
+        } catch {
+            watchPolicy = previous
+            message = error.localizedDescription
+        }
+        await onChange()
     }
 
     public func deleteRule(_ ruleID: RuleID) async {

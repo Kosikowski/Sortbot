@@ -1,4 +1,5 @@
 import SwiftUI
+import TidyDomain
 import TidyUI
 
 /// Application entry point.
@@ -15,12 +16,20 @@ struct TidyFolderApp: App {
     var body: some Scene {
         MenuBarExtra {
             MenuBarContentView(
+                viewModel: appDelegate.menuBarViewModel,
                 openMainWindow: { appDelegate.showMainWindow() },
+                openFolder: { appDelegate.openWatchedFolder($0) },
                 quit: { NSApplication.shared.terminate(nil) }
             )
         } label: {
-            Image(systemName: "folder")
-                .accessibilityLabel("TidyFolder")
+            // The badge is the only thing the icon ever says on its own, and
+            // only when a folder actually has files ready.
+            Image(systemName: appDelegate.menuBarViewModel.hasWorkReady
+                ? "folder.badge.plus"
+                : "folder")
+                .accessibilityLabel(
+                    appDelegate.menuBarViewModel.badgeSummary ?? "TidyFolder"
+                )
         }
         .menuBarExtraStyle(.window)
 

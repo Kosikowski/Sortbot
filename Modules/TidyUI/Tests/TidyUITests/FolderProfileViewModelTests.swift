@@ -39,6 +39,11 @@ private final class ProfileStoreSpy: SettingsStoring, @unchecked Sendable {
         }
     }
 
+    var watchPolicies: [FolderID: WatchPolicy] = [:]
+    func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {
+        if failsWrites { throw Failure.scripted }
+        lock.withLock { watchPolicies[id] = policy }
+    }
     func setOptions(_ options: TidyOptions) async throws {}
     func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
     func setCategory(_ setting: CategorySetting) async throws {}
@@ -170,5 +175,79 @@ struct FolderProfileViewModelTests {
         let editor = RuleEditorViewModel(store: ProfileStoreSpy())
 
         #expect(editor.scopeDescription == "Applies to every folder you tidy.")
+    }
+}
+
+@MainActor
+@Suite("FolderProfileViewModel — watching")
+struct FolderProfileWatchTests {
+    @Test("Watching is off until the user turns it on")
+    func watchingIsOptIn() {
+        let viewModel = FolderProfileViewModel(
+            folder: summary(FolderID()),
+            store: ProfileStoreSpy()
+        )
+
+        #expect(!viewModel.watchPolicy.isEnabled)
+    }
+
+    @Test("Turning watching on is persisted")
+    func enableWatching() async {
+        let id = FolderID()
+        let store = ProfileStoreSpy()
+        let viewModel = FolderProfileViewModel(folder: summary(id), store: store)
+
+        await viewModel.setWatching(true)
+
+        #expect(viewModel.watchPolicy.isEnabled)
+        #expect(store.watchPolicies[id]?.isEnabled == true)
+    }
+
+    @Test("The grace period is persisted without disturbing anything else")
+    func setGracePeriod() async {
+        let id = FolderID()
+        let store = ProfileStoreSpy()
+        let viewModel = FolderProfileViewModel(folder: summary(id), store: store)
+        await viewModel.setWatching(true)
+
+        await viewModel.setGracePeriod(seconds: 6 * 60 * 60)
+
+        #expect(viewModel.watchPolicy.gracePeriodSeconds == 6 * 60 * 60)
+        #expect(store.watchPolicies[id]?.isEnabled == true)
+    }
+
+    @Test("A failed write leaves the switch showing what is actually stored")
+    func failedWriteIsRolledBack() async {
+        let store = ProfileStoreSpy()
+        store.failsWrites = true
+        let viewModel = FolderProfileViewModel(folder: summary(FolderID()), store: store)
+
+        await viewModel.setWatching(true)
+
+        #expect(!viewModel.watchPolicy.isEnabled)
+        #expect(viewModel.message != nil)
+    }
+
+    @Test("A rescued file can be un-rescued")
+    func forgetException() async {
+        let id = FolderID()
+        let store = ProfileStoreSpy()
+        var policy = WatchPolicy(isEnabled: true)
+        policy.learnException("kept.png")
+        let viewModel = FolderProfileViewModel(
+            folder: FolderSummary(
+                id: id,
+                displayName: "Downloads",
+                path: "/Users/tester/Downloads",
+                hasLostAccess: false,
+                watchPolicy: policy
+            ),
+            store: store
+        )
+
+        await viewModel.forgetException("kept.png")
+
+        #expect(viewModel.watchPolicy.learnedExceptions.isEmpty)
+        #expect(store.watchPolicies[id]?.learnedExceptions.isEmpty == true)
     }
 }

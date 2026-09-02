@@ -36,7 +36,8 @@ struct AppSettingsStore: SettingsStoring {
                     path: $0.lastKnownPath,
                     hasLostAccess: $0.hasLostAccess,
                     ownRuleCount: $0.profile.customRules.count,
-                    ownCategoryOverrideCount: $0.profile.categoryOverrides.count
+                    ownCategoryOverrideCount: $0.profile.categoryOverrides.count,
+                    watchPolicy: $0.profile.watchPolicy
                 )
             },
             // The system's answer, not a remembered preference: the user can
@@ -92,6 +93,10 @@ struct AppSettingsStore: SettingsStoring {
 
     func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {
         try await state.updateProfile(for: id) { $0.customRules.removeAll { $0.id == ruleID } }
+    }
+
+    func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {
+        try await state.updateProfile(for: id) { $0.watchPolicy = policy }
     }
 
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState {

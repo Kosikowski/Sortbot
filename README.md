@@ -4,7 +4,7 @@ A simple, modern macOS app that tidies messy folders — files sorted into clean
 
 > Folder Tidy's simplicity and one-time price, a genuine preview-first trust model, and modern macOS 26 design — no subscription, no cloud, no account.
 
-**Status:** Phase 1 in progress — the engine and the Drop → Preview → Done flow are implemented and tested (269 tests); Shortcuts action, localization and the app icon remain (see [docs/TODO.md](docs/TODO.md)).
+**Status:** Phase 1 complete; Phase 2 in progress — folder profiles and watch mode are in (353 tests). See [docs/TODO.md](docs/TODO.md) for what remains.
 
 ## Build
 
@@ -27,6 +27,7 @@ Clean layering, one SPM package per layer, dependencies pointing inward only:
 | `Modules/TidyApplication` | Application | Ports (`FolderScanning`, `FileMoving`, `FileMaterializing`, `JournalStoring`, `FolderAccessing`) and `TidyCoordinator` (preview → execute → journal → undo) |
 | `Modules/TidyFileSystem` | Infrastructure | `FileSystemScanner`, `FileSystemMover`, `SecurityScopedFolderAccess`, `CloudFileMaterializer`, `DatalessMaterialization` |
 | `Modules/TidyLoginItem` | Infrastructure | `LoginItemService` over `SMAppService`, behind a `LoginItemBackend` seam |
+| `Modules/TidyWatch` | Infrastructure | `FSEventsFolderObserver` — reports that a watched folder changed |
 | `Modules/TidyPersistence` | Data | `JSONDocumentStore`, `JournalStore`, `AppStateStore` (also the bookmark store) |
 | `Modules/TidyUI` | Presentation | `MainViewModel`, `SettingsViewModel` + SwiftUI views, behind the `TidyWorkflowProviding` / `SettingsStoring` ports |
 | `Sources/TidyFolder` | Composition root | `MenuBarExtra` + `Settings` scenes, `AppDelegate`, `MainWindowController`, `AppComposition`, `AppSettingsStore` |

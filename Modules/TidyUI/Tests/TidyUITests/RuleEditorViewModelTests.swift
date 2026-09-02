@@ -26,6 +26,10 @@ private final class RuleStoreSpy: SettingsStoring, @unchecked Sendable {
         lock.withLock { addedRules.append(rule) }
     }
 
+    var watchPolicies: [FolderID: WatchPolicy] = [:]
+    func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {
+        lock.withLock { watchPolicies[id] = policy }
+    }
     func setOptions(_ options: TidyOptions) async throws {}
     func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
     func setCategory(_ setting: CategorySetting) async throws {}

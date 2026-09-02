@@ -60,6 +60,13 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
         lock.withLock { forgottenFolders.append(id); stored.folders.removeAll { $0.id == id } }
     }
 
+    var watchPolicies: [FolderID: WatchPolicy] = [:]
+
+    func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {
+        if failsWrites { throw Failure.scripted }
+        lock.withLock { watchPolicies[id] = policy }
+    }
+
     func folderRules(for id: FolderID) async -> [TidyRule] {
         lock.withLock { folderRulesByFolder[id] ?? [] }
     }
