@@ -1,0 +1,217 @@
+import Foundation
+import Testing
+import TidyApplication
+import TidyDomain
+import TidyIntelligence
+@testable import TidyUI
+
+/// Scriptable stand-in that offers remarks about files.
+private final class SuggestingWorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
+    private let lock = NSLock()
+
+    let folder = FolderReference(id: FolderID(), url: URL(filePath: "/Users/tester/Downloads"))
+    var plan = TidyPlan(
+        groups: [],
+        unsorted: [FileCandidate(relativePath: "scan.pdf")]
+    )
+    var offered: [CategorySuggestion] = []
+    var replannedPlan: TidyPlan?
+    var reopenError: (any Error)?
+    private(set) var acceptedByReopen: [[String: String]] = []
+    /// Held open so a test can observe the preview before remarks arrive.
+    var gate: AsyncStream<Void>.Continuation?
+    private var gateStream: AsyncStream<Void>?
+
+    func holdSuggestions() {
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        gateStream = stream
+        gate = continuation
+    }
+
+    func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview {
+        FolderPreview(folder: folder, plan: plan)
+    }
+
+    func openRecentFolder(id: FolderID) async throws -> FolderPreview {
+        FolderPreview(folder: folder, plan: plan)
+    }
+
+    func suggestions(for plan: TidyPlan, folder: FolderReference) async -> [CategorySuggestion] {
+        if let gateStream {
+            for await _ in gateStream { break }
+        }
+        return offered
+    }
+
+    func reopenFolder(
+        id: FolderID,
+        acceptingSuggestions accepted: [String: String]
+    ) async throws -> FolderPreview {
+        lock.withLock { acceptedByReopen.append(accepted) }
+        if let reopenError { throw reopenError }
+        return FolderPreview(folder: folder, plan: replannedPlan ?? plan)
+    }
+
+    func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {
+        TidyReceipt(recordID: UUID(), movedCount: 0, folderCount: 0, failures: [], duration: 0)
+    }
+
+    func undo(recordID: UUID, folder: FolderReference) async throws -> UndoReceipt {
+        UndoReceipt(recordID: recordID, restoredCount: 0, failures: [], state: .fullyUndone)
+    }
+
+    func undo(record: TidyRecord) async throws -> UndoReceipt {
+        try await undo(recordID: record.id, folder: folder)
+    }
+
+    func recentFolders() async -> [RecentFolder] { [] }
+    func history() async throws -> [TidyRecord] { [] }
+    func clearHistory() async throws {}
+}
+
+private func suggestion(
+    _ path: String,
+    _ category: DocumentCategory
+) -> CategorySuggestion {
+    CategorySuggestion(relativePath: path, category: category)!
+}
+
+@MainActor
+@Suite("Remarks about files in the preview")
+struct MainViewModelSuggestionTests {
+    private func opened(
+        _ workflow: SuggestingWorkflowStub
+    ) async -> MainViewModel {
+        let viewModel = MainViewModel(workflow: workflow)
+        await viewModel.open(url: workflow.folder.url, origin: .drop)
+        return viewModel
+    }
+
+    @Test("Remarks arrive after the preview and are offered beside their file")
+    func offersSuggestions() async {
+        let workflow = SuggestingWorkflowStub()
+        workflow.offered = [suggestion("scan.pdf", .receipt)]
+
+        let viewModel = await opened(workflow)
+        await Task.yield()
+        while viewModel.isReadingFiles { await Task.yield() }
+
+        #expect(viewModel.suggestions.count == 1)
+        #expect(viewModel.suggestions[0].destination == "Finance/Receipts")
+        #expect(
+            viewModel.suggestion(
+                forCandidate: FileCandidate(relativePath: "scan.pdf")
+            )?.reading == "Looks like a receipt"
+        )
+    }
+
+    @Test("The preview is usable before any remark has arrived")
+    func previewDoesNotWait() async {
+        let workflow = SuggestingWorkflowStub()
+        workflow.holdSuggestions()
+        workflow.offered = [suggestion("scan.pdf", .receipt)]
+
+        let viewModel = await opened(workflow)
+
+        #expect(viewModel.plan != nil)
+        #expect(viewModel.isReadingFiles)
+        #expect(viewModel.suggestions.isEmpty)
+
+        workflow.gate?.finish()
+    }
+
+    @Test("Accepting one re-plans with it, and stops offering it")
+    func acceptingReplans() async {
+        let workflow = SuggestingWorkflowStub()
+        workflow.offered = [suggestion("scan.pdf", .receipt)]
+        workflow.replannedPlan = TidyPlan(
+            groups: [
+                PlanGroup(
+                    ruleID: RuleID("suggestion.Finance/Receipts"),
+                    title: "Finance/Receipts",
+                    destinationDirectory: "Finance/Receipts",
+                    entries: [
+                        PlanEntry(
+                            candidate: FileCandidate(relativePath: "scan.pdf"),
+                            ruleID: RuleID("suggestion.Finance/Receipts"),
+                            destinationDirectory: "Finance/Receipts",
+                            resolvedName: "scan.pdf"
+                        )
+                    ]
+                )
+            ],
+            unsorted: []
+        )
+
+        let viewModel = await opened(workflow)
+        while viewModel.isReadingFiles { await Task.yield() }
+        await viewModel.accept(viewModel.suggestions[0])
+
+        #expect(workflow.acceptedByReopen == [["scan.pdf": "Finance/Receipts"]])
+        #expect(viewModel.suggestions.isEmpty)
+        #expect(viewModel.plan?.movingCount == 1)
+        #expect(viewModel.plan?.allEntries.first?.destinationDirectory == "Finance/Receipts")
+    }
+
+    @Test("A re-plan that fails puts the suggestion back rather than losing it")
+    func failedAcceptRestoresTheSuggestion() async {
+        struct Scripted: Error {}
+        let workflow = SuggestingWorkflowStub()
+        workflow.offered = [suggestion("scan.pdf", .receipt)]
+        workflow.reopenError = Scripted()
+
+        let viewModel = await opened(workflow)
+        while viewModel.isReadingFiles { await Task.yield() }
+        await viewModel.accept(viewModel.suggestions[0])
+
+        #expect(viewModel.suggestions.count == 1)
+        #expect(viewModel.acceptedSuggestions.isEmpty)
+    }
+
+    @Test("Dismissing one stops it being offered, and asks for no re-plan")
+    func dismissing() async {
+        let workflow = SuggestingWorkflowStub()
+        workflow.offered = [suggestion("scan.pdf", .receipt)]
+
+        let viewModel = await opened(workflow)
+        while viewModel.isReadingFiles { await Task.yield() }
+        viewModel.dismiss(viewModel.suggestions[0])
+
+        #expect(viewModel.suggestions.isEmpty)
+        #expect(workflow.acceptedByReopen.isEmpty)
+    }
+
+    @Test("Starting over drops every remark and everything accepted")
+    func startingOverClears() async {
+        let workflow = SuggestingWorkflowStub()
+        workflow.offered = [suggestion("scan.pdf", .receipt)]
+
+        let viewModel = await opened(workflow)
+        while viewModel.isReadingFiles { await Task.yield() }
+        viewModel.startOver()
+
+        #expect(viewModel.suggestions.isEmpty)
+        #expect(viewModel.acceptedSuggestions.isEmpty)
+        #expect(!viewModel.isReadingFiles)
+    }
+
+    @Test("Remarks about a folder the user has left do not attach to the next one")
+    func staleSuggestionsAreDropped() async {
+        let workflow = SuggestingWorkflowStub()
+        workflow.holdSuggestions()
+        workflow.offered = [suggestion("scan.pdf", .receipt)]
+
+        let viewModel = await opened(workflow)
+        viewModel.startOver()
+        workflow.gate?.finish()
+        await Task.yield()
+        await Task.yield()
+
+        #expect(viewModel.suggestions.isEmpty)
+    }
+
+    @Test("A category with nothing to say never becomes a remark")
+    func unknownIsNotASuggestion() {
+        #expect(CategorySuggestion(relativePath: "a.pdf", category: .unknown) == nil)
+    }
+}

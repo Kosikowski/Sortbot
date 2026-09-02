@@ -51,7 +51,15 @@ final class AppComposition {
             appVersion: Bundle.main.appVersion
         )
 
-        workflow = AppTidyWorkflow(coordinator: coordinator, stateStore: stateStore)
+        workflow = AppTidyWorkflow(
+            coordinator: coordinator,
+            stateStore: stateStore,
+            suggestionService: CategorySuggestionService(
+                access: SecurityScopedFolderAccess(store: stateStore),
+                extractor: VisionTextExtractor(),
+                categoriser: FoundationModelsFileCategoriser()
+            )
+        )
         mainViewModel = MainViewModel(workflow: workflow)
         historyViewModel = HistoryViewModel(workflow: workflow)
 
@@ -166,10 +174,16 @@ final class AppComposition {
 private final class AppTidyWorkflow: TidyWorkflowProviding {
     private let coordinator: TidyCoordinator
     private let stateStore: AppStateStore
+    private let suggestionService: CategorySuggestionService
 
-    init(coordinator: TidyCoordinator, stateStore: AppStateStore) {
+    init(
+        coordinator: TidyCoordinator,
+        stateStore: AppStateStore,
+        suggestionService: CategorySuggestionService
+    ) {
         self.coordinator = coordinator
         self.stateStore = stateStore
+        self.suggestionService = suggestionService
     }
 
     func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview {
@@ -201,7 +215,35 @@ private final class AppTidyWorkflow: TidyWorkflowProviding {
         )
     }
 
-    private func preview(folderID: FolderID, url: URL) async throws -> FolderPreview {
+    func reopenFolder(
+        id: FolderID,
+        acceptingSuggestions accepted: [String: String]
+    ) async throws -> FolderPreview {
+        let state = await stateStore.currentState()
+        guard let folder = state.folders.first(where: { $0.id == id }) else {
+            throw FolderAccessError.notGranted(id)
+        }
+        return try await preview(
+            folderID: id,
+            url: URL(fileURLWithPath: folder.lastKnownPath),
+            acceptedSuggestions: accepted
+        )
+    }
+
+    func suggestions(for plan: TidyPlan, folder: FolderReference) async -> [CategorySuggestion] {
+        let state = await stateStore.currentState()
+        return await suggestionService.suggestions(
+            for: plan,
+            rules: state.ruleSet(forFolder: folder.id),
+            folder: folder
+        )
+    }
+
+    private func preview(
+        folderID: FolderID,
+        url: URL,
+        acceptedSuggestions: [String: String] = [:]
+    ) async throws -> FolderPreview {
         let state = await stateStore.currentState()
         let folder = FolderReference(id: folderID, url: url)
         let rules = state.ruleSet(forFolder: folderID)
@@ -211,7 +253,8 @@ private final class AppTidyWorkflow: TidyWorkflowProviding {
                 folder: folder,
                 rules: rules,
                 exclusions: state.exclusions,
-                options: state.options
+                options: state.options,
+                acceptedSuggestions: acceptedSuggestions
             )
             return FolderPreview(
                 folder: folder,

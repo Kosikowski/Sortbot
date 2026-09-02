@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import TidyApplication
 import TidyDomain
+import TidyIntelligence
 @testable import TidyUI
 
 /// Scriptable stand-in for the whole app behind the UI.
@@ -44,6 +45,32 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
 
     func openRecentFolder(id: FolderID) async throws -> FolderPreview {
         try await openFolder(at: folder.url, origin: .openPanel)
+    }
+
+    var offeredSuggestions: [CategorySuggestion] = []
+    var reopenError: (any Error)?
+    /// The plan handed back once suggestions have been accepted.
+    var replannedPlan: TidyPlan?
+    private(set) var acceptedByReopen: [[String: String]] = []
+
+    func suggestions(
+        for plan: TidyPlan,
+        folder: FolderReference
+    ) async -> [CategorySuggestion] {
+        offeredSuggestions
+    }
+
+    func reopenFolder(
+        id: FolderID,
+        acceptingSuggestions accepted: [String: String]
+    ) async throws -> FolderPreview {
+        lock.withLock { acceptedByReopen.append(accepted) }
+        if let reopenError { throw reopenError }
+        return FolderPreview(
+            folder: folder,
+            plan: replannedPlan ?? plan,
+            folderScopedRuleCount: folderScopedRuleCount
+        )
     }
 
     func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {

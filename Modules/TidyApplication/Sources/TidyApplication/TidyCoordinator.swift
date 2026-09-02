@@ -150,7 +150,8 @@ public actor TidyCoordinator {
         destination: FolderReference? = nil,
         rules: RuleSet,
         exclusions: ExclusionPolicy = .standard,
-        options: TidyOptions = .standard
+        options: TidyOptions = .standard,
+        acceptedSuggestions: [String: String] = [:]
     ) async throws -> TidyPlan {
         let destination = destination ?? folder
         // Both folders, because a shared destination must not be written by two
@@ -186,6 +187,7 @@ public actor TidyCoordinator {
                 rules: rules,
                 exclusions: exclusions,
                 options: options,
+                acceptedSuggestions: acceptedSuggestions,
                 now: moment
             )
             let inventory = await scanner.inventory(
@@ -199,6 +201,7 @@ public actor TidyCoordinator {
                 exclusions: exclusions,
                 options: options,
                 inventory: inventory,
+                acceptedSuggestions: acceptedSuggestions,
                 now: moment
             )
         }

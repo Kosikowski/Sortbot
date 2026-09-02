@@ -1,5 +1,6 @@
 internal import SwiftUI
 internal import TidyDomain
+internal import TidyIntelligence
 
 /// The differentiator: the plan, in full, before anything moves.
 struct PreviewView: View {
@@ -32,6 +33,17 @@ struct PreviewView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
+            if viewModel.isReadingFiles {
+                // Said quietly and only while it runs. The plan above is already
+                // complete and correct; this is the app looking for something to
+                // add, and it must not read as the preview being unfinished.
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text("Looking for anything worth suggesting…")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
         .padding(.horizontal, 20)
         .padding(.top, 12)
@@ -54,8 +66,13 @@ struct PreviewView: View {
                 if !plan.unsorted.isEmpty {
                     Section {
                         ForEach(plan.unsorted) { candidate in
-                            Text(candidate.name)
-                                .foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(candidate.name)
+                                    .foregroundStyle(.secondary)
+                                if let suggestion = viewModel.suggestion(forCandidate: candidate) {
+                                    suggestionRow(suggestion)
+                                }
+                            }
                         }
                     } header: {
                         Label(
@@ -107,6 +124,45 @@ struct PreviewView: View {
     }
 
     private func entryRow(_ entry: PlanEntry) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            entryLine(entry)
+            if let suggestion = viewModel.suggestion(forEntry: entry) {
+                suggestionRow(suggestion)
+            }
+        }
+    }
+
+    /// What the app thinks the file might be, offered rather than applied. The
+    /// wording hedges and the destination is spelled out, so accepting is a
+    /// decision made with the answer in view rather than a leap of faith.
+    private func suggestionRow(_ suggestion: CategorySuggestion) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "sparkles")
+                .foregroundStyle(.secondary)
+
+            Text("\(suggestion.reading) — move to \(suggestion.destination)/ instead?")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+
+            Button("Move There") {
+                Task { await viewModel.accept(suggestion) }
+            }
+            .buttonStyle(.borderless)
+            .font(.caption)
+
+            Button("No Thanks") { viewModel.dismiss(suggestion) }
+                .buttonStyle(.borderless)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            Spacer()
+        }
+        .padding(.leading, 20)
+    }
+
+    private func entryLine(_ entry: PlanEntry) -> some View {
         HStack(spacing: 8) {
             Toggle(
                 isOn: Binding(

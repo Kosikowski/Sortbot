@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import TidyApplication
 import TidyDomain
+import TidyIntelligence
 @testable import TidyUI
 
 private final class HistoryWorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
@@ -33,6 +34,18 @@ private final class HistoryWorkflowStub: TidyWorkflowProviding, @unchecked Senda
     func undo(recordID: UUID, folder: FolderReference) async throws -> UndoReceipt {
         throw Failure.scripted
     }
+    func suggestions(
+        for plan: TidyPlan,
+        folder: FolderReference
+    ) async -> [CategorySuggestion] { [] }
+
+    func reopenFolder(
+        id: FolderID,
+        acceptingSuggestions accepted: [String: String]
+    ) async throws -> FolderPreview {
+        FolderPreview(folder: FolderReference(id: id, url: URL(filePath: "/tmp")), plan: TidyPlan())
+    }
+
     func recentFolders() async -> [RecentFolder] { [] }
 
     func undo(record: TidyRecord) async throws -> UndoReceipt {

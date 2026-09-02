@@ -2,6 +2,7 @@ public import Foundation
 public import Observation
 public import TidyApplication
 public import TidyDomain
+public import TidyIntelligence
 
 /// Drives the single window: Drop → Preview → Done.
 ///
@@ -24,7 +25,16 @@ public final class MainViewModel {
     public private(set) var recentFolders: [RecentFolder] = []
     public private(set) var isDropTargeted = false
 
+    /// Remarks about files in the current plan, which arrive after it and may
+    /// never arrive at all.
+    public private(set) var suggestions: [CategorySuggestion] = []
+    public private(set) var isReadingFiles = false
+    /// The suggestions the user has taken up, by file. Kept so a re-plan can be
+    /// asked for with all of them, and so an accepted one stops being offered.
+    public private(set) var acceptedSuggestions: [String: String] = [:]
+
     private let workflow: any TidyWorkflowProviding
+    private var suggestionTask: Task<Void, Never>?
 
     public init(workflow: any TidyWorkflowProviding) {
         self.workflow = workflow
@@ -91,6 +101,7 @@ public final class MainViewModel {
     }
 
     private func load(_ operation: @Sendable () async throws -> FolderPreview) async {
+        clearSuggestions()
         do {
             let preview = try await operation()
             state = .preview(
@@ -98,10 +109,77 @@ public final class MainViewModel {
                 plan: preview.plan,
                 folderScopedRuleCount: preview.folderScopedRuleCount
             )
+            startReadingFiles(plan: preview.plan, folder: preview.folder)
         } catch {
             state = .failure(message: Self.describe(error))
         }
         await refreshRecentFolders()
+    }
+
+    // MARK: Suggestions
+
+    /// Reads the files in the background, so the preview is on screen and usable
+    /// while it happens. Nothing here can change the plan.
+    private func startReadingFiles(plan: TidyPlan, folder: FolderReference) {
+        isReadingFiles = true
+        suggestionTask = Task { [weak self, workflow] in
+            let found = await workflow.suggestions(for: plan, folder: folder)
+            guard !Task.isCancelled else { return }
+            self?.receive(found, for: folder)
+        }
+    }
+
+    private func receive(_ found: [CategorySuggestion], for folder: FolderReference) {
+        isReadingFiles = false
+        // Dropped if the user has moved on. A remark about a folder that is no
+        // longer open would attach itself to whatever is.
+        guard case let .preview(current, _, _) = state, current.id == folder.id else { return }
+        suggestions = found.filter { acceptedSuggestions[$0.relativePath] == nil }
+    }
+
+    private func clearSuggestions() {
+        suggestionTask?.cancel()
+        suggestionTask = nil
+        suggestions = []
+        acceptedSuggestions = [:]
+        isReadingFiles = false
+    }
+
+    /// Takes up one suggestion, which re-plans so the new destination is checked
+    /// for conflicts like any other.
+    public func accept(_ suggestion: CategorySuggestion) async {
+        guard case let .preview(folder, _, _) = state else { return }
+
+        acceptedSuggestions[suggestion.relativePath] = suggestion.destination
+        suggestions.removeAll { $0.relativePath == suggestion.relativePath }
+
+        let accepted = acceptedSuggestions
+        do {
+            let preview = try await workflow.reopenFolder(id: folder.id, acceptingSuggestions: accepted)
+            state = .preview(
+                folder: preview.folder,
+                plan: preview.plan,
+                folderScopedRuleCount: preview.folderScopedRuleCount
+            )
+        } catch {
+            // The suggestion is put back rather than silently lost, so the row
+            // the user clicked does not simply vanish with nothing to show for it.
+            acceptedSuggestions[suggestion.relativePath] = nil
+            suggestions.append(suggestion)
+        }
+    }
+
+    public func dismiss(_ suggestion: CategorySuggestion) {
+        suggestions.removeAll { $0.relativePath == suggestion.relativePath }
+    }
+
+    /// The remark for one file, for the preview to show beside it.
+    public func suggestion(forEntry entry: PlanEntry) -> CategorySuggestion? {
+        suggestions.first { $0.relativePath == entry.candidate.relativePath }
+    }
+
+    public func suggestion(forCandidate candidate: FileCandidate) -> CategorySuggestion? {
+        suggestions.first { $0.relativePath == candidate.relativePath }
     }
 
     // MARK: Editing the plan
@@ -129,6 +207,9 @@ public final class MainViewModel {
 
     public func tidy() async {
         guard case let .preview(folder, plan, _) = state, plan.movingCount > 0 else { return }
+        // Reading files the tidy is about to move is wasted work, and a remark
+        // arriving after the move would be about a file that has gone.
+        clearSuggestions()
         state = .tidying(folderName: folder.displayName)
 
         do {
@@ -152,10 +233,12 @@ public final class MainViewModel {
     }
 
     public func startOver() {
+        clearSuggestions()
         state = .drop
     }
 
     public func retryAfterFailure() {
+        clearSuggestions()
         state = .drop
     }
 

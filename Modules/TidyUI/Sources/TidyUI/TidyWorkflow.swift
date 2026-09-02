@@ -1,6 +1,7 @@
 public import Foundation
 public import TidyApplication
 public import TidyDomain
+public import TidyIntelligence
 
 /// A folder the app offers as a one-click shortcut.
 public struct RecentFolder: Hashable, Sendable, Identifiable {
@@ -41,6 +42,17 @@ public protocol TidyWorkflowProviding: Sendable {
     /// Undo a tidy from the history, where the caller has a record rather than a
     /// live folder reference.
     func undo(record: TidyRecord) async throws -> UndoReceipt
+    /// What the app has to say about the files in a plan, if anything. Separate
+    /// from the preview because it is slow and optional: the preview must be on
+    /// screen and usable long before any of this arrives, and a folder where it
+    /// never arrives is a folder that simply has no remarks.
+    func suggestions(for plan: TidyPlan, folder: FolderReference) async -> [CategorySuggestion]
+    /// Re-previews with the suggestions the user accepted, so the accepted
+    /// destinations go through conflict resolution like everything else.
+    func reopenFolder(
+        id: FolderID,
+        acceptingSuggestions accepted: [String: String]
+    ) async throws -> FolderPreview
     func recentFolders() async -> [RecentFolder]
     func history() async throws -> [TidyRecord]
     func clearHistory() async throws
