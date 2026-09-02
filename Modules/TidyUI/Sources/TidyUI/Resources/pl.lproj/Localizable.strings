@@ -33,6 +33,7 @@
 "Add at least one condition, so the rule cannot match everything." = "Dodaj co najmniej jeden warunek, aby reguła nie pasowała do wszystkiego.";
 "Aliases and symbolic links" = "Aliasy i dowiązania symboliczne";
 "Always leave alone" = "Zawsze pomijaj";
+"Amount" = "Liczba";
 "Applies to %@ only." = "Dotyczy tylko %@.";
 "Applies to every folder you tidy." = "Dotyczy każdego porządkowanego folderu.";
 "Archive instead of sorting" = "Archiwizuj zamiast sortować";
@@ -50,6 +51,7 @@
 "Delete" = "Usuń";
 "Describe it" = "Opisz ją";
 "Destination: inside “%@”" = "Miejsce docelowe: wewnątrz „%@”";
+"Dismisses this message" = "Zamyka ten komunikat";
 "Done" = "Gotowe";
 "Download, then move" = "Pobierz, potem przenieś";
 "Drop a folder to tidy" = "Upuść folder, aby go uporządkować";
@@ -57,7 +59,7 @@
 "Every day" = "Codziennie";
 "Exclusions" = "Wykluczenia";
 "Files are sorted into neat subfolders.\nNothing moves until you approve it." = "Pliki trafiają do uporządkowanych podfolderów.\nNic się nie przeniesie, dopóki tego nie zatwierdzisz.";
-"Files go to “Desktop Archive/2026-09” by the month they were last changed, instead of being sorted by kind." = "Pliki trafiają do „Desktop Archive/2026-09” według miesiąca ostatniej zmiany, zamiast być sortowane według rodzaju.";
+"Files go to “%@” by the month they were last changed, instead of being sorted by kind." = "Pliki trafiają do „%@” według miesiąca ostatniej zmiany, zamiast być sortowane według rodzaju.";
 "Files not downloaded from iCloud" = "Pliki niepobrane z iCloud";
 "Files with this Finder tag are never moved." = "Pliki z tą etykietą Findera nigdy nie są przenoszone.";
 "Files you moved back (%lld)" = "Pliki, które przeniesiono z powrotem (%lld)";
@@ -80,6 +82,7 @@
 "Keep TidyFolder in the menu bar after logging in" = "Zostaw TidyFolder na pasku menu po zalogowaniu";
 "Keep an eye on this folder" = "Miej oko na ten folder";
 "Keep both" = "Zachowaj oba";
+"Kind of file" = "Rodzaj pliku";
 "Leave new files alone for" = "Zostaw nowe pliki w spokoju przez";
 "Leave them where they are" = "Zostaw je na miejscu";
 "Looking for anything worth suggesting…" = "Szukam czegoś, co warto zasugerować…";
@@ -127,10 +130,18 @@
 "Skipped: %lld files" = "Pominięto: %lld plików";
 "Starting up" = "Uruchamianie";
 "Sweep everything into dated folders" = "Zgarnij wszystko do folderów z datą";
+"That change could not be saved: %@" = "Nie udało się zapisać tej zmiany: %@";
 "That day" = "Tego dnia";
 "That didn't come through. Try naming what to move and where." = "Nie udało się tego odczytać. Spróbuj nazwać, co przenieść i dokąd.";
 "That item is an app or a library bundle, not a folder to tidy." = "To aplikacja lub pakiet biblioteki, a nie folder do uporządkowania.";
+"That tidy could not be undone: %@" = "Nie udało się cofnąć tego porządkowania: %@";
 "That tidy is no longer in the history, so it can't be undone." = "Tego porządkowania nie ma już w historii, więc nie można go cofnąć.";
+"The archive sweep could not be changed: %@" = "Nie udało się zmienić zbiorczego archiwizowania: %@";
+"The history could not be cleared: %@" = "Nie udało się wyczyścić historii: %@";
+"The history could not be read: %@" = "Nie udało się odczytać historii: %@";
+"The reminder could not be changed: %@" = "Nie udało się zmienić przypomnienia: %@";
+"The rule could not be deleted: %@" = "Nie udało się usunąć reguły: %@";
+"The rule could not be saved: %@" = "Nie udało się zapisać reguły: %@";
 "Then" = "Wtedy";
 "This folder has nothing to tidy." = "W tym folderze nie ma czego porządkować.";
 "Tidy" = "Uporządkuj";
@@ -146,6 +157,8 @@
 "Using: global rules + %@ for %@" = "Używane: reguły globalne + %@ dla %@";
 "Watched" = "Obserwowany";
 "Watching" = "Obserwowanie";
+"Watching could not be changed: %@" = "Nie udało się zmienić obserwowania: %@";
+"What to match" = "Co dopasować";
 "When a file of the same name exists" = "Gdy istnieje plik o tej samej nazwie";
 "You can also turn this off in System Settings › General › Login Items." = "Możesz to też wyłączyć w Ustawieniach systemowych › Ogólne › Elementy logowania.";
 "Your own rules take priority over the categories above." = "Twoje własne reguły mają pierwszeństwo przed powyższymi kategoriami.";
@@ -168,11 +181,13 @@
 "files tagged “%@”" = "pliki z etykietą „%@”";
 "files whose name contains “%@”" = "pliki, których nazwa zawiera „%@”";
 "files with extension %@" = "pliki z rozszerzeniem %@";
+"iCloud" = "iCloud";
 "image" = "obraz";
 "images" = "obrazy";
 "is a" = "to";
 "keep both" = "zachowaj oba";
 "larger than" = "większe niż";
+"macOS did not apply that change." = "macOS nie zastosował tej zmiany.";
 "modified" = "zmodyfikowane";
 "newer than" = "nowsze niż";
 "not downloaded" = "niepobrany";

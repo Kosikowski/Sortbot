@@ -137,12 +137,16 @@ private struct ConditionRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
+            // The clause reads as a sentence on screen, so its controls carry
+            // no visible labels — which leaves VoiceOver with nothing to
+            // announce unless each one is named here.
             Picker("", selection: binding(\.kind)) {
                 ForEach(RuleConditionDraft.Kind.allCases) { kind in
                     Text(kind.label).tag(kind)
                 }
             }
             .labelsHidden()
+            .accessibilityLabel(Text(module: "What to match"))
             // A minimum rather than a width: these labels are translated, and
             // "whose name contains" is two characters shorter than the Polish
             // for it. A fixed width would clip whichever language lost.
@@ -155,6 +159,7 @@ private struct ConditionRow: View {
                     }
                 }
                 .labelsHidden()
+                .accessibilityLabel(Text(module: "Kind of file"))
             }
 
             if condition.kind.usesText {
@@ -166,6 +171,7 @@ private struct ConditionRow: View {
                 TextField("", value: binding(\.number), format: .number)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 60)
+                    .accessibilityLabel(Text(module: "Amount"))
                 if condition.kind == .largerThan {
                     Text(module: "MB").foregroundStyle(.secondary)
                 } else {

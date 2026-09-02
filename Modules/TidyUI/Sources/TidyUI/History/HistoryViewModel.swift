@@ -54,7 +54,9 @@ public final class HistoryViewModel {
             records = try await workflow.history()
             entries = records.map(HistoryEntry.init)
         } catch {
-            message = error.localizedDescription
+            message = localised(
+                "The history could not be read: \(FailureMessage.text(for: error))"
+            )
         }
     }
 
@@ -68,7 +70,9 @@ public final class HistoryViewModel {
             let receipt = try await workflow.undo(record: record)
             message = Self.describe(receipt)
         } catch {
-            message = error.localizedDescription
+            message = localised(
+                "That tidy could not be undone: \(FailureMessage.text(for: error))"
+            )
         }
         await load()
     }
@@ -78,7 +82,9 @@ public final class HistoryViewModel {
         do {
             try await workflow.clearHistory()
         } catch {
-            message = error.localizedDescription
+            message = localised(
+                "The history could not be cleared: \(FailureMessage.text(for: error))"
+            )
         }
         await load()
     }

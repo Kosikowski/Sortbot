@@ -186,7 +186,7 @@ struct PreviewView: View {
             }
 
             if entry.candidate.cloudStatus == .dataless {
-                Label("iCloud", systemImage: "icloud.and.arrow.down")
+                Label(module: "iCloud", systemImage: "icloud.and.arrow.down")
                     .labelStyle(.iconOnly)
                     .foregroundStyle(.secondary)
             }

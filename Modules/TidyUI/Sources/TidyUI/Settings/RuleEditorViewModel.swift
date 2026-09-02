@@ -331,7 +331,9 @@ public final class RuleEditorViewModel: Identifiable {
             await onSaved()
             return true
         } catch {
-            validationMessage = error.localizedDescription
+            validationMessage = localised(
+                "The rule could not be saved: \(FailureMessage.text(for: error))"
+            )
             return false
         }
     }

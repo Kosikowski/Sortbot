@@ -47,11 +47,18 @@ public struct HistoryView: View {
     private var footer: some View {
         HStack {
             if let message = viewModel.message {
-                Text(message)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .onTapGesture { viewModel.dismissMessage() }
+                // A real button rather than a tap gesture on a Text: the result
+                // of an undo is exactly the message someone using VoiceOver
+                // needs to be able to reach and clear.
+                Button { viewModel.dismissMessage() } label: {
+                    Text(message)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(Text(module: "Dismisses this message"))
             }
 
             Spacer()

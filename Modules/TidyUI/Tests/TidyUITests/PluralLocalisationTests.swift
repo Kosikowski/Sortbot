@@ -167,3 +167,85 @@ struct ScheduleWordingTests {
         #expect(!sentence.contains("99"))
     }
 }
+
+@MainActor
+@Suite("The reminder picker and the sweep example follow the reader")
+struct SettingsWordingTests {
+    private var polish: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "pl_PL")
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }
+
+    private var american: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "en_US")
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }
+
+    private func date(year: Int, month: Int, day: Int) -> Date {
+        var components = DateComponents()
+        components.year = year
+        components.month = month
+        components.day = day
+        components.hour = 12
+        return american.date(from: components)!
+    }
+
+    // MARK: The weekday the picker offers
+
+    @Test("A weekday is named in the calendar's own language")
+    func weekdayFollowsTheCalendar() {
+        #expect(FolderProfileViewModel.weekdayName(6, calendar: american).contains("Friday"))
+        #expect(FolderProfileViewModel.weekdayName(6, calendar: polish).contains("piątek"))
+    }
+
+    @Test("The first weekday is the calendar's first, not an off-by-one")
+    func firstWeekdayIsSunday() {
+        #expect(FolderProfileViewModel.weekdayName(1, calendar: american).contains("Sunday"))
+        #expect(FolderProfileViewModel.weekdayName(7, calendar: american).contains("Saturday"))
+    }
+
+    @Test("A weekday outside the week falls back to words, not to nonsense")
+    func outOfRangeWeekday() {
+        let name = FolderProfileViewModel.weekdayName(99, calendar: american)
+
+        #expect(!name.isEmpty)
+        #expect(!name.contains("99"))
+        #expect(!name.contains("%"))
+    }
+
+    // MARK: The archive sweep's example folder
+
+    /// The example used to be written into the catalog as "2026-09", which read
+    /// as this month and became a lie the month after.
+    @Test("The example names the month it is read in")
+    func exampleFollowsTheDate() {
+        #expect(
+            FolderProfileViewModel.archiveSweepExample(
+                now: date(year: 2026, month: 9, day: 15),
+                calendar: american
+            ) == "Desktop Archive/2026-09"
+        )
+        #expect(
+            FolderProfileViewModel.archiveSweepExample(
+                now: date(year: 2027, month: 1, day: 3),
+                calendar: american
+            ) == "Desktop Archive/2027-01"
+        )
+    }
+
+    @Test("The sentence carries the example rather than a placeholder")
+    func descriptionCarriesTheExample() {
+        let sentence = FolderProfileViewModel.archiveSweepDescription(
+            now: date(year: 2027, month: 1, day: 3),
+            calendar: american
+        )
+
+        #expect(sentence.contains("Desktop Archive/2027-01"))
+        #expect(!sentence.contains("2026-09"))
+        #expect(!sentence.contains("%@"))
+    }
+}

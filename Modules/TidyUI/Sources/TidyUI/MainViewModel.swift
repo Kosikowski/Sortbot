@@ -28,6 +28,10 @@ public final class MainViewModel {
     /// Remarks about files in the current plan, which arrive after it and may
     /// never arrive at all.
     public private(set) var suggestions: [CategorySuggestion] = []
+    /// The same remarks keyed by file. The preview asks for one per rendered
+    /// row, and every checkbox re-renders all of them, so a scan per row is a
+    /// scan per row per click.
+    private var suggestionsByPath: [String: CategorySuggestion] = [:]
     public private(set) var isReadingFiles = false
     /// The suggestions the user has taken up, by file. Kept so a re-plan can be
     /// asked for with all of them, and so an accepted one stops being offered.
@@ -111,7 +115,7 @@ public final class MainViewModel {
             )
             startReadingFiles(plan: preview.plan, folder: preview.folder)
         } catch {
-            state = .failure(message: Self.describe(error))
+            state = .failure(message: FailureMessage.text(for: error))
         }
         await refreshRecentFolders()
     }
@@ -133,16 +137,36 @@ public final class MainViewModel {
         isReadingFiles = false
         // Dropped if the user has moved on. A remark about a folder that is no
         // longer open would attach itself to whatever is.
-        guard case let .preview(current, _, _) = state, current.id == folder.id else { return }
-        suggestions = found.filter { acceptedSuggestions[$0.relativePath] == nil }
+        guard isStillPreviewing(folder) else { return }
+        setSuggestions(found.filter { acceptedSuggestions[$0.relativePath] == nil })
     }
 
     private func clearSuggestions() {
         suggestionTask?.cancel()
         suggestionTask = nil
-        suggestions = []
+        setSuggestions([])
         acceptedSuggestions = [:]
         isReadingFiles = false
+    }
+
+    /// The only way the remarks change, so the list and its index can never
+    /// disagree about what is on offer.
+    private func setSuggestions(_ updated: [CategorySuggestion]) {
+        suggestions = updated
+        // First wins, matching the `first(where:)` this replaced: two remarks
+        // about one file would otherwise swap places for no visible reason.
+        suggestionsByPath = Dictionary(
+            updated.map { ($0.relativePath, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+    }
+
+    /// Whether the window still shows the folder an in-flight operation was
+    /// started for. Anything that comes back for another folder — or after the
+    /// user has cancelled — is dropped rather than applied.
+    private func isStillPreviewing(_ folder: FolderReference) -> Bool {
+        guard case let .preview(current, _, _) = state else { return false }
+        return current.id == folder.id
     }
 
     /// Takes up one suggestion, which re-plans so the new destination is checked
@@ -151,35 +175,45 @@ public final class MainViewModel {
         guard case let .preview(folder, _, _) = state else { return }
 
         acceptedSuggestions[suggestion.relativePath] = suggestion.destination
-        suggestions.removeAll { $0.relativePath == suggestion.relativePath }
+        setSuggestions(suggestions.filter { $0.relativePath != suggestion.relativePath })
 
         let accepted = acceptedSuggestions
+        let preview: FolderPreview
         do {
-            let preview = try await workflow.reopenFolder(id: folder.id, acceptingSuggestions: accepted)
-            state = .preview(
-                folder: preview.folder,
-                plan: preview.plan,
-                folderScopedRuleCount: preview.folderScopedRuleCount
-            )
+            preview = try await workflow.reopenFolder(id: folder.id, acceptingSuggestions: accepted)
         } catch {
+            // Same rule as an arriving remark: nothing that comes back for a
+            // folder the user has left may touch what they are looking at now.
+            guard isStillPreviewing(folder) else { return }
             // The suggestion is put back rather than silently lost, so the row
             // the user clicked does not simply vanish with nothing to show for it.
             acceptedSuggestions[suggestion.relativePath] = nil
-            suggestions.append(suggestion)
+            setSuggestions(suggestions + [suggestion])
+            return
         }
+
+        // Cancelling mid-flight leaves `.drop`, and opening another folder
+        // leaves that folder previewing; reviving this one over either would
+        // undo a decision the user has already made.
+        guard isStillPreviewing(folder) else { return }
+        state = .preview(
+            folder: preview.folder,
+            plan: preview.plan,
+            folderScopedRuleCount: preview.folderScopedRuleCount
+        )
     }
 
     public func dismiss(_ suggestion: CategorySuggestion) {
-        suggestions.removeAll { $0.relativePath == suggestion.relativePath }
+        setSuggestions(suggestions.filter { $0.relativePath != suggestion.relativePath })
     }
 
     /// The remark for one file, for the preview to show beside it.
     public func suggestion(forEntry entry: PlanEntry) -> CategorySuggestion? {
-        suggestions.first { $0.relativePath == entry.candidate.relativePath }
+        suggestionsByPath[entry.candidate.relativePath]
     }
 
     public func suggestion(forCandidate candidate: FileCandidate) -> CategorySuggestion? {
-        suggestions.first { $0.relativePath == candidate.relativePath }
+        suggestionsByPath[candidate.relativePath]
     }
 
     // MARK: Editing the plan
@@ -216,7 +250,7 @@ public final class MainViewModel {
             let receipt = try await workflow.execute(plan: plan, folder: folder)
             state = .done(folder: folder, receipt: receipt)
         } catch {
-            state = .failure(message: Self.describe(error))
+            state = .failure(message: FailureMessage.text(for: error))
         }
         await refreshRecentFolders()
     }
@@ -228,7 +262,7 @@ public final class MainViewModel {
             let undoReceipt = try await workflow.undo(recordID: receipt.recordID, folder: folder)
             state = .undone(folder: folder, restoredCount: undoReceipt.restoredCount)
         } catch {
-            state = .failure(message: Self.describe(error))
+            state = .failure(message: FailureMessage.text(for: error))
         }
     }
 
@@ -240,40 +274,5 @@ public final class MainViewModel {
     public func retryAfterFailure() {
         clearSuggestions()
         state = .drop
-    }
-
-    private static func describe(_ error: any Error) -> String {
-        switch error {
-        case let TidyError.folderRefused(reason):
-            switch reason {
-            case .homeRoot:
-                localised(
-                    "TidyFolder can't tidy your home folder — choose a folder inside it, like Downloads."
-                )
-            case .volumeRoot:
-                localised("TidyFolder can't tidy the root of a disk — choose a folder on it instead.")
-            case .systemLocation, .libraryFolder:
-                localised(
-                    "TidyFolder can't tidy system folders, which macOS needs to stay as they are."
-                )
-            case .insideAPackage:
-                localised("That item is an app or a library bundle, not a folder to tidy.")
-            }
-        case TidyError.recordNotFound:
-            localised("That tidy is no longer in the history, so it can't be undone.")
-        case FolderAccessError.accessLost:
-            localised(
-                "TidyFolder has lost access to that folder. Open it again to restore access."
-            )
-        case FolderAccessError.notGranted:
-            localised(
-                "TidyFolder doesn't have access to that folder. Open it once to grant access."
-            )
-        default:
-            // Anything reaching here is unforeseen, so the system's own wording
-            // is the honest thing to show. Every condition the app can predict
-            // is named above.
-            (error as NSError).localizedDescription
-        }
     }
 }

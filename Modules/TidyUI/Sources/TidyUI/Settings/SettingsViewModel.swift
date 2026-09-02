@@ -65,11 +65,13 @@ public final class SettingsViewModel {
             warning = achieved.remediation
                 ?? (achieved.isOn == isEnabled
                     ? nil
-                    : "macOS did not apply that change.")
+                    : localised("macOS did not apply that change."))
         } catch {
             // Reflect what is actually true rather than leaving the switch lying.
             snapshot.loginItem = await store.snapshot().loginItem
-            warning = localised("Could not change the login item: \(error.localizedDescription)")
+            warning = localised(
+                "Could not change the login item: \(FailureMessage.text(for: error))"
+            )
         }
     }
 
@@ -101,6 +103,15 @@ public final class SettingsViewModel {
         snapshot.categories[index].destinationSubpath = sanitised
         let setting = snapshot.categories[index]
         await perform { try await self.store.setCategory(setting) }
+    }
+
+    /// The folder a category stores right now.
+    ///
+    /// A rejected edit leaves the stored value untouched, so the field that was
+    /// typed into has nothing to observe changing; it reads the truth back from
+    /// here instead of going on showing what was refused.
+    public func destination(forCategory id: RuleID) -> String? {
+        snapshot.categories.first { $0.id == id }?.destinationSubpath
     }
 
     public func moveCategories(fromOffsets source: IndexSet, toOffset destination: Int) async {
@@ -193,7 +204,9 @@ public final class SettingsViewModel {
             try await operation()
             warning = nil
         } catch {
-            warning = error.localizedDescription
+            warning = localised(
+                "That change could not be saved: \(FailureMessage.text(for: error))"
+            )
             await reload()
         }
     }

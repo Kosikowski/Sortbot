@@ -33,6 +33,7 @@
 "Add at least one condition, so the rule cannot match everything." = "Add at least one condition, so the rule cannot match everything.";
 "Aliases and symbolic links" = "Aliases and symbolic links";
 "Always leave alone" = "Always leave alone";
+"Amount" = "Amount";
 "Applies to %@ only." = "Applies to %@ only.";
 "Applies to every folder you tidy." = "Applies to every folder you tidy.";
 "Archive instead of sorting" = "Archive instead of sorting";
@@ -50,6 +51,7 @@
 "Delete" = "Delete";
 "Describe it" = "Describe it";
 "Destination: inside “%@”" = "Destination: inside “%@”";
+"Dismisses this message" = "Dismisses this message";
 "Done" = "Done";
 "Download, then move" = "Download, then move";
 "Drop a folder to tidy" = "Drop a folder to tidy";
@@ -57,7 +59,7 @@
 "Every day" = "Every day";
 "Exclusions" = "Exclusions";
 "Files are sorted into neat subfolders.\nNothing moves until you approve it." = "Files are sorted into neat subfolders.\nNothing moves until you approve it.";
-"Files go to “Desktop Archive/2026-09” by the month they were last changed, instead of being sorted by kind." = "Files go to “Desktop Archive/2026-09” by the month they were last changed, instead of being sorted by kind.";
+"Files go to “%@” by the month they were last changed, instead of being sorted by kind." = "Files go to “%@” by the month they were last changed, instead of being sorted by kind.";
 "Files not downloaded from iCloud" = "Files not downloaded from iCloud";
 "Files with this Finder tag are never moved." = "Files with this Finder tag are never moved.";
 "Files you moved back (%lld)" = "Files you moved back (%lld)";
@@ -80,6 +82,7 @@
 "Keep TidyFolder in the menu bar after logging in" = "Keep TidyFolder in the menu bar after logging in";
 "Keep an eye on this folder" = "Keep an eye on this folder";
 "Keep both" = "Keep both";
+"Kind of file" = "Kind of file";
 "Leave new files alone for" = "Leave new files alone for";
 "Leave them where they are" = "Leave them where they are";
 "Looking for anything worth suggesting…" = "Looking for anything worth suggesting…";
@@ -127,10 +130,18 @@
 "Skipped: %lld files" = "Skipped: %lld files";
 "Starting up" = "Starting up";
 "Sweep everything into dated folders" = "Sweep everything into dated folders";
+"That change could not be saved: %@" = "That change could not be saved: %@";
 "That day" = "That day";
 "That didn't come through. Try naming what to move and where." = "That didn't come through. Try naming what to move and where.";
 "That item is an app or a library bundle, not a folder to tidy." = "That item is an app or a library bundle, not a folder to tidy.";
+"That tidy could not be undone: %@" = "That tidy could not be undone: %@";
 "That tidy is no longer in the history, so it can't be undone." = "That tidy is no longer in the history, so it can't be undone.";
+"The archive sweep could not be changed: %@" = "The archive sweep could not be changed: %@";
+"The history could not be cleared: %@" = "The history could not be cleared: %@";
+"The history could not be read: %@" = "The history could not be read: %@";
+"The reminder could not be changed: %@" = "The reminder could not be changed: %@";
+"The rule could not be deleted: %@" = "The rule could not be deleted: %@";
+"The rule could not be saved: %@" = "The rule could not be saved: %@";
 "Then" = "Then";
 "This folder has nothing to tidy." = "This folder has nothing to tidy.";
 "Tidy" = "Tidy";
@@ -146,6 +157,8 @@
 "Using: global rules + %@ for %@" = "Using: global rules + %@ for %@";
 "Watched" = "Watched";
 "Watching" = "Watching";
+"Watching could not be changed: %@" = "Watching could not be changed: %@";
+"What to match" = "What to match";
 "When a file of the same name exists" = "When a file of the same name exists";
 "You can also turn this off in System Settings › General › Login Items." = "You can also turn this off in System Settings › General › Login Items.";
 "Your own rules take priority over the categories above." = "Your own rules take priority over the categories above.";
@@ -168,11 +181,13 @@
 "files tagged “%@”" = "files tagged “%@”";
 "files whose name contains “%@”" = "files whose name contains “%@”";
 "files with extension %@" = "files with extension %@";
+"iCloud" = "iCloud";
 "image" = "image";
 "images" = "images";
 "is a" = "is a";
 "keep both" = "keep both";
 "larger than" = "larger than";
+"macOS did not apply that change." = "macOS did not apply that change.";
 "modified" = "modified";
 "newer than" = "newer than";
 "not downloaded" = "not downloaded";

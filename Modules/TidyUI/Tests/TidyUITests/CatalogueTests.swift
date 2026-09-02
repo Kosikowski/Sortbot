@@ -23,7 +23,7 @@ struct TidyUICatalogueTests {
     func nothingLeftInEnglish() throws {
         let english = try Self.strings("en")
         let polish = try Self.strings("pl")
-        let shared: Set<String> = ["PDF", "MB", "Folder", "%@ · %@"]
+        let shared: Set<String> = ["PDF", "MB", "Folder", "iCloud", "%@ · %@"]
 
         let untranslated = english
             .filter { polish[$0.key] == $0.value && !shared.contains($0.key) }

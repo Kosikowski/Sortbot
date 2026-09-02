@@ -86,6 +86,43 @@ public final class FolderProfileViewModel: Identifiable {
         return localised("Every \(names[index]) at \(time)")
     }
 
+    /// One weekday as the reminder picker offers it.
+    ///
+    /// Takes the calendar for the same reason `describe(_:calendar:)` does: the
+    /// names come from the reader's locale, and a test that cannot pin one is
+    /// testing whatever Mac it runs on.
+    static func weekdayName(_ weekday: Int, calendar: Calendar = .current) -> String {
+        let symbols = calendar.weekdaySymbols
+        let index = weekday - 1
+        return symbols.indices.contains(index)
+            ? localised("Every \(symbols[index])")
+            : localised("That day")
+    }
+
+    /// The folder this month's files would be swept into.
+    ///
+    /// Asked of the rule itself rather than written into the copy: a month
+    /// spelled out in the catalog is right for one month and quietly wrong for
+    /// every one after it, and a hand-built example would drift from what the
+    /// sweep actually does.
+    static func archiveSweepExample(now: Date = Date(), calendar: Calendar = .current) -> String {
+        BuiltInCategories.desktopArchive().destinationDirectory(
+            for: FileCandidate(relativePath: "example", modifiedAt: now),
+            calendar: calendar
+        )
+    }
+
+    /// What the archive sweep does, with an example folder from this month.
+    static func archiveSweepDescription(
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> String {
+        let example = archiveSweepExample(now: now, calendar: calendar)
+        return localised(
+            "Files go to “\(example)” by the month they were last changed, instead of being sorted by kind."
+        )
+    }
+
     /// A reminder only ever offers; it never tidies on its own, which is why
     /// turning it on asks for nothing more than permission to notify.
     public func setScheduleEnabled(_ isEnabled: Bool) async {
@@ -115,7 +152,9 @@ public final class FolderProfileViewModel: Identifiable {
             message = nil
         } catch {
             schedule = previous
-            message = error.localizedDescription
+            message = localised(
+                "The reminder could not be changed: \(FailureMessage.text(for: error))"
+            )
         }
         reminderHint = await store.reminderAuthorizationHint()
         await onChange()
@@ -161,7 +200,9 @@ public final class FolderProfileViewModel: Identifiable {
             message = nil
         } catch {
             watchPolicy = previous
-            message = error.localizedDescription
+            message = localised(
+                "Watching could not be changed: \(FailureMessage.text(for: error))"
+            )
         }
         await onChange()
     }
@@ -181,7 +222,9 @@ public final class FolderProfileViewModel: Identifiable {
             }
             message = nil
         } catch {
-            message = error.localizedDescription
+            message = localised(
+                "The archive sweep could not be changed: \(FailureMessage.text(for: error))"
+            )
         }
         await load()
         await onChange()
@@ -192,7 +235,9 @@ public final class FolderProfileViewModel: Identifiable {
             try await store.deleteFolderRule(ruleID, from: id)
             message = nil
         } catch {
-            message = error.localizedDescription
+            message = localised(
+                "The rule could not be deleted: \(FailureMessage.text(for: error))"
+            )
         }
         await load()
         await onChange()

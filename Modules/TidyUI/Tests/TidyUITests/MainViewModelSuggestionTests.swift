@@ -210,6 +210,65 @@ struct MainViewModelSuggestionTests {
         #expect(viewModel.suggestions.isEmpty)
     }
 
+    /// The preview asks for a remark per rendered row, and every checkbox
+    /// re-renders every row, so the lookup is an index rather than a scan. It
+    /// has to answer exactly as the scan did — including when it misses.
+    @Test("Looking a remark up by file answers for both the entry and the candidate")
+    func lookupAnswersForBothShapes() async {
+        let workflow = SuggestingWorkflowStub()
+        workflow.offered = [suggestion("scan.pdf", .receipt)]
+        let viewModel = await opened(workflow)
+        while viewModel.isReadingFiles { await Task.yield() }
+
+        let found = viewModel.suggestion(forCandidate: FileCandidate(relativePath: "scan.pdf"))
+
+        #expect(found?.destination == "Finance/Receipts")
+        #expect(viewModel.suggestion(forCandidate: FileCandidate(relativePath: "other.pdf")) == nil)
+        #expect(viewModel.suggestion(forCandidate: FileCandidate(relativePath: "")) == nil)
+    }
+
+    @Test("A file that was dismissed stops being found")
+    func dismissedFileIsNotFound() async {
+        let workflow = SuggestingWorkflowStub()
+        workflow.offered = [suggestion("scan.pdf", .receipt)]
+        let viewModel = await opened(workflow)
+        while viewModel.isReadingFiles { await Task.yield() }
+
+        viewModel.dismiss(viewModel.suggestions[0])
+
+        #expect(viewModel.suggestion(forCandidate: FileCandidate(relativePath: "scan.pdf")) == nil)
+    }
+
+    /// Two remarks about one file should not swap places for no visible reason,
+    /// which is what an index built last-wins would do.
+    @Test("Two remarks about one file resolve to the first, as the scan did")
+    func duplicatePathsResolveToTheFirst() async {
+        let workflow = SuggestingWorkflowStub()
+        workflow.offered = [
+            suggestion("scan.pdf", .receipt),
+            suggestion("scan.pdf", .invoice)
+        ]
+        let viewModel = await opened(workflow)
+        while viewModel.isReadingFiles { await Task.yield() }
+
+        let found = viewModel.suggestion(forCandidate: FileCandidate(relativePath: "scan.pdf"))
+
+        #expect(found?.category == .receipt)
+        #expect(found == viewModel.suggestions.first { $0.relativePath == "scan.pdf" })
+    }
+
+    @Test("Starting over leaves nothing to find")
+    func startingOverEmptiesTheIndex() async {
+        let workflow = SuggestingWorkflowStub()
+        workflow.offered = [suggestion("scan.pdf", .receipt)]
+        let viewModel = await opened(workflow)
+        while viewModel.isReadingFiles { await Task.yield() }
+
+        viewModel.startOver()
+
+        #expect(viewModel.suggestion(forCandidate: FileCandidate(relativePath: "scan.pdf")) == nil)
+    }
+
     @Test("A category with nothing to say never becomes a remark")
     func unknownIsNotASuggestion() {
         #expect(CategorySuggestion(relativePath: "a.pdf", category: .unknown) == nil)

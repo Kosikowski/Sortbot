@@ -380,3 +380,67 @@ struct SettingsExclusionTests {
         #expect(viewModel.snapshot.exclusions.ignoredRelativePaths == ["Projects"])
     }
 }
+
+/// The category field keeps a local copy of what is being typed, and has to
+/// return to the stored value the moment an edit is refused — otherwise it goes
+/// on offering something the app has already rejected.
+@MainActor
+@Suite("What a category field reads back after an edit")
+struct CategoryDestinationTruthTests {
+    private let images = RuleID("builtin.images")
+
+    private func makeViewModel() -> (SettingsViewModel, SettingsStoreSpy) {
+        let snapshot = Sample.snapshot()
+        let store = SettingsStoreSpy(snapshot: snapshot)
+        return (SettingsViewModel(store: store, snapshot: snapshot), store)
+    }
+
+    @Test("An accepted edit is what the field reads back")
+    func acceptedEditIsStored() async {
+        let (viewModel, _) = makeViewModel()
+
+        await viewModel.setCategoryDestination("Pictures/Scans", id: images)
+
+        #expect(viewModel.destination(forCategory: images) == "Pictures/Scans")
+    }
+
+    @Test("An empty folder name is refused, and the stored one is unchanged")
+    func emptyEditIsRefused() async {
+        let (viewModel, _) = makeViewModel()
+
+        await viewModel.setCategoryDestination("   ", id: images)
+
+        #expect(viewModel.destination(forCategory: images) == "Images")
+        #expect(viewModel.warning != nil)
+    }
+
+    @Test("A folder that steps outside is refused, and the stored one is unchanged")
+    func escapingEditIsRefused() async {
+        let (viewModel, _) = makeViewModel()
+
+        await viewModel.setCategoryDestination("../../etc", id: images)
+
+        #expect(viewModel.destination(forCategory: images) == "Images")
+        #expect(viewModel.warning != nil)
+    }
+
+    /// The write is applied optimistically, so a failure has to be undone by the
+    /// reload — and the field is only honest if it can see that.
+    @Test("A write that fails is rolled back, and the stored folder comes back")
+    func failedWriteIsRolledBack() async {
+        let (viewModel, store) = makeViewModel()
+        store.failsWrites = true
+
+        await viewModel.setCategoryDestination("Pictures/Scans", id: images)
+
+        #expect(viewModel.destination(forCategory: images) == "Images")
+        #expect(viewModel.warning != nil)
+    }
+
+    @Test("A category that is not there has no folder to read back")
+    func unknownCategoryHasNothing() {
+        let (viewModel, _) = makeViewModel()
+
+        #expect(viewModel.destination(forCategory: RuleID("builtin.nothing")) == nil)
+    }
+}

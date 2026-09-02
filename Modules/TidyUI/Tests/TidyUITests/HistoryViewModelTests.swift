@@ -19,6 +19,24 @@ private final class HistoryWorkflowStub: TidyWorkflowProviding, @unchecked Senda
     private(set) var undoneRecords: [UUID] = []
     private(set) var clearCount = 0
 
+    /// Holds `undo` open so a test can attempt a second one while the first is
+    /// genuinely still running.
+    private var undoGateStream: AsyncStream<Void>?
+    private var undoGate: AsyncStream<Void>.Continuation?
+    private var startedUndos = 0
+
+    var undoStarted: Int { lock.withLock { startedUndos } }
+
+    func holdUndo() {
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        undoGateStream = stream
+        undoGate = continuation
+    }
+
+    func releaseUndo() {
+        undoGate?.finish()
+    }
+
     init(records: [TidyRecord] = []) {
         self.records = records
     }
@@ -49,6 +67,10 @@ private final class HistoryWorkflowStub: TidyWorkflowProviding, @unchecked Senda
     func recentFolders() async -> [RecentFolder] { [] }
 
     func undo(record: TidyRecord) async throws -> UndoReceipt {
+        lock.withLock { startedUndos += 1 }
+        if let undoGateStream {
+            for await _ in undoGateStream { break }
+        }
         if let undoError { throw undoError }
         lock.withLock {
             undoneRecords.append(record.id)
@@ -292,5 +314,50 @@ struct HistoryViewModelTests {
         viewModel.dismissMessage()
 
         #expect(viewModel.message == nil)
+    }
+}
+
+/// Undo is offered per row, and the rows stay clickable while one is running.
+/// The guard is what stops two undos of the same journal overlapping.
+@MainActor
+@Suite("Only one undo at a time")
+struct HistoryUndoReentrancyTests {
+    @Test("A second undo while one is in flight is refused")
+    func secondUndoIsRefused() async {
+        let first = Sample.record(folder: "Downloads")
+        let second = Sample.record(folder: "Desktop")
+        let stub = HistoryWorkflowStub(records: [first, second])
+        stub.holdUndo()
+        let viewModel = HistoryViewModel(workflow: stub)
+        await viewModel.load()
+
+        let undoing = Task { await viewModel.undo(id: first.id) }
+        while stub.undoStarted == 0 { await Task.yield() }
+
+        await viewModel.undo(id: second.id)
+
+        #expect(viewModel.undoingID == first.id)
+        #expect(stub.undoStarted == 1)
+
+        stub.releaseUndo()
+        await undoing.value
+
+        #expect(stub.undoneRecords == [first.id])
+        #expect(viewModel.undoingID == nil)
+    }
+
+    @Test("Once the first undo is done, the next one is allowed")
+    func undoIsAllowedAgainAfterwards() async {
+        let first = Sample.record(folder: "Downloads")
+        let second = Sample.record(folder: "Desktop")
+        let stub = HistoryWorkflowStub(records: [first, second])
+        let viewModel = HistoryViewModel(workflow: stub)
+        await viewModel.load()
+
+        await viewModel.undo(id: first.id)
+        await viewModel.undo(id: second.id)
+
+        #expect(stub.undoneRecords == [first.id, second.id])
+        #expect(viewModel.undoingID == nil)
     }
 }

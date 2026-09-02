@@ -41,12 +41,20 @@ public struct SettingsView: View {
         }
         .safeAreaInset(edge: .bottom) {
             if let warning = viewModel.warning {
-                Label(warning, systemImage: "exclamationmark.triangle")
-                    .font(.callout)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.thinMaterial)
-                    .onTapGesture { viewModel.dismissWarning() }
+                // A bar rather than a bordered control, but a real button: a
+                // tap gesture on a Label is invisible to VoiceOver and to the
+                // keyboard, which leaves the only way to dismiss this to people
+                // who can see it and use a mouse.
+                Button { viewModel.dismissWarning() } label: {
+                    Label(warning, systemImage: "exclamationmark.triangle")
+                        .font(.callout)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.thinMaterial)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(Text(module: "Dismisses this message"))
             }
         }
     }
@@ -211,11 +219,27 @@ private struct CategoryRow: View {
                 }
         }
         .onAppear { destination = category.destinationSubpath }
+        // The stored value is the truth. A write that fails is undone by
+        // `reload()`, and without this the field would go on offering the
+        // rejected edit for as long as the window stayed open. Skipped while
+        // the field has focus, so a resync never overwrites live typing.
+        .onChange(of: category.destinationSubpath) { _, stored in
+            guard !isEditing else { return }
+            destination = stored
+        }
     }
 
+    @MainActor
     private func commit() {
-        guard destination != category.destinationSubpath else { return }
-        Task { await viewModel.setCategoryDestination(destination, id: category.id) }
+        let edited = destination
+        guard edited != category.destinationSubpath else { return }
+        Task {
+            await viewModel.setCategoryDestination(edited, id: category.id)
+            // A refusal leaves the stored value untouched, so there is no
+            // change for `onChange` above to fire on; the field is put back
+            // here instead.
+            destination = viewModel.destination(forCategory: category.id) ?? edited
+        }
     }
 }
 
@@ -301,14 +325,6 @@ private struct FolderRow: View {
         }
         return parts.joined(separator: ", ")
     }
-}
-
-private func weekdayName(_ weekday: Int) -> String {
-    let symbols = Calendar.current.weekdaySymbols
-    let index = weekday - 1
-    return symbols.indices.contains(index)
-        ? localised("Every \(symbols[index])")
-        : localised("That day")
 }
 
 private func gracePeriodLabel(_ seconds: Int) -> String {
@@ -413,7 +429,8 @@ private struct FolderProfileView: View {
                         ) {
                             Text(module: "Every day").tag(TidySchedule.Cadence.daily)
                             ForEach(1 ... 7, id: \.self) { weekday in
-                                Text(weekdayName(weekday)).tag(TidySchedule.Cadence.weekly(weekday: weekday))
+                                Text(FolderProfileViewModel.weekdayName(weekday))
+                                    .tag(TidySchedule.Cadence.weekly(weekday: weekday))
                             }
                         }
 
@@ -450,7 +467,9 @@ private struct FolderProfileView: View {
                             set: { value in Task { await viewModel.setArchiveSweep(value) } }
                         )
                     )
-                    Text(module: "Files go to “Desktop Archive/2026-09” by the month they were last changed, instead of being sorted by kind.")
+                    // Read at render time: a month written into the catalog is
+                    // right for one month and stale for every one after it.
+                    Text(FolderProfileViewModel.archiveSweepDescription())
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -515,6 +534,7 @@ private struct ExclusionsSettingsTab: View {
     @Bindable var viewModel: SettingsViewModel
     @State private var newPattern = ""
     @State private var pinnedTag = ""
+    @FocusState private var isEditingTag: Bool
 
     var body: some View {
         Form {
@@ -537,7 +557,8 @@ private struct ExclusionsSettingsTab: View {
 
             Section(module: "Pinned tag") {
                 TextField(module: "Finder tag, e.g. Pinned", text: $pinnedTag)
-                    .onSubmit { Task { await viewModel.setPinnedTag(pinnedTag) } }
+                    .focused($isEditingTag)
+                    .onSubmit { commitPinnedTag() }
                 Text(module: "Files with this Finder tag are never moved.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -567,7 +588,28 @@ private struct ExclusionsSettingsTab: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear { pinnedTag = viewModel.snapshot.exclusions.pinnedTag ?? "" }
+        .onAppear { pinnedTag = storedTag }
+        // The stored tag is the truth: it is trimmed on the way in, and dropped
+        // altogether when it is blank. Following it back is what stops the
+        // field claiming a tag that was never kept.
+        .onChange(of: storedTag) { _, stored in
+            guard !isEditingTag else { return }
+            pinnedTag = stored
+        }
+    }
+
+    private var storedTag: String {
+        viewModel.snapshot.exclusions.pinnedTag ?? ""
+    }
+
+    @MainActor
+    private func commitPinnedTag() {
+        let edited = pinnedTag
+        guard edited != storedTag else { return }
+        Task {
+            await viewModel.setPinnedTag(edited)
+            pinnedTag = storedTag
+        }
     }
 
     private func addPattern() {
