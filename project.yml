@@ -142,6 +142,13 @@ schemes:
       config: Debug
     test:
       config: Debug
+      # Sanitised is the default so a data race fails a normal test run rather
+      # than waiting for someone to remember. Fast exists because Thread
+      # Sanitizer makes iteration slow enough that people stop running tests.
+      testPlans:
+        - path: TestPlans/Sanitised.xctestplan
+          defaultPlan: true
+        - path: TestPlans/Fast.xctestplan
       targets:
         - TidyFolderTests
     archive:

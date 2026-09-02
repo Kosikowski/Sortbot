@@ -84,7 +84,9 @@ The engine and the main Drop → Preview → Done flow are complete and tested. 
 - [x] Login item extracted to its own module for testability, with a local `Status` enum (`@unknown default` guarded), never-throw toggle, error captured for display, and foreground re-polling.
 - [x] `scripts/smoke-test.sh` — cold-launch gate with `HOME` redirected to a temp dir. Verified in both directions: it fails an app that dies during bootstrap and passes a healthy one.
 - [x] `NSHostingView.sizingOptions = []` so SwiftUI cannot override the persisted window frame.
-- [ ] Consider adopting: xctestplans (a sanitised default plan with TSan/UBSan, plus a "Fast" plan for local iteration).
+- [x] **xctestplans** — `TestPlans/Sanitised.xctestplan` (Thread + Undefined Behaviour sanitizers, the scheme's default) and `TestPlans/Fast.xctestplan` for iteration. Sanitised is the default so a race fails an ordinary run rather than waiting to be noticed; Fast exists because TSan is slow enough that people otherwise stop running tests.
+
+  A test plan alone would have sanitised almost nothing: the app's own bundle holds 4 tests and the other 519 live in the packages, which is where the concurrency is. `Scripts/test-sanitised.sh` runs every package under `swift test --sanitize=thread` as well as the scheme's plan. All 523 pass clean — worth having, given the actor-reentrancy bug this project already shipped a fix for.
 
 ## Discovered during implementation
 

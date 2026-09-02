@@ -1,0 +1,28 @@
+{
+  "configurations" : [
+    {
+      "id" : "36F7B2A1-0000-4000-A000-000000000002",
+      "name" : "Fast",
+      "options" : {
+
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "targetForVariableExpansion" : {
+      "containerPath" : "container:TidyFolder.xcodeproj",
+      "identifier" : "TidyFolder",
+      "name" : "TidyFolder"
+    }
+  },
+  "testTargets" : [
+    {
+      "target" : {
+        "containerPath" : "container:TidyFolder.xcodeproj",
+        "identifier" : "TidyFolderTests",
+        "name" : "TidyFolderTests"
+      }
+    }
+  ],
+  "version" : 1
+}
