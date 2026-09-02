@@ -14,6 +14,7 @@ public struct TidyPlanner: Sendable {
         exclusions: ExclusionPolicy = .standard,
         options: TidyOptions = .standard,
         inventory: DestinationInventory = .empty,
+        acceptedSuggestions: [String: String] = [:],
         now: Date
     ) -> TidyPlan {
         var inventory = inventory
@@ -24,6 +25,9 @@ public struct TidyPlanner: Sendable {
         /// as one rather than as a pre-existing file.
         var plannedNames: Set<String> = []
         var entriesByRule: [RuleID: [PlanEntry]] = [:]
+        /// The stand-in rules for suggestions the user accepted, kept so the
+        /// groups can be built and titled like any other.
+        var acceptedRules: [RuleID: TidyRule] = [:]
         var unsorted: [FileCandidate] = []
         var skipped: [SkippedEntry] = []
 
@@ -42,7 +46,16 @@ public struct TidyPlanner: Sendable {
                 continue
             }
 
-            guard let rule = orderedRules.first(where: { $0.matches(candidate, now: now) }) else {
+            // An accepted suggestion outranks every rule, including the user's
+            // own: they were shown what the rule would do with this file and
+            // chose otherwise for this file alone.
+            let rule: TidyRule
+            if let accepted = Self.acceptedRule(for: candidate, in: acceptedSuggestions) {
+                rule = accepted
+                acceptedRules[accepted.id] = accepted
+            } else if let matched = orderedRules.first(where: { $0.matches(candidate, now: now) }) {
+                rule = matched
+            } else {
                 unsorted.append(candidate)
                 continue
             }
@@ -72,7 +85,12 @@ public struct TidyPlanner: Sendable {
         }
 
         return TidyPlan(
-            groups: orderedGroups(entriesByRule: entriesByRule, orderedRules: orderedRules),
+            groups: orderedGroups(
+                entriesByRule: entriesByRule,
+                // Accepted suggestions lead, so what the user just asked for is
+                // the first thing they see in the preview.
+                orderedRules: Self.sortedByDestination(acceptedRules) + orderedRules
+            ),
             unsorted: unsorted,
             skipped: skipped
         )
@@ -86,6 +104,7 @@ public struct TidyPlanner: Sendable {
         rules: RuleSet,
         exclusions: ExclusionPolicy = .standard,
         options: TidyOptions = .standard,
+        acceptedSuggestions: [String: String] = [:],
         now: Date
     ) -> [String] {
         let orderedRules = rules.resolutionOrder
@@ -93,7 +112,15 @@ public struct TidyPlanner: Sendable {
 
         for candidate in candidates where isEligible(candidate, options: options) {
             guard !exclusions.excludes(candidate) else { continue }
-            guard let rule = orderedRules.first(where: { $0.matches(candidate, now: now) }) else {
+            // Suggested destinations are inventoried like any other. Left out,
+            // a name already taken in Finance/Receipts would go unnoticed until
+            // the move itself failed.
+            let rule: TidyRule
+            if let accepted = Self.acceptedRule(for: candidate, in: acceptedSuggestions) {
+                rule = accepted
+            } else if let matched = orderedRules.first(where: { $0.matches(candidate, now: now) }) {
+                rule = matched
+            } else {
                 continue
             }
             directories.insert(
@@ -165,6 +192,32 @@ public struct TidyPlanner: Sendable {
             conflict: conflict,
             resolution: resolution
         )
+    }
+
+    /// The stand-in rule for a file the user accepted a suggestion for, or `nil`
+    /// when there is none — or when the destination it names would climb out of
+    /// the folder being tidied, which is refused here as anywhere else.
+    static func acceptedRule(
+        for candidate: FileCandidate,
+        in acceptedSuggestions: [String: String]
+    ) -> TidyRule? {
+        guard let suggested = acceptedSuggestions[candidate.relativePath],
+              let destination = RelativePath.sanitisedDirectory(suggested)
+        else { return nil }
+
+        return TidyRule(
+            id: RuleID("suggestion.\(destination)"),
+            name: destination,
+            destinationSubpath: destination,
+            // Never evaluated: a stand-in rule is chosen by name, not matched.
+            // An empty `all` would claim every file if it ever were.
+            condition: .any([]),
+            isBuiltIn: true
+        )
+    }
+
+    private static func sortedByDestination(_ rules: [RuleID: TidyRule]) -> [TidyRule] {
+        rules.values.sorted { $0.destinationSubpath < $1.destinationSubpath }
     }
 
     private func orderedGroups(

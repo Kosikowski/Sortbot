@@ -96,3 +96,100 @@ struct SuggestionScopeTests {
         #expect(open.isEmpty)
     }
 }
+
+@Suite("Accepting a suggestion")
+struct AcceptedSuggestionPlanningTests {
+    private let now = Date(timeIntervalSince1970: 1_788_000_000)
+
+    private func candidate(_ name: String) -> FileCandidate {
+        FileCandidate(
+            relativePath: name,
+            type: FileTypeDescriptor(identifier: "com.adobe.pdf", conformsTo: ["com.adobe.pdf"]),
+            byteSize: 100,
+            createdAt: now,
+            modifiedAt: now
+        )
+    }
+
+    private var rules: RuleSet { RuleSet(builtIn: BuiltInCategories.defaultRules) }
+
+    @Test("The accepted destination is used instead of the rule's")
+    func overridesTheRule() {
+        let plan = TidyPlanner().makePlan(
+            candidates: [candidate("receipt.pdf")],
+            rules: rules,
+            acceptedSuggestions: ["receipt.pdf": "Finance/Receipts"],
+            now: now
+        )
+
+        #expect(plan.allEntries.count == 1)
+        #expect(plan.allEntries[0].destinationDirectory == "Finance/Receipts")
+    }
+
+    @Test("Files without an accepted suggestion still follow their rule")
+    func leavesOthersAlone() {
+        let plan = TidyPlanner().makePlan(
+            candidates: [candidate("receipt.pdf"), candidate("other.pdf")],
+            rules: rules,
+            acceptedSuggestions: ["receipt.pdf": "Finance/Receipts"],
+            now: now
+        )
+
+        let byPath = Dictionary(
+            uniqueKeysWithValues: plan.allEntries.map { ($0.candidate.relativePath, $0) }
+        )
+        #expect(byPath["receipt.pdf"]?.destinationDirectory == "Finance/Receipts")
+        #expect(byPath["other.pdf"]?.destinationDirectory == "PDFs")
+    }
+
+    @Test("A destination climbing out of the folder is refused, and the rule stands")
+    func refusesEscapingDestination() {
+        let plan = TidyPlanner().makePlan(
+            candidates: [candidate("receipt.pdf")],
+            rules: rules,
+            acceptedSuggestions: ["receipt.pdf": "../Elsewhere"],
+            now: now
+        )
+
+        #expect(plan.allEntries[0].destinationDirectory == "PDFs")
+    }
+
+    @Test("A name already taken at the suggested destination is a conflict, not a surprise")
+    func detectsConflictsAtSuggestedDestination() {
+        let plan = TidyPlanner().makePlan(
+            candidates: [candidate("receipt.pdf")],
+            rules: rules,
+            inventory: DestinationInventory(namesByDirectory: ["Finance/Receipts": ["receipt.pdf"]]),
+            acceptedSuggestions: ["receipt.pdf": "Finance/Receipts"],
+            now: now
+        )
+
+        #expect(plan.allEntries[0].conflict != nil)
+    }
+
+    @Test("The suggested destination is inventoried, so the conflict can be seen at all")
+    func inventoriesSuggestedDestinations() {
+        let directories = TidyPlanner().destinationDirectories(
+            candidates: [candidate("receipt.pdf")],
+            rules: rules,
+            acceptedSuggestions: ["receipt.pdf": "Finance/Receipts"],
+            now: now
+        )
+
+        #expect(directories == ["Finance/Receipts"])
+    }
+
+    @Test("A file no rule caught can still be given a home by a suggestion")
+    func placesAnUnsortedFile() {
+        let stray = FileCandidate(relativePath: "mystery.dat", byteSize: 10)
+        let plan = TidyPlanner().makePlan(
+            candidates: [stray],
+            rules: rules,
+            acceptedSuggestions: ["mystery.dat": "Documents/Letters"],
+            now: now
+        )
+
+        #expect(plan.unsorted.isEmpty)
+        #expect(plan.allEntries[0].destinationDirectory == "Documents/Letters")
+    }
+}
