@@ -231,3 +231,45 @@ struct CategorySuggestionServiceTests {
         #expect(categoriser.seen.value.first?.extractedText?.count == 40)
     }
 }
+
+@Suite("Folder names are ordered the way a person reads them")
+struct WatchStatusOrderingTests {
+    private func status(_ name: String) -> WatchStatus {
+        WatchStatus(
+            folderID: FolderID(),
+            displayName: name,
+            readyCount: 0,
+            waitingCount: 0,
+            checkedAt: Date(timeIntervalSince1970: 0)
+        )
+    }
+
+    /// Scalar comparison is not alphabetical in any language: it files "Zdjęcia"
+    /// before "Zebra" and pushes every accented name past "Z".
+    @Test("Accented names sort where they belong, not after Z")
+    func accentedNamesSortCorrectly() {
+        let ordered = FolderWatchService
+            .ordered(["Zebra", "Łódź", "Arbeit", "Ćwiczenia", "Zdjęcia"].map(status))
+            .map(\.displayName)
+
+        #expect(ordered == ["Arbeit", "Ćwiczenia", "Łódź", "Zdjęcia", "Zebra"])
+    }
+
+    @Test("Ordering is case-insensitive, as a reader expects")
+    func caseInsensitive() {
+        let ordered = FolderWatchService
+            .ordered(["banana", "Apple", "cherry"].map(status))
+            .map(\.displayName)
+
+        #expect(ordered == ["Apple", "banana", "cherry"])
+    }
+
+    @Test("Numbers in names read as numbers, not as text")
+    func numbersReadAsNumbers() {
+        let ordered = FolderWatchService
+            .ordered(["Folder 10", "Folder 2", "Folder 1"].map(status))
+            .map(\.displayName)
+
+        #expect(ordered == ["Folder 1", "Folder 2", "Folder 10"])
+    }
+}

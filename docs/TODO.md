@@ -103,6 +103,8 @@ The engine and the main Drop → Preview → Done flow are complete and tested. 
 
 ## Discovered during implementation
 
+- [x] **Folder names were sorted by scalar value, which is alphabetical in no language.** `sorted { $0.displayName < $1.displayName }` files "Zdjęcia" before "Zebra" and strands every accented name after "Z" — wrong in English too, not only in Polish. The menu-bar list now uses `localizedStandardCompare`, which is what the Finder uses; it also orders "Folder 2" before "Folder 10", which the old comparison did not. The ordering was pulled out as a pure function so it could be tested without adding a test-only seam to the service.
+
 - [x] **Times were written as if everyone used a 24-hour clock.** `TidySchedule.describe()` built "17:00" with `String(format: "%02d:%02d")`, and the hour picker did the same. On a Mac set to a 12-hour clock the same schedule should read "5 PM". The sentence was also English prose living in the *domain* layer, where the reader's language is not known and has no business being decided.
 
   `TidySchedule` now returns the facts — a `Date` for the time and an optional weekday — and the wording moved to `FolderProfileViewModel`, which is where the locale is known. One trap on the way: `Date.formatted(date:time:)` ignores the calendar you hand it and uses `Locale.current` and `TimeZone.current`, so a time built in UTC came back rendered in BST. The format style has to be given the locale, calendar and time zone explicitly; its test now checks a Polish and an American calendar against the same schedule.

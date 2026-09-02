@@ -95,7 +95,18 @@ public actor FolderWatchService {
     }
 
     public func currentStatuses() -> [WatchStatus] {
-        statuses.values.sorted { $0.displayName < $1.displayName }
+        Self.ordered(Array(statuses.values))
+    }
+
+    /// Ordered the way a person reading the menu would order them.
+    ///
+    /// `<` on `String` compares scalar values, which is not alphabetical in any
+    /// language: it files "Zdjęcia" before "Zebra" and strands every accented
+    /// name after "Z". `localizedStandardCompare` is what the Finder uses.
+    static func ordered(_ statuses: [WatchStatus]) -> [WatchStatus] {
+        statuses.sorted {
+            $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending
+        }
     }
 
     public func status(for id: FolderID) -> WatchStatus? {
