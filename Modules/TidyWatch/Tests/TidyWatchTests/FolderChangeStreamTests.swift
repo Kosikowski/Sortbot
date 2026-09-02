@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import TidyApplication
 @testable import TidyWatch
 
 /// A real directory, removed when the test finishes.

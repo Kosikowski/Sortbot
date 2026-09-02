@@ -10,12 +10,16 @@ let package = Package(
         .library(name: "TidyWatch", targets: ["TidyWatch"])
     ],
     dependencies: [
-        .package(path: "../TidyDomain")
+        .package(path: "../TidyDomain"),
+        .package(path: "../TidyApplication")
     ],
     targets: [
         .target(
             name: "TidyWatch",
-            dependencies: [.product(name: "TidyDomain", package: "TidyDomain")],
+            dependencies: [
+                .product(name: "TidyDomain", package: "TidyDomain"),
+                .product(name: "TidyApplication", package: "TidyApplication")
+            ],
             swiftSettings: swiftSettings
         ),
         .testTarget(

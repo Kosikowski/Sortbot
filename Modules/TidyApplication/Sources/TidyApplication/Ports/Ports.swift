@@ -129,6 +129,24 @@ public protocol FileMaterializing: Sendable {
     ) async -> Set<String>
 }
 
+/// Reports that a watched folder changed. Deliberately says nothing about *what*
+/// changed: the app re-reads the folder, which is the only account that cannot
+/// drift from what is actually on disk.
+public struct FolderChange: Hashable, Sendable {
+    public let watchedPath: String
+    public let observedAt: Date
+
+    public init(watchedPath: String, observedAt: Date) {
+        self.watchedPath = watchedPath
+        self.observedAt = observedAt
+    }
+}
+
+public protocol FolderChangeObserving: Sendable {
+    /// Watches a folder until the returned stream is cancelled.
+    func changes(forPath path: String) -> AsyncStream<FolderChange>
+}
+
 public protocol JournalStoring: Sendable {
     func allRecords() async throws -> [TidyRecord]
     func append(_ record: TidyRecord) async throws
