@@ -12,6 +12,7 @@
 "%@ · %@" = "%@ · %@";
 "%@ · %@ · partly undone" = "%@ · %@ · częściowo cofnięte";
 "%@ · %@ · undone" = "%@ · %@ · cofnięte";
+"%@ · interrupted, set out to move %@" = "%@ · przerwane, miało przenieść %@";
 "%@ — move to %@/ instead?" = "%@ — przenieść zamiast tego do %@/?";
 "%@, renaming them %@" = "%@, zmieniając ich nazwy %@";
 "%lld category changes" = "%lld zmian kategorii";
@@ -40,6 +41,7 @@
 "At" = "O godzinie";
 "Cancel" = "Anuluj";
 "Categories" = "Kategorie";
+"Check this folder" = "Sprawdź ten folder";
 "Choose Another Folder" = "Wybierz inny folder";
 "Choose Folder…" = "Wybierz folder…";
 "Choose a folder to move matching files into." = "Wybierz folder, do którego trafią pasujące pliki.";

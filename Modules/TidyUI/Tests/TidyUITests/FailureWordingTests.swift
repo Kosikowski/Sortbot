@@ -60,6 +60,10 @@ private final class RefusingWorkflow: TidyWorkflowProviding, @unchecked Sendable
         if let historyError { throw historyError }
         return records
     }
+    func unfinishedTidies() async throws -> [TidyIntent] {
+        if let historyError { throw historyError }
+        return []
+    }
     func clearHistory() async throws { throw error }
 }
 

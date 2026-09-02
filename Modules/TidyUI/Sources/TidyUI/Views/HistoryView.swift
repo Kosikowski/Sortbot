@@ -96,8 +96,10 @@ private struct HistoryRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "folder")
-                .foregroundStyle(.secondary)
+            // An unfinished tidy is the one row in this list that is not a
+            // settled fact, and it should not look like one.
+            Image(systemName: entry.isUnfinished ? "exclamationmark.triangle" : "folder")
+                .foregroundStyle(entry.isUnfinished ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.folderName)
@@ -117,6 +119,12 @@ private struct HistoryRow: View {
                     Label(module: "Undo", systemImage: "arrow.uturn.backward")
                 }
                     .buttonStyle(.borderless)
+            } else if entry.isUnfinished {
+                // No Undo offered: putting files back means knowing which ones
+                // moved, and that is exactly what was never written down.
+                Text(module: "Check this folder")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             } else {
                 Text(module: "Undone")
                     .font(.caption)
@@ -129,6 +137,12 @@ private struct HistoryRow: View {
     private var subtitle: String {
         let files = localised("\(entry.fileCount) files")
         let when = entry.performedAt.formatted(.relative(presentation: .named))
+
+        if entry.isUnfinished {
+            // "Set out to move" rather than "moved": how many of them actually
+            // moved is the one thing nobody can say.
+            return localised("\(when) · interrupted, set out to move \(files)")
+        }
 
         return switch entry.undoState {
         case .notUndone: localised("\(files) · \(when)")

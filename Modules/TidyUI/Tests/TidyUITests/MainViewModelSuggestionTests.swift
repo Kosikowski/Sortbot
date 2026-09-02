@@ -66,6 +66,7 @@ private final class SuggestingWorkflowStub: TidyWorkflowProviding, @unchecked Se
 
     func recentFolders() async -> [RecentFolder] { [] }
     func history() async throws -> [TidyRecord] { [] }
+    func unfinishedTidies() async throws -> [TidyIntent] { [] }
     func clearHistory() async throws {}
 }
 
@@ -298,6 +299,7 @@ struct FailureMessageTests {
         func undo(record: TidyRecord) async throws -> UndoReceipt { throw error }
         func recentFolders() async -> [RecentFolder] { [] }
         func history() async throws -> [TidyRecord] { [] }
+        func unfinishedTidies() async throws -> [TidyIntent] { [] }
         func clearHistory() async throws {}
     }
 

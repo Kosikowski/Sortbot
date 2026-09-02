@@ -102,6 +102,7 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
 
     func recentFolders() async -> [RecentFolder] { recents }
     func history() async throws -> [TidyRecord] { [] }
+    func unfinishedTidies() async throws -> [TidyIntent] { [] }
     func clearHistory() async throws {}
 }
 

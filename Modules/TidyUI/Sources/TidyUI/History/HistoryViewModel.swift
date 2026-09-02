@@ -1,6 +1,6 @@
 public import Foundation
 public import Observation
-internal import TidyApplication
+public import TidyApplication
 public import TidyDomain
 
 /// One past tidy, as the history list shows it.
@@ -11,6 +11,12 @@ public struct HistoryEntry: Identifiable, Sendable, Hashable {
     public let fileCount: Int
     public let undoState: UndoState
     public let isUndoable: Bool
+    /// True for a tidy the app was in the middle of when it stopped.
+    ///
+    /// Some, all or none of what it set out to move actually moved, and nothing
+    /// on disk says which — so it cannot be undone, and the row says what
+    /// happened rather than quietly leaving the tidy out of the list.
+    public let isUnfinished: Bool
 
     public init(record: TidyRecord) {
         self.id = record.id
@@ -19,6 +25,20 @@ public struct HistoryEntry: Identifiable, Sendable, Hashable {
         self.fileCount = record.fileCount
         self.undoState = record.undoState
         self.isUndoable = record.isUndoable
+        self.isUnfinished = false
+    }
+
+    /// A tidy that wrote down what it was about to do and never came back to
+    /// say what it did.
+    public init(intent: TidyIntent) {
+        self.id = intent.id
+        self.folderName = intent.sourceFolderName
+        self.performedAt = intent.startedAt
+        // What it set out to move, which is the most that can honestly be said.
+        self.fileCount = intent.plannedMoves.count
+        self.undoState = .notUndone
+        self.isUndoable = false
+        self.isUnfinished = true
     }
 }
 
@@ -52,7 +72,13 @@ public final class HistoryViewModel {
 
         do {
             records = try await workflow.history()
-            entries = records.map(HistoryEntry.init)
+            // Interleaved by time rather than pinned to the top: an unfinished
+            // tidy from a fortnight ago is not news, and one from a moment ago
+            // belongs exactly where the tidy the user just ran would be.
+            entries = Self.merged(
+                records: records.map(HistoryEntry.init),
+                unfinished: try await workflow.unfinishedTidies().map(HistoryEntry.init(intent:))
+            )
         } catch {
             message = localised(
                 "The history could not be read: \(FailureMessage.text(for: error))"
@@ -91,6 +117,37 @@ public final class HistoryViewModel {
 
     public func dismissMessage() {
         message = nil
+    }
+
+    /// Interleaves the two lists, which each already run newest-first, without
+    /// disturbing the order within either.
+    ///
+    /// A merge rather than a re-sort of the two together: `sorted` is not
+    /// promised to be stable, so two tidies sharing a timestamp could swap
+    /// places between one reload and the next — a list that reshuffles under the
+    /// reader for no reason they can see.
+    static func merged(
+        records: [HistoryEntry],
+        unfinished: [HistoryEntry]
+    ) -> [HistoryEntry] {
+        var merged: [HistoryEntry] = []
+        merged.reserveCapacity(records.count + unfinished.count)
+
+        var recorded = 0
+        var interrupted = 0
+        while recorded < records.count, interrupted < unfinished.count {
+            // A tie goes to the recorded tidy: it is the one that finished.
+            if unfinished[interrupted].performedAt > records[recorded].performedAt {
+                merged.append(unfinished[interrupted])
+                interrupted += 1
+            } else {
+                merged.append(records[recorded])
+                recorded += 1
+            }
+        }
+        merged.append(contentsOf: records[recorded...])
+        merged.append(contentsOf: unfinished[interrupted...])
+        return merged
     }
 
     private static func describe(_ receipt: UndoReceipt) -> String {

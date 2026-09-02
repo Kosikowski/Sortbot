@@ -12,6 +12,7 @@
 "%@ · %@" = "%@ · %@";
 "%@ · %@ · partly undone" = "%@ · %@ · partly undone";
 "%@ · %@ · undone" = "%@ · %@ · undone";
+"%@ · interrupted, set out to move %@" = "%@ · interrupted, set out to move %@";
 "%@ — move to %@/ instead?" = "%@ — move to %@/ instead?";
 "%@, renaming them %@" = "%@, renaming them %@";
 "%lld category changes" = "%lld category changes";
@@ -40,6 +41,7 @@
 "At" = "At";
 "Cancel" = "Cancel";
 "Categories" = "Categories";
+"Check this folder" = "Check this folder";
 "Choose Another Folder" = "Choose Another Folder";
 "Choose Folder…" = "Choose Folder…";
 "Choose a folder to move matching files into." = "Choose a folder to move matching files into.";

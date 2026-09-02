@@ -368,6 +368,10 @@ private final class AppTidyWorkflow: TidyWorkflowProviding {
         try await coordinator.history()
     }
 
+    func unfinishedTidies() async throws -> [TidyIntent] {
+        try await coordinator.unfinishedTidies()
+    }
+
     func clearHistory() async throws {
         try await coordinator.clearHistory()
     }

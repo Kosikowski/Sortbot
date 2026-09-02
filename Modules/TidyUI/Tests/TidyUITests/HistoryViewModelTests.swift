@@ -10,6 +10,8 @@ private final class HistoryWorkflowStub: TidyWorkflowProviding, @unchecked Senda
 
     private let lock = NSLock()
     var records: [TidyRecord]
+    /// Tidies that never wrote their record, as a relaunch would find them.
+    var intents: [TidyIntent] = []
     var historyError: (any Error)?
     var undoError: (any Error)?
     var undoReceipt: UndoReceipt?
@@ -91,6 +93,11 @@ private final class HistoryWorkflowStub: TidyWorkflowProviding, @unchecked Senda
         return lock.withLock { records }
     }
 
+    func unfinishedTidies() async throws -> [TidyIntent] {
+        if let historyError { throw historyError }
+        return lock.withLock { intents }
+    }
+
     func clearHistory() async throws {
         lock.withLock {
             clearCount += 1
@@ -124,6 +131,27 @@ private enum Sample {
             appVersion: "1.0"
         )
     }
+
+    static func intent(
+        folder: String = "Downloads",
+        files: Int = 4,
+        startedAt: Date = now
+    ) -> TidyIntent {
+        let folderID = FolderID()
+        return TidyIntent(
+            startedAt: startedAt,
+            sourceFolderID: folderID,
+            destinationFolderID: folderID,
+            sourceFolderName: folder,
+            plannedMoves: (0 ..< files).map {
+                PlannedMove(
+                    sourceRelativePath: "file\($0).png",
+                    destinationRelativePath: "Images/file\($0).png"
+                )
+            },
+            appVersion: "1.0"
+        )
+    }
 }
 
 @MainActor
@@ -138,6 +166,52 @@ struct HistoryViewModelTests {
         #expect(viewModel.isEmpty)
         #expect(viewModel.entries.isEmpty)
         #expect(viewModel.message == nil)
+    }
+
+    @Test("A tidy the app was interrupted in the middle of is listed, and cannot be undone")
+    func unfinishedTidyIsListed() async {
+        let stub = HistoryWorkflowStub()
+        stub.intents = [Sample.intent(folder: "Downloads", files: 4)]
+        let viewModel = HistoryViewModel(workflow: stub)
+
+        await viewModel.load()
+
+        #expect(viewModel.entries.count == 1)
+        let entry = viewModel.entries.first
+        #expect(entry?.isUnfinished == true)
+        #expect(entry?.folderName == "Downloads")
+        // What it set out to move — the only number anyone can stand behind.
+        #expect(entry?.fileCount == 4)
+        // Undo needs to know what moved, and that is what was never written.
+        #expect(entry?.isUndoable == false)
+    }
+
+    @Test("An unfinished tidy sits in the list by when it started, not on top")
+    func unfinishedTidyIsOrderedByTime() async {
+        let older = Sample.now.addingTimeInterval(-3_600)
+        let stub = HistoryWorkflowStub(records: [Sample.record(folder: "Desktop")])
+        stub.intents = [Sample.intent(folder: "Downloads", startedAt: older)]
+        let viewModel = HistoryViewModel(workflow: stub)
+
+        await viewModel.load()
+
+        #expect(viewModel.entries.map(\.folderName) == ["Desktop", "Downloads"])
+    }
+
+    @Test("Records keep their order when an unfinished tidy shares their moment")
+    func mergeIsStableOnATie() async {
+        let stub = HistoryWorkflowStub(records: [
+            Sample.record(folder: "Downloads"),
+            Sample.record(folder: "Desktop")
+        ])
+        // Same instant as both records: the finished tidies stay where they are
+        // and the interrupted one follows them, rather than the list shuffling.
+        stub.intents = [Sample.intent(folder: "Documents")]
+        let viewModel = HistoryViewModel(workflow: stub)
+
+        await viewModel.load()
+
+        #expect(viewModel.entries.map(\.folderName) == ["Downloads", "Desktop", "Documents"])
     }
 
     @Test("Past tidies are listed with their folder and file count")

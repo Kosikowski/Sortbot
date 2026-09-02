@@ -55,6 +55,11 @@ public protocol TidyWorkflowProviding: Sendable {
     ) async throws -> FolderPreview
     func recentFolders() async -> [RecentFolder]
     func history() async throws -> [TidyRecord]
+    /// Tidies that were written down as about to happen and never finished,
+    /// because the app stopped between the first move and the record. Shown
+    /// beside the history so a folder that was rearranged mid-tidy says so
+    /// instead of leaving a gap the user has to notice for themselves.
+    func unfinishedTidies() async throws -> [TidyIntent]
     func clearHistory() async throws
 }
 

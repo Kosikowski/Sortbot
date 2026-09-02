@@ -73,6 +73,7 @@ private final class RacingWorkflowStub: TidyWorkflowProviding, @unchecked Sendab
 
     func recentFolders() async -> [RecentFolder] { [] }
     func history() async throws -> [TidyRecord] { [] }
+    func unfinishedTidies() async throws -> [TidyIntent] { [] }
     func clearHistory() async throws {}
 }
 
