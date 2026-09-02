@@ -1,0 +1,92 @@
+import AppKit
+import TidyFileSystem
+import TidyUI
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var composition: AppComposition?
+    private var mainWindowController: MainWindowController?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Reading a dataless file materialises it, so a preview of a cloud-synced
+        // folder could silently download gigabytes. Off for the whole process;
+        // explicit downloads still work.
+        DatalessMaterialization.disableImplicitMaterialization()
+
+        do {
+            let composition = try AppComposition()
+            self.composition = composition
+            IntentBridge.shared.register(composition)
+        } catch {
+            presentFatal(error)
+            return
+        }
+
+        // A Shortcuts run needs the window brought forward; the intent itself
+        // has no reference to the window controller.
+        NotificationCenter.default.addObserver(
+            forName: .tidyFolderShowMainWindow,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.showMainWindow() }
+        }
+
+        // A login launch stays hidden in the menu bar; a launch the user asked
+        // for opens the window.
+        if !isLoginLaunch(notification) {
+            showMainWindow()
+        }
+    }
+
+    /// Clicking the Dock or app icon while the app is already running.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        showMainWindow()
+        return true
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        showMainWindow()
+        guard let url = urls.first else { return }
+        composition?.openFolder(url)
+    }
+
+    func showMainWindow() {
+        guard let composition else { return }
+
+        if mainWindowController == nil {
+            mainWindowController = MainWindowController(
+                viewModel: composition.mainViewModel,
+                historyViewModel: composition.historyViewModel,
+                onClose: { [weak self] in self?.mainWindowDidClose() }
+            )
+        }
+        mainWindowController?.show()
+    }
+
+    func makeSettingsViewModel() async -> SettingsViewModel {
+        guard let composition else {
+            fatalError("Settings opened before the app finished launching")
+        }
+        return await composition.makeSettingsViewModel()
+    }
+
+    private func mainWindowDidClose() {
+        // Back to a menu-bar resident with no Dock icon.
+        NSApp.setActivationPolicy(.accessory)
+    }
+
+    /// A "default launch" is the user opening the app; a login-item launch is not.
+    private func isLoginLaunch(_ notification: Notification) -> Bool {
+        notification.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool == false
+    }
+
+    private func presentFatal(_ error: any Error) {
+        let alert = NSAlert()
+        alert.messageText = "TidyFolder can't start"
+        alert.informativeText = error.localizedDescription
+        alert.alertStyle = .critical
+        alert.runModal()
+        NSApp.terminate(nil)
+    }
+}

@@ -1,0 +1,170 @@
+import Foundation
+import TidyApplication
+import TidyDomain
+import TidyFileSystem
+import TidyLoginItem
+import TidyPersistence
+import TidyUI
+
+/// The composition root: the one place that knows every concrete type.
+///
+/// Everything below this layer talks to protocols, which is what keeps the
+/// domain testable without a file system and the UI testable without a sandbox.
+@MainActor
+final class AppComposition {
+    let mainViewModel: MainViewModel
+    let historyViewModel: HistoryViewModel
+    private let workflow: AppTidyWorkflow
+    private let settingsStore: AppSettingsStore
+
+    init() throws {
+        let directory = ApplicationSupportLocation.directory()
+        let stateStore = try AppStateStore(directory: directory)
+        let journal = JournalStore(directory: directory)
+        settingsStore = AppSettingsStore(state: stateStore, loginItem: LoginItemService())
+
+        let coordinator = TidyCoordinator(
+            scanner: FileSystemScanner(),
+            mover: FileSystemMover(),
+            journal: journal,
+            access: SecurityScopedFolderAccess(store: stateStore),
+            materializer: CloudFileMaterializer(),
+            protectedLocations: ProtectedLocationPolicy(
+                homeDirectoryPath: FileManager.default.homeDirectoryForCurrentUser.path
+            ),
+            appVersion: Bundle.main.appVersion
+        )
+
+        workflow = AppTidyWorkflow(coordinator: coordinator, stateStore: stateStore)
+        mainViewModel = MainViewModel(workflow: workflow)
+        historyViewModel = HistoryViewModel(workflow: workflow)
+    }
+
+    func openFolder(_ url: URL) {
+        Task { await mainViewModel.open(url: url) }
+    }
+
+    func rememberedFolders() async -> [RecentFolder] {
+        await workflow.recentFolders()
+    }
+
+    func openRecentFolder(id: FolderID) async {
+        guard let folder = await workflow.recentFolders().first(where: { $0.id == id }) else {
+            return
+        }
+        await mainViewModel.openRecent(folder)
+    }
+
+    /// Built on demand so the settings window always opens on current state,
+    /// including a login item the user may have revoked in System Settings.
+    func makeSettingsViewModel() async -> SettingsViewModel {
+        SettingsViewModel(store: settingsStore, snapshot: await settingsStore.snapshot())
+    }
+}
+
+/// Adapts the coordinator and the stores to what the UI needs, and owns the one
+/// piece neither of them can do alone: turning a URL the user just handed us
+/// into a persisted grant.
+private final class AppTidyWorkflow: TidyWorkflowProviding {
+    private let coordinator: TidyCoordinator
+    private let stateStore: AppStateStore
+
+    init(coordinator: TidyCoordinator, stateStore: AppStateStore) {
+        self.coordinator = coordinator
+        self.stateStore = stateStore
+    }
+
+    func openFolder(at url: URL) async throws -> FolderPreview {
+        // A dropped URL arrives with its scope already started, so this balances
+        // the implicit start; without it every drop leaks a scope toward the
+        // system's undocumented cap.
+        defer { BookmarkFactory.balanceDroppedURL(url) }
+
+        let bookmark = try BookmarkFactory.makeBookmark(for: url)
+        let remembered = try await stateStore.remember(
+            url: url,
+            bookmark: bookmark,
+            now: Date()
+        )
+        return try await preview(folderID: remembered.id, url: url)
+    }
+
+    func openRecentFolder(id: FolderID) async throws -> FolderPreview {
+        let state = await stateStore.currentState()
+        guard let folder = state.folders.first(where: { $0.id == id }) else {
+            throw FolderAccessError.notGranted(id)
+        }
+        return try await preview(
+            folderID: id,
+            url: URL(fileURLWithPath: folder.lastKnownPath)
+        )
+    }
+
+    private func preview(folderID: FolderID, url: URL) async throws -> FolderPreview {
+        let state = await stateStore.currentState()
+        let folder = FolderReference(id: folderID, url: url)
+
+        do {
+            let plan = try await coordinator.preview(
+                folder: folder,
+                rules: state.ruleSet,
+                exclusions: state.exclusions,
+                options: state.options
+            )
+            return FolderPreview(folder: folder, plan: plan)
+        } catch FolderAccessError.accessLost {
+            // Surface it on the chip rather than failing silently: the user can
+            // re-open the folder to re-grant.
+            try? await stateStore.markAccessLost(id: folderID)
+            throw FolderAccessError.accessLost(folderID)
+        }
+    }
+
+    func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {
+        let options = await stateStore.currentState().options
+        return try await coordinator.execute(plan: plan, folder: folder, options: options)
+    }
+
+    func undo(recordID: UUID, folder: FolderReference) async throws -> UndoReceipt {
+        try await coordinator.undo(recordID: recordID, folder: folder)
+    }
+
+    /// Undo from the history: the record knows which folder it belongs to, so
+    /// the live reference is resolved from the remembered grant.
+    func undo(record: TidyRecord) async throws -> UndoReceipt {
+        let state = await stateStore.currentState()
+        guard let remembered = state.folders.first(where: { $0.id == record.sourceFolderID }) else {
+            throw FolderAccessError.notGranted(record.sourceFolderID)
+        }
+        let folder = FolderReference(
+            id: remembered.id,
+            url: URL(fileURLWithPath: remembered.lastKnownPath)
+        )
+        return try await coordinator.undo(recordID: record.id, folder: folder)
+    }
+
+    func recentFolders() async -> [RecentFolder] {
+        await stateStore.currentState().recentFolders.map {
+            RecentFolder(
+                id: $0.id,
+                displayName: $0.displayName,
+                path: $0.lastKnownPath,
+                hasLostAccess: $0.hasLostAccess
+            )
+        }
+    }
+
+    func history() async throws -> [TidyRecord] {
+        try await coordinator.history()
+    }
+
+    func clearHistory() async throws {
+        try await coordinator.clearHistory()
+    }
+}
+
+extension Bundle {
+    var appVersion: String {
+        object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+    }
+}

@@ -1,0 +1,98 @@
+import Foundation
+import TidyDomain
+import TidyLoginItem
+import TidyPersistence
+import TidyUI
+
+/// Adapts the persisted app state and the login item to what the settings
+/// window asks for.
+struct AppSettingsStore: SettingsStoring {
+    private let state: AppStateStore
+    private let loginItem: LoginItemService
+
+    init(state: AppStateStore, loginItem: LoginItemService) {
+        self.state = state
+        self.loginItem = loginItem
+    }
+
+    func snapshot() async -> SettingsSnapshot {
+        let current = await state.currentState()
+        return SettingsSnapshot(
+            options: current.options,
+            exclusions: current.exclusions,
+            categories: current.effectiveBuiltInRules.map {
+                CategorySetting(
+                    id: $0.id,
+                    name: $0.name,
+                    isEnabled: $0.isEnabled,
+                    destinationSubpath: $0.destinationSubpath
+                )
+            },
+            customRules: current.customRules,
+            folders: current.recentFolders.map {
+                RecentFolder(
+                    id: $0.id,
+                    displayName: $0.displayName,
+                    path: $0.lastKnownPath,
+                    hasLostAccess: $0.hasLostAccess
+                )
+            },
+            // The system's answer, not a remembered preference: the user can
+            // revoke the login item in System Settings without telling the app.
+            loginItem: await Self.presentation(of: loginItem)
+        )
+    }
+
+    func setOptions(_ options: TidyOptions) async throws {
+        try await state.update { $0.options = options }
+    }
+
+    func setExclusions(_ exclusions: ExclusionPolicy) async throws {
+        try await state.update { $0.exclusions = exclusions }
+    }
+
+    func setCategory(_ setting: CategorySetting) async throws {
+        try await state.update { state in
+            state.categoryOverrides.removeAll { $0.ruleID == setting.id }
+            state.categoryOverrides.append(
+                BuiltInCategoryOverride(
+                    ruleID: setting.id,
+                    isEnabled: setting.isEnabled,
+                    destinationSubpath: setting.destinationSubpath
+                )
+            )
+        }
+    }
+
+    func setCategoryOrder(_ ids: [RuleID]) async throws {
+        try await state.update { $0.categoryOrder = ids }
+    }
+
+    func addCustomRule(_ rule: TidyRule) async throws {
+        try await state.update { $0.customRules.append(rule) }
+    }
+
+    func deleteCustomRule(id: RuleID) async throws {
+        try await state.update { $0.customRules.removeAll { $0.id == id } }
+    }
+
+    func forgetFolder(id: FolderID) async throws {
+        try await state.forgetFolder(id: id)
+    }
+
+    func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState {
+        let achieved = await MainActor.run { loginItem.setEnabled(isEnabled) }
+        try await state.update { $0.launchAtLoginEnabled = achieved.isOn }
+        return LoginItemState(isOn: achieved.isOn, remediation: achieved.remediation)
+    }
+
+    private static func presentation(of service: LoginItemService) async -> LoginItemState {
+        await MainActor.run {
+            service.refresh()
+            return LoginItemState(
+                isOn: service.status.isOn,
+                remediation: service.status.remediation ?? service.lastError
+            )
+        }
+    }
+}
