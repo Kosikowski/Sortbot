@@ -36,7 +36,7 @@ public struct MainWindowView: View {
             // affordance that says so.
             .dropDestination(for: URL.self) { urls, _ in
                 guard let url = urls.first else { return false }
-                Task { await viewModel.open(url: url) }
+                Task { await viewModel.open(url: url, origin: .drop) }
                 return true
             } isTargeted: { isTargeted in
                 viewModel.setDropTargeted(isTargeted)

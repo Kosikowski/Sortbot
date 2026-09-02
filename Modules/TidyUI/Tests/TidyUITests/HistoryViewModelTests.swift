@@ -22,7 +22,9 @@ private final class HistoryWorkflowStub: TidyWorkflowProviding, @unchecked Senda
         self.records = records
     }
 
-    func openFolder(at url: URL) async throws -> FolderPreview { throw Failure.scripted }
+    func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview {
+        throw Failure.scripted
+    }
     func openRecentFolder(id: FolderID) async throws -> FolderPreview { throw Failure.scripted }
     func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {
         throw Failure.scripted

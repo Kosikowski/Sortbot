@@ -72,9 +72,9 @@ public final class MainViewModel {
         isDropTargeted = isTargeted
     }
 
-    public func open(url: URL) async {
+    public func open(url: URL, origin: FolderOrigin) async {
         state = .scanning(folderName: url.lastPathComponent)
-        await load { try await self.workflow.openFolder(at: url) }
+        await load { try await self.workflow.openFolder(at: url, origin: origin) }
     }
 
     public func openRecent(_ folder: RecentFolder) async {

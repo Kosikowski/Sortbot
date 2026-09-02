@@ -20,7 +20,7 @@ struct DropView: View {
             // The open panel is itself the permission grant — no dialog of ours
             // needs to ask for access first.
             guard case let .success(url) = result else { return }
-            Task { await viewModel.open(url: url) }
+            Task { await viewModel.open(url: url, origin: .openPanel) }
         }
     }
 

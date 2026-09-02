@@ -40,8 +40,8 @@ final class AppComposition {
         historyViewModel = HistoryViewModel(workflow: workflow)
     }
 
-    func openFolder(_ url: URL) {
-        Task { await mainViewModel.open(url: url) }
+    func openFolder(_ url: URL, origin: FolderOrigin = .openPanel) {
+        Task { await mainViewModel.open(url: url, origin: origin) }
     }
 
     func rememberedFolders() async -> [RecentFolder] {
@@ -74,11 +74,14 @@ private final class AppTidyWorkflow: TidyWorkflowProviding {
         self.stateStore = stateStore
     }
 
-    func openFolder(at url: URL) async throws -> FolderPreview {
-        // A dropped URL arrives with its scope already started, so this balances
-        // the implicit start; without it every drop leaks a scope toward the
-        // system's undocumented cap.
-        defer { BookmarkFactory.balanceDroppedURL(url) }
+    func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview {
+        // Only a dropped URL arrives with its scope already started; balancing a
+        // panel URL that was never started would be an unbalanced stop.
+        defer {
+            if origin == .drop {
+                BookmarkFactory.balanceDroppedURL(url)
+            }
+        }
 
         let bookmark = try BookmarkFactory.makeBookmark(for: url)
         let remembered = try await stateStore.remember(

@@ -28,13 +28,16 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
         self.plan = plan
     }
 
-    func openFolder(at url: URL) async throws -> FolderPreview {
+    private(set) var openOrigins: [FolderOrigin] = []
+
+    func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview {
+        lock.withLock { openOrigins.append(origin) }
         if let openError { throw openError }
         return FolderPreview(folder: folder, plan: plan)
     }
 
     func openRecentFolder(id: FolderID) async throws -> FolderPreview {
-        try await openFolder(at: folder.url)
+        try await openFolder(at: folder.url, origin: .openPanel)
     }
 
     func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {
@@ -120,7 +123,7 @@ struct MainViewModelTests {
         let stub = WorkflowStub(plan: Sample.plan())
         let (viewModel, _) = makeViewModel(stub)
 
-        await viewModel.open(url: stub.folder.url)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
 
         guard case let .preview(_, plan) = viewModel.state else {
             Issue.record("Expected a preview")
@@ -136,7 +139,7 @@ struct MainViewModelTests {
         stub.openError = TidyError.folderRefused(.homeRoot)
         let (viewModel, _) = makeViewModel(stub)
 
-        await viewModel.open(url: URL(fileURLWithPath: "/Users/tester"))
+        await viewModel.open(url: URL(fileURLWithPath: "/Users/tester"), origin: .drop)
 
         guard case let .failure(message) = viewModel.state else {
             Issue.record("Expected a failure state")
@@ -175,7 +178,7 @@ struct MainViewModelTests {
         ]
         let (viewModel, _) = makeViewModel(stub)
 
-        await viewModel.open(url: stub.folder.url)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
 
         #expect(viewModel.recentFolders.map(\.displayName) == ["Downloads"])
     }
@@ -186,7 +189,7 @@ struct MainViewModelTests {
     func primaryActionTitle() async {
         let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
         let (viewModel, _) = makeViewModel(stub)
-        await viewModel.open(url: stub.folder.url)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
 
         #expect(viewModel.primaryActionTitle == "Tidy 2 Files")
         #expect(viewModel.canTidy)
@@ -196,7 +199,7 @@ struct MainViewModelTests {
     func singularActionTitle() async {
         let stub = WorkflowStub(plan: Sample.plan(imageCount: 1))
         let (viewModel, _) = makeViewModel(stub)
-        await viewModel.open(url: stub.folder.url)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
 
         #expect(viewModel.primaryActionTitle == "Tidy 1 File")
     }
@@ -205,7 +208,7 @@ struct MainViewModelTests {
     func summaryIncludesUnsorted() async {
         let stub = WorkflowStub(plan: Sample.plan(imageCount: 2, unsorted: 1))
         let (viewModel, _) = makeViewModel(stub)
-        await viewModel.open(url: stub.folder.url)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
 
         #expect(viewModel.summary == "2 of 3 files will move into 1 folder")
     }
@@ -214,7 +217,7 @@ struct MainViewModelTests {
     func emptyFolderSummary() async {
         let stub = WorkflowStub(plan: TidyPlan())
         let (viewModel, _) = makeViewModel(stub)
-        await viewModel.open(url: stub.folder.url)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
 
         #expect(viewModel.summary == "This folder has nothing to tidy.")
         #expect(!viewModel.canTidy)
@@ -224,7 +227,7 @@ struct MainViewModelTests {
     func deselectingEverything() async {
         let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
         let (viewModel, _) = makeViewModel(stub)
-        await viewModel.open(url: stub.folder.url)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
 
         viewModel.setSelected(false, groupID: RuleID("builtin.images"))
 
@@ -238,7 +241,7 @@ struct MainViewModelTests {
     func deselectEntry() async {
         let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
         let (viewModel, _) = makeViewModel(stub)
-        await viewModel.open(url: stub.folder.url)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
 
         viewModel.setSelected(false, entryID: "photo0.png")
 
@@ -250,7 +253,7 @@ struct MainViewModelTests {
     func changeResolution() async {
         let stub = WorkflowStub(plan: Sample.plan(imageCount: 1))
         let (viewModel, _) = makeViewModel(stub)
-        await viewModel.open(url: stub.folder.url)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
 
         viewModel.setResolution(.replace, entryID: "photo0.png")
         await viewModel.tidy()
@@ -276,7 +279,7 @@ struct MainViewModelTests {
     func tidyProducesReceipt() async {
         let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
         let (viewModel, _) = makeViewModel(stub)
-        await viewModel.open(url: stub.folder.url)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
 
         await viewModel.tidy()
 
@@ -292,7 +295,7 @@ struct MainViewModelTests {
     func tidyHonoursSelection() async {
         let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
         let (viewModel, _) = makeViewModel(stub)
-        await viewModel.open(url: stub.folder.url)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
         viewModel.setSelected(false, entryID: "photo0.png")
 
         await viewModel.tidy()
@@ -305,7 +308,7 @@ struct MainViewModelTests {
     func tidyWithNothingSelected() async {
         let stub = WorkflowStub(plan: Sample.plan(imageCount: 1))
         let (viewModel, _) = makeViewModel(stub)
-        await viewModel.open(url: stub.folder.url)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
         viewModel.setSelected(false, entryID: "photo0.png")
 
         await viewModel.tidy()
@@ -319,7 +322,7 @@ struct MainViewModelTests {
         let stub = WorkflowStub(plan: Sample.plan(imageCount: 1))
         stub.executeError = WorkflowStub.Failure.scripted
         let (viewModel, _) = makeViewModel(stub)
-        await viewModel.open(url: stub.folder.url)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
 
         await viewModel.tidy()
 
@@ -335,7 +338,7 @@ struct MainViewModelTests {
     func undo() async {
         let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
         let (viewModel, _) = makeViewModel(stub)
-        await viewModel.open(url: stub.folder.url)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
         await viewModel.tidy()
 
         await viewModel.undo()
@@ -352,7 +355,7 @@ struct MainViewModelTests {
     func undoRequiresReceipt() async {
         let stub = WorkflowStub(plan: Sample.plan())
         let (viewModel, _) = makeViewModel(stub)
-        await viewModel.open(url: stub.folder.url)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
 
         await viewModel.undo()
 
@@ -364,7 +367,7 @@ struct MainViewModelTests {
         let stub = WorkflowStub(plan: Sample.plan(imageCount: 1))
         stub.undoError = WorkflowStub.Failure.scripted
         let (viewModel, _) = makeViewModel(stub)
-        await viewModel.open(url: stub.folder.url)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
         await viewModel.tidy()
 
         await viewModel.undo()
@@ -381,7 +384,7 @@ struct MainViewModelTests {
     func startOver() async {
         let stub = WorkflowStub(plan: Sample.plan())
         let (viewModel, _) = makeViewModel(stub)
-        await viewModel.open(url: stub.folder.url)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
 
         viewModel.startOver()
 
@@ -389,6 +392,17 @@ struct MainViewModelTests {
             Issue.record("Expected the drop state")
             return
         }
+    }
+
+    @Test("Where the folder came from is passed through, so scopes stay balanced")
+    func passesOrigin() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        let (viewModel, _) = makeViewModel(stub)
+
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        await viewModel.open(url: stub.folder.url, origin: .openPanel)
+
+        #expect(stub.openOrigins == [.drop, .openPanel])
     }
 
     @Test("Drag targeting is reflected for the drop-zone highlight")
