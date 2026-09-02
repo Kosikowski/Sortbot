@@ -1,0 +1,225 @@
+# TidyFolder — Product Specification
+
+Working title: **TidyFolder** · Platform: macOS 26+ · Distribution: Mac App Store (sandboxed) · Pricing: one-time purchase
+Companion docs: [01-competitive-research.md](01-competitive-research.md) · [04-design-spec.md](04-design-spec.md) · [05-technical-foundations.md](05-technical-foundations.md)
+
+---
+
+## 1. Vision
+
+**One click from mess to order — and you see exactly what will happen before it does.**
+
+TidyFolder takes a cluttered folder (Downloads, Desktop, a project dump) and sorts its files into clean category subfolders. It differs from every incumbent in one deliberate way: **nothing ever moves without a preview**. The preview *is* the product; the move is just confirmation.
+
+### Positioning
+> Folder Tidy's simplicity and one-time price, a genuine preview-first trust model, and modern macOS 26 design — 100% on-device, no subscription, no account.
+
+### Design pillars
+1. **Preview first.** Every tidy is a reviewed plan, not an act of faith. (Direct answer to Folder Tidy's "files disappeared" reviews and its act-then-undo model.)
+2. **Reversible always.** Journaled undo that survives quit and restart, for any past tidy.
+3. **Your folders, your structure.** TidyFolder organizes *within* the folder you give it. It never imposes a taxonomy across your Mac (anti-Sparkle).
+4. **Simple with no cliff.** Zero configuration required; light customization one click away; never a rule-scripting manual (anti-Hazel).
+5. **Private by architecture.** No network, no accounts, no telemetry. "Your files never leave your Mac" is structurally true.
+
+### Release policy (decision, 2026-09-02)
+**TidyFolder 1.0 ships only when the complete feature set — Phase 1 (§4) and Phase 2 (§5) — is delivered.** There is no MVP release with a paid follow-up; the phases below are development milestones, not release stages. The app is **menu-bar resident from day one** (see §4.8).
+
+### Non-goals
+- No forced automation — background watching exists, but only opt-in, per folder, with a visible menu-bar presence. TidyFolder never rearranges anything the user didn't explicitly delegate.
+- No cloud AI — all intelligence is on-device (Foundation Models, Vision). Nothing ever leaves the Mac.
+- No duplicate finding, disk cleaning, or app uninstalling — this is a folder organizer, not a "Mac cleaner."
+- No Windows/cross-platform.
+
+---
+
+## 2. Target users
+
+| Persona | Situation | What they need |
+|---|---|---|
+| **The Overwhelmed Downloader** | Downloads has 1,400 files going back years | One safe click; visible proof nothing was lost |
+| **The Desktop Piler** | Desktop is a working surface that silts up weekly | Fast repeat tidies of the same folder; screenshots handled specially |
+| **The Occasional Organizer** | Tidies before a backup, handoff, or new machine | Preview + undo confidence; no learning curve |
+| **The Ex-Hazel Curious** | Wanted Hazel, bounced off the manual | Sensible defaults, then *light* custom rules |
+
+---
+
+## 3. Core user flow
+
+A single window with three states. No wizard, no steps counter.
+
+```
+┌─────────────┐    drop / choose     ┌─────────────┐      Tidy       ┌─────────────┐
+│  1. DROP    │ ──────────────────▶  │ 2. PREVIEW  │ ──────────────▶ │  3. DONE    │
+│ (empty hero)│                      │  (the plan) │                 │  (receipt)  │
+└─────────────┘  ◀── Back/Cancel ──  └─────────────┘  ◀── Undo ───── └─────────────┘
+```
+
+1. **Drop.** The empty state is the hero: "Drop a folder to tidy." Also: a `Choose Folder…` button and quick-access chips for previously granted folders (Downloads, Desktop, …). Dropping or choosing a folder *is* the sandbox permission grant — no permission dialogs.
+2. **Preview.** TidyFolder scans instantly (direct filesystem enumeration — never Spotlight) and shows the plan: category groups with file counts, expandable to individual files, each with a source → destination line. Everything is opt-out-able via checkboxes at the category or file level. Unmatched files are shown honestly in an "Unsorted — will not move" group. The primary button reads exactly what it will do: **"Tidy 214 Files."**
+3. **Done.** A receipt: "Downloads is now tidy — 214 files sorted into 9 folders, 0.8 s." Buttons: `Undo`, `Show in Finder`, `New Tidy`. The tidy is journaled; undo works now or weeks later from History.
+
+**Repeat use** (the retention loop): reopening the app shows recent folders as chips (up to 5, LRU-evicted) with a one-click `Tidy again` that jumps straight to a fresh preview. A chip's context menu removes it, deleting its stored bookmark and profile.
+
+---
+
+## 4. Feature specification — Phase 1: core
+
+### 4.1 Scanning & categorization
+- **Direct enumeration** via `FileManager`/`NSDirectoryEnumerator` with UTType-based classification. No Spotlight dependency (Folder Tidy's documented silent-failure mode).
+- **16 built-in categories**, enabled by default, priority-ordered (first match wins), reorderable:
+
+  | # | Category | Matches (examples) | Default subfolder |
+  |---|---|---|---|
+  | 1 | Screenshots | image + name pattern (`Screenshot`, `CleanShot`, `Zrzut ekranu`, localized) | Screenshots |
+  | 2 | Design | psd, ai, sketch, fig, xd, afdesign, indd | Design |
+  | 3 | Images | public.image (jpg, png, heic, webp, raw…) | Images |
+  | 4 | Videos | public.movie | Videos |
+  | 5 | Audio | public.audio | Audio |
+  | 6 | PDFs | com.adobe.pdf | PDFs |
+  | 7 | Ebooks | epub, mobi, azw3 | Ebooks |
+  | 8 | Fonts | public.font, ttf, otf, woff2 | Fonts |
+  | 9 | 3D Models | usdz, obj, stl, blend, gltf | 3D Models |
+  | 10 | Installers | dmg, pkg, mpkg, iso | Installers |
+  | 11 | Apps | .app bundles | Apps |
+  | 12 | Spreadsheets | excel, numbers, csv, tsv | Spreadsheets |
+  | 13 | Presentations | powerpoint, keynote | Presentations |
+  | 14 | Code | source files, json/yaml/xml, notebooks | Code |
+  | 15 | Documents | word, pages, txt, rtf, md (explicit allow-list) | Documents |
+  | 16 | Archives | zip, rar, 7z, tar, gz | Archives |
+
+  - Screenshots ranked above Images deliberately — the #1 Desktop pain point gets its own bucket.
+  - **Priority order guards against UTType conformance traps** (verified against the macOS 26 SDK, pinned by ordering tests in `BuiltInCategoriesTests`):
+    - `.psd` conforms to `public.image` and `.ai` conforms to `com.adobe.pdf` → **Design outranks Images and PDFs**.
+    - Source files and `.csv` conform to `public.plain-text` → **Code, Spreadsheets and Presentations outrank Documents**, and Documents matches an explicit extension allow-list, never a bare plain-text conformance test.
+    - `.epub` and `.usdz` are zip containers → **Ebooks, 3D Models and Installers outrank Archives**.
+    - `.ipynb` has no registered UTType and is caught by the extension-fallback layer.
+  - Packages (`isPackageKey == true` — `.app` and friends) count as *files* for the move rule; enumeration uses `.skipsPackageDescendants` (never descends into bundles, §4.4).
+  - Category subfolder names are editable; nested paths allowed (`Media/Images`).
+  - Built-ins can be toggled off but not deleted (Folder Tidy's proven model).
+- **Folders inside the source are not moved by default** (only loose files). An option enables recursive tidying of files inside subfolders.
+
+### 4.2 Preview (the differentiator)
+- Grouped, expandable plan: `▸ Images (142) → Images/`, expandable to per-file rows with name, size, and destination.
+- **Per-category and per-file checkboxes** — deselect anything before it moves.
+- **Unsorted group** always visible: files no rule matched; they stay put. (Honesty beats a fake 100% success feel.)
+- **Conflict badges** shown *in the preview*: name collision at the destination → badge with resolution (default: keep both via ` 2` suffix; per-file override: skip / replace).
+- iCloud dataless files badged (`☁︎ will download` or `☁︎ skipped`, per setting).
+- Summary bar: "214 of 229 files will move into 9 folders."
+
+### 4.3 Destination
+- **Default: in-place** — category subfolders are created inside the source folder itself (no second permission grant, matches the mental model "tidy *this* folder").
+- Optional: a different destination folder (chosen via open panel → its own grant), with an optional date-stamped wrapper folder (`Tidied 2026-09-02/`).
+
+### 4.4 Tidy engine & safety
+- Same-volume moves are atomic renames; cross-volume falls back to copy-verify-delete, recorded as such in the journal.
+- If any individual move fails, that file stays put and appears in the receipt under "Skipped (3)" with reasons. Never a silent partial.
+- Never descends into bundles (.app, .photoslibrary, packages).
+- Hidden files untouched by default.
+- Empty-folder cleanup only when enabled, and only for folders emptied *by this tidy*.
+
+### 4.5 Undo & History
+- Every tidy writes a **journal manifest**: per-file source → destination pairs (stored *relative* to bookmarked roots, so undo survives the folder being renamed or moved), conflict renames, copy-vs-move, timestamps, the directories the tidy created, plus security-scoped bookmarks for both trees so undo works after relaunch.
+- Undo removes exactly the directories this tidy created — and only once they are empty; a category folder the user has since put their own files into is never deleted.
+- `Undo` on the Done screen reverts immediately.
+- **History** (toolbar) lists past tidies: folder, date, file count, status — each with `Undo` and `Show in Finder`. Partially undoable states (some files since moved/deleted by the user) are reported per file, never all-or-nothing.
+- Journals are pruned manually (`Clear History…`) — never silently.
+
+### 4.6 Exclusions
+- **Ignore list**: drag files/folders in (Settings → Exclusions), or right-click → "Never move this" directly in the preview.
+- **Pinned tag**: files with a chosen Finder tag (default: none; user picks e.g. 📌) are always left alone.
+- Glob-style name exclusions for power users (`*.tmp`, `~$*`).
+
+### 4.7 Custom rules (light, sentence-based)
+- A rule is a sentence, built from menus — not a predicate editor:
+  > Move **[PDFs ▾]** **[whose name contains ▾]** "**invoice**" **[older than ▾]** **[30 days ▾]** to **[Finance/Invoices]**
+- Conditions: kind, extension, name contains/begins/ends, date created/modified/added (relative), size, Finder tag. Multiple condition rows = AND; that's the ceiling (no nested OR groups in 1.0).
+- Custom rules always outrank built-ins; drag to reorder.
+- Ships with 2–3 disabled example rules users can enable or copy.
+- **Designed for scoping from day one:** in Phase 1 all rules are global, but the engine resolves rules through a profile layer (folder profile rules → global custom rules → built-ins) so Phase 2's per-folder profiles (§5.3) are purely additive.
+
+### 4.8 App shape & system integration
+- **Menu-bar resident from 1.0.** The app lives in the menu bar via `MenuBarExtra` — **the icon is visible whenever the app is running** (watching adds a badge); removing the icon (⌘-drag) or choosing Quit stops everything. It runs with the `.accessory` activation policy; the Dock icon appears dynamically (`NSApp.setActivationPolicy(.regular)`) only while the main window is open. Architecture rationale (including why not a separate helper agent or XPC service) in [05-technical-foundations.md](05-technical-foundations.md) §3.
+- **Launch behavior:** a manual launch — including the very first after purchase — always opens the main window in the Drop state. Only a *login* launch starts hidden: the window scene sets `.defaultLaunchBehavior(.suppressed)` and `.restorationBehavior(.disabled)`, and the app opens its window explicitly on manual activation/reopen.
+- **Launch at login is user-initiated, default off.** Enabling watch mode or a schedule offers to turn it on with a one-line explanation; a toggle lives in Settings → General. `SMAppService.mainApp.status` is the source of truth (the user can revoke in System Settings at any time), and registration failures (e.g. the app not in /Applications) surface inline instead of silently reverting the toggle.
+- Scenes: `MenuBarExtra` + one `WindowGroup` (main window) + `Settings` (⌘,).
+- **Finder integration:** drop a folder on the main window, or Finder "Open With" (the app registers as a folder viewer via `CFBundleDocumentTypes`). The Dock icon also accepts drags whenever it is visible — but it is not the primary path, since in the resident-idle state there is no Dock icon.
+- **Shortcuts action:** `Tidy Folder (with confirmation)` — its parameter is a `RememberedFolderEntity` (an AppEntity enumerating folders the user has already granted); running it foregrounds the app in Preview for that folder and returns nothing; a never-granted folder returns an error telling the user to open it in TidyFolder once. Keeps automation inside the sandbox rules.
+- Localized: English + Polish at launch, via String Catalogs (`.xcstrings`). The localized screenshot-name patterns (§4.1) ship as a localized resource list, not hard-coded strings.
+
+### 4.9 Settings (⌘,)
+- **General:** destination mode, subfolder recursion, empty-folder cleanup, conflict default, iCloud dataless policy, launch-at-login toggle (default off, backed by `SMAppService.mainApp.status`).
+- **Rules:** built-in category list (toggle, rename subfolder, reorder) + custom rules (global).
+- **Folders:** remembered folders, each with its profile — per-folder rule overrides (Phase 2), watch mode, grace period, schedules, learned exceptions.
+- **Exclusions:** ignore list, pinned tag, name patterns.
+- No accounts, no license tab (MAS), no update tab (MAS).
+
+### 4.10 Out-of-scope guardrails for 1.0
+System folders (~, /, Library, iCloud Drive root, Photos library) are refused with a friendly explanation. (The refusal check runs on the URL *after* a drop is accepted — inspecting URLs during drag validation silently voids the sandbox grant; see [05-technical-foundations.md](05-technical-foundations.md) §2.) Source == destination of another app's live data (e.g. active Xcode project detection via `.xcodeproj` in root) → soft warning, not a block.
+
+---
+
+## 5. Feature specification — Phase 2: extended (also gates the 1.0 release)
+
+Built after Phase 1 is stable, but **1.0 does not ship without them** (release policy, §1). The menu-bar extra itself is Phase 1 baseline (§4.8); these features light it up.
+
+1. **Tidy again, on a schedule** — "Re-tidy Downloads every Friday at 5 pm": a notification with `[Preview]` — *never* an unattended move. Runs in the resident app on bookmarked folders. Notification authorization (a TCC prompt) is requested the first time a schedule or watch notification is configured, with a one-line pre-prompt explanation; a denial gets inline recovery guidance to System Settings, never a dead end.
+2. **Gentle watch mode (opt-in, per folder)** — FSEvents watching from the resident app; grace period (1 h – 3 days, steal Sparkle's "Recents" insight) before a file is eligible; dragging a file back out teaches a permanent exception. Menu-bar icon state + menu ("Desktop: 34 new files — Preview") is the visibility surface.
+3. **Folder profiles (per-folder rules)** — every folder uses the global rule set by default; a remembered folder can layer overrides on top: toggle categories on/off, rename destination subfolders, change destination mode, and add custom rules scoped to just that folder. Custom sentence rules gain one extra selector: *applies to* **[All folders / only Downloads]**. The preview always names its rule sources ("Using: Global + 2 Downloads rules") so per-folder differences are never mysterious. Global-by-default deliberately avoids Hazel's blank-slate problem — per-folder depth exists only where the user asks for it. A profile is keyed by a stable folder UUID (the security-scoped bookmark is stored as a value — bookmark data mutates on refresh and can't serve as a key) and also holds that folder's watch/schedule settings (Settings → Folders).
+4. **On-device smart categorization** — filename + Vision OCR + on-device models propose categories ("Looks like a receipt → Finance/Receipts"), always as *suggestions in the preview*, never forced. Explicitly local — the anti-Sparkle privacy story. Implementation path: the same Foundation Models guided-generation approach as rule creation (below) — feed filenames/OCR text in, get a typed category suggestion out.
+5. **Natural-language rule creation** — type "put invoices older than a month in Finance"; it compiles into a visible, editable sentence rule (transparency > magic). Implementation path: the **Foundation Models framework** (macOS 26, on-device Apple Intelligence LLM) with guided generation — a `@Generable` draft-rule type constrains the model's output to the app's closed rule vocabulary, so the result is always a valid, typed rule rendered in the standard sentence-builder UI for confirmation. The AI is an *input method*; the visible rule remains the contract. Requires an availability check with fallback to the manual builder. **Language decision:** Foundation Models does not support Polish (verified Sept 2026), so NL rule creation is unavailable in the Polish localization — Polish users get the manual sentence builder; gate on `supportsLocale`. Details in [05-technical-foundations.md](05-technical-foundations.md) §7.
+6. **Smart renaming per rule** — date prefixes, `Screenshot 2026-09-02 at…` → `2026-09-02 Screenshot`.
+7. **Desktop archive sweep** — "Clean"-style dated archive (`Desktop Archive/2026-09/`) as a special built-in rule.
+
+---
+
+## 6. Business model
+
+- **One-time purchase, $6.99** (band justified by research: users reject subscriptions for utilities; $3–10 is the sweet spot; priced above Folder Tidy's discounted $2.99 on the strength of preview + modern UI).
+- Free 14-day full-feature trial if distribution strategy allows (MAS: consider a free download with one-time IAP unlock after N tidies — decide at submission time).
+- Privacy label: **"Data Not Collected."** No analytics SDK. Crash reports only via Apple's opt-in system.
+
+---
+
+### Distribution & App Store compliance (decision, 2026-09-02)
+
+**The App Store is the distribution channel for 1.0.** Every feature in §4/§5 has been audited for App Review acceptability:
+
+| Feature | MAS status |
+|---|---|
+| One-shot tidy on user-granted folders | ✅ Sandbox-native (grants via drop/open panel) |
+| Persistent grants, restart-proof undo | ✅ Security-scoped bookmarks with the app-scope entitlement (lifecycle contract in [05](05-technical-foundations.md) §2) |
+| Menu-bar residency, hidden Dock icon | ✅ `LSUIElement` accessory apps are accepted |
+| Launch at login | ✅ User-opted-in via `SMAppService` — satisfies Guideline 2.4.5(iii) (mandatory: never auto-register) |
+| Watch mode / schedules (Phase 2) | ✅ FSEvents on bookmarked folders, in-sandbox (verified) |
+| Notifications, Shortcuts action | ✅ Standard frameworks, standard consent |
+| On-device AI (Foundation Models, Vision) | ✅ No entitlement needed; verified working in-sandbox |
+| One-time purchase, no accounts, no network | ✅ Simplest possible review posture |
+
+**Deferred — would not pass (or fit) App Review, parked on a non-MAS candidate list, not in 1.0:**
+- Whole-Mac / cross-folder organization without per-folder grants (Hazel-style FDA workflows) — FDA cannot widen a sandbox.
+- Cleaning arbitrary system locations, app-uninstall sweeps, Trash management by age/size.
+- Anything requiring a non-sandboxed helper or script execution.
+
+**Dual-release decision is explicitly deferred:** whether to later ship a second, Developer ID–signed direct build (unlocking the non-MAS list) is a post-1.0 business decision. To keep that door open cheaply, distribution-specific capabilities live behind a small capability layer from day one — feature code asks "can I?", not "am I the MAS build?" — so a direct-distribution target would be additive, not a fork.
+
+## 7. Success metrics (self-measurable without telemetry)
+
+Because there is no telemetry, success is measured via App Store metrics and reviews:
+- Ratings ≥ 4.7★ with "preview"/"trust"/"undo" appearing organically in reviews.
+- Refund rate below MAS category norm.
+- Review complaints about lost files: **zero tolerance** — any such report is a P0.
+
+---
+
+## 8. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Sandbox blocks a planned interaction | Every flow was designed sandbox-first (drop/open-panel = grant); see [05-technical-foundations.md](05-technical-foundations.md) |
+| Preview on 50k-file folders is slow | Enumerate + classify off-main with streaming UI; category counts appear progressively; target < 2 s for 10k files |
+| iCloud dataless edge cases corrupt trust | Explicit per-file badges + conservative default (skip dataless unless user opts in) |
+| Crowded low-end market | Differentiation is preview UX + Tahoe-native design; ship screenshots that show the preview |
+| macOS updates break behavior | Minimal API surface, no private APIs, no Spotlight dependency; CI on beta seeds |
+| Release gated on the full feature set → long time-to-market, scope creep | Phases are hard milestones with the feature list frozen in this spec; TestFlight beta from end of Phase 1; anything not in §4/§5 goes to a post-1.0 list |
+| Signature glass morph relies on under-documented behavior (`glassEffectID` on glass buttons) | Week-1 spike; documented fallback is the `.materialize` glass transition |
+| Menu-bar scene mechanics misbehave at runtime (policy switching, `openWindow` from accessory, `SMAppService` under MAS) | Day-1 throwaway spike app before any product code ([05](05-technical-foundations.md) §3) |

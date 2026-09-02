@@ -1,0 +1,54 @@
+# TidyFolder — Working TODO
+
+Discoveries, pitfalls, and deferred work found during implementation. Items are removed when done, or promoted into the specs when they turn out to be design decisions.
+
+Legend: `[ ]` open · `[x]` done · `[?]` needs a decision from Mateusz
+
+## Environment
+
+- [x] XcodeGen 2.46.0 installed (≥ 2.45.1 required — 2.44.x silently shreds `AppIcon.icon`).
+- [ ] `DEVELOPMENT_TEAM` still unset in `project.yml` — archives sign as "Sign to Run Locally" until set.
+- [x] Toolchain mismatch: `swift` = 6.3.2 (swiftly), `xcrun swift` = 6.3.3 (Xcode 26.6). Always use `xcrun swift test` so tests match the Xcode/CI toolchain.
+
+## Spikes
+
+- [x] Day-1 menu-bar spike — done (`Spikes/MenuBarSpike/`, findings in docs/05 §3). Outcome: window presentation moves to `NSWindowController`; `SMAppService` works outside /Applications; activation is granted only to user-initiated actions.
+- [x] Spike conclusions verified in the real app: window opens and fronts on user launch, app stays resident with 0 windows after close, no Dock tile, quits cleanly.
+- [ ] Week-1 glass spike — does `glassEffectID` morph fire on `.buttonStyle(.glass)` buttons? Fallback `.materialize`. (Not blocking: the current UI uses `GlassEffectContainer` + glass button styles without the morph.)
+- [ ] Delete `Spikes/MenuBarSpike/` once nothing else needs re-running (kept for now as the record of how the findings were obtained).
+
+## Phase 1 — remaining work
+
+The engine and the main Drop → Preview → Done flow are complete and tested. Still to build:
+
+- [x] **Settings scene** (spec 03 §4.9 / 04 §4.5): General, Rules, Folders, Exclusions tabs, verified opening in the running app.
+- [x] **History sheet** (spec 03 §4.5) — past tidies with per-row Undo, partial-undo honesty, and a confirmed Clear History; verified opening in the running app.
+- [x] **Custom rule sentence builder** (spec 03 §4.7) — a live-updating sentence ("Move PDFs whose name contains “invoice” to Finance"), 7 clause types, validation that a rule can never match everything, and tests that the built rule classifies the files its sentence describes.
+- [x] **Launch-at-login toggle** — `Modules/TidyLoginItem` wraps `SMAppService` behind a `LoginItemBackend` seam; handles `.requiresApproval`/`.notFound` with remediation copy, never throws from the toggle, and the settings window re-reads on app activation (ServiceManagement posts no notification when the user changes it in System Settings).
+- [ ] **Shortcuts action** `Tidy Folder (with confirmation)` with a `RememberedFolderEntity` (spec 03 §4.8).
+- [ ] **Localization**: `Localizable.xcstrings` with en + pl; move the screenshot name patterns in `BuiltInCategories` to a localized resource.
+- [?] **App icon**: needs Icon Composer, which is a GUI tool — I cannot produce the `.icon` asset. Design is specced in docs/04 §6 (mint gradient, glass folder, three sparkles; Default/Dark/Mono). project.yml already expects `Resources/AppIcon.icon` with a matching `ASSETCATALOG_COMPILER_APPICON_NAME`.
+- [x] **Dataless download policy** — `FileMaterializing` port + `CloudFileMaterializer` (explicit `startDownloadingUbiquitousItem` with a bounded wait). A file that never arrives is dropped from the plan rather than moved as a placeholder.
+- [x] **Empty-folder cleanup after a tidy** — the coordinator now removes the folders a tidy emptied (deepest first, only when genuinely empty), matching the undo path.
+
+## Adopted from the developer's Pier app (HotMenu)
+
+- [x] Menu-bar-only scene + `NSWindowController` windows with the `setActivationPolicy(.regular)` → show → `activate()` recipe.
+- [x] `Modules/<Name>/Package.swift` house layout, Swift 6 mode, `-warnings-as-errors`, `packages:`/`dependencies:` wiring in project.yml.
+- [x] Login item extracted to its own module for testability, with a local `Status` enum (`@unknown default` guarded), never-throw toggle, error captured for display, and foreground re-polling.
+- [ ] Consider adopting: xctestplans (default sanitised + a "Fast" plan), a `scripts/smoke-test.sh` cold-launch gate with `HOME` redirected to a temp dir, and `NSHostingView.sizingOptions = []` so SwiftUI cannot override the persisted window frame.
+
+## Discovered during implementation
+
+- [x] **Category order bug (same class as the reviewer's source-code finding):** `.psd` conforms to `public.image` and `.ai` conforms to `com.adobe.pdf`, so **Design must outrank Images and PDFs**; `.epub`/`.usdz` are zip containers so Ebooks/3D/Installers must outrank Archives. Fixed in `BuiltInCategories`, pinned by ordering tests, and the spec table in 03 §4.1 was corrected.
+- [x] **`FileManager.enumerator(at:)` returns a working enumerator for a folder that does not exist** — it just yields nothing, which would reproduce exactly the silent no-op that makes the incumbent "sort zero files". The scanner now verifies the root exists and is a directory first; both cases are tested.
+- [x] **Swift 6:** `FileManager` is not `Sendable`, so it cannot be a stored property of a `Sendable` service. Services create a local instance per operation (also Apple's threading guidance).
+- [x] **Swift 6:** closures crossing out of an actor into a port need `sending`, otherwise `FolderAccessing.withAccess` cannot be called from `TidyCoordinator`.
+- [x] **Swift Testing:** `#expect(xs.allSatisfy(\.keyPath))` fails to compile (the macro decomposes it into a rethrowing call) — use the closure form.
+- [x] **XcodeGen:** a unit-test target needs its own `info:` plist or code signing fails; `GENERATE_INFOPLIST_FILE` is NO for these projects.
+- [x] **AppKit:** the launch-type key is `NSApplication.launchIsDefaultUserInfoKey` in Swift, not the header's `NSApplicationLaunchIsDefaultLaunchKey`.
+- [x] **`CloudFileMaterializer` reported a *missing* file as "downloaded"** — "not a cloud item" was being read as "contents are local", which is wrong when the file is simply gone. Caught by its own test; now existence is checked first.
+- [x] **Two modelled-but-unwired options found while reviewing my own work:** "Remove folders left empty" and "Download, then move" were both settable in the UI while the engine ignored them — the UI would have promised behaviour that never happened. Both now implemented and tested.
+- [x] **`HistoryViewModel.load()` wiped the message it had just set** — the reload after an undo cleared the very result the user needed to read. Caught by its own tests; `load()` now leaves the message alone on success.
+- [x] Replaced the private `showSettingsWindow:` selector with `SettingsLink`, and set `NSHostingView.sizingOptions = []` so SwiftUI cannot override the window's persisted frame (both from the Pier survey).
+- [ ] Design spec 04 §2/§9 still describes the main window in `WindowGroup` terms; the implementation map rows need updating for the `NSWindowController` approach (docs/05 §3 already records the decision).
