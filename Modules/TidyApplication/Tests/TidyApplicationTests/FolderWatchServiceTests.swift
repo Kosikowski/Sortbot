@@ -8,12 +8,17 @@ import TidyDomain
 private final class ObserverStub: FolderChangeObserving, @unchecked Sendable {
     private let lock = NSLock()
     private var continuations: [String: AsyncStream<FolderWatchEvent>.Continuation] = [:]
-    private(set) var watchedPaths: [String] = []
+    private var _watchedPaths: [String] = []
+
+    /// Read through the lock like everything else here. A watch that rebuilds
+    /// itself calls `events(forPath:)` from the service's own task while the
+    /// test is reading this, which is a genuine race the sanitiser catches.
+    var watchedPaths: [String] { lock.withLock { _watchedPaths } }
 
     func events(forPath path: String) -> AsyncStream<FolderWatchEvent> {
         AsyncStream { continuation in
             lock.withLock {
-                watchedPaths.append(path)
+                _watchedPaths.append(path)
                 continuations[path] = continuation
             }
         }
