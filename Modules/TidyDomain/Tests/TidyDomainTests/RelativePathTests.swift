@@ -1,0 +1,66 @@
+import Testing
+@testable import TidyDomain
+
+@Suite("RelativePath")
+struct RelativePathTests {
+    @Test("Last component of a nested path")
+    func lastComponentNested() {
+        #expect(RelativePath.lastComponent(of: "a/b/report.pdf") == "report.pdf")
+    }
+
+    @Test("Last component of a bare name is the name itself")
+    func lastComponentBare() {
+        #expect(RelativePath.lastComponent(of: "report.pdf") == "report.pdf")
+    }
+
+    @Test("Parent of a nested path")
+    func parentNested() {
+        #expect(RelativePath.parent(of: "a/b/report.pdf") == "a/b")
+    }
+
+    @Test("Parent of a top-level file is the empty root")
+    func parentTopLevel() {
+        #expect(RelativePath.parent(of: "report.pdf") == "")
+    }
+
+    @Test("Extension is lower-cased by the candidate, raw here")
+    func pathExtension() {
+        #expect(RelativePath.pathExtension(of: "report.PDF") == "PDF")
+        #expect(RelativePath.pathExtension(of: "archive.tar.gz") == "gz")
+    }
+
+    @Test("A leading dot marks a hidden file, not an extension")
+    func dotfileHasNoExtension() {
+        #expect(RelativePath.pathExtension(of: ".gitignore") == "")
+        #expect(RelativePath.baseName(of: ".gitignore") == ".gitignore")
+    }
+
+    @Test("Base name drops only the final extension")
+    func baseName() {
+        #expect(RelativePath.baseName(of: "report.pdf") == "report")
+        #expect(RelativePath.baseName(of: "archive.tar.gz") == "archive.tar")
+        #expect(RelativePath.baseName(of: "README") == "README")
+    }
+
+    @Test("Joining skips empty components and strips stray separators")
+    func joining() {
+        #expect(RelativePath.joining("", "Images") == "Images")
+        #expect(RelativePath.joining("Tidied", "Images") == "Tidied/Images")
+        #expect(RelativePath.joining("/Tidied/", "/Images/") == "Tidied/Images")
+        #expect(RelativePath.joining("", "") == "")
+    }
+
+    @Test("Descendant checks match whole components, not string prefixes")
+    func isDescendant() {
+        #expect(RelativePath.isDescendant("Images/a.png", of: "Images"))
+        #expect(RelativePath.isDescendant("Images", of: "Images"))
+        #expect(!RelativePath.isDescendant("ImagesOld/a.png", of: "Images"))
+        #expect(RelativePath.isDescendant("anything", of: ""))
+    }
+
+    @Test("Components split on separators")
+    func components() {
+        #expect(RelativePath.components(of: "a/b/c.txt") == ["a", "b", "c.txt"])
+        #expect(RelativePath.components(of: "").isEmpty)
+    }
+}

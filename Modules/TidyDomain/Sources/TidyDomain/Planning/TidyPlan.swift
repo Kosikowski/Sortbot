@@ -1,0 +1,187 @@
+/// Why a matched file will not be moved.
+public enum SkipReason: String, Hashable, Sendable, Codable {
+    case excluded
+    case dataless
+    case alreadyInPlace
+}
+
+/// What makes a destination name unavailable.
+public enum ConflictKind: String, Hashable, Sendable, Codable {
+    /// A file of that name already exists at the destination.
+    case existingFile
+    /// Two files in this same plan want the same destination name.
+    case planCollision
+}
+
+public struct PlanEntry: Hashable, Sendable, Identifiable, Codable {
+    public let candidate: FileCandidate
+    public let ruleID: RuleID
+    public let destinationDirectory: String
+    public let resolvedName: String
+    public let conflict: ConflictKind?
+    public var resolution: ConflictResolution
+    public var isSelected: Bool
+
+    public var id: String { candidate.relativePath }
+
+    public var destinationRelativePath: String {
+        RelativePath.joining(destinationDirectory, resolvedName)
+    }
+
+    /// True when the conflict was resolved by renaming rather than by keeping
+    /// the original name.
+    public var wasRenamed: Bool {
+        resolvedName != candidate.name
+    }
+
+    public init(
+        candidate: FileCandidate,
+        ruleID: RuleID,
+        destinationDirectory: String,
+        resolvedName: String,
+        conflict: ConflictKind? = nil,
+        resolution: ConflictResolution = .keepBoth,
+        isSelected: Bool = true
+    ) {
+        self.candidate = candidate
+        self.ruleID = ruleID
+        self.destinationDirectory = destinationDirectory
+        self.resolvedName = resolvedName
+        self.conflict = conflict
+        self.resolution = resolution
+        self.isSelected = isSelected
+    }
+}
+
+public struct SkippedEntry: Hashable, Sendable, Identifiable, Codable {
+    public let candidate: FileCandidate
+    public let reason: SkipReason
+
+    public var id: String { candidate.relativePath }
+
+    public init(candidate: FileCandidate, reason: SkipReason) {
+        self.candidate = candidate
+        self.reason = reason
+    }
+}
+
+public struct PlanGroup: Hashable, Sendable, Identifiable, Codable {
+    public let ruleID: RuleID
+    public let title: String
+    public let destinationDirectory: String
+    public var entries: [PlanEntry]
+
+    public var id: RuleID { ruleID }
+
+    public var selectedEntries: [PlanEntry] {
+        entries.filter(\.isSelected)
+    }
+
+    public init(ruleID: RuleID, title: String, destinationDirectory: String, entries: [PlanEntry]) {
+        self.ruleID = ruleID
+        self.title = title
+        self.destinationDirectory = destinationDirectory
+        self.entries = entries
+    }
+}
+
+/// The reviewed plan: exactly what the app will do, before it does anything.
+///
+/// The preview renders this and the executor consumes it verbatim — what the
+/// user saw is what runs.
+public struct TidyPlan: Hashable, Sendable, Codable {
+    public var groups: [PlanGroup]
+    public let unsorted: [FileCandidate]
+    public let skipped: [SkippedEntry]
+
+    public init(
+        groups: [PlanGroup] = [],
+        unsorted: [FileCandidate] = [],
+        skipped: [SkippedEntry] = []
+    ) {
+        self.groups = groups
+        self.unsorted = unsorted
+        self.skipped = skipped
+    }
+
+    public var isEmpty: Bool {
+        groups.allSatisfy(\.entries.isEmpty)
+    }
+
+    public var allEntries: [PlanEntry] {
+        groups.flatMap(\.entries)
+    }
+
+    public var selectedEntries: [PlanEntry] {
+        groups.flatMap(\.selectedEntries)
+    }
+
+    public var selectedCount: Int {
+        groups.reduce(0) { $0 + $1.selectedEntries.count }
+    }
+
+    public var candidateCount: Int {
+        allEntries.count + unsorted.count + skipped.count
+    }
+
+    /// Distinct destination folders the selected entries will create or fill.
+    public var destinationFolderCount: Int {
+        Set(selectedEntries.map(\.destinationDirectory)).count
+    }
+
+    public mutating func setSelected(_ isSelected: Bool, entryID: PlanEntry.ID) {
+        for groupIndex in groups.indices {
+            for entryIndex in groups[groupIndex].entries.indices
+            where groups[groupIndex].entries[entryIndex].id == entryID {
+                groups[groupIndex].entries[entryIndex].isSelected = isSelected
+            }
+        }
+    }
+
+    public mutating func setSelected(_ isSelected: Bool, groupID: PlanGroup.ID) {
+        for groupIndex in groups.indices where groups[groupIndex].ruleID == groupID {
+            for entryIndex in groups[groupIndex].entries.indices {
+                groups[groupIndex].entries[entryIndex].isSelected = isSelected
+            }
+        }
+    }
+
+    public mutating func setResolution(_ resolution: ConflictResolution, entryID: PlanEntry.ID) {
+        for groupIndex in groups.indices {
+            for entryIndex in groups[groupIndex].entries.indices
+            where groups[groupIndex].entries[entryIndex].id == entryID {
+                groups[groupIndex].entries[entryIndex].resolution = resolution
+            }
+        }
+    }
+
+    /// The executable form of the plan: only selected entries, in a stable order.
+    public func operations() -> [FileOperation] {
+        selectedEntries
+            .filter { $0.resolution != .skip }
+            .map {
+                FileOperation(
+                    sourceRelativePath: $0.candidate.relativePath,
+                    destinationRelativePath: $0.destinationRelativePath,
+                    resolution: $0.resolution
+                )
+            }
+    }
+}
+
+/// One move, expressed only in paths so the executor needs no domain knowledge.
+public struct FileOperation: Hashable, Sendable, Codable {
+    public let sourceRelativePath: String
+    public let destinationRelativePath: String
+    public let resolution: ConflictResolution
+
+    public init(
+        sourceRelativePath: String,
+        destinationRelativePath: String,
+        resolution: ConflictResolution
+    ) {
+        self.sourceRelativePath = sourceRelativePath
+        self.destinationRelativePath = destinationRelativePath
+        self.resolution = resolution
+    }
+}
