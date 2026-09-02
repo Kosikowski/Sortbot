@@ -1,0 +1,182 @@
+import Foundation
+import Testing
+import TidyApplication
+import TidyDomain
+@testable import TidyFileSystem
+
+/// In tests there is no sandbox, so access is a pass-through — the scope
+/// discipline itself is covered by the coordinator's own suite.
+private struct DirectFolderAccess: FolderAccessing {
+    func withAccess<T: Sendable>(
+        to folder: FolderReference,
+        perform: sending (URL) async throws -> T
+    ) async throws -> T {
+        try await perform(folder.url)
+    }
+}
+
+private final class InMemoryJournal: JournalStoring, @unchecked Sendable {
+    private let lock = NSLock()
+    private var records: [TidyRecord] = []
+
+    func allRecords() async throws -> [TidyRecord] { lock.withLock { records } }
+
+    func append(_ record: TidyRecord) async throws {
+        lock.withLock { records.append(record) }
+    }
+
+    func replace(_ record: TidyRecord) async throws {
+        lock.withLock {
+            guard let index = records.firstIndex(where: { $0.id == record.id }) else { return }
+            records[index] = record
+        }
+    }
+
+    func deleteAll() async throws { lock.withLock { records.removeAll() } }
+}
+
+/// The whole product, end to end, against a real folder on disk: scan a mess,
+/// plan it, move the files, then put every one of them back.
+@Suite("End-to-end tidy")
+struct EndToEndTidyTests {
+    private func makeCoordinator(journal: InMemoryJournal) -> TidyCoordinator {
+        TidyCoordinator(
+            scanner: FileSystemScanner(),
+            mover: FileSystemMover(),
+            journal: journal,
+            access: DirectFolderAccess(),
+            protectedLocations: ProtectedLocationPolicy(
+                homeDirectoryPath: FileManager.default.homeDirectoryForCurrentUser.path
+            ),
+            appVersion: "1.0"
+        )
+    }
+
+    private func makeMessyFolder() throws -> TempDirectory {
+        let directory = try TempDirectory()
+        try directory.makeFile("holiday.jpg", contents: "jpeg")
+        try directory.makeFile("Screenshot 2026-09-02 at 10.15.00.png", contents: "png")
+        try directory.makeFile("invoice.pdf", contents: "pdf")
+        try directory.makeFile("budget.csv", contents: "csv")
+        try directory.makeFile("Engine.swift", contents: "swift")
+        try directory.makeFile("notes.txt", contents: "text")
+        try directory.makeFile("archive.zip", contents: "zip")
+        try directory.makeFile("mystery.xyzzy", contents: "unknown")
+        return directory
+    }
+
+    @Test("A messy folder is sorted into the right category folders")
+    func tidiesRealFolder() async throws {
+        let directory = try makeMessyFolder()
+        let coordinator = makeCoordinator(journal: InMemoryJournal())
+        let folder = FolderReference(id: FolderID(), url: directory.url)
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        let receipt = try await coordinator.execute(plan: plan, folder: folder)
+
+        #expect(receipt.movedCount == 7)
+        #expect(!receipt.hasFailures)
+
+        #expect(directory.exists("Images/holiday.jpg"))
+        #expect(directory.exists("Screenshots/Screenshot 2026-09-02 at 10.15.00.png"))
+        #expect(directory.exists("PDFs/invoice.pdf"))
+        #expect(directory.exists("Spreadsheets/budget.csv"))
+        #expect(directory.exists("Code/Engine.swift"))
+        #expect(directory.exists("Documents/notes.txt"))
+        #expect(directory.exists("Archives/archive.zip"))
+
+        // The unmatched file is never touched — it is reported, not moved.
+        #expect(directory.exists("mystery.xyzzy"))
+        #expect(plan.unsorted.map(\.name) == ["mystery.xyzzy"])
+    }
+
+    @Test("Undo restores the folder to exactly its original contents")
+    func undoRestoresEverything() async throws {
+        let directory = try makeMessyFolder()
+        let journal = InMemoryJournal()
+        let coordinator = makeCoordinator(journal: journal)
+        let folder = FolderReference(id: FolderID(), url: directory.url)
+        let before = try directory.names()
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        let receipt = try await coordinator.execute(plan: plan, folder: folder)
+        let undo = try await coordinator.undo(recordID: receipt.recordID, folder: folder)
+
+        #expect(undo.state == .fullyUndone)
+        #expect(undo.restoredCount == 7)
+        #expect(try directory.names() == before)
+        #expect(try directory.contents(of: "holiday.jpg") == "jpeg")
+        #expect(try directory.contents(of: "Engine.swift") == "swift")
+    }
+
+    @Test("Only the selected part of the plan is carried out")
+    func honoursDeselection() async throws {
+        let directory = try makeMessyFolder()
+        let coordinator = makeCoordinator(journal: InMemoryJournal())
+        let folder = FolderReference(id: FolderID(), url: directory.url)
+
+        var plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        plan.setSelected(false, groupID: RuleID("builtin.images"))
+        _ = try await coordinator.execute(plan: plan, folder: folder)
+
+        #expect(directory.exists("holiday.jpg"))
+        #expect(!directory.exists("Images/holiday.jpg"))
+        #expect(directory.exists("PDFs/invoice.pdf"))
+    }
+
+    @Test("A name already taken at the destination is kept alongside, never lost")
+    func resolvesConflictsWithoutLosingData() async throws {
+        let directory = try TempDirectory()
+        try directory.makeFile("report.pdf", contents: "new")
+        try directory.makeFile("PDFs/report.pdf", contents: "existing")
+        let coordinator = makeCoordinator(journal: InMemoryJournal())
+        let folder = FolderReference(id: FolderID(), url: directory.url)
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        _ = try await coordinator.execute(plan: plan, folder: folder)
+
+        #expect(try directory.contents(of: "PDFs/report.pdf") == "existing")
+        #expect(try directory.contents(of: "PDFs/report 2.pdf") == "new")
+    }
+
+    @Test("Re-tidying a folder that is already tidy moves nothing")
+    func secondTidyIsANoOp() async throws {
+        let directory = try makeMessyFolder()
+        let coordinator = makeCoordinator(journal: InMemoryJournal())
+        let folder = FolderReference(id: FolderID(), url: directory.url)
+
+        let first = try await coordinator.preview(folder: folder, rules: RuleSet())
+        _ = try await coordinator.execute(plan: first, folder: folder)
+
+        let second = try await coordinator.preview(folder: folder, rules: RuleSet())
+
+        #expect(second.selectedCount == 0)
+        #expect(second.operations().isEmpty)
+    }
+
+    @Test("The plan that ran is exactly the plan that was previewed")
+    func executionMatchesPreview() async throws {
+        let directory = try makeMessyFolder()
+        let coordinator = makeCoordinator(journal: InMemoryJournal())
+        let folder = FolderReference(id: FolderID(), url: directory.url)
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        let previewed = Set(plan.operations().map(\.destinationRelativePath))
+        _ = try await coordinator.execute(plan: plan, folder: folder)
+
+        for destination in previewed {
+            #expect(directory.exists(destination))
+        }
+    }
+
+    @Test("A protected folder is refused before anything is read")
+    func refusesProtectedFolder() async throws {
+        let coordinator = makeCoordinator(journal: InMemoryJournal())
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let folder = FolderReference(id: FolderID(), url: home)
+
+        await #expect(throws: TidyError.folderRefused(.homeRoot)) {
+            try await coordinator.preview(folder: folder, rules: RuleSet())
+        }
+    }
+}

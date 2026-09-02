@@ -1,0 +1,184 @@
+public import Foundation
+public import TidyApplication
+internal import TidyDomain
+
+/// Performs a plan against the real file system.
+///
+/// Two rules shape everything here: a failure on one file never touches the
+/// others (it stays put and is reported), and nothing is deleted until its copy
+/// is verified.
+public struct FileSystemMover: FileMoving {
+    public init() {}
+
+    public func perform(_ request: MoveRequest) async throws -> MoveOutcome {
+        let fileManager = FileManager()
+        var completed: [CompletedMove] = []
+        var failures: [MoveFailure] = []
+        var createdDirectories: Set<String> = []
+
+        for operation in request.operations {
+            let source = request.sourceRoot.appending(
+                path: operation.sourceRelativePath,
+                directoryHint: .notDirectory
+            )
+            let destination = request.destinationRoot.appending(
+                path: operation.destinationRelativePath,
+                directoryHint: .notDirectory
+            )
+
+            do {
+                let created = try createIntermediateDirectories(
+                    for: destination,
+                    relativeTo: RelativePath.parent(of: operation.destinationRelativePath),
+                    fileManager: fileManager
+                )
+                createdDirectories.formUnion(created)
+
+                let strategy = try move(
+                    from: source,
+                    to: destination,
+                    resolution: operation.resolution,
+                    fileManager: fileManager
+                )
+                completed.append(CompletedMove(operation: operation, strategy: strategy))
+            } catch {
+                failures.append(
+                    MoveFailure(operation: operation, reason: Self.describe(error))
+                )
+            }
+        }
+
+        return MoveOutcome(
+            completed: completed,
+            failures: failures,
+            createdDirectories: createdDirectories.sorted()
+        )
+    }
+
+    public func removeEmptyDirectories(_ relativePaths: [String], under root: URL) async {
+        let fileManager = FileManager()
+        for relativePath in relativePaths where !relativePath.isEmpty {
+            let url = root.appending(path: relativePath, directoryHint: .isDirectory)
+            let contents = try? fileManager.contentsOfDirectory(
+                at: url,
+                includingPropertiesForKeys: nil,
+                options: []
+            )
+            // Only ever remove a folder this app created *and* that is still
+            // empty: the user may have put their own files in it since.
+            guard contents?.isEmpty == true else { continue }
+            try? fileManager.removeItem(at: url)
+        }
+    }
+
+    // MARK: Moving
+
+    private func move(
+        from source: URL,
+        to destination: URL,
+        resolution: ConflictResolution,
+        fileManager: FileManager
+    ) throws -> MoveStrategy {
+        if fileManager.fileExists(atPath: destination.path) {
+            switch resolution {
+            case .replace:
+                try fileManager.removeItem(at: destination)
+            case .skip:
+                throw MoveError.destinationOccupied(destination)
+            case .keepBoth:
+                // The planner resolves keep-both names up front; arriving here
+                // means the folder changed under us since the preview.
+                throw MoveError.destinationOccupied(destination)
+            }
+        }
+
+        if try isSameVolume(source, destination) {
+            try fileManager.moveItem(at: source, to: destination)
+            return .move
+        }
+
+        try copyVerifyDelete(from: source, to: destination, fileManager: fileManager)
+        return .copyThenDelete
+    }
+
+    /// Cross-volume: `moveItem` is not atomic across volumes, so copy, verify the
+    /// bytes landed, and only then remove the original.
+    private func copyVerifyDelete(
+        from source: URL,
+        to destination: URL,
+        fileManager: FileManager
+    ) throws {
+        let sourceSize = try fileSize(of: source)
+        try fileManager.copyItem(at: source, to: destination)
+
+        let copiedSize = try fileSize(of: destination)
+        guard copiedSize == sourceSize else {
+            try? fileManager.removeItem(at: destination)
+            throw MoveError.copyVerificationFailed(source)
+        }
+
+        try fileManager.removeItem(at: source)
+    }
+
+    private func fileSize(of url: URL) throws -> Int64 {
+        let values = try url.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey])
+        // Directories and packages have no meaningful size; verification for
+        // those is the copy succeeding without error.
+        if values.isDirectory == true { return -1 }
+        return Int64(values.fileSize ?? 0)
+    }
+
+    private func isSameVolume(_ source: URL, _ destination: URL) throws -> Bool {
+        let sourceVolume = try source.resourceValues(forKeys: [.volumeIdentifierKey])
+            .volumeIdentifier
+        let destinationVolume = try destination.deletingLastPathComponent()
+            .resourceValues(forKeys: [.volumeIdentifierKey])
+            .volumeIdentifier
+
+        guard let sourceVolume, let destinationVolume else { return false }
+        return sourceVolume.isEqual(destinationVolume)
+    }
+
+    // MARK: Directories
+
+    /// Creates the destination's parent chain, returning the relative paths this
+    /// call actually created so undo can remove exactly those.
+    private func createIntermediateDirectories(
+        for destination: URL,
+        relativeTo relativeDirectory: String,
+        fileManager: FileManager
+    ) throws -> [String] {
+        let directory = destination.deletingLastPathComponent()
+        guard !fileManager.fileExists(atPath: directory.path) else { return [] }
+
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        // Record every level the plan is responsible for, parents first.
+        let components = RelativePath.components(of: relativeDirectory)
+        return (1 ... max(components.count, 1)).compactMap { depth in
+            guard depth <= components.count else { return nil }
+            return RelativePath.joining(Array(components.prefix(depth)))
+        }
+    }
+
+    private static func describe(_ error: any Error) -> String {
+        if let moveError = error as? MoveError {
+            return moveError.description
+        }
+        return (error as NSError).localizedDescription
+    }
+}
+
+public enum MoveError: Error, Equatable, Sendable, CustomStringConvertible {
+    case destinationOccupied(URL)
+    case copyVerificationFailed(URL)
+
+    public var description: String {
+        switch self {
+        case let .destinationOccupied(url):
+            "A file already exists at \(url.lastPathComponent)"
+        case let .copyVerificationFailed(url):
+            "The copy of \(url.lastPathComponent) could not be verified, so nothing was deleted"
+        }
+    }
+}
