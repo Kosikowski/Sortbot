@@ -7,7 +7,11 @@ public protocol BookmarkStoring: Sendable {
     func bookmark(for id: FolderID) async -> Data?
     /// Stores a refreshed bookmark together with where it now resolves to, so a
     /// renamed folder does not keep a stale path on record.
-    func setBookmark(_ data: Data, resolvedPath: String, for id: FolderID) async
+    ///
+    /// Throwing rather than absorbing a write failure: a refresh that is not
+    /// persisted leaves the old path on record, and the next launch aims every
+    /// operation at where the folder used to be.
+    func setBookmark(_ data: Data, resolvedPath: String, for id: FolderID) async throws
 }
 
 /// Turns a stored bookmark into a usable URL for the duration of one operation.
@@ -47,15 +51,21 @@ public struct SecurityScopedFolderAccess: FolderAccessing {
                 throw FolderAccessError.accessLost(folder.id)
             }
 
-            if url.startAccessingSecurityScopedResource() {
-                started.append(url)
+            guard url.startAccessingSecurityScopedResource() else {
+                // The grant resolved but will not open — the scope cap, or a
+                // grant revoked since. Both mean the folder cannot be read for
+                // this operation, and going on regardless would run every file
+                // through the sandbox unscoped: a pile of permission errors in
+                // place of the one thing that actually went wrong.
+                throw FolderAccessError.accessLost(folder.id)
             }
+            started.append(url)
 
             // Stale-but-resolvable is routine after a rename or a move. Refresh
             // the blob *and* the remembered path: leaving the old path behind is
             // how a renamed folder ends up with moves aimed outside its grant.
             if isStale, let refreshed = try? BookmarkFactory.makeBookmark(for: url) {
-                await store.setBookmark(
+                try await store.setBookmark(
                     refreshed,
                     resolvedPath: url.standardizedFileURL.path,
                     for: folder.id

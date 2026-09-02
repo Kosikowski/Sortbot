@@ -1,5 +1,6 @@
 public import Foundation
 public import TidyApplication
+internal import Darwin
 internal import TidyDomain
 
 /// Performs a plan against the real file system.
@@ -56,18 +57,20 @@ public struct FileSystemMover: FileMoving {
     }
 
     public func removeEmptyDirectories(_ relativePaths: [String], under root: URL) async {
-        let fileManager = FileManager()
         for relativePath in relativePaths where !relativePath.isEmpty {
             let url = root.appending(path: relativePath, directoryHint: .isDirectory)
-            let contents = try? fileManager.contentsOfDirectory(
-                at: url,
-                includingPropertiesForKeys: nil,
-                options: []
-            )
-            // Only ever remove a folder this app created *and* that is still
-            // empty: the user may have put their own files in it since.
-            guard contents?.isEmpty == true else { continue }
-            try? fileManager.removeItem(at: url)
+            // `rmdir` is the whole guarantee: it removes a directory only while
+            // it is empty and fails otherwise, in one step. Checking first and
+            // deleting after leaves a window in which a file the user dropped in
+            // would be deleted along with the folder, because the delete that
+            // follows such a check is recursive.
+            //
+            // Failure means "not ours to remove", which is the outcome we want:
+            // the folder stays.
+            url.withUnsafeFileSystemRepresentation { path in
+                guard let path else { return }
+                _ = rmdir(path)
+            }
         }
     }
 
@@ -99,8 +102,8 @@ public struct FileSystemMover: FileMoving {
             }
         }
 
+        let strategy: MoveStrategy
         do {
-            let strategy: MoveStrategy
             if try isSameVolume(source, destination) {
                 try fileManager.moveItem(at: source, to: destination)
                 strategy = .move
@@ -108,10 +111,6 @@ public struct FileSystemMover: FileMoving {
                 try copyVerifyDelete(from: source, to: destination, fileManager: fileManager)
                 strategy = .copyThenDelete
             }
-            if let displaced {
-                try? fileManager.removeItem(at: displaced)
-            }
-            return strategy
         } catch {
             // Put the displaced file back before reporting the failure. If even
             // that fails the file still exists, so say where — silence would
@@ -128,25 +127,79 @@ public struct FileSystemMover: FileMoving {
             }
             throw error
         }
+
+        if let displaced {
+            do {
+                try fileManager.removeItem(at: displaced)
+            } catch {
+                // The bytes landed, but the file they replaced could not be
+                // removed. Reporting success would leave the user with a stray
+                // copy under a machine-made name they never asked for, so the
+                // move is undone and the failure reported instead.
+                try rollBack(
+                    from: destination,
+                    to: source,
+                    restoring: displaced,
+                    fileManager: fileManager
+                )
+                throw error
+            }
+        }
+        return strategy
+    }
+
+    /// Puts a completed move back where it came from and restores the file it
+    /// replaced, so a failure discovered after the bytes landed still leaves the
+    /// folder exactly as it was found.
+    private func rollBack(
+        from destination: URL,
+        to source: URL,
+        restoring displaced: URL,
+        fileManager: FileManager
+    ) throws {
+        do {
+            try fileManager.moveItem(at: destination, to: source)
+            try fileManager.moveItem(at: displaced, to: destination)
+        } catch {
+            throw MoveError.replacedFileStranded(original: destination, strandedAt: displaced)
+        }
     }
 
     /// Cross-volume: `moveItem` is not atomic across volumes, so copy, verify the
     /// bytes landed, and only then remove the original.
-    private func copyVerifyDelete(
+    func copyVerifyDelete(
         from source: URL,
         to destination: URL,
         fileManager: FileManager
     ) throws {
         let sourceSize = try fileSize(of: source)
-        try fileManager.copyItem(at: source, to: destination)
 
-        let copiedSize = try fileSize(of: destination)
-        guard copiedSize == sourceSize else {
-            try? fileManager.removeItem(at: destination)
-            throw MoveError.copyVerificationFailed(source)
+        do {
+            try fileManager.copyItem(at: source, to: destination)
+
+            let copiedSize = try fileSize(of: destination)
+            guard copiedSize == sourceSize else {
+                throw MoveError.copyVerificationFailed(source)
+            }
+        } catch {
+            // A copy that fails part-way leaves half a file — or half a tree,
+            // for a package — where the user expects the whole thing or
+            // nothing. Anything at the destination got there in this call, and
+            // the source has not been touched yet, so clearing it is safe.
+            do {
+                try removeIfPresent(destination, fileManager: fileManager)
+            } catch {
+                throw MoveError.partialCopyStranded(destination)
+            }
+            throw error
         }
 
         try fileManager.removeItem(at: source)
+    }
+
+    private func removeIfPresent(_ url: URL, fileManager: FileManager) throws {
+        guard fileManager.fileExists(atPath: url.path) else { return }
+        try fileManager.removeItem(at: url)
     }
 
     private func fileSize(of url: URL) throws -> Int64 {
@@ -210,6 +263,9 @@ public enum MoveError: Error, Equatable, Sendable, CustomStringConvertible {
     /// The move failed and the file it was replacing could not be put back. The
     /// file still exists, under the name reported here.
     case replacedFileStranded(original: URL, strandedAt: URL)
+    /// A cross-volume copy failed and what it had already written could not be
+    /// cleared away, so an incomplete file is sitting at the destination.
+    case partialCopyStranded(URL)
 
     public var description: String {
         switch self {
@@ -218,9 +274,13 @@ public enum MoveError: Error, Equatable, Sendable, CustomStringConvertible {
         case let .copyVerificationFailed(url):
             localised("The copy of \(url.lastPathComponent) could not be verified, so nothing was deleted")
         case let .replacedFileStranded(original, strandedAt):
-            """
-            \(original.lastPathComponent) could not be replaced, and the original             is now named \(strandedAt.lastPathComponent)
-            """
+            localised(
+                "\(original.lastPathComponent) could not be replaced, and the file that was there is now named \(strandedAt.lastPathComponent)"
+            )
+        case let .partialCopyStranded(url):
+            localised(
+                "An incomplete copy of \(url.lastPathComponent) was left at the destination and could not be removed"
+            )
         }
     }
 }

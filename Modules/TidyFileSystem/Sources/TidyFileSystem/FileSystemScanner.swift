@@ -28,31 +28,47 @@ public struct FileSystemScanner: FolderScanning {
 
     public func scan(_ request: ScanRequest) async throws -> ScanResult {
         let fileManager = FileManager()
+        let unreadable = UnreadableEntryLog()
+
         let candidates = try enumerateCandidates(
             root: request.sourceRoot,
             recursive: request.options.includesSubfolders,
-            fileManager: fileManager
+            fileManager: fileManager,
+            unreadable: unreadable
         )
         let inventory = buildInventory(
             destinationRoot: request.destinationRoot,
             directories: request.destinationDirectories,
-            fileManager: fileManager
+            fileManager: fileManager,
+            unreadable: unreadable
         )
+
+        // Everything the scan could not read is reported together, and reported
+        // as a failure: a plan built from a folder we could only partly see
+        // would present itself as the whole account of that folder.
+        guard unreadable.isEmpty else { throw ScanError.unreadableEntries(unreadable.entries) }
         return ScanResult(candidates: candidates, inventory: inventory)
     }
 
     public func inventory(at root: URL, directories: [String]) async -> DestinationInventory {
+        // No issue log: this call answers "what names are already there?" for
+        // directories chosen after classification, and it cannot throw. A
+        // directory it fails to read is left out, and the clash it would have
+        // predicted then surfaces at the move itself, which refuses to write
+        // over a file it was not told about.
         buildInventory(
             destinationRoot: root,
             directories: directories,
-            fileManager: FileManager()
+            fileManager: FileManager(),
+            unreadable: nil
         )
     }
 
     private func enumerateCandidates(
         root: URL,
         recursive: Bool,
-        fileManager: FileManager
+        fileManager: FileManager,
+        unreadable: UnreadableEntryLog
     ) throws -> [FileCandidate] {
         // `enumerator(at:)` happily returns an empty enumerator for a folder that
         // does not exist, which would report "nothing to tidy" for a deleted
@@ -71,17 +87,46 @@ public struct FileSystemScanner: FolderScanning {
         guard let enumerator = fileManager.enumerator(
             at: root,
             includingPropertiesForKeys: Self.resourceKeys,
-            options: options
+            options: options,
+            // Without a handler, enumeration stops dead at the first directory
+            // it cannot read and returns what it had — silently reporting a
+            // fraction of the folder as all of it.
+            errorHandler: { url, error in
+                unreadable.record(url, error)
+                // Carry on, so the report names every unreadable place rather
+                // than only the first one the user would have to fix.
+                return true
+            }
         ) else {
             throw ScanError.unreadableFolder(root)
         }
 
-        let rootPath = root.standardizedFileURL.path
+        // Every spelling of the root. The enumerator reports paths canonically
+        // (`/private/var/…`) while URL standardisation gives the short form
+        // (`/var/…`), and an entry has to be placed inside the folder under
+        // whichever of the two it arrives in.
+        let rootPaths = [
+            try? root.resourceValues(forKeys: [.canonicalPathKey]).canonicalPath,
+            root.standardizedFileURL.path,
+            root.path
+        ].compactMap(\.self)
         var candidates: [FileCandidate] = []
 
         for case let url as URL in enumerator {
-            guard let relativePath = Self.relativePath(of: url, under: rootPath) else { continue }
-            candidates.append(makeCandidate(url: url, relativePath: relativePath))
+            guard let relativePath = Self.relativePath(of: url, under: rootPaths) else {
+                // An entry the enumerator produced from this root always sits
+                // inside it. If one ever does not, saying so beats dropping a
+                // file from the account of the folder without a word.
+                unreadable.record(url, reason: "Not inside the folder being scanned.")
+                continue
+            }
+            do {
+                if let candidate = try makeCandidate(url: url, relativePath: relativePath) {
+                    candidates.append(candidate)
+                }
+            } catch {
+                unreadable.record(url, error)
+            }
         }
 
         // Enumeration order is filesystem order; sorting keeps a plan stable
@@ -89,21 +134,34 @@ public struct FileSystemScanner: FolderScanning {
         return candidates.sorted { $0.relativePath < $1.relativePath }
     }
 
-    private func makeCandidate(url: URL, relativePath: String) -> FileCandidate {
-        let values = try? url.resourceValues(forKeys: Set(Self.resourceKeys))
+    /// Reads one entry's metadata, or `nil` when the entry is no longer there.
+    ///
+    /// A file that disappears between being listed and being read — a download
+    /// finishing, a browser renaming its part-file — is not a failure: there is
+    /// simply nothing left to tidy. Every other failure is thrown, because
+    /// defaulted metadata describes a visible, zero-byte, non-symlink file that
+    /// nothing on disk matches, and a rule matching that description would move
+    /// something it was never meant to touch.
+    func makeCandidate(url: URL, relativePath: String) throws -> FileCandidate? {
+        let values: URLResourceValues
+        do {
+            values = try url.resourceValues(forKeys: Set(Self.resourceKeys))
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return nil
+        }
 
         return FileCandidate(
             relativePath: relativePath,
-            type: values?.contentType.map(Self.descriptor(for:)),
-            byteSize: Int64(values?.fileSize ?? 0),
-            createdAt: values?.creationDate,
-            modifiedAt: values?.contentModificationDate,
-            addedAt: values?.addedToDirectoryDate,
-            isPackage: values?.isPackage ?? false,
-            isDirectory: values?.isDirectory ?? false,
-            isHidden: values?.isHidden ?? false,
-            isSymbolicLink: values?.isSymbolicLink ?? false,
-            tags: values?.tagNames ?? [],
+            type: values.contentType.map(Self.descriptor(for:)),
+            byteSize: Int64(values.fileSize ?? 0),
+            createdAt: values.creationDate,
+            modifiedAt: values.contentModificationDate,
+            addedAt: values.addedToDirectoryDate,
+            isPackage: values.isPackage ?? false,
+            isDirectory: values.isDirectory ?? false,
+            isHidden: values.isHidden ?? false,
+            isSymbolicLink: values.isSymbolicLink ?? false,
+            tags: values.tagNames ?? [],
             cloudStatus: Self.cloudStatus(from: values)
         )
     }
@@ -122,10 +180,10 @@ public struct FileSystemScanner: FolderScanning {
     ///
     /// `fileSize` is not a materialisation signal — a dataless file reports its
     /// full logical size — so the downloading status is what decides.
-    private static func cloudStatus(from values: URLResourceValues?) -> CloudStatus {
-        guard values?.isUbiquitousItem == true else { return .local }
+    private static func cloudStatus(from values: URLResourceValues) -> CloudStatus {
+        guard values.isUbiquitousItem == true else { return .local }
 
-        switch values?.ubiquitousItemDownloadingStatus {
+        switch values.ubiquitousItemDownloadingStatus {
         case .some(.current), .some(.downloaded):
             return .local
         case .some(.notDownloaded):
@@ -142,53 +200,119 @@ public struct FileSystemScanner: FolderScanning {
     private func buildInventory(
         destinationRoot: URL,
         directories: [String],
-        fileManager: FileManager
+        fileManager: FileManager,
+        unreadable: UnreadableEntryLog?
     ) -> DestinationInventory {
         var namesByDirectory: [String: Set<String>] = [:]
 
+        /// The names in one directory, or `nil` when it exists but could not be
+        /// read. A directory that is not there yet is not a failure: it has
+        /// nothing to clash with, which is what an empty set says.
         func listNames(at relativePath: String) -> Set<String>? {
             let url = relativePath.isEmpty
                 ? destinationRoot
                 : destinationRoot.appending(path: relativePath, directoryHint: .isDirectory)
-            guard let contents = try? fileManager.contentsOfDirectory(
-                at: url,
-                includingPropertiesForKeys: [.isDirectoryKey],
-                options: []
-            ) else {
+            do {
+                let contents = try fileManager.contentsOfDirectory(
+                    at: url,
+                    includingPropertiesForKeys: [.isDirectoryKey],
+                    options: []
+                )
+                return Set(contents.map(\.lastPathComponent))
+            } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+                return []
+            } catch {
+                unreadable?.record(url, error)
                 return nil
             }
-            return Set(contents.map(\.lastPathComponent))
         }
 
-        namesByDirectory[""] = listNames(at: "") ?? []
+        // The root and the directories the rules actually target are where a
+        // clash can happen, so failing to read one of them is reported: an
+        // inventory that under-reports is how a file gets planned on top of one
+        // that was already there.
+        for directory in [""] + directories where namesByDirectory[directory] == nil {
+            namesByDirectory[directory] = listNames(at: directory) ?? []
+        }
 
+        // The root's other subfolders are filled in for free, best effort: one
+        // that cannot be read is a folder no rule is aiming at, so it has no
+        // bearing on this plan.
         let rootChildren = (try? fileManager.contentsOfDirectory(
             at: destinationRoot,
             includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey],
             options: []
         )) ?? []
-        for entry in rootChildren {
+        for entry in rootChildren where namesByDirectory[entry.lastPathComponent] == nil {
             let values = try? entry.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
             guard values?.isDirectory == true, values?.isPackage != true else { continue }
-            namesByDirectory[entry.lastPathComponent] = listNames(at: entry.lastPathComponent) ?? []
-        }
-
-        for directory in directories where namesByDirectory[directory] == nil {
-            // A directory that does not exist yet simply has no names to clash
-            // with; recording it as empty keeps lookups uniform.
-            namesByDirectory[directory] = listNames(at: directory) ?? []
+            namesByDirectory[entry.lastPathComponent] = (try? fileManager.contentsOfDirectory(
+                at: entry,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: []
+            ))
+            .map { Set($0.map(\.lastPathComponent)) } ?? []
         }
 
         return DestinationInventory(namesByDirectory: namesByDirectory)
     }
 
-    private static func relativePath(of url: URL, under rootPath: String) -> String? {
-        let path = url.standardizedFileURL.path
-        guard path.hasPrefix(rootPath + "/") else { return nil }
-        return String(path.dropFirst(rootPath.count + 1))
+    /// Where an enumerated entry sits inside the folder being scanned.
+    ///
+    /// Every spelling of the entry is tried against every spelling of the root,
+    /// because standardising is not a text operation: it consults the file
+    /// system, and a symbolic link whose target is gone comes back untouched
+    /// while its siblings come back shortened. Matching one spelling against one
+    /// other dropped exactly those links from the scan, without a word.
+    private static func relativePath(of url: URL, under rootPaths: [String]) -> String? {
+        for path in [url.path, url.standardizedFileURL.path] {
+            for rootPath in rootPaths where path.hasPrefix(rootPath + "/") {
+                return String(path.dropFirst(rootPath.count + 1))
+            }
+        }
+        return nil
+    }
+}
+
+/// Something a scan could not read, and why.
+public struct UnreadableEntry: Hashable, Sendable {
+    public let url: URL
+    /// What went wrong, in the system's own words where it has any, so a report
+    /// says what actually happened rather than a guess at it.
+    public let reason: String
+
+    public init(url: URL, reason: String) {
+        self.url = url
+        self.reason = reason
     }
 }
 
 public enum ScanError: Error, Equatable, Sendable {
     case unreadableFolder(URL)
+    /// Parts of the folder could not be read. The scan is refused rather than
+    /// returned short: files nobody could see would otherwise be reported as
+    /// files that are not there.
+    case unreadableEntries([UnreadableEntry])
+}
+
+/// Gathers what a scan could not read.
+///
+/// A reference type because the enumerator reports its failures through a
+/// callback, which has nowhere to return them to. It is confined to one scan
+/// call and never crosses a thread: `FileManager.enumerator` calls the handler
+/// on the thread doing the enumerating.
+final class UnreadableEntryLog {
+    private(set) var entries: [UnreadableEntry] = []
+
+    var isEmpty: Bool { entries.isEmpty }
+
+    func record(_ url: URL, _ error: any Error) {
+        record(url, reason: (error as NSError).localizedDescription)
+    }
+
+    func record(_ url: URL, reason: String) {
+        let entry = UnreadableEntry(url: url.standardizedFileURL, reason: reason)
+        guard !entries.contains(entry) else { return }
+        entries.append(entry)
+    }
 }

@@ -343,7 +343,7 @@ struct AppStateStoreTests {
         )
         try await store.markAccessLost(id: folder.id)
 
-        await store.setBookmark(
+        try await store.setBookmark(
             Data("fresh".utf8),
             resolvedPath: "/Users/tester/Inbox",
             for: folder.id
@@ -653,5 +653,264 @@ struct FolderProfileTests {
         }
 
         #expect(await store.currentState().folders.isEmpty)
+    }
+}
+
+@Suite("JournalStore — a journal it cannot read")
+struct DamagedJournalTests {
+    private func damagedFiles(in directory: TempDirectory) throws -> [String] {
+        try FileManager.default
+            .contentsOfDirectory(atPath: directory.url.path)
+            .filter { $0.contains("damaged") }
+    }
+
+    @Test("A corrupt journal is set aside and a new one started")
+    func recoversFromCorruptJournal() async throws {
+        let directory = try TempDirectory()
+        let journal = directory.url.appending(path: "journal.json")
+        try Data("{ this is not valid json".utf8).write(to: journal)
+        let store = JournalStore(directory: directory.url)
+
+        #expect(try await store.allRecords().isEmpty)
+        // The history is gone, and the app is told so rather than showing an
+        // empty list as if the user had never tidied anything.
+        #expect(await store.recoveredFromDamagedJournal)
+        // Whatever it held may still be readable by hand.
+        #expect(try damagedFiles(in: directory).count == 1)
+    }
+
+    @Test("The next tidy is recorded, instead of failing for the rest of the run")
+    func appendWorksAfterRecovery() async throws {
+        let directory = try TempDirectory()
+        try Data("{ truncated".utf8).write(to: directory.url.appending(path: "journal.json"))
+        let store = JournalStore(directory: directory.url)
+        let record = Sample.record()
+
+        try await store.append(record)
+
+        // Every append reads the journal first, so an unrecovered file would
+        // stop undo recording anything, permanently and without a word.
+        #expect(try await store.allRecords() == [record])
+        #expect(try await JournalStore(directory: directory.url).allRecords() == [record])
+    }
+
+    @Test("A truncated journal is recovered like any other unreadable one")
+    func recoversFromTruncatedJournal() async throws {
+        let directory = try TempDirectory()
+        let journal = directory.url.appending(path: "journal.json")
+        try await JournalStore(directory: directory.url).append(Sample.record())
+        let whole = try Data(contentsOf: journal)
+        try whole.prefix(whole.count / 2).write(to: journal)
+
+        let store = JournalStore(directory: directory.url)
+
+        #expect(try await store.allRecords().isEmpty)
+        #expect(await store.recoveredFromDamagedJournal)
+        #expect(try damagedFiles(in: directory).count == 1)
+    }
+
+    @Test("A first run is not mistaken for damage")
+    func freshJournalIsNotDamage() async throws {
+        let directory = try TempDirectory()
+        let store = JournalStore(directory: directory.url)
+
+        #expect(try await store.allRecords().isEmpty)
+        #expect(!(await store.recoveredFromDamagedJournal))
+    }
+
+    @Test("A journal written by a newer version is refused, not rewritten")
+    func refusesNewerSchema() async throws {
+        let directory = try TempDirectory()
+        let journal = directory.url.appending(path: "journal.json")
+        let future = JournalStore.currentSchemaVersion + 1
+        try Data("{\"schemaVersion\": \(future), \"records\": []}".utf8).write(to: journal)
+        let store = JournalStore(directory: directory.url)
+
+        await #expect(throws: JournalStoreError.self) {
+            _ = try await store.allRecords()
+        }
+        // Refused means untouched: reading it as this version understands it
+        // would drop whatever it did not, and an undo built from that would put
+        // files somewhere they never were.
+        #expect(try Data(contentsOf: journal).isEmpty == false)
+        #expect(try damagedFiles(in: directory).isEmpty)
+    }
+
+    @Test("A journal from an older version is read, not discarded")
+    func acceptsOlderSchema() async throws {
+        let directory = try TempDirectory()
+        let journal = directory.url.appending(path: "journal.json")
+        let record = Sample.record()
+        try await JournalStore(directory: directory.url).append(record)
+        try rewriteSchemaVersion(of: journal, to: JournalStore.currentSchemaVersion - 1)
+
+        let store = JournalStore(directory: directory.url)
+
+        #expect(try await store.allRecords().map(\.id) == [record.id])
+        #expect(!(await store.recoveredFromDamagedJournal))
+
+        // The next write stamps it with the number this version writes.
+        try await store.append(Sample.record(folder: "Second"))
+        #expect(try schemaVersion(of: journal) == JournalStore.currentSchemaVersion)
+    }
+}
+
+/// Rewrites just the version number of a stored document, so a test can present
+/// a file that a past — or future — build would have written.
+private func rewriteSchemaVersion(of url: URL, to version: Int) throws {
+    var document = try #require(
+        JSONSerialization.jsonObject(with: try Data(contentsOf: url)) as? [String: Any]
+    )
+    document["schemaVersion"] = version
+    try JSONSerialization.data(withJSONObject: document).write(to: url)
+}
+
+private func schemaVersion(of url: URL) throws -> Int? {
+    let document = try JSONSerialization.jsonObject(with: try Data(contentsOf: url))
+    return (document as? [String: Any])?["schemaVersion"] as? Int
+}
+
+@Suite("AppStateStore — a store it cannot write to")
+struct FailingSaveTests {
+    /// A directory the store cannot create, because a plain file is sitting
+    /// where it would go. Every save from here on fails, at the same place a
+    /// full disk or a revoked container would fail.
+    private func blockStoreDirectory(_ url: URL) throws {
+        if FileManager.default.fileExists(atPath: url.path) {
+            try FileManager.default.removeItem(at: url)
+        }
+        try Data("not a directory".utf8).write(to: url)
+    }
+
+    @Test("A change that could not be saved is not kept in memory either")
+    func failedSaveIsNotCommitted() async throws {
+        let temp = try TempDirectory()
+        let storeDirectory = temp.url.appending(path: "state", directoryHint: .isDirectory)
+        let store = try AppStateStore(directory: storeDirectory)
+        try blockStoreDirectory(storeDirectory)
+
+        await #expect(throws: (any Error).self) {
+            try await store.update { $0.launchAtLoginEnabled = true }
+        }
+
+        // Memory that had moved on from the file would be written out whole by
+        // the next save that worked, quietly making the divergence permanent.
+        #expect(await store.currentState().launchAtLoginEnabled == false)
+    }
+
+    @Test("A bookmark refresh that could not be saved is reported, not swallowed")
+    func failedBookmarkRefreshIsReported() async throws {
+        let temp = try TempDirectory()
+        let storeDirectory = temp.url.appending(path: "state", directoryHint: .isDirectory)
+        let store = try AppStateStore(directory: storeDirectory)
+        let folder = try await store.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Downloads"),
+            bookmark: Data("bookmark".utf8),
+            now: Sample.now
+        )
+        try blockStoreDirectory(storeDirectory)
+
+        await #expect(throws: (any Error).self) {
+            try await store.setBookmark(
+                Data("fresh".utf8),
+                resolvedPath: "/Users/tester/Inbox",
+                for: folder.id
+            )
+        }
+
+        // A refresh nobody managed to write leaves the old path on record, and
+        // the next launch aims every operation at where the folder used to be.
+        #expect(await store.bookmark(for: folder.id) == Data("bookmark".utf8))
+        #expect(await store.currentState().folders.first?.lastKnownPath == "/Users/tester/Downloads")
+    }
+}
+
+@Suite("Preserving a damaged document")
+struct PreserveDamagedFileTests {
+    private struct Document: Codable, Sendable, Equatable {
+        var name: String
+    }
+
+    @Test("Two failures inside the same second keep two copies")
+    func backupNamesDoNotCollide() throws {
+        let directory = try TempDirectory()
+        let url = directory.url.appending(path: "state.json")
+        let store = JSONDocumentStore<Document>(url: url)
+
+        try Data("first".utf8).write(to: url)
+        let first = try #require(try store.preserveDamagedFile())
+        try Data("second".utf8).write(to: url)
+        let second = try #require(try store.preserveDamagedFile())
+
+        // The timestamp is only good to the second: without a unique name the
+        // second failure would overwrite the copy the user is recovering from.
+        #expect(first != second)
+        #expect(try Data(contentsOf: first) == Data("first".utf8))
+        #expect(try Data(contentsOf: second) == Data("second".utf8))
+    }
+
+    @Test("Nothing to preserve is not a failure")
+    func nothingToPreserve() throws {
+        let directory = try TempDirectory()
+        let store = JSONDocumentStore<Document>(url: directory.url.appending(path: "missing.json"))
+
+        #expect(try store.preserveDamagedFile() == nil)
+    }
+
+    @Test("A damaged file that cannot be moved aside is left exactly where it is")
+    func refusesToStartOverWithoutACopy() throws {
+        let directory = try TempDirectory()
+        let url = directory.url.appending(path: "state.json")
+        let contents = Data("{ this is not valid json".utf8)
+        try contents.write(to: url)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: url.path) }
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: url.path)
+
+        #expect(throws: DocumentStoreError.self) {
+            _ = try AppStateStore(directory: directory.url)
+        }
+
+        // Starting fresh would have overwritten the only copy of the user's
+        // rules and grants on the very next save.
+        #expect(try Data(contentsOf: url) == contents)
+    }
+
+    @Test("A path that cannot be read is an error, not an empty document")
+    func unreadablePathIsNotEmptiness() throws {
+        let directory = try TempDirectory()
+        let file = directory.url.appending(path: "afile")
+        try Data("x".utf8).write(to: file)
+        let store = JSONDocumentStore<Document>(url: file.appending(path: "state.json"))
+
+        #expect(throws: (any Error).self) {
+            _ = try store.load()
+        }
+    }
+}
+
+@Suite("AppStateStore — older state files")
+struct SchemaMigrationTests {
+    @Test("State from an older version keeps its rules instead of starting over")
+    func acceptsOlderSchema() async throws {
+        let directory = try TempDirectory()
+        let stateURL = directory.url.appending(path: "state.json")
+        let rule = TidyRule(
+            id: RuleID("custom.invoices"),
+            name: "Invoices",
+            destinationSubpath: "Finance",
+            condition: .nameContains("invoice")
+        )
+        try await AppStateStore(directory: directory.url).update { $0.customRules = [rule] }
+        try rewriteSchemaVersion(of: stateURL, to: AppState.currentSchemaVersion - 1)
+
+        let store = try AppStateStore(directory: directory.url)
+
+        // Age is not damage: treating it as damage discards every rule and
+        // folder grant the user has built up.
+        #expect(await store.currentState().customRules.map(\.id) == [rule.id])
+        #expect(!(await store.recoveredFromDamagedState))
+        // And it is written back at the current number, so it migrates once.
+        #expect(try schemaVersion(of: stateURL) == AppState.currentSchemaVersion)
+        #expect(await store.currentState().schemaVersion == AppState.currentSchemaVersion)
     }
 }

@@ -247,7 +247,14 @@ public actor AppStateStore: BookmarkStoring {
             // Starting fresh is the only way forward, but the previous file is
             // kept: it holds every folder grant and rule, and overwriting it
             // would make the loss permanent and silent.
-            try? store.preserveDamagedFile()
+            do {
+                try store.preserveDamagedFile()
+            } catch {
+                // No copy was taken, so starting fresh would overwrite the only
+                // record of the user's rules the moment anything is saved.
+                // Refusing to open leaves the file where a person can rescue it.
+                throw DocumentStoreError.damagedFileNotPreserved(store.fileURL)
+            }
             state = AppState()
             recoveredFromDamagedState = true
         }
@@ -260,17 +267,32 @@ public actor AppStateStore: BookmarkStoring {
                 supported: AppState.currentSchemaVersion
             )
         }
+
+        if state.schemaVersion < AppState.currentSchemaVersion {
+            // Older, and every version so far has the shape this one reads, so
+            // it is taken as it stands and re-saved at the current number. A
+            // version that changes the shape gets its migration here, where the
+            // number it was written with is still known — the damaged-file path
+            // is for corruption, not for age, and it starts users from nothing.
+            state.schemaVersion = AppState.currentSchemaVersion
+            try store.save(state)
+        }
     }
 
     public func currentState() -> AppState {
         state
     }
 
+    /// Applies a change and keeps it only once it is on disk.
+    ///
+    /// Memory is committed after the save, never before: a state that has moved
+    /// on from the file would be written out by the next save that *does* work,
+    /// making a divergence nobody was told about permanent.
     public func update(_ transform: @Sendable (inout AppState) -> Void) throws {
         var updated = state
         transform(&updated)
-        state = updated
         try store.save(updated)
+        state = updated
     }
 
     // MARK: Folders
@@ -340,8 +362,8 @@ public actor AppStateStore: BookmarkStoring {
         state.folders.first { $0.id == id }?.bookmark
     }
 
-    public func setBookmark(_ data: Data, resolvedPath: String, for id: FolderID) async {
-        try? update { state in
+    public func setBookmark(_ data: Data, resolvedPath: String, for id: FolderID) async throws {
+        try update { state in
             guard let index = state.folders.firstIndex(where: { $0.id == id }) else { return }
             state.folders[index].bookmark = data
             state.folders[index].hasLostAccess = false

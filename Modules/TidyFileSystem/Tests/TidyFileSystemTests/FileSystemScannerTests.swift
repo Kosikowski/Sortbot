@@ -208,3 +208,191 @@ struct NestedDestinationInventoryTests {
         #expect(!result.inventory.contains("photo.png", in: "Media/Images"))
     }
 }
+
+@Suite("FileSystemScanner — places it cannot read")
+struct UnreadableScanTests {
+    private let scanner = FileSystemScanner()
+
+    private func lock(_ url: URL) throws {
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+    }
+
+    private func unlock(_ url: URL) {
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+    }
+
+    @Test(
+        "A subfolder that cannot be read fails the scan rather than shortening it",
+        .enabled(if: getuid() != 0, "root reads the folder this test needs to be unreadable")
+    )
+    func unreadableSubfolderFailsTheScan() async throws {
+        let directory = try TempDirectory()
+        try directory.makeFile("visible.png")
+        try directory.makeFile("Locked/out-of-sight.txt")
+        let locked = directory.url.appending(path: "Locked", directoryHint: .isDirectory)
+        defer { unlock(locked) }
+        try lock(locked)
+
+        let error = await #expect(throws: ScanError.self) {
+            try await scanner.scan(
+                ScanRequest(
+                    sourceRoot: directory.url,
+                    destinationRoot: directory.url,
+                    options: TidyOptions(includesSubfolders: true)
+                )
+            )
+        }
+
+        guard case let .unreadableEntries(entries) = error else {
+            Issue.record("expected unreadable entries, got \(String(describing: error))")
+            return
+        }
+        // Reporting "one file to tidy" for a folder we could only half read is
+        // the silence this scanner exists to avoid.
+        #expect(entries.map(\.url.lastPathComponent) == ["Locked"])
+        #expect(entries.allSatisfy { !$0.reason.isEmpty })
+    }
+
+    @Test(
+        "A subfolder it was never going to look inside does not fail the scan",
+        .enabled(if: getuid() != 0, "root reads the folder this test needs to be unreadable")
+    )
+    func unreadableSubfolderIsIrrelevantWithoutRecursion() async throws {
+        let directory = try TempDirectory()
+        try directory.makeFile("visible.png")
+        try directory.makeFile("Locked/out-of-sight.txt")
+        let locked = directory.url.appending(path: "Locked", directoryHint: .isDirectory)
+        defer { unlock(locked) }
+        try lock(locked)
+
+        let result = try await scanner.scan(
+            ScanRequest(
+                sourceRoot: directory.url,
+                destinationRoot: directory.url,
+                options: .standard
+            )
+        )
+
+        // Nothing in the plan comes from inside that folder, so nothing about
+        // it is being misreported.
+        #expect(result.candidates.map(\.relativePath) == ["Locked", "visible.png"])
+    }
+
+    @Test(
+        "A destination folder that cannot be read fails the scan",
+        .enabled(if: getuid() != 0, "root reads the folder this test needs to be unreadable")
+    )
+    func unreadableDestinationFailsTheScan() async throws {
+        let directory = try TempDirectory()
+        try directory.makeFile("photo.png")
+        try directory.makeFile("Images/photo.png")
+        let images = directory.url.appending(path: "Images", directoryHint: .isDirectory)
+        defer { unlock(images) }
+        try lock(images)
+
+        let error = await #expect(throws: ScanError.self) {
+            try await scanner.scan(
+                ScanRequest(
+                    sourceRoot: directory.url,
+                    destinationRoot: directory.url,
+                    options: .standard,
+                    destinationDirectories: ["Images"]
+                )
+            )
+        }
+
+        // An inventory that cannot see "Images" would report no clash, and the
+        // planner would send a second photo.png straight at the first one.
+        guard case let .unreadableEntries(entries) = error else {
+            Issue.record("expected unreadable entries, got \(String(describing: error))")
+            return
+        }
+        #expect(entries.map(\.url.lastPathComponent) == ["Images"])
+    }
+
+    @Test(
+        "An entry whose metadata cannot be read is refused, not scanned with defaults",
+        .enabled(if: getuid() != 0, "root reads the folder this test needs to be unreadable")
+    )
+    func unreadableEntryIsRefused() throws {
+        let directory = try TempDirectory()
+        try directory.makeFile("Locked/inside.txt")
+        let locked = directory.url.appending(path: "Locked", directoryHint: .isDirectory)
+        defer { unlock(locked) }
+        try lock(locked)
+
+        // Defaulted metadata describes a visible, zero-byte, non-symlink file,
+        // which is a description no rule should ever be handed.
+        #expect(throws: CocoaError.self) {
+            _ = try scanner.makeCandidate(
+                url: locked.appending(path: "inside.txt", directoryHint: .notDirectory),
+                relativePath: "Locked/inside.txt"
+            )
+        }
+    }
+
+    @Test("An entry that vanished before it could be read is simply not there")
+    func vanishedEntryIsSkipped() throws {
+        let directory = try TempDirectory()
+
+        let candidate = try scanner.makeCandidate(
+            url: directory.url.appending(path: "gone.txt", directoryHint: .notDirectory),
+            relativePath: "gone.txt"
+        )
+
+        // A part-file a browser renamed away mid-scan is not a failure; there
+        // is nothing left to tidy.
+        #expect(candidate == nil)
+    }
+}
+
+@Suite("FileSystemScanner — symbolic links")
+struct SymbolicLinkScanTests {
+    private let scanner = FileSystemScanner()
+
+    @Test("A symlink is reported as a symlink, and never walked into")
+    func symlinksAreReportedNotFollowed() async throws {
+        let directory = try TempDirectory()
+        let target = try directory.makeDirectory("Elsewhere")
+        try directory.makeFile("Elsewhere/hidden-behind-the-link.txt")
+        try FileManager.default.createSymbolicLink(
+            at: directory.url.appending(path: "shortcut", directoryHint: .notDirectory),
+            withDestinationURL: target
+        )
+
+        let result = try await scanner.scan(
+            ScanRequest(
+                sourceRoot: directory.url,
+                destinationRoot: directory.url,
+                options: TidyOptions(includesSubfolders: true)
+            )
+        )
+
+        let link = try #require(result.candidates.first { $0.relativePath == "shortcut" })
+        #expect(link.isSymbolicLink)
+        // Reported as the link it is, not as the folder it points at: the
+        // exclusion policy can only skip links it can recognise.
+        #expect(!link.isDirectory)
+        #expect(!result.candidates.contains { $0.relativePath.hasPrefix("shortcut/") })
+    }
+
+    @Test("A link whose target is gone is still reported as a link")
+    func brokenSymlinksAreReported() async throws {
+        let directory = try TempDirectory()
+        try FileManager.default.createSymbolicLink(
+            at: directory.url.appending(path: "dangling", directoryHint: .notDirectory),
+            withDestinationURL: directory.url.appending(path: "never-existed", directoryHint: .notDirectory)
+        )
+
+        let result = try await scanner.scan(
+            ScanRequest(
+                sourceRoot: directory.url,
+                destinationRoot: directory.url,
+                options: .standard
+            )
+        )
+
+        let link = try #require(result.candidates.first { $0.relativePath == "dangling" })
+        #expect(link.isSymbolicLink)
+    }
+}

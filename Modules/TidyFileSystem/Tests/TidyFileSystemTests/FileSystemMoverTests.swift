@@ -346,3 +346,166 @@ struct CreatedDirectoryReportingTests {
         #expect(outcome.createdDirectories == ["A", "A/B", "A/B/C"])
     }
 }
+
+@Suite("FileSystemMover — cross-volume copy")
+struct CrossVolumeCopyTests {
+    private let mover = FileSystemMover()
+
+    /// `copyVerifyDelete` is exercised directly: reaching it through `perform`
+    /// needs two volumes, and a mounted disk image is a far less reliable
+    /// fixture than the branch it would be testing.
+    @Test("A verified copy removes the original only after the bytes have landed")
+    func copiesThenDeletes() throws {
+        let directory = try TempDirectory()
+        try directory.makeFile("photo.png", contents: "image-bytes")
+
+        try mover.copyVerifyDelete(
+            from: directory.url.appending(path: "photo.png", directoryHint: .notDirectory),
+            to: directory.url.appending(path: "copied.png", directoryHint: .notDirectory),
+            fileManager: FileManager()
+        )
+
+        #expect(!directory.exists("photo.png"))
+        #expect(try directory.contents(of: "copied.png") == "image-bytes")
+    }
+
+    @Test(
+        "A copy that fails part-way leaves nothing behind at the destination",
+        .enabled(if: getuid() != 0, "root can read the file the failure depends on")
+    )
+    func cleansUpAfterAFailedCopy() throws {
+        let directory = try TempDirectory()
+        try directory.makeFile("Bundle/first.txt", contents: "a")
+        let unreadable = try directory.makeFile("Bundle/second.txt", contents: "b")
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o000],
+            ofItemAtPath: unreadable.path
+        )
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o644],
+                ofItemAtPath: unreadable.path
+            )
+        }
+
+        #expect(throws: (any Error).self) {
+            try mover.copyVerifyDelete(
+                from: directory.url.appending(path: "Bundle", directoryHint: .isDirectory),
+                to: directory.url.appending(path: "Copied", directoryHint: .isDirectory),
+                fileManager: FileManager()
+            )
+        }
+
+        // Half a folder at the destination is worse than none: it looks like
+        // the move succeeded and it is not what the user asked for.
+        #expect(!directory.exists("Copied"))
+        // The original is untouched — nothing is deleted before it is verified.
+        #expect(try directory.contents(of: "Bundle/first.txt") == "a")
+    }
+}
+
+@Suite("FileSystemMover — replacing a file that will not go away")
+struct DisplacedFileTests {
+    private let mover = FileSystemMover()
+
+    /// Clears the immutable flags this suite sets, whatever the outcome —
+    /// otherwise the temporary directory cannot be removed.
+    private func unlockEverything(under url: URL) {
+        guard let entries = FileManager.default.enumerator(
+            at: url,
+            includingPropertiesForKeys: nil
+        ) else {
+            return
+        }
+        for case let item as URL in entries {
+            try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: item.path)
+        }
+    }
+
+    @Test("A replacement that cannot clear the file it displaced is undone, not half-done")
+    func rollsBackWhenTheDisplacedFileSurvives() async throws {
+        let directory = try TempDirectory()
+        // A package whose contents cannot be deleted: moving it aside is a
+        // rename and still works, removing it afterwards cannot.
+        try directory.makeFile("Apps/Tool.app/Contents/old.txt", contents: "old")
+        try directory.makeFile("Tool.app/Contents/new.txt", contents: "new")
+        defer { unlockEverything(under: directory.url) }
+        try FileManager.default.setAttributes(
+            [.immutable: true],
+            ofItemAtPath: directory.url.appending(path: "Apps/Tool.app/Contents/old.txt").path
+        )
+
+        let outcome = try await mover.perform(
+            MoveRequest(
+                operations: [FileOperation(
+                    sourceRelativePath: "Tool.app",
+                    destinationRelativePath: "Apps/Tool.app",
+                    resolution: .replace
+                )],
+                sourceRoot: directory.url,
+                destinationRoot: directory.url
+            )
+        )
+
+        #expect(outcome.completed.isEmpty)
+        #expect(outcome.failures.count == 1)
+        // Both files are exactly where they started...
+        #expect(try directory.contents(of: "Tool.app/Contents/new.txt") == "new")
+        #expect(try directory.contents(of: "Apps/Tool.app/Contents/old.txt") == "old")
+        // ...and no machine-named leftover is sitting in the user's folder.
+        #expect(try directory.names(in: "Apps") == ["Tool.app"])
+    }
+}
+
+@Suite("FileSystemMover — empty directory cleanup is not a delete")
+struct EmptyDirectoryRemovalTests {
+    private let mover = FileSystemMover()
+
+    @Test("A folder holding a file is left alone, and so is everything in it")
+    func neverDeletesContents() async throws {
+        let directory = try TempDirectory()
+        try directory.makeFile("Images/user-dropped.png", contents: "theirs")
+
+        await mover.removeEmptyDirectories(["Images"], under: directory.url)
+
+        // The removal cannot recurse, so a file that arrives between planning
+        // the cleanup and running it cannot be deleted along with the folder.
+        #expect(try directory.contents(of: "Images/user-dropped.png") == "theirs")
+    }
+
+    @Test("A folder holding only a subfolder is left alone")
+    func leavesNestedDirectories() async throws {
+        let directory = try TempDirectory()
+        try directory.makeDirectory("Images/Raw")
+
+        await mover.removeEmptyDirectories(["Images"], under: directory.url)
+
+        #expect(directory.exists("Images/Raw"))
+    }
+
+    @Test("A symlink to an empty folder is not a folder this app created")
+    func leavesSymbolicLinks() async throws {
+        let directory = try TempDirectory()
+        let target = try directory.makeDirectory("Elsewhere")
+        try FileManager.default.createSymbolicLink(
+            at: directory.url.appending(path: "Images", directoryHint: .isDirectory),
+            withDestinationURL: target
+        )
+
+        await mover.removeEmptyDirectories(["Images"], under: directory.url)
+
+        // Following the link and finding it empty is not permission to delete
+        // the link the user made.
+        #expect(directory.exists("Images"))
+    }
+
+    @Test("An empty folder this app created is still removed")
+    func removesEmptyDirectory() async throws {
+        let directory = try TempDirectory()
+        try directory.makeDirectory("Images")
+
+        await mover.removeEmptyDirectories(["Images"], under: directory.url)
+
+        #expect(!directory.exists("Images"))
+    }
+}

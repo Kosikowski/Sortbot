@@ -15,8 +15,15 @@ public struct JSONDocumentStore<Document: Codable & Sendable>: Sendable {
     public var fileURL: URL { url }
 
     public func load() throws -> Document? {
-        guard FileManager().fileExists(atPath: url.path) else { return nil }
-        let data = try Data(contentsOf: url)
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            // Nothing written yet. Asking first and reading after would answer
+            // the same question twice and still race with anything that removed
+            // the file in between; a read that says "not there" is the answer.
+            return nil
+        }
         guard !data.isEmpty else { return nil }
         return try Self.decoder.decode(Document.self, from: data)
     }
@@ -35,16 +42,30 @@ public struct JSONDocumentStore<Document: Codable & Sendable>: Sendable {
 
     /// Moves an unreadable document aside instead of letting the next write
     /// overwrite it. Whatever it held may still be recoverable by hand.
-    public func preserveDamagedFile() throws {
+    ///
+    /// Returns where it was put, or `nil` when there was nothing to preserve.
+    @discardableResult
+    public func preserveDamagedFile() throws -> URL? {
         let fileManager = FileManager()
-        guard fileManager.fileExists(atPath: url.path) else { return }
+        guard fileManager.fileExists(atPath: url.path) else { return nil }
 
         let stamp = ISO8601DateFormatter().string(from: Date())
             .replacingOccurrences(of: ":", with: "-")
-        let backup = url.deletingLastPathComponent()
+        let base = url.deletingLastPathComponent()
             .appending(path: "\(url.lastPathComponent).damaged-\(stamp)")
-        try? fileManager.removeItem(at: backup)
+
+        // The stamp is only good to the second, and two failures can fall inside
+        // one: a fixed name would overwrite the copy taken moments ago, which is
+        // the copy the user may still be recovering from.
+        var backup = base
+        var attempt = 2
+        while fileManager.fileExists(atPath: backup.path) {
+            backup = URL(fileURLWithPath: "\(base.path)-\(attempt)")
+            attempt += 1
+        }
+
         try fileManager.moveItem(at: url, to: backup)
+        return backup
     }
 
     public func delete() throws {
@@ -65,6 +86,13 @@ public struct JSONDocumentStore<Document: Codable & Sendable>: Sendable {
         decoder.dateDecodingStrategy = .iso8601
         return decoder
     }
+}
+
+public enum DocumentStoreError: Error, Equatable, Sendable {
+    /// A document that could not be read could not be moved aside either, so it
+    /// was left exactly where it is. Starting fresh over the top of it would
+    /// destroy the only copy of whatever it still holds.
+    case damagedFileNotPreserved(URL)
 }
 
 public enum ApplicationSupportLocation {
