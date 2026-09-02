@@ -1,3 +1,5 @@
+internal import Foundation
+
 /// The stock categories, in resolution order (first match wins).
 ///
 /// Order is load-bearing, because UTI conformance is broader than it looks:
@@ -31,23 +33,17 @@ public enum BuiltInCategories {
 
     public static let screenshots = rule(
         "screenshots",
-        name: "Screenshots",
+        name: localisedName("screenshots"),
         destination: "Screenshots",
         condition: .all([
             .conformsToType("public.image"),
-            .any([
-                .nameMatchesGlob("screenshot*"),
-                .nameMatchesGlob("screen shot*"),
-                .nameMatchesGlob("cleanshot*"),
-                .nameMatchesGlob("zrzut ekranu*"),
-                .nameMatchesGlob("simulator screenshot*")
-            ])
+            .any(ScreenshotPatterns.all.map { .nameMatchesGlob($0) })
         ])
     )
 
     public static let design = rule(
         "design",
-        name: "Design",
+        name: localisedName("design"),
         destination: "Design",
         condition: .pathExtensionIn([
             "psd", "ai", "sketch", "fig", "xd", "afdesign", "afphoto", "afpub", "indd"
@@ -56,42 +52,42 @@ public enum BuiltInCategories {
 
     public static let images = rule(
         "images",
-        name: "Images",
+        name: localisedName("images"),
         destination: "Images",
         condition: .conformsToType("public.image")
     )
 
     public static let videos = rule(
         "videos",
-        name: "Videos",
+        name: localisedName("videos"),
         destination: "Videos",
         condition: .conformsToType("public.movie")
     )
 
     public static let audio = rule(
         "audio",
-        name: "Audio",
+        name: localisedName("audio"),
         destination: "Audio",
         condition: .conformsToType("public.audio")
     )
 
     public static let pdfs = rule(
         "pdfs",
-        name: "PDFs",
+        name: localisedName("pdfs"),
         destination: "PDFs",
         condition: .conformsToType("com.adobe.pdf")
     )
 
     public static let ebooks = rule(
         "ebooks",
-        name: "Ebooks",
+        name: localisedName("ebooks"),
         destination: "Ebooks",
         condition: .pathExtensionIn(["epub", "mobi", "azw", "azw3", "ibooks"])
     )
 
     public static let fonts = rule(
         "fonts",
-        name: "Fonts",
+        name: localisedName("fonts"),
         destination: "Fonts",
         condition: .any([
             .conformsToType("public.font"),
@@ -101,7 +97,7 @@ public enum BuiltInCategories {
 
     public static let models3D = rule(
         "models3d",
-        name: "3D Models",
+        name: localisedName("models3d"),
         destination: "3D Models",
         condition: .pathExtensionIn([
             "usdz", "usda", "usdc", "obj", "stl", "blend", "fbx", "dae", "gltf", "glb", "3mf"
@@ -110,35 +106,35 @@ public enum BuiltInCategories {
 
     public static let installers = rule(
         "installers",
-        name: "Installers",
+        name: localisedName("installers"),
         destination: "Installers",
         condition: .pathExtensionIn(["dmg", "pkg", "mpkg", "iso"])
     )
 
     public static let applications = rule(
         "applications",
-        name: "Apps",
+        name: localisedName("applications"),
         destination: "Apps",
         condition: .all([.isPackage, .pathExtensionIn(["app"])])
     )
 
     public static let spreadsheets = rule(
         "spreadsheets",
-        name: "Spreadsheets",
+        name: localisedName("spreadsheets"),
         destination: "Spreadsheets",
         condition: .pathExtensionIn(["xlsx", "xls", "xlsm", "numbers", "csv", "tsv", "ods"])
     )
 
     public static let presentations = rule(
         "presentations",
-        name: "Presentations",
+        name: localisedName("presentations"),
         destination: "Presentations",
         condition: .pathExtensionIn(["pptx", "ppt", "key", "odp"])
     )
 
     public static let code = rule(
         "code",
-        name: "Code",
+        name: localisedName("code"),
         destination: "Code",
         condition: .any([
             .conformsToType("public.source-code"),
@@ -152,7 +148,7 @@ public enum BuiltInCategories {
 
     public static let documents = rule(
         "documents",
-        name: "Documents",
+        name: localisedName("documents"),
         destination: "Documents",
         condition: .pathExtensionIn([
             "doc", "docx", "pages", "txt", "text", "rtf", "rtfd", "md", "markdown",
@@ -162,7 +158,7 @@ public enum BuiltInCategories {
 
     public static let archives = rule(
         "archives",
-        name: "Archives",
+        name: localisedName("archives"),
         destination: "Archives",
         condition: .any([
             .conformsToType("public.archive"),
@@ -179,7 +175,7 @@ public enum BuiltInCategories {
     ) -> TidyRule {
         TidyRule(
             id: RuleID("builtin.desktoparchive"),
-            name: "Archive by date",
+            name: localisedName("desktoparchive"),
             destinationSubpath: destination,
             // Matches anything: a sweep is defined by where files go, not by
             // what they are.
@@ -188,6 +184,21 @@ public enum BuiltInCategories {
             isBuiltIn: true,
             destinationStyle: .dated(field: .modified, granularity: granularity)
         )
+    }
+
+    /// Built-in names are shown, never stored: only a category's on/off state and
+    /// its destination are persisted. Localising the name therefore needs no
+    /// migration — and the destination stays as it is, because a folder that
+    /// renamed itself when the user changed language would scatter their files
+    /// across two sets of folders.
+    static func localisedName(_ identifier: String) -> String {
+        // Looked up through the bundle rather than `String(localized:)`, because
+        // the key is composed at runtime. `String.LocalizationValue` is
+        // expressible by string interpolation, so a composed key silently becomes
+        // the *format* "category.%@.name" with the identifier as an argument —
+        // a key that exists in no catalog, and which fails by returning itself.
+        let key = "category.\(identifier).name"
+        return Bundle.module.localizedString(forKey: key, value: key, table: nil)
     }
 
     private static func rule(

@@ -1,0 +1,50 @@
+{
+  "comment": "Filename patterns macOS and popular capture tools give screenshots, by the language of the system that made them. Every list is used at once, whatever the reader's language: a screenshot named in Polish is still a screenshot on an English Mac, and someone who is sent one should not have to care.",
+  "patternsByLanguage": {
+    "en": [
+      "screenshot*",
+      "screen shot*",
+      "screen recording*",
+      "simulator screenshot*"
+    ],
+    "pl": [
+      "zrzut ekranu*",
+      "nagranie ekranu*"
+    ],
+    "de": [
+      "bildschirmfoto*",
+      "bildschirmaufnahme*"
+    ],
+    "fr": [
+      "capture d’écran*",
+      "capture d'écran*",
+      "enregistrement de l’écran*"
+    ],
+    "es": [
+      "captura de pantalla*",
+      "grabación de pantalla*"
+    ],
+    "it": [
+      "istantanea schermo*",
+      "registrazione schermo*"
+    ],
+    "nl": [
+      "schermafbeelding*",
+      "schermopname*"
+    ],
+    "pt": [
+      "captura de tela*",
+      "gravação de tela*"
+    ],
+    "sv": [
+      "skärmavbild*",
+      "skärminspelning*"
+    ],
+    "tools": [
+      "cleanshot*",
+      "shottr*",
+      "monosnap*",
+      "xnip*"
+    ]
+  }
+}

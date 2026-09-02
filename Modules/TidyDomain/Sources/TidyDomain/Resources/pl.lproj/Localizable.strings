@@ -1,0 +1,23 @@
+/* Display names of the built-in categories.
+   Folder names on disk are deliberately NOT localised: only a category's
+   on/off state and destination are persisted, so a name can change with the
+   reader's language, but a destination changing would scatter a user's files
+   across two sets of folders. */
+
+"category.screenshots.name" = "Zrzuty ekranu";
+"category.design.name" = "Projekty graficzne";
+"category.images.name" = "Obrazy";
+"category.videos.name" = "Filmy";
+"category.audio.name" = "Dźwięk";
+"category.pdfs.name" = "Pliki PDF";
+"category.ebooks.name" = "E-booki";
+"category.fonts.name" = "Czcionki";
+"category.models3d.name" = "Modele 3D";
+"category.installers.name" = "Instalatory";
+"category.applications.name" = "Aplikacje";
+"category.spreadsheets.name" = "Arkusze kalkulacyjne";
+"category.presentations.name" = "Prezentacje";
+"category.code.name" = "Kod";
+"category.documents.name" = "Dokumenty";
+"category.archives.name" = "Archiwa";
+"category.desktoparchive.name" = "Archiwum według daty";
