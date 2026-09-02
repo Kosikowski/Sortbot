@@ -1,0 +1,275 @@
+import Foundation
+import Testing
+import TidyDomain
+@testable import TidyUI
+
+private final class RuleStoreSpy: SettingsStoring, @unchecked Sendable {
+    enum Failure: Error { case scripted }
+
+    private let lock = NSLock()
+    private(set) var addedRules: [TidyRule] = []
+    var failsAdd = false
+
+    func snapshot() async -> SettingsSnapshot {
+        SettingsSnapshot(
+            options: .standard,
+            exclusions: .standard,
+            categories: [],
+            customRules: addedRules,
+            folders: [],
+            loginItem: .off
+        )
+    }
+
+    func addCustomRule(_ rule: TidyRule) async throws {
+        if failsAdd { throw Failure.scripted }
+        lock.withLock { addedRules.append(rule) }
+    }
+
+    func setOptions(_ options: TidyOptions) async throws {}
+    func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
+    func setCategory(_ setting: CategorySetting) async throws {}
+    func setCategoryOrder(_ ids: [RuleID]) async throws {}
+    func deleteCustomRule(id: RuleID) async throws {}
+    func forgetFolder(id: FolderID) async throws {}
+    func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState { .off }
+}
+
+@MainActor
+@Suite("RuleEditorViewModel")
+struct RuleEditorViewModelTests {
+    private func makeViewModel() -> (RuleEditorViewModel, RuleStoreSpy) {
+        let store = RuleStoreSpy()
+        return (RuleEditorViewModel(store: store), store)
+    }
+
+    private func condition(
+        _ viewModel: RuleEditorViewModel,
+        _ transform: (inout RuleConditionDraft) -> Void
+    ) {
+        guard var draft = viewModel.conditions.first else { return }
+        transform(&draft)
+        viewModel.update(draft)
+    }
+
+    // MARK: Building the sentence
+
+    @Test("A new editor starts with one clause and cannot be saved yet")
+    func startsIncomplete() {
+        let (viewModel, _) = makeViewModel()
+
+        #expect(viewModel.conditions.count == 1)
+        #expect(!viewModel.canSave)
+    }
+
+    @Test("The sentence reads back the rule as it is built")
+    func sentenceReadsBack() {
+        let (viewModel, _) = makeViewModel()
+        condition(viewModel) { $0.kind = .fileKind; $0.fileKind = .pdf }
+        viewModel.destination = "Finance/Invoices"
+
+        #expect(viewModel.sentence == "Move PDFs to Finance/Invoices")
+    }
+
+    @Test("Several clauses read as one sentence")
+    func multiClauseSentence() {
+        let (viewModel, _) = makeViewModel()
+        condition(viewModel) { $0.kind = .nameContains; $0.text = "invoice" }
+        viewModel.addCondition()
+        var second = viewModel.conditions[1]
+        second.kind = .olderThan
+        second.number = 30
+        second.dateField = .modified
+        viewModel.update(second)
+        viewModel.destination = "Finance"
+
+        #expect(viewModel.sentence.contains("name contains “invoice”"))
+        #expect(viewModel.sentence.contains("modified more than 30 days ago"))
+        #expect(viewModel.sentence.hasSuffix("to Finance"))
+    }
+
+    @Test("An unfinished destination shows as a placeholder, not an empty gap")
+    func placeholderDestination() {
+        let (viewModel, _) = makeViewModel()
+        #expect(viewModel.sentence.hasSuffix("to …"))
+    }
+
+    // MARK: Clause management
+
+    @Test("Clauses can be added")
+    func addCondition() {
+        let (viewModel, _) = makeViewModel()
+
+        viewModel.addCondition()
+
+        #expect(viewModel.conditions.count == 2)
+    }
+
+    @Test("The last clause cannot be removed, so a rule can never match everything")
+    func cannotRemoveLastCondition() {
+        let (viewModel, _) = makeViewModel()
+
+        viewModel.removeCondition(id: viewModel.conditions[0].id)
+
+        #expect(viewModel.conditions.count == 1)
+    }
+
+    @Test("Extra clauses can be removed")
+    func removeCondition() {
+        let (viewModel, _) = makeViewModel()
+        viewModel.addCondition()
+        let removedID = viewModel.conditions[1].id
+
+        viewModel.removeCondition(id: removedID)
+
+        #expect(viewModel.conditions.count == 1)
+        #expect(!viewModel.conditions.contains { $0.id == removedID })
+    }
+
+    // MARK: Validation
+
+    @Test("A rule with no destination is refused with an explanation")
+    func requiresDestination() async {
+        let (viewModel, store) = makeViewModel()
+        condition(viewModel) { $0.kind = .fileKind }
+
+        let saved = await viewModel.save()
+
+        #expect(!saved)
+        #expect(store.addedRules.isEmpty)
+        #expect(viewModel.validationMessage?.contains("folder") == true)
+    }
+
+    @Test("An empty text clause does not count as a condition")
+    func emptyTextClauseIsNotUsable() async {
+        let (viewModel, store) = makeViewModel()
+        condition(viewModel) { $0.kind = .nameContains; $0.text = "   " }
+        viewModel.destination = "Somewhere"
+
+        #expect(!viewModel.canSave)
+        let saved = await viewModel.save()
+
+        #expect(!saved)
+        #expect(store.addedRules.isEmpty)
+        #expect(viewModel.validationMessage?.contains("at least one condition") == true)
+    }
+
+    @Test("A zero-day clause is not usable either")
+    func zeroDaysIsNotUsable() async {
+        let (viewModel, _) = makeViewModel()
+        condition(viewModel) { $0.kind = .olderThan; $0.number = 0 }
+        viewModel.destination = "Archive"
+
+        #expect(!viewModel.canSave)
+    }
+
+    // MARK: Saving
+
+    @Test("A saved rule carries the destination and a usable condition")
+    func savesRule() async throws {
+        let (viewModel, store) = makeViewModel()
+        condition(viewModel) { $0.kind = .fileKind; $0.fileKind = .pdf }
+        viewModel.destination = "Finance/Invoices"
+        viewModel.name = "Invoices"
+
+        let saved = await viewModel.save()
+
+        #expect(saved)
+        let rule = try #require(store.addedRules.first)
+        #expect(rule.name == "Invoices")
+        #expect(rule.destinationSubpath == "Finance/Invoices")
+        #expect(!rule.isBuiltIn)
+        #expect(rule.isEnabled)
+    }
+
+    @Test("Without a name the rule is named after its folder")
+    func defaultsNameToDestination() async throws {
+        let (viewModel, store) = makeViewModel()
+        condition(viewModel) { $0.kind = .fileKind }
+        viewModel.destination = "Screenshots/Old"
+
+        _ = await viewModel.save()
+
+        #expect(store.addedRules.first?.name == "Screenshots/Old")
+    }
+
+    @Test("The destination is trimmed before it is stored")
+    func trimsDestination() async {
+        let (viewModel, store) = makeViewModel()
+        condition(viewModel) { $0.kind = .fileKind }
+        viewModel.destination = "  Finance  "
+
+        _ = await viewModel.save()
+
+        #expect(store.addedRules.first?.destinationSubpath == "Finance")
+    }
+
+    @Test("A failure to save is reported and the sheet stays open")
+    func saveFailureIsReported() async {
+        let (viewModel, store) = makeViewModel()
+        store.failsAdd = true
+        condition(viewModel) { $0.kind = .fileKind }
+        viewModel.destination = "Finance"
+
+        let saved = await viewModel.save()
+
+        #expect(!saved)
+        #expect(viewModel.validationMessage != nil)
+    }
+
+    // MARK: The rule actually works
+
+    @Test("The built rule matches the files the sentence describes")
+    func builtRuleClassifiesCorrectly() async throws {
+        let (viewModel, store) = makeViewModel()
+        condition(viewModel) { $0.kind = .nameContains; $0.text = "invoice" }
+        viewModel.addCondition()
+        var second = viewModel.conditions[1]
+        second.kind = .fileKind
+        second.fileKind = .pdf
+        viewModel.update(second)
+        viewModel.destination = "Finance"
+
+        _ = await viewModel.save()
+        let rule = try #require(store.addedRules.first)
+
+        let pdf = FileTypeDescriptor(identifier: "com.adobe.pdf", conformsTo: ["public.data"])
+        let matching = FileCandidate(relativePath: "invoice-2026.pdf", type: pdf)
+        let wrongName = FileCandidate(relativePath: "receipt.pdf", type: pdf)
+        let wrongType = FileCandidate(
+            relativePath: "invoice.png",
+            type: FileTypeDescriptor(identifier: "public.png", conformsTo: ["public.image"])
+        )
+
+        #expect(rule.matches(matching, now: .now))
+        #expect(!rule.matches(wrongName, now: .now))
+        #expect(!rule.matches(wrongType, now: .now))
+    }
+
+    @Test("A comma-separated extension clause becomes one condition over all of them")
+    func extensionListBecomesOneCondition() async throws {
+        let (viewModel, store) = makeViewModel()
+        condition(viewModel) { $0.kind = .fileExtension; $0.text = "psd, ai , SKETCH" }
+        viewModel.destination = "Design"
+
+        _ = await viewModel.save()
+        let rule = try #require(store.addedRules.first)
+
+        #expect(rule.matches(FileCandidate(relativePath: "a.psd"), now: .now))
+        #expect(rule.matches(FileCandidate(relativePath: "b.sketch"), now: .now))
+        #expect(!rule.matches(FileCandidate(relativePath: "c.png"), now: .now))
+    }
+
+    @Test("Size is entered in megabytes and stored in bytes")
+    func sizeIsConvertedToBytes() async throws {
+        let (viewModel, store) = makeViewModel()
+        condition(viewModel) { $0.kind = .largerThan; $0.number = 25 }
+        viewModel.destination = "Large"
+
+        _ = await viewModel.save()
+        let rule = try #require(store.addedRules.first)
+
+        #expect(rule.matches(FileCandidate(relativePath: "big.bin", byteSize: 30_000_000), now: .now))
+        #expect(!rule.matches(FileCandidate(relativePath: "small.bin", byteSize: 1_000), now: .now))
+    }
+}

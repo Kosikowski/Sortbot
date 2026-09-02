@@ -1,0 +1,47 @@
+public import Foundation
+public import TidyApplication
+public import TidyDomain
+
+/// A folder the app offers as a one-click shortcut.
+public struct RecentFolder: Hashable, Sendable, Identifiable {
+    public let id: FolderID
+    public let displayName: String
+    public let path: String
+    public let hasLostAccess: Bool
+
+    public init(id: FolderID, displayName: String, path: String, hasLostAccess: Bool) {
+        self.id = id
+        self.displayName = displayName
+        self.path = path
+        self.hasLostAccess = hasLostAccess
+    }
+}
+
+/// Everything the UI needs from the rest of the app.
+///
+/// Declared here rather than in the lower layers so the view model can be driven
+/// entirely by a test double — no file system, no sandbox, no timing.
+public protocol TidyWorkflowProviding: Sendable {
+    /// Grants access to a folder the user picked or dropped, then previews it.
+    func openFolder(at url: URL) async throws -> FolderPreview
+    /// Previews a folder the app already has a grant for.
+    func openRecentFolder(id: FolderID) async throws -> FolderPreview
+    func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt
+    func undo(recordID: UUID, folder: FolderReference) async throws -> UndoReceipt
+    /// Undo a tidy from the history, where the caller has a record rather than a
+    /// live folder reference.
+    func undo(record: TidyRecord) async throws -> UndoReceipt
+    func recentFolders() async -> [RecentFolder]
+    func history() async throws -> [TidyRecord]
+    func clearHistory() async throws
+}
+
+public struct FolderPreview: Sendable {
+    public let folder: FolderReference
+    public let plan: TidyPlan
+
+    public init(folder: FolderReference, plan: TidyPlan) {
+        self.folder = folder
+        self.plan = plan
+    }
+}

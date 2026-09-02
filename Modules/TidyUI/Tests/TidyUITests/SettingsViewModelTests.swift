@@ -1,0 +1,324 @@
+import Foundation
+import Testing
+import TidyDomain
+@testable import TidyUI
+
+private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
+    enum Failure: Error { case scripted }
+
+    private let lock = NSLock()
+    var stored: SettingsSnapshot
+    var failsWrites = false
+    /// What the system actually applies, which may differ from what was asked.
+    var launchAtLoginResult: LoginItemState?
+    var launchAtLoginThrows = false
+
+    private(set) var savedOptions: [TidyOptions] = []
+    private(set) var savedCategories: [CategorySetting] = []
+    private(set) var savedOrders: [[RuleID]] = []
+    private(set) var forgottenFolders: [FolderID] = []
+
+    init(snapshot: SettingsSnapshot) {
+        self.stored = snapshot
+    }
+
+    func snapshot() async -> SettingsSnapshot { lock.withLock { stored } }
+
+    func setOptions(_ options: TidyOptions) async throws {
+        if failsWrites { throw Failure.scripted }
+        lock.withLock { savedOptions.append(options); stored.options = options }
+    }
+
+    func setExclusions(_ exclusions: ExclusionPolicy) async throws {
+        if failsWrites { throw Failure.scripted }
+        lock.withLock { stored.exclusions = exclusions }
+    }
+
+    func setCategory(_ setting: CategorySetting) async throws {
+        if failsWrites { throw Failure.scripted }
+        lock.withLock { savedCategories.append(setting) }
+    }
+
+    func setCategoryOrder(_ ids: [RuleID]) async throws {
+        if failsWrites { throw Failure.scripted }
+        lock.withLock { savedOrders.append(ids) }
+    }
+
+    func addCustomRule(_ rule: TidyRule) async throws {
+        if failsWrites { throw Failure.scripted }
+        lock.withLock { stored.customRules.append(rule) }
+    }
+
+    func deleteCustomRule(id: RuleID) async throws {
+        if failsWrites { throw Failure.scripted }
+        lock.withLock { stored.customRules.removeAll { $0.id == id } }
+    }
+
+    func forgetFolder(id: FolderID) async throws {
+        if failsWrites { throw Failure.scripted }
+        lock.withLock { forgottenFolders.append(id); stored.folders.removeAll { $0.id == id } }
+    }
+
+    func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState {
+        if launchAtLoginThrows { throw Failure.scripted }
+        let result = launchAtLoginResult ?? LoginItemState(isOn: isEnabled)
+        lock.withLock { stored.loginItem = result }
+        return result
+    }
+}
+
+private enum Sample {
+    static func snapshot(
+        categories: [CategorySetting] = [
+            CategorySetting(
+                id: RuleID("builtin.images"),
+                name: "Images",
+                isEnabled: true,
+                destinationSubpath: "Images"
+            ),
+            CategorySetting(
+                id: RuleID("builtin.pdfs"),
+                name: "PDFs",
+                isEnabled: true,
+                destinationSubpath: "PDFs"
+            )
+        ],
+        folders: [RecentFolder] = []
+    ) -> SettingsSnapshot {
+        SettingsSnapshot(
+            options: .standard,
+            exclusions: .standard,
+            categories: categories,
+            customRules: [],
+            folders: folders,
+            loginItem: .off
+        )
+    }
+}
+
+@MainActor
+@Suite("SettingsViewModel")
+struct SettingsViewModelTests {
+    private func makeViewModel(
+        _ snapshot: SettingsSnapshot = Sample.snapshot()
+    ) -> (SettingsViewModel, SettingsStoreSpy) {
+        let store = SettingsStoreSpy(snapshot: snapshot)
+        return (SettingsViewModel(store: store, snapshot: snapshot), store)
+    }
+
+    // MARK: General options
+
+    @Test("Changing an option persists it and updates what the UI shows")
+    func setsOption() async {
+        let (viewModel, store) = makeViewModel()
+
+        await viewModel.setIncludesSubfolders(true)
+
+        #expect(viewModel.snapshot.options.includesSubfolders)
+        #expect(store.savedOptions.last?.includesSubfolders == true)
+    }
+
+    @Test("Conflict and cloud policies are persisted")
+    func setsPolicies() async {
+        let (viewModel, store) = makeViewModel()
+
+        await viewModel.setConflictResolution(.skip)
+        await viewModel.setDatalessPolicy(.download)
+
+        #expect(store.savedOptions.last?.defaultConflictResolution == .skip)
+        #expect(store.savedOptions.last?.datalessPolicy == .download)
+    }
+
+    @Test("A failed write surfaces a warning and re-reads the real state")
+    func failedWriteIsReported() async {
+        let (viewModel, store) = makeViewModel()
+        store.failsWrites = true
+
+        await viewModel.setIncludesSubfolders(true)
+
+        #expect(viewModel.warning != nil)
+        #expect(!viewModel.snapshot.options.includesSubfolders)
+    }
+
+    // MARK: Launch at login
+
+    @Test("Enabling launch at login reflects the state the system actually applied")
+    func launchAtLoginEnabled() async {
+        let (viewModel, _) = makeViewModel()
+
+        await viewModel.setLaunchAtLogin(true)
+
+        #expect(viewModel.snapshot.loginItem.isOn)
+        #expect(viewModel.warning == nil)
+    }
+
+    @Test("An item awaiting approval shows as off, with the system's own instruction")
+    func launchAtLoginRequiresApproval() async {
+        let (viewModel, store) = makeViewModel()
+        store.launchAtLoginResult = LoginItemState(
+            isOn: false,
+            remediation: "Approve TidyFolder in System Settings › General › Login Items."
+        )
+
+        await viewModel.setLaunchAtLogin(true)
+
+        #expect(!viewModel.snapshot.loginItem.isOn)
+        #expect(viewModel.warning?.contains("Approve TidyFolder") == true)
+    }
+
+    @Test("A silent refusal still tells the user something happened")
+    func launchAtLoginRefused() async {
+        let (viewModel, store) = makeViewModel()
+        store.launchAtLoginResult = LoginItemState(isOn: false)
+
+        await viewModel.setLaunchAtLogin(true)
+
+        #expect(!viewModel.snapshot.loginItem.isOn)
+        #expect(viewModel.warning != nil)
+    }
+
+    @Test("A thrown login-item error never leaves the switch lying")
+    func launchAtLoginThrows() async {
+        let (viewModel, store) = makeViewModel()
+        store.launchAtLoginThrows = true
+
+        await viewModel.setLaunchAtLogin(true)
+
+        #expect(!viewModel.snapshot.loginItem.isOn)
+        #expect(viewModel.warning != nil)
+    }
+
+    // MARK: Categories
+
+    @Test("Switching a category off is persisted")
+    func disableCategory() async {
+        let (viewModel, store) = makeViewModel()
+
+        await viewModel.setCategoryEnabled(false, id: RuleID("builtin.images"))
+
+        #expect(viewModel.snapshot.categories.first?.isEnabled == false)
+        #expect(store.savedCategories.last?.isEnabled == false)
+    }
+
+    @Test("Renaming a category's folder is trimmed and persisted")
+    func renameCategoryDestination() async {
+        let (viewModel, store) = makeViewModel()
+
+        await viewModel.setCategoryDestination("  Media/Pictures  ", id: RuleID("builtin.images"))
+
+        #expect(store.savedCategories.last?.destinationSubpath == "Media/Pictures")
+    }
+
+    @Test("An empty folder name is refused rather than silently moving files to the root")
+    func rejectsEmptyDestination() async {
+        let (viewModel, store) = makeViewModel()
+
+        await viewModel.setCategoryDestination("   ", id: RuleID("builtin.images"))
+
+        #expect(store.savedCategories.isEmpty)
+        #expect(viewModel.warning != nil)
+        #expect(viewModel.snapshot.categories.first?.destinationSubpath == "Images")
+    }
+
+    @Test("Reordering categories persists the new priority order")
+    func reorderCategories() async {
+        let (viewModel, store) = makeViewModel()
+
+        await viewModel.moveCategories(fromOffsets: IndexSet(integer: 1), toOffset: 0)
+
+        #expect(viewModel.snapshot.categories.map(\.name) == ["PDFs", "Images"])
+        #expect(store.savedOrders.last == [RuleID("builtin.pdfs"), RuleID("builtin.images")])
+    }
+
+    @Test("Editing an unknown category is ignored")
+    func unknownCategoryIgnored() async {
+        let (viewModel, store) = makeViewModel()
+
+        await viewModel.setCategoryEnabled(false, id: RuleID("builtin.nonexistent"))
+
+        #expect(store.savedCategories.isEmpty)
+    }
+
+    // MARK: Exclusions
+
+    @Test("Name patterns are added, de-duplicated and removed")
+    func ignoredPatterns() async {
+        let (viewModel, _) = makeViewModel()
+
+        await viewModel.addIgnoredPattern("*.tmp")
+        await viewModel.addIgnoredPattern("*.tmp")
+        await viewModel.addIgnoredPattern("  ")
+
+        #expect(viewModel.snapshot.exclusions.ignoredNameGlobs == ["*.tmp"])
+
+        await viewModel.removeIgnoredPattern("*.tmp")
+        #expect(viewModel.snapshot.exclusions.ignoredNameGlobs.isEmpty)
+    }
+
+    @Test("Clearing the pinned tag removes it rather than storing an empty string")
+    func pinnedTag() async {
+        let (viewModel, _) = makeViewModel()
+
+        await viewModel.setPinnedTag("Pinned")
+        #expect(viewModel.snapshot.exclusions.pinnedTag == "Pinned")
+
+        await viewModel.setPinnedTag("   ")
+        #expect(viewModel.snapshot.exclusions.pinnedTag == nil)
+    }
+
+    @Test("Hidden-file and alias policies are persisted")
+    func exclusionToggles() async {
+        let (viewModel, store) = makeViewModel()
+
+        await viewModel.setSkipsHiddenFiles(false)
+        await viewModel.setSkipsSymbolicLinks(false)
+
+        let stored = await store.snapshot()
+        #expect(!stored.exclusions.skipsHiddenFiles)
+        #expect(!stored.exclusions.skipsSymbolicLinks)
+    }
+
+    // MARK: Folders
+
+    @Test("Forgetting a folder removes it from the list and the store")
+    func forgetFolder() async {
+        let folderID = FolderID()
+        let (viewModel, store) = makeViewModel(
+            Sample.snapshot(folders: [
+                RecentFolder(
+                    id: folderID,
+                    displayName: "Downloads",
+                    path: "/Users/tester/Downloads",
+                    hasLostAccess: false
+                )
+            ])
+        )
+
+        await viewModel.forgetFolder(id: folderID)
+
+        #expect(viewModel.snapshot.folders.isEmpty)
+        #expect(store.forgottenFolders == [folderID])
+    }
+
+    @Test("Reload picks up state changed elsewhere")
+    func reload() async {
+        let (viewModel, store) = makeViewModel()
+        store.stored.options.includesSubfolders = true
+
+        await viewModel.reload()
+
+        #expect(viewModel.snapshot.options.includesSubfolders)
+    }
+
+    @Test("A warning can be dismissed")
+    func dismissWarning() async {
+        let (viewModel, store) = makeViewModel()
+        store.failsWrites = true
+        await viewModel.setIncludesSubfolders(true)
+        #expect(viewModel.warning != nil)
+
+        viewModel.dismissWarning()
+
+        #expect(viewModel.warning == nil)
+    }
+}

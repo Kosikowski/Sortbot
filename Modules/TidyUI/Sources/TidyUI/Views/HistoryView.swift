@@ -1,0 +1,130 @@
+public import SwiftUI
+internal import TidyDomain
+
+/// Every past tidy, each still undoable — the promise that a tidy is never a
+/// one-way door.
+public struct HistoryView: View {
+    @State private var viewModel: HistoryViewModel
+    @State private var isConfirmingClear = false
+    private let dismiss: () -> Void
+
+    public init(viewModel: HistoryViewModel, dismiss: @escaping () -> Void) {
+        self._viewModel = State(initialValue: viewModel)
+        self.dismiss = dismiss
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            content
+            footer
+        }
+        .frame(width: 520, height: 420)
+        .task { await viewModel.load() }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if viewModel.isLoading {
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if viewModel.isEmpty {
+            ContentUnavailableView(
+                "No tidies yet",
+                systemImage: "clock.arrow.circlepath",
+                description: Text("Folders you tidy appear here, and can be undone at any time.")
+            )
+        } else {
+            List(viewModel.entries) { entry in
+                HistoryRow(
+                    entry: entry,
+                    isUndoing: viewModel.undoingID == entry.id,
+                    undo: { Task { await viewModel.undo(id: entry.id) } }
+                )
+            }
+            .listStyle(.inset)
+        }
+    }
+
+    private var footer: some View {
+        HStack {
+            if let message = viewModel.message {
+                Text(message)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .onTapGesture { viewModel.dismissMessage() }
+            }
+
+            Spacer()
+
+            if !viewModel.isEmpty {
+                Button("Clear History…", role: .destructive) { isConfirmingClear = true }
+                    .buttonStyle(.glass)
+            }
+
+            Button("Done", action: dismiss)
+                .buttonStyle(.glassProminent)
+                .keyboardShortcut(.defaultAction)
+        }
+        .padding(14)
+        .confirmationDialog(
+            "Clear the tidy history?",
+            isPresented: $isConfirmingClear,
+            titleVisibility: .visible
+        ) {
+            Button("Clear History", role: .destructive) {
+                Task { await viewModel.clearHistory() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            // The files stay put; it is only the ability to undo that goes.
+            Text("Past tidies can no longer be undone. Your files are not changed.")
+        }
+    }
+}
+
+private struct HistoryRow: View {
+    let entry: HistoryEntry
+    let isUndoing: Bool
+    let undo: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "folder")
+                .foregroundStyle(.secondary)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.folderName)
+                    .font(.body.weight(.medium))
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+
+            Spacer()
+
+            if isUndoing {
+                ProgressView().controlSize(.small)
+            } else if entry.isUndoable {
+                Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
+                    .buttonStyle(.borderless)
+            } else {
+                Text("Undone")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private var subtitle: String {
+        let files = entry.fileCount == 1 ? "1 file" : "\(entry.fileCount) files"
+        let when = entry.performedAt.formatted(.relative(presentation: .named))
+
+        return switch entry.undoState {
+        case .notUndone: "\(files) · \(when)"
+        case .partiallyUndone: "\(files) · \(when) · partly undone"
+        case .fullyUndone: "\(files) · \(when) · undone"
+        }
+    }
+}

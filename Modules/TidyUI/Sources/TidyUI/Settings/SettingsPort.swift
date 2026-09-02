@@ -1,0 +1,72 @@
+public import TidyDomain
+
+/// A built-in category as the user can edit it: switched off, renamed, reordered
+/// — but never rewritten, because its matching rules are what make it reliable.
+public struct CategorySetting: Identifiable, Hashable, Sendable {
+    public let id: RuleID
+    public let name: String
+    public var isEnabled: Bool
+    public var destinationSubpath: String
+
+    public init(id: RuleID, name: String, isEnabled: Bool, destinationSubpath: String) {
+        self.id = id
+        self.name = name
+        self.isEnabled = isEnabled
+        self.destinationSubpath = destinationSubpath
+    }
+}
+
+/// How the login item stands, in terms the settings window can render.
+public struct LoginItemState: Hashable, Sendable {
+    public var isOn: Bool
+    /// What the user must do, when macOS is waiting on them. `nil` when nothing
+    /// is required.
+    public var remediation: String?
+
+    public init(isOn: Bool, remediation: String? = nil) {
+        self.isOn = isOn
+        self.remediation = remediation
+    }
+
+    public static let off = LoginItemState(isOn: false)
+}
+
+public struct SettingsSnapshot: Sendable {
+    public var options: TidyOptions
+    public var exclusions: ExclusionPolicy
+    public var categories: [CategorySetting]
+    public var customRules: [TidyRule]
+    public var folders: [RecentFolder]
+    public var loginItem: LoginItemState
+
+    public init(
+        options: TidyOptions,
+        exclusions: ExclusionPolicy,
+        categories: [CategorySetting],
+        customRules: [TidyRule],
+        folders: [RecentFolder],
+        loginItem: LoginItemState
+    ) {
+        self.options = options
+        self.exclusions = exclusions
+        self.categories = categories
+        self.customRules = customRules
+        self.folders = folders
+        self.loginItem = loginItem
+    }
+}
+
+/// What the settings window needs from the rest of the app.
+public protocol SettingsStoring: Sendable {
+    func snapshot() async -> SettingsSnapshot
+    func setOptions(_ options: TidyOptions) async throws
+    func setExclusions(_ exclusions: ExclusionPolicy) async throws
+    func setCategory(_ setting: CategorySetting) async throws
+    func setCategoryOrder(_ ids: [RuleID]) async throws
+    func addCustomRule(_ rule: TidyRule) async throws
+    func deleteCustomRule(id: RuleID) async throws
+    func forgetFolder(id: FolderID) async throws
+    /// Returns the state actually achieved, which is not always what was asked:
+    /// macOS may require approval, and the user can revoke the item at any time.
+    func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState
+}

@@ -1,0 +1,404 @@
+import Foundation
+import Testing
+import TidyApplication
+import TidyDomain
+@testable import TidyUI
+
+/// Scriptable stand-in for the whole app behind the UI.
+private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
+    enum Failure: Error, Equatable {
+        case scripted
+    }
+
+    private let lock = NSLock()
+    var plan: TidyPlan
+    var openError: (any Error)?
+    var executeError: (any Error)?
+    var undoError: (any Error)?
+    var recents: [RecentFolder] = []
+    private(set) var executedPlans: [TidyPlan] = []
+    private(set) var undoneRecords: [UUID] = []
+
+    let folder = FolderReference(
+        id: FolderID(),
+        url: URL(fileURLWithPath: "/Users/tester/Downloads")
+    )
+
+    init(plan: TidyPlan = TidyPlan()) {
+        self.plan = plan
+    }
+
+    func openFolder(at url: URL) async throws -> FolderPreview {
+        if let openError { throw openError }
+        return FolderPreview(folder: folder, plan: plan)
+    }
+
+    func openRecentFolder(id: FolderID) async throws -> FolderPreview {
+        try await openFolder(at: folder.url)
+    }
+
+    func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {
+        if let executeError { throw executeError }
+        lock.withLock { executedPlans.append(plan) }
+        return TidyReceipt(
+            recordID: UUID(),
+            movedCount: plan.selectedCount,
+            folderCount: plan.destinationFolderCount,
+            failures: [],
+            duration: 0.8
+        )
+    }
+
+    func undo(recordID: UUID, folder: FolderReference) async throws -> UndoReceipt {
+        if let undoError { throw undoError }
+        lock.withLock { undoneRecords.append(recordID) }
+        return UndoReceipt(
+            recordID: recordID,
+            restoredCount: 3,
+            failures: [],
+            state: .fullyUndone
+        )
+    }
+
+    func undo(record: TidyRecord) async throws -> UndoReceipt {
+        try await undo(recordID: record.id, folder: folder)
+    }
+
+    func recentFolders() async -> [RecentFolder] { recents }
+    func history() async throws -> [TidyRecord] { [] }
+    func clearHistory() async throws {}
+}
+
+private enum Sample {
+    static func plan(imageCount: Int = 2, unsorted: Int = 1) -> TidyPlan {
+        let entries = (0 ..< imageCount).map { index in
+            PlanEntry(
+                candidate: FileCandidate(relativePath: "photo\(index).png"),
+                ruleID: RuleID("builtin.images"),
+                destinationDirectory: "Images",
+                resolvedName: "photo\(index).png"
+            )
+        }
+        return TidyPlan(
+            groups: [
+                PlanGroup(
+                    ruleID: RuleID("builtin.images"),
+                    title: "Images",
+                    destinationDirectory: "Images",
+                    entries: entries
+                )
+            ],
+            unsorted: (0 ..< unsorted).map { FileCandidate(relativePath: "mystery\($0).xyz") }
+        )
+    }
+}
+
+@MainActor
+@Suite("MainViewModel")
+struct MainViewModelTests {
+    private func makeViewModel(
+        _ workflow: WorkflowStub = WorkflowStub()
+    ) -> (MainViewModel, WorkflowStub) {
+        (MainViewModel(workflow: workflow), workflow)
+    }
+
+    // MARK: Opening a folder
+
+    @Test("The window starts in the drop state")
+    func startsInDropState() {
+        let (viewModel, _) = makeViewModel()
+
+        guard case .drop = viewModel.state else {
+            Issue.record("Expected the drop state")
+            return
+        }
+        #expect(viewModel.plan == nil)
+    }
+
+    @Test("Opening a folder produces a preview, and moves nothing")
+    func openProducesPreview() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        let (viewModel, _) = makeViewModel(stub)
+
+        await viewModel.open(url: stub.folder.url)
+
+        guard case let .preview(_, plan) = viewModel.state else {
+            Issue.record("Expected a preview")
+            return
+        }
+        #expect(plan.selectedCount == 2)
+        #expect(stub.executedPlans.isEmpty)
+    }
+
+    @Test("A refused folder is explained in plain language, not an error code")
+    func refusedFolderMessage() async {
+        let stub = WorkflowStub()
+        stub.openError = TidyError.folderRefused(.homeRoot)
+        let (viewModel, _) = makeViewModel(stub)
+
+        await viewModel.open(url: URL(fileURLWithPath: "/Users/tester"))
+
+        guard case let .failure(message) = viewModel.state else {
+            Issue.record("Expected a failure state")
+            return
+        }
+        #expect(message.contains("home folder"))
+        #expect(message.contains("Downloads"))
+    }
+
+    @Test("A recent folder opens straight into a preview")
+    func openRecent() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        let recent = RecentFolder(
+            id: stub.folder.id,
+            displayName: "Downloads",
+            path: "/Users/tester/Downloads",
+            hasLostAccess: false
+        )
+        let (viewModel, _) = makeViewModel(stub)
+
+        await viewModel.openRecent(recent)
+
+        #expect(viewModel.plan?.selectedCount == 2)
+    }
+
+    @Test("Recent folders are refreshed after opening a folder")
+    func refreshesRecents() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        stub.recents = [
+            RecentFolder(
+                id: FolderID(),
+                displayName: "Downloads",
+                path: "/Users/tester/Downloads",
+                hasLostAccess: false
+            )
+        ]
+        let (viewModel, _) = makeViewModel(stub)
+
+        await viewModel.open(url: stub.folder.url)
+
+        #expect(viewModel.recentFolders.map(\.displayName) == ["Downloads"])
+    }
+
+    // MARK: Summary and primary action
+
+    @Test("The primary action names exactly how many files will move")
+    func primaryActionTitle() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url)
+
+        #expect(viewModel.primaryActionTitle == "Tidy 2 Files")
+        #expect(viewModel.canTidy)
+    }
+
+    @Test("The action label stays grammatical for a single file")
+    func singularActionTitle() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 1))
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url)
+
+        #expect(viewModel.primaryActionTitle == "Tidy 1 File")
+    }
+
+    @Test("The summary counts the whole scan, including files that stay put")
+    func summaryIncludesUnsorted() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 2, unsorted: 1))
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url)
+
+        #expect(viewModel.summary == "2 of 3 files will move into 1 folder")
+    }
+
+    @Test("An empty folder says so rather than offering a pointless action")
+    func emptyFolderSummary() async {
+        let stub = WorkflowStub(plan: TidyPlan())
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url)
+
+        #expect(viewModel.summary == "This folder has nothing to tidy.")
+        #expect(!viewModel.canTidy)
+    }
+
+    @Test("Deselecting everything disables the action instead of moving nothing")
+    func deselectingEverything() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url)
+
+        viewModel.setSelected(false, groupID: RuleID("builtin.images"))
+
+        #expect(!viewModel.canTidy)
+        #expect(viewModel.summary == "Nothing selected to move.")
+    }
+
+    // MARK: Editing the plan
+
+    @Test("Deselecting one entry updates the count and the button")
+    func deselectEntry() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url)
+
+        viewModel.setSelected(false, entryID: "photo0.png")
+
+        #expect(viewModel.plan?.selectedCount == 1)
+        #expect(viewModel.primaryActionTitle == "Tidy 1 File")
+    }
+
+    @Test("Changing a conflict resolution is kept in the plan that runs")
+    func changeResolution() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 1))
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url)
+
+        viewModel.setResolution(.replace, entryID: "photo0.png")
+        await viewModel.tidy()
+
+        #expect(stub.executedPlans.first?.operations().first?.resolution == .replace)
+    }
+
+    @Test("Editing the plan outside the preview state is ignored")
+    func editingIgnoredOutsidePreview() {
+        let (viewModel, _) = makeViewModel()
+
+        viewModel.setSelected(false, entryID: "photo0.png")
+
+        guard case .drop = viewModel.state else {
+            Issue.record("Expected to stay in the drop state")
+            return
+        }
+    }
+
+    // MARK: Tidying
+
+    @Test("Tidying executes exactly the previewed plan and shows a receipt")
+    func tidyProducesReceipt() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url)
+
+        await viewModel.tidy()
+
+        guard case let .done(_, receipt) = viewModel.state else {
+            Issue.record("Expected the done state")
+            return
+        }
+        #expect(receipt.movedCount == 2)
+        #expect(stub.executedPlans.count == 1)
+    }
+
+    @Test("Only the selected entries are handed to the workflow")
+    func tidyHonoursSelection() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url)
+        viewModel.setSelected(false, entryID: "photo0.png")
+
+        await viewModel.tidy()
+
+        let executed = stub.executedPlans.first?.operations().map(\.sourceRelativePath)
+        #expect(executed == ["photo1.png"])
+    }
+
+    @Test("Tidying with nothing selected does nothing at all")
+    func tidyWithNothingSelected() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 1))
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url)
+        viewModel.setSelected(false, entryID: "photo0.png")
+
+        await viewModel.tidy()
+
+        #expect(stub.executedPlans.isEmpty)
+        #expect(viewModel.plan != nil)
+    }
+
+    @Test("A failure during the tidy is surfaced, not swallowed")
+    func tidyFailure() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 1))
+        stub.executeError = WorkflowStub.Failure.scripted
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url)
+
+        await viewModel.tidy()
+
+        guard case .failure = viewModel.state else {
+            Issue.record("Expected a failure state")
+            return
+        }
+    }
+
+    // MARK: Undo
+
+    @Test("Undo restores the tidy and reports how many files came back")
+    func undo() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url)
+        await viewModel.tidy()
+
+        await viewModel.undo()
+
+        guard case let .undone(_, restoredCount) = viewModel.state else {
+            Issue.record("Expected the undone state")
+            return
+        }
+        #expect(restoredCount == 3)
+        #expect(stub.undoneRecords.count == 1)
+    }
+
+    @Test("Undo is only possible straight after a tidy")
+    func undoRequiresReceipt() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url)
+
+        await viewModel.undo()
+
+        #expect(stub.undoneRecords.isEmpty)
+    }
+
+    @Test("A failed undo is reported rather than pretending it worked")
+    func undoFailure() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 1))
+        stub.undoError = WorkflowStub.Failure.scripted
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url)
+        await viewModel.tidy()
+
+        await viewModel.undo()
+
+        guard case .failure = viewModel.state else {
+            Issue.record("Expected a failure state")
+            return
+        }
+    }
+
+    // MARK: Navigation
+
+    @Test("Starting over returns to the drop state")
+    func startOver() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url)
+
+        viewModel.startOver()
+
+        guard case .drop = viewModel.state else {
+            Issue.record("Expected the drop state")
+            return
+        }
+    }
+
+    @Test("Drag targeting is reflected for the drop-zone highlight")
+    func dropTargeting() {
+        let (viewModel, _) = makeViewModel()
+
+        viewModel.setDropTargeted(true)
+        #expect(viewModel.isDropTargeted)
+
+        viewModel.setDropTargeted(false)
+        #expect(!viewModel.isDropTargeted)
+    }
+}

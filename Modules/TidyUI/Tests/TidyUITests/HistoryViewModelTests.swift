@@ -1,0 +1,280 @@
+import Foundation
+import Testing
+import TidyApplication
+import TidyDomain
+@testable import TidyUI
+
+private final class HistoryWorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
+    enum Failure: Error { case scripted }
+
+    private let lock = NSLock()
+    var records: [TidyRecord]
+    var historyError: (any Error)?
+    var undoError: (any Error)?
+    var undoReceipt: UndoReceipt?
+    /// Records removed by an undo, so a reload reflects a real change.
+    var removesRecordOnUndo = false
+
+    private(set) var undoneRecords: [UUID] = []
+    private(set) var clearCount = 0
+
+    init(records: [TidyRecord] = []) {
+        self.records = records
+    }
+
+    func openFolder(at url: URL) async throws -> FolderPreview { throw Failure.scripted }
+    func openRecentFolder(id: FolderID) async throws -> FolderPreview { throw Failure.scripted }
+    func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {
+        throw Failure.scripted
+    }
+    func undo(recordID: UUID, folder: FolderReference) async throws -> UndoReceipt {
+        throw Failure.scripted
+    }
+    func recentFolders() async -> [RecentFolder] { [] }
+
+    func undo(record: TidyRecord) async throws -> UndoReceipt {
+        if let undoError { throw undoError }
+        lock.withLock {
+            undoneRecords.append(record.id)
+            if removesRecordOnUndo {
+                records.removeAll { $0.id == record.id }
+            }
+        }
+        return undoReceipt ?? UndoReceipt(
+            recordID: record.id,
+            restoredCount: record.fileCount,
+            failures: [],
+            state: .fullyUndone
+        )
+    }
+
+    func history() async throws -> [TidyRecord] {
+        if let historyError { throw historyError }
+        return lock.withLock { records }
+    }
+
+    func clearHistory() async throws {
+        lock.withLock {
+            clearCount += 1
+            records.removeAll()
+        }
+    }
+}
+
+private enum Sample {
+    static let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    static func record(
+        folder: String = "Downloads",
+        files: Int = 3,
+        undoneFiles: Int = 0
+    ) -> TidyRecord {
+        let entries = (0 ..< files).map { index in
+            TidyRecordEntry(
+                sourceRelativePath: "file\(index).png",
+                destinationRelativePath: "Images/file\(index).png",
+                strategy: .move,
+                isUndone: index < undoneFiles
+            )
+        }
+        return TidyRecord(
+            performedAt: now,
+            sourceFolderID: FolderID(),
+            destinationFolderID: FolderID(),
+            sourceFolderName: folder,
+            entries: entries,
+            appVersion: "1.0"
+        )
+    }
+}
+
+@MainActor
+@Suite("HistoryViewModel")
+struct HistoryViewModelTests {
+    @Test("An empty journal shows the empty state rather than an error")
+    func emptyHistory() async {
+        let viewModel = HistoryViewModel(workflow: HistoryWorkflowStub())
+
+        await viewModel.load()
+
+        #expect(viewModel.isEmpty)
+        #expect(viewModel.entries.isEmpty)
+        #expect(viewModel.message == nil)
+    }
+
+    @Test("Past tidies are listed with their folder and file count")
+    func listsRecords() async {
+        let stub = HistoryWorkflowStub(records: [
+            Sample.record(folder: "Downloads", files: 3),
+            Sample.record(folder: "Desktop", files: 7)
+        ])
+        let viewModel = HistoryViewModel(workflow: stub)
+
+        await viewModel.load()
+
+        #expect(viewModel.entries.map(\.folderName) == ["Downloads", "Desktop"])
+        #expect(viewModel.entries.map(\.fileCount) == [3, 7])
+        #expect(!viewModel.isEmpty)
+    }
+
+    @Test("Undo state is carried through to the row")
+    func undoStateIsVisible() async {
+        let stub = HistoryWorkflowStub(records: [
+            Sample.record(files: 3, undoneFiles: 0),
+            Sample.record(files: 3, undoneFiles: 1),
+            Sample.record(files: 3, undoneFiles: 3)
+        ])
+        let viewModel = HistoryViewModel(workflow: stub)
+
+        await viewModel.load()
+
+        #expect(viewModel.entries.map(\.undoState) == [.notUndone, .partiallyUndone, .fullyUndone])
+        #expect(viewModel.entries.map(\.isUndoable) == [true, true, false])
+    }
+
+    @Test("Undoing a tidy reports how many files came back")
+    func undoReportsRestoredCount() async {
+        let record = Sample.record(files: 4)
+        let stub = HistoryWorkflowStub(records: [record])
+        let viewModel = HistoryViewModel(workflow: stub)
+        await viewModel.load()
+
+        await viewModel.undo(id: record.id)
+
+        #expect(stub.undoneRecords == [record.id])
+        #expect(viewModel.message == "Restored 4 files.")
+    }
+
+    @Test("A partial undo says plainly what did not come back")
+    func partialUndoIsHonest() async {
+        let record = Sample.record(files: 3)
+        let stub = HistoryWorkflowStub(records: [record])
+        stub.undoReceipt = UndoReceipt(
+            recordID: record.id,
+            restoredCount: 2,
+            failures: [
+                MoveFailure(
+                    operation: FileOperation(
+                        sourceRelativePath: "Images/file0.png",
+                        destinationRelativePath: "file0.png",
+                        resolution: .keepBoth
+                    ),
+                    reason: "missing"
+                )
+            ],
+            state: .partiallyUndone
+        )
+        let viewModel = HistoryViewModel(workflow: stub)
+        await viewModel.load()
+
+        await viewModel.undo(id: record.id)
+
+        #expect(viewModel.message?.contains("Restored 2 files") == true)
+        #expect(viewModel.message?.contains("1 could not be put back") == true)
+    }
+
+    @Test("An undo that restores nothing does not claim success")
+    func failedUndoIsHonest() async {
+        let record = Sample.record(files: 2)
+        let stub = HistoryWorkflowStub(records: [record])
+        stub.undoReceipt = UndoReceipt(
+            recordID: record.id,
+            restoredCount: 0,
+            failures: [],
+            state: .notUndone
+        )
+        let viewModel = HistoryViewModel(workflow: stub)
+        await viewModel.load()
+
+        await viewModel.undo(id: record.id)
+
+        #expect(viewModel.message?.contains("Nothing could be restored") == true)
+    }
+
+    @Test("A single restored file is described in the singular")
+    func singularCopy() async {
+        let record = Sample.record(files: 1)
+        let stub = HistoryWorkflowStub(records: [record])
+        let viewModel = HistoryViewModel(workflow: stub)
+        await viewModel.load()
+
+        await viewModel.undo(id: record.id)
+
+        #expect(viewModel.message == "Restored 1 file.")
+    }
+
+    @Test("The list refreshes after an undo so the row shows its new state")
+    func reloadsAfterUndo() async {
+        let record = Sample.record()
+        let stub = HistoryWorkflowStub(records: [record])
+        stub.removesRecordOnUndo = true
+        let viewModel = HistoryViewModel(workflow: stub)
+        await viewModel.load()
+
+        await viewModel.undo(id: record.id)
+
+        #expect(viewModel.entries.isEmpty)
+    }
+
+    @Test("A failing undo is surfaced, not swallowed")
+    func undoFailureIsReported() async {
+        let record = Sample.record()
+        let stub = HistoryWorkflowStub(records: [record])
+        stub.undoError = HistoryWorkflowStub.Failure.scripted
+        let viewModel = HistoryViewModel(workflow: stub)
+        await viewModel.load()
+
+        await viewModel.undo(id: record.id)
+
+        #expect(viewModel.message != nil)
+    }
+
+    @Test("Undoing an unknown record does nothing")
+    func undoUnknownRecord() async {
+        let stub = HistoryWorkflowStub(records: [Sample.record()])
+        let viewModel = HistoryViewModel(workflow: stub)
+        await viewModel.load()
+
+        await viewModel.undo(id: UUID())
+
+        #expect(stub.undoneRecords.isEmpty)
+    }
+
+    @Test("Clearing the history empties the list")
+    func clearHistory() async {
+        let stub = HistoryWorkflowStub(records: [Sample.record(), Sample.record()])
+        let viewModel = HistoryViewModel(workflow: stub)
+        await viewModel.load()
+
+        await viewModel.clearHistory()
+
+        #expect(stub.clearCount == 1)
+        #expect(viewModel.entries.isEmpty)
+        #expect(viewModel.isEmpty)
+    }
+
+    @Test("A failure loading the history is shown")
+    func loadFailureIsReported() async {
+        let stub = HistoryWorkflowStub()
+        stub.historyError = HistoryWorkflowStub.Failure.scripted
+        let viewModel = HistoryViewModel(workflow: stub)
+
+        await viewModel.load()
+
+        #expect(viewModel.message != nil)
+    }
+
+    @Test("A message can be dismissed")
+    func dismissMessage() async {
+        let record = Sample.record()
+        let stub = HistoryWorkflowStub(records: [record])
+        let viewModel = HistoryViewModel(workflow: stub)
+        await viewModel.load()
+        await viewModel.undo(id: record.id)
+        #expect(viewModel.message != nil)
+
+        viewModel.dismissMessage()
+
+        #expect(viewModel.message == nil)
+    }
+}

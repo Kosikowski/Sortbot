@@ -1,0 +1,171 @@
+public import Foundation
+public import Observation
+public import TidyDomain
+
+@MainActor
+@Observable
+public final class SettingsViewModel {
+    public private(set) var snapshot: SettingsSnapshot
+    /// Set when the system disagreed with the user's request — most often a
+    /// login item that could not be registered. Never silently swallowed.
+    public private(set) var warning: String?
+
+    private let store: any SettingsStoring
+
+    public init(store: any SettingsStoring, snapshot: SettingsSnapshot) {
+        self.store = store
+        self.snapshot = snapshot
+    }
+
+    public func reload() async {
+        snapshot = await store.snapshot()
+    }
+
+    // MARK: General
+
+    public func setIncludesSubfolders(_ value: Bool) async {
+        await updateOptions { $0.includesSubfolders = value }
+    }
+
+    public func setRemovesEmptiedFolders(_ value: Bool) async {
+        await updateOptions { $0.removesEmptiedFolders = value }
+    }
+
+    public func setConflictResolution(_ value: ConflictResolution) async {
+        await updateOptions { $0.defaultConflictResolution = value }
+    }
+
+    public func setDatalessPolicy(_ value: DatalessPolicy) async {
+        await updateOptions { $0.datalessPolicy = value }
+    }
+
+    private func updateOptions(_ transform: (inout TidyOptions) -> Void) async {
+        var options = snapshot.options
+        transform(&options)
+        snapshot.options = options
+        let updated = options
+        await perform { try await self.store.setOptions(updated) }
+    }
+
+    // MARK: Launch at login
+
+    public func setLaunchAtLogin(_ isEnabled: Bool) async {
+        do {
+            let achieved = try await store.setLaunchAtLogin(isEnabled)
+            snapshot.loginItem = achieved
+            // Prefer the specific remediation ("approve it in System Settings")
+            // over a generic complaint; silence when nothing is required.
+            warning = achieved.remediation
+                ?? (achieved.isOn == isEnabled
+                    ? nil
+                    : "macOS did not apply that change.")
+        } catch {
+            // Reflect what is actually true rather than leaving the switch lying.
+            snapshot.loginItem = await store.snapshot().loginItem
+            warning = "Could not change the login item: \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: Categories
+
+    public func setCategoryEnabled(_ isEnabled: Bool, id: RuleID) async {
+        guard let index = snapshot.categories.firstIndex(where: { $0.id == id }) else { return }
+        snapshot.categories[index].isEnabled = isEnabled
+        let setting = snapshot.categories[index]
+        await perform { try await self.store.setCategory(setting) }
+    }
+
+    public func setCategoryDestination(_ destination: String, id: RuleID) async {
+        guard let index = snapshot.categories.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = destination.trimmingCharacters(in: .whitespacesAndNewlines)
+        // An empty destination would silently move files to the folder root.
+        guard !trimmed.isEmpty else {
+            warning = "A category needs a folder name."
+            return
+        }
+        snapshot.categories[index].destinationSubpath = trimmed
+        let setting = snapshot.categories[index]
+        await perform { try await self.store.setCategory(setting) }
+    }
+
+    public func moveCategories(fromOffsets source: IndexSet, toOffset destination: Int) async {
+        snapshot.categories.move(fromOffsets: source, toOffset: destination)
+        let order = snapshot.categories.map(\.id)
+        await perform { try await self.store.setCategoryOrder(order) }
+    }
+
+    /// Hands the editor the same store, and reloads once a rule is added so the
+    /// list reflects it immediately.
+    public func makeRuleEditor() -> RuleEditorViewModel {
+        RuleEditorViewModel(store: store) { [weak self] in
+            await self?.reload()
+        }
+    }
+
+    public func deleteCustomRule(id: RuleID) async {
+        snapshot.customRules.removeAll { $0.id == id }
+        await perform { try await self.store.deleteCustomRule(id: id) }
+    }
+
+    // MARK: Exclusions
+
+    public func setSkipsHiddenFiles(_ value: Bool) async {
+        await updateExclusions { $0.skipsHiddenFiles = value }
+    }
+
+    public func setSkipsSymbolicLinks(_ value: Bool) async {
+        await updateExclusions { $0.skipsSymbolicLinks = value }
+    }
+
+    public func setPinnedTag(_ tag: String) async {
+        let trimmed = tag.trimmingCharacters(in: .whitespacesAndNewlines)
+        await updateExclusions { $0.pinnedTag = trimmed.isEmpty ? nil : trimmed }
+    }
+
+    public func addIgnoredPattern(_ pattern: String) async {
+        let trimmed = pattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !snapshot.exclusions.ignoredNameGlobs.contains(trimmed) else { return }
+        await updateExclusions { $0.ignoredNameGlobs.append(trimmed) }
+    }
+
+    public func removeIgnoredPattern(_ pattern: String) async {
+        await updateExclusions { $0.ignoredNameGlobs.removeAll { $0 == pattern } }
+    }
+
+    public func addIgnoredPath(_ path: String) async {
+        await updateExclusions { $0.ignoredRelativePaths.insert(path) }
+    }
+
+    public func removeIgnoredPath(_ path: String) async {
+        await updateExclusions { $0.ignoredRelativePaths.remove(path) }
+    }
+
+    private func updateExclusions(_ transform: (inout ExclusionPolicy) -> Void) async {
+        var exclusions = snapshot.exclusions
+        transform(&exclusions)
+        snapshot.exclusions = exclusions
+        let updated = exclusions
+        await perform { try await self.store.setExclusions(updated) }
+    }
+
+    // MARK: Folders
+
+    public func forgetFolder(id: FolderID) async {
+        snapshot.folders.removeAll { $0.id == id }
+        await perform { try await self.store.forgetFolder(id: id) }
+    }
+
+    public func dismissWarning() {
+        warning = nil
+    }
+
+    private func perform(_ operation: @Sendable () async throws -> Void) async {
+        do {
+            try await operation()
+            warning = nil
+        } catch {
+            warning = error.localizedDescription
+            await reload()
+        }
+    }
+}

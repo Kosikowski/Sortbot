@@ -1,0 +1,138 @@
+internal import SwiftUI
+internal import TidyApplication
+
+/// A receipt, not a celebration: what happened, what didn't, and the way back.
+struct ReceiptView: View {
+    let folderName: String
+    let receipt: TidyReceipt
+    @Bindable var viewModel: MainViewModel
+
+    @State private var showsFailureDetail = false
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 46))
+                .foregroundStyle(.tint)
+                .transition(.symbolEffect(.drawOn))
+
+            Text("\(folderName) is tidy")
+                .font(.title2.weight(.semibold))
+
+            Text(summary)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+
+            if receipt.hasFailures {
+                failureSection
+            }
+
+            HStack(spacing: 8) {
+                Button("Undo", systemImage: "arrow.uturn.backward") {
+                    Task { await viewModel.undo() }
+                }
+                .buttonStyle(.glass)
+                .keyboardShortcut("z", modifiers: .command)
+
+                Button("New Tidy", systemImage: "wand.and.sparkles") {
+                    viewModel.startOver()
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.large)
+            }
+            .padding(.top, 4)
+        }
+        .padding(28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var summary: String {
+        let files = receipt.movedCount == 1 ? "1 file" : "\(receipt.movedCount) files"
+        let folders = receipt.folderCount == 1 ? "1 folder" : "\(receipt.folderCount) folders"
+        let seconds = String(format: "%.1f", receipt.duration)
+        return "\(files) sorted into \(folders) in \(seconds)s"
+    }
+
+    /// Failures are never buried: the count is always visible and expands to the
+    /// exact files and reasons.
+    private var failureSection: some View {
+        VStack(spacing: 6) {
+            Button {
+                showsFailureDetail.toggle()
+            } label: {
+                Label(
+                    "Skipped: \(receipt.failures.count) files",
+                    systemImage: "exclamationmark.triangle"
+                )
+                .font(.callout)
+            }
+            .buttonStyle(.link)
+
+            if showsFailureDetail {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(receipt.failures, id: \.operation.sourceRelativePath) { failure in
+                        Text("\(failure.operation.sourceRelativePath) — \(failure.reason)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: 380, alignment: .leading)
+            }
+        }
+    }
+}
+
+struct UndoneView: View {
+    let folderName: String
+    let restoredCount: Int
+    @Bindable var viewModel: MainViewModel
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "arrow.uturn.backward.circle.fill")
+                .font(.system(size: 46))
+                .foregroundStyle(.secondary)
+
+            Text("Restored \(restoredCount) files")
+                .font(.title2.weight(.semibold))
+                .monospacedDigit()
+
+            Text("\(folderName) is back to how it was.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+
+            Button("New Tidy", systemImage: "wand.and.sparkles") {
+                viewModel.startOver()
+            }
+            .buttonStyle(.glassProminent)
+            .controlSize(.large)
+            .padding(.top, 4)
+        }
+        .padding(28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+struct FailureView: View {
+    let message: String
+    @Bindable var viewModel: MainViewModel
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "xmark.octagon")
+                .font(.system(size: 40, weight: .light))
+                .foregroundStyle(.secondary)
+
+            Text(message)
+                .font(.body)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 380)
+
+            Button("Choose Another Folder") { viewModel.retryAfterFailure() }
+                .buttonStyle(.glass)
+        }
+        .padding(28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
