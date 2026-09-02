@@ -12,6 +12,13 @@ public enum IntelligenceAvailability: Hashable, Sendable {
 
     public var isAvailable: Bool { self == .available }
 
+    /// The language's own name rather than its code: "isn't available in pl yet"
+    /// tells the reader nothing, and they are the one being told no.
+    static func languageName(_ code: String) -> String {
+        Locale.current.localizedString(forLanguageCode: code)
+            ?? (code.isEmpty ? localised("this language") : code)
+    }
+
     /// What to tell the user, when there is anything to tell. Written so the
     /// manual rule builder never looks like a lesser option — it is the one that
     /// always works.
@@ -20,15 +27,23 @@ public enum IntelligenceAvailability: Hashable, Sendable {
         case .available:
             nil
         case .deviceNotEligible:
-            "This Mac can't run Apple Intelligence, so rules are written by hand here."
+            localised("This Mac can't run Apple Intelligence, so rules are written by hand here.")
         case .notEnabled:
-            "Turn on Apple Intelligence in System Settings to describe rules in your own words."
+            localised(
+                "Turn on Apple Intelligence in System Settings to describe rules in your own words."
+            )
         case .modelNotReady:
-            "Apple Intelligence is still getting ready. You can write the rule by hand in the meantime."
+            localised(
+                "Apple Intelligence is still getting ready. You can write the rule by hand in the meantime."
+            )
         case let .languageNotSupported(languageCode):
-            "Describing rules in words isn't available in \(languageCode) yet, so rules are written by hand here."
+            localised(
+                "Describing rules in words isn't available in \(Self.languageName(languageCode)) yet, so rules are written by hand here."
+            )
         case .unknown:
-            "Describing rules in words isn't available right now, so rules are written by hand here."
+            localised(
+                "Describing rules in words isn't available right now, so rules are written by hand here."
+            )
         }
     }
 }

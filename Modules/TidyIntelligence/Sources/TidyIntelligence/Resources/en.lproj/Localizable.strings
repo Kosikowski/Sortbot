@@ -1,0 +1,14 @@
+"This Mac can't run Apple Intelligence, so rules are written by hand here." = "This Mac can't run Apple Intelligence, so rules are written by hand here.";
+"Turn on Apple Intelligence in System Settings to describe rules in your own words." = "Turn on Apple Intelligence in System Settings to describe rules in your own words.";
+"Apple Intelligence is still getting ready. You can write the rule by hand in the meantime." = "Apple Intelligence is still getting ready. You can write the rule by hand in the meantime.";
+"Describing rules in words isn't available in %@ yet, so rules are written by hand here." = "Describing rules in words isn't available in %@ yet, so rules are written by hand here.";
+"Describing rules in words isn't available right now, so rules are written by hand here." = "Describing rules in words isn't available right now, so rules are written by hand here.";
+"Looks like a receipt" = "Looks like a receipt";
+"Looks like an invoice" = "Looks like an invoice";
+"Looks like a bank statement" = "Looks like a bank statement";
+"Looks like a contract" = "Looks like a contract";
+"Looks like a ticket or booking" = "Looks like a ticket or booking";
+"Looks like a manual" = "Looks like a manual";
+"Looks like a report" = "Looks like a report";
+"Looks like a letter" = "Looks like a letter";
+"this language" = "this language";

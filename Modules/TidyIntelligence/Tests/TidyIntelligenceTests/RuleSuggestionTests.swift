@@ -63,14 +63,27 @@ struct RuleSuggestionTests {
         #expect(state.isAvailable == (state == .available))
     }
 
-    @Test("An unsupported language names itself, so the message is not a shrug")
-    func languageExplanationNamesTheLanguage() {
-        let explanation = IntelligenceAvailability
-            .languageNotSupported(languageCode: "pl")
-            .explanation
+    @Test("An unsupported language is named, not just coded")
+    func languageExplanationNamesTheLanguage() throws {
+        let explanation = try #require(
+            IntelligenceAvailability.languageNotSupported(languageCode: "pl").explanation
+        )
 
-        #expect(explanation?.contains("pl") == true)
-        #expect(explanation?.contains("by hand") == true)
+        // The reader is the one being told no; "isn't available in pl yet" tells
+        // them nothing.
+        #expect(explanation.contains("Polish"))
+        #expect(!explanation.contains(" pl "))
+        #expect(explanation.contains("by hand"))
+    }
+
+    @Test("An unrecognised language code is shown as-is rather than blanked out")
+    func unknownCodeStillReads() {
+        #expect(IntelligenceAvailability.languageName("zz-ZZ") == "zz-ZZ")
+    }
+
+    @Test("A missing language code falls back to words, never to nothing")
+    func emptyCodeReads() {
+        #expect(!IntelligenceAvailability.languageName("").isEmpty)
     }
 }
 

@@ -62,16 +62,20 @@ public enum DocumentCategory: String, CaseIterable, Hashable, Sendable {
 
     /// How the suggestion is worded in the preview. Hedged deliberately — the
     /// app is reading a document, not knowing it.
+    ///
+    /// Only the wording is translated. `destination` above stays as it is, for
+    /// the same reason the built-in categories do: a folder that renamed itself
+    /// when the user changed language would scatter their files.
     public var reading: String? {
         switch self {
-        case .receipt: "Looks like a receipt"
-        case .invoice: "Looks like an invoice"
-        case .bankStatement: "Looks like a bank statement"
-        case .contract: "Looks like a contract"
-        case .ticket: "Looks like a ticket or booking"
-        case .manual: "Looks like a manual"
-        case .report: "Looks like a report"
-        case .letter: "Looks like a letter"
+        case .receipt: localised("Looks like a receipt")
+        case .invoice: localised("Looks like an invoice")
+        case .bankStatement: localised("Looks like a bank statement")
+        case .contract: localised("Looks like a contract")
+        case .ticket: localised("Looks like a ticket or booking")
+        case .manual: localised("Looks like a manual")
+        case .report: localised("Looks like a report")
+        case .letter: localised("Looks like a letter")
         case .unknown: nil
         }
     }
