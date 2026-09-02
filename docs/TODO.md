@@ -24,7 +24,15 @@ Legend: `[ ]` open · `[x]` done · `[?]` needs a decision from Mateusz
 - [x] **Scheduled re-tidy** — per-folder reminders via `Modules/TidyNotifications`; permission is asked for only when a reminder is first set, a refusal is explained in Settings, and tapping the reminder opens the preview. Nothing is ever moved unattended.
 - [x] **Drag-back learning** — a file found back where a past tidy moved it from is taken as the user putting it there, and the lesson is persisted so the move is never proposed again.
 - [ ] **On-device smart categorisation** (Vision OCR + Foundation Models, suggestions only).
-- [ ] **Natural-language rule creation** (Foundation Models; English only — Polish is unsupported).
+- [x] **Natural-language rule creation** — `Modules/TidyIntelligence`, offered in the rule editor as "Describe it", filling in the clauses the user then checks. English only; Polish is unsupported and says so.
+
+  Three things the on-device model actually does, found by probing it rather than assumed:
+
+  1. **It skips `Optional` fields.** "Put invoices older than a month in Finance" came back with neither the word nor the age. Non-optional fields with a named empty value ("or 0 if the description does not mention age") get filled in.
+  2. **Given a form, it fills the whole form.** "Anything bigger than 100 MB goes to Large Files" also acquired `nameContains: "notes"` and `fileExtensions: ["txt"]` — nothing to do with the request. Hence `RuleSuggestion.grounded(in:kinds:)`: a name or extension is kept only when the request contains it, and a kind only when a word meaning that kind was said. Numbers are left alone.
+  3. **Field order matters, and not as expected.** Moving `fileKind` after the specifics, on the theory it would be better informed, made every field worse. Kind-first is deliberate and the comment in `DraftRule` says so.
+
+  Residual limits, accepted rather than hidden: it is not deterministic (the same sentence occasionally returns nothing usable, which surfaces as an honest "that didn't come through"), and it under-captures — "psd and ai files" reliably yields only `psd`. Both leave the user with an incomplete draft to finish, never a wrong rule saved silently. The kind vocabulary in `KindVocabulary` is English; other languages skip that check rather than drop every kind, so grounding degrades instead of breaking.
 - [x] **Smart renaming per rule** — opt-in date prefixes and a sortable rewrite ("Screenshot 2026-08-30 at 10.15.png" → "2026-08-30 Screenshot.png"); conflict numbering applies to the new name.
 - [x] **Desktop archive sweep** — an opt-in per-folder rule that sweeps everything into dated folders ("Desktop Archive/2026-09") instead of sorting by kind.
 
