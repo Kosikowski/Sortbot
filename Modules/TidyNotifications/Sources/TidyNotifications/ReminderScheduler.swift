@@ -39,7 +39,7 @@ public struct Reminder: Hashable, Sendable {
     }
 
     public var title: String {
-        "\(folderName) could use a tidy"
+        localised("\(folderName) could use a tidy")
     }
 
     /// Says plainly that nothing has happened yet — the reminder is an offer,
