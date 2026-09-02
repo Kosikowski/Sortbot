@@ -112,18 +112,27 @@ public struct AppState: Codable, Sendable {
         RuleSet(custom: customRules, builtIn: effectiveBuiltInRules)
     }
 
-    /// Most recently used first — the order the chips are shown in.
+    /// Most recently used first.
     public var recentFolders: [RememberedFolder] {
         folders.sorted { $0.lastUsedAt > $1.lastUsedAt }
+    }
+
+    /// The subset shown as chips. Capping happens here, at the presentation
+    /// boundary, so no grant is lost.
+    public var chipFolders: [RememberedFolder] {
+        Array(recentFolders.prefix(AppStateStore.maximumRecentChips))
     }
 }
 
 /// Owns everything the app remembers between launches, and doubles as the
 /// bookmark store the sandbox access layer reads from.
 public actor AppStateStore: BookmarkStoring {
-    /// Chips beyond this are evicted least-recently-used, so the store cannot
-    /// grow without bound.
-    public static let maximumRememberedFolders = 5
+    /// How many folders the UI offers as one-click chips. This caps the
+    /// *display* only: grants are never evicted, because the journal keeps
+    /// referring to them and undo resolves the folder through its stored
+    /// bookmark. Dropping a grant to keep a list short would quietly make an
+    /// older tidy impossible to undo.
+    public static let maximumRecentChips = 5
 
     private let store: JSONDocumentStore<AppState>
     private var state: AppState
@@ -172,11 +181,6 @@ public actor AppStateStore: BookmarkStoring {
             state.folders.removeAll { $0.id == folder.id || $0.lastKnownPath == path }
             state.folders.append(folder)
 
-            let evictable = state.folders.sorted { $0.lastUsedAt > $1.lastUsedAt }
-            if evictable.count > Self.maximumRememberedFolders {
-                let keep = Set(evictable.prefix(Self.maximumRememberedFolders).map(\.id))
-                state.folders.removeAll { !keep.contains($0.id) }
-            }
         }
         return folder
     }

@@ -150,7 +150,7 @@ struct EndToEndTidyTests {
 
         let second = try await coordinator.preview(folder: folder, rules: RuleSet())
 
-        #expect(second.selectedCount == 0)
+        #expect(second.movingCount == 0)
         #expect(second.operations().isEmpty)
     }
 

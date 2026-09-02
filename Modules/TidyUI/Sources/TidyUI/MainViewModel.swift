@@ -41,17 +41,17 @@ public final class MainViewModel {
     /// text is the contract with the user.
     public var primaryActionTitle: String {
         guard let plan else { return "Tidy" }
-        let count = plan.selectedCount
+        let count = plan.movingCount
         return count == 1 ? "Tidy 1 File" : "Tidy \(count) Files"
     }
 
     public var canTidy: Bool {
-        (plan?.selectedCount ?? 0) > 0
+        (plan?.movingCount ?? 0) > 0
     }
 
     public var summary: String? {
         guard let plan else { return nil }
-        let selected = plan.selectedCount
+        let selected = plan.movingCount
         let total = plan.candidateCount
         let folders = plan.destinationFolderCount
 
@@ -118,7 +118,7 @@ public final class MainViewModel {
     // MARK: Running the tidy
 
     public func tidy() async {
-        guard case let .preview(folder, plan) = state, plan.selectedCount > 0 else { return }
+        guard case let .preview(folder, plan) = state, plan.movingCount > 0 else { return }
         state = .tidying(folderName: folder.displayName)
 
         do {

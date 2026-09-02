@@ -79,7 +79,7 @@ struct TidyPlannerTests {
 
         let downloading = plan([cloudFile], options: TidyOptions(datalessPolicy: .download))
         #expect(downloading.skipped.isEmpty)
-        #expect(downloading.selectedCount == 1)
+        #expect(downloading.movingCount == 1)
     }
 
     @Test("A file already in its category folder is left alone, not churned")
@@ -100,7 +100,7 @@ struct TidyPlannerTests {
         let nested = Fixture.file("nested/photo.png", type: Fixture.UTI.png)
 
         #expect(plan([nested]).candidateCount == 0)
-        #expect(plan([nested], options: TidyOptions(includesSubfolders: true)).selectedCount == 1)
+        #expect(plan([nested], options: TidyOptions(includesSubfolders: true)).movingCount == 1)
     }
 
     @Test("Plain folders are left alone by default; packages are always movable")
@@ -114,7 +114,7 @@ struct TidyPlannerTests {
         )
 
         let standard = plan([folder, app])
-        #expect(standard.selectedCount == 1)
+        #expect(standard.movingCount == 1)
         #expect(standard.groups.first?.title == "Apps")
 
         let movingFolders = plan([folder, app], options: TidyOptions(movesFolders: true))
@@ -161,7 +161,7 @@ struct TidyPlannerTests {
         #expect(entry.resolution == .replace)
     }
 
-    @Test("Entries resolved as skip produce no operation")
+    @Test("An entry resolved as skip is not counted as if it were moving")
     func skipPolicyProducesNoOperation() {
         let result = plan(
             [Fixture.file("photo.png", type: Fixture.UTI.png)],
@@ -169,8 +169,26 @@ struct TidyPlannerTests {
             inventory: DestinationInventory(namesByDirectory: ["Images": ["photo.png"]])
         )
 
-        #expect(result.selectedCount == 1)
+        // It stays ticked, so the user can see it was considered...
+        #expect(result.selectedEntries.count == 1)
+        // ...but the promise the button makes must match what happens.
+        #expect(result.movingCount == 0)
+        #expect(result.destinationFolderCount == 0)
         #expect(result.operations().isEmpty)
+    }
+
+    @Test("A mixed plan counts only the files that will really move")
+    func skipDoesNotInflateTheCount() {
+        var result = plan([
+            Fixture.file("a.png", type: Fixture.UTI.png),
+            Fixture.file("b.png", type: Fixture.UTI.png)
+        ])
+        #expect(result.movingCount == 2)
+
+        result.setResolution(.skip, entryID: "a.png")
+
+        #expect(result.movingCount == 1)
+        #expect(result.operations().map(\.sourceRelativePath) == ["b.png"])
     }
 
     // MARK: Destination prefix
@@ -196,11 +214,11 @@ struct TidyPlannerTests {
             Fixture.file("a.png", type: Fixture.UTI.png),
             Fixture.file("b.png", type: Fixture.UTI.png)
         ])
-        #expect(result.selectedCount == 2)
+        #expect(result.movingCount == 2)
 
         result.setSelected(false, entryID: "a.png")
 
-        #expect(result.selectedCount == 1)
+        #expect(result.movingCount == 1)
         #expect(result.operations().map(\.sourceRelativePath) == ["b.png"])
     }
 
@@ -213,7 +231,7 @@ struct TidyPlannerTests {
 
         result.setSelected(false, groupID: RuleID("builtin.images"))
 
-        #expect(result.selectedCount == 1)
+        #expect(result.movingCount == 1)
         #expect(result.operations().map(\.sourceRelativePath) == ["notes.txt"])
     }
 
@@ -256,7 +274,7 @@ struct TidyPlannerTests {
             Fixture.file("cloud.png", type: Fixture.UTI.png, cloudStatus: .dataless)
         ])
 
-        #expect(result.selectedCount == 3)
+        #expect(result.movingCount == 3)
         #expect(result.unsorted.count == 1)
         #expect(result.skipped.count == 1)
         #expect(result.candidateCount == 5)

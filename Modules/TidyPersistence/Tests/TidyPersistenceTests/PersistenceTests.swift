@@ -255,8 +255,8 @@ struct AppStateStoreTests {
         #expect(await store.bookmark(for: first.id) == Data("b".utf8))
     }
 
-    @Test("Only the five most recent folders are kept")
-    func evictsLeastRecentlyUsed() async throws {
+    @Test("Only the five most recent folders are offered as chips")
+    func capsTheChipList() async throws {
         let directory = try TempDirectory()
         let store = try makeStore(directory)
 
@@ -269,9 +269,32 @@ struct AppStateStoreTests {
         }
 
         let state = await store.currentState()
-        #expect(state.folders.count == AppStateStore.maximumRememberedFolders)
-        #expect(state.recentFolders.first?.displayName == "Folder6")
-        #expect(!state.folders.contains { $0.displayName == "Folder0" })
+        #expect(state.chipFolders.count == AppStateStore.maximumRecentChips)
+        #expect(state.chipFolders.first?.displayName == "Folder6")
+    }
+
+    @Test("A grant is never dropped to keep the chip list short — undo depends on it")
+    func keepsEveryGrant() async throws {
+        let directory = try TempDirectory()
+        let store = try makeStore(directory)
+        var firstID: FolderID?
+
+        for index in 0 ..< 7 {
+            let folder = try await store.remember(
+                url: URL(fileURLWithPath: "/Users/tester/Folder\(index)"),
+                bookmark: Data("b\(index)".utf8),
+                now: Sample.now.addingTimeInterval(Double(index) * 60)
+            )
+            if index == 0 { firstID = folder.id }
+        }
+
+        let state = await store.currentState()
+        #expect(state.folders.count == 7)
+        // The oldest folder has fallen off the chips but its grant survives, so
+        // a tidy journalled against it can still be undone.
+        #expect(!state.chipFolders.contains { $0.displayName == "Folder0" })
+        let oldest = try #require(firstID)
+        #expect(await store.bookmark(for: oldest) == Data("b0".utf8))
     }
 
     @Test("Recent folders are ordered most recently used first")

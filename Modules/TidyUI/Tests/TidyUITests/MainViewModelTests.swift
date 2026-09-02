@@ -42,7 +42,7 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
         lock.withLock { executedPlans.append(plan) }
         return TidyReceipt(
             recordID: UUID(),
-            movedCount: plan.selectedCount,
+            movedCount: plan.movingCount,
             folderCount: plan.destinationFolderCount,
             failures: [],
             duration: 0.8
@@ -126,7 +126,7 @@ struct MainViewModelTests {
             Issue.record("Expected a preview")
             return
         }
-        #expect(plan.selectedCount == 2)
+        #expect(plan.movingCount == 2)
         #expect(stub.executedPlans.isEmpty)
     }
 
@@ -159,7 +159,7 @@ struct MainViewModelTests {
 
         await viewModel.openRecent(recent)
 
-        #expect(viewModel.plan?.selectedCount == 2)
+        #expect(viewModel.plan?.movingCount == 2)
     }
 
     @Test("Recent folders are refreshed after opening a folder")
@@ -242,7 +242,7 @@ struct MainViewModelTests {
 
         viewModel.setSelected(false, entryID: "photo0.png")
 
-        #expect(viewModel.plan?.selectedCount == 1)
+        #expect(viewModel.plan?.movingCount == 1)
         #expect(viewModel.primaryActionTitle == "Tidy 1 File")
     }
 

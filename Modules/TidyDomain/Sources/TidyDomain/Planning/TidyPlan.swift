@@ -116,17 +116,24 @@ public struct TidyPlan: Hashable, Sendable, Codable {
         groups.flatMap(\.selectedEntries)
     }
 
-    public var selectedCount: Int {
-        groups.reduce(0) { $0 + $1.selectedEntries.count }
+    /// The entries that will actually move. An entry resolved as `.skip` stays
+    /// ticked — the user can see it was considered — but it is not going
+    /// anywhere, so it must never be counted as if it were.
+    public var movingEntries: [PlanEntry] {
+        selectedEntries.filter { $0.resolution != .skip }
+    }
+
+    public var movingCount: Int {
+        movingEntries.count
     }
 
     public var candidateCount: Int {
         allEntries.count + unsorted.count + skipped.count
     }
 
-    /// Distinct destination folders the selected entries will create or fill.
+    /// Distinct destination folders the moving entries will create or fill.
     public var destinationFolderCount: Int {
-        Set(selectedEntries.map(\.destinationDirectory)).count
+        Set(movingEntries.map(\.destinationDirectory)).count
     }
 
     public mutating func setSelected(_ isSelected: Bool, entryID: PlanEntry.ID) {
@@ -157,8 +164,7 @@ public struct TidyPlan: Hashable, Sendable, Codable {
 
     /// The executable form of the plan: only selected entries, in a stable order.
     public func operations() -> [FileOperation] {
-        selectedEntries
-            .filter { $0.resolution != .skip }
+        movingEntries
             .map {
                 FileOperation(
                     sourceRelativePath: $0.candidate.relativePath,

@@ -28,8 +28,8 @@ public struct FileSystemMover: FileMoving {
 
             do {
                 let created = try createIntermediateDirectories(
-                    for: destination,
-                    relativeTo: RelativePath.parent(of: operation.destinationRelativePath),
+                    RelativePath.parent(of: operation.destinationRelativePath),
+                    under: request.destinationRoot,
                     fileManager: fileManager
                 )
                 createdDirectories.formUnion(created)
@@ -141,24 +141,30 @@ public struct FileSystemMover: FileMoving {
 
     // MARK: Directories
 
-    /// Creates the destination's parent chain, returning the relative paths this
-    /// call actually created so undo can remove exactly those.
+    /// Creates the destination's parent chain, returning only the levels this
+    /// call actually created.
+    ///
+    /// Each level is checked separately: reporting a pre-existing folder as
+    /// "created" would let undo delete a folder the user already had, as long as
+    /// it happened to be empty.
     private func createIntermediateDirectories(
-        for destination: URL,
-        relativeTo relativeDirectory: String,
+        _ relativeDirectory: String,
+        under root: URL,
         fileManager: FileManager
     ) throws -> [String] {
-        let directory = destination.deletingLastPathComponent()
-        guard !fileManager.fileExists(atPath: directory.path) else { return [] }
+        var created: [String] = []
+        var levels: [String] = []
 
-        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        for component in RelativePath.components(of: relativeDirectory) {
+            levels.append(component)
+            let relativePath = RelativePath.joining(levels)
+            let url = root.appending(path: relativePath, directoryHint: .isDirectory)
+            guard !fileManager.fileExists(atPath: url.path) else { continue }
 
-        // Record every level the plan is responsible for, parents first.
-        let components = RelativePath.components(of: relativeDirectory)
-        return (1 ... max(components.count, 1)).compactMap { depth in
-            guard depth <= components.count else { return nil }
-            return RelativePath.joining(Array(components.prefix(depth)))
+            try fileManager.createDirectory(at: url, withIntermediateDirectories: true)
+            created.append(relativePath)
         }
+        return created
     }
 
     private static func describe(_ error: any Error) -> String {

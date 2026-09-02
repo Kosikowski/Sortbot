@@ -289,3 +289,60 @@ struct CloudFileMaterializerTests {
         #expect(downloaded.isEmpty)
     }
 }
+
+@Suite("FileSystemMover — created directory reporting")
+struct CreatedDirectoryReportingTests {
+    private let mover = FileSystemMover()
+
+    private func perform(_ source: String, _ destination: String, in directory: TempDirectory) async throws -> MoveOutcome {
+        try await mover.perform(
+            MoveRequest(
+                operations: [FileOperation(
+                    sourceRelativePath: source,
+                    destinationRelativePath: destination,
+                    resolution: .keepBoth
+                )],
+                sourceRoot: directory.url,
+                destinationRoot: directory.url
+            )
+        )
+    }
+
+    @Test("A folder that already existed is never reported as created")
+    func doesNotClaimExistingParent() async throws {
+        let directory = try TempDirectory()
+        // The user already has an (empty) "Tidied" folder of their own.
+        try directory.makeDirectory("Tidied")
+        try directory.makeFile("photo.png")
+
+        let outcome = try await perform("photo.png", "Tidied/Images/photo.png", in: directory)
+
+        // Only "Tidied/Images" was ours to create — undo must not delete "Tidied".
+        #expect(outcome.createdDirectories == ["Tidied/Images"])
+    }
+
+    @Test("Undo cannot remove a pre-existing folder the tidy merely used")
+    func undoLeavesPreExistingFolder() async throws {
+        let directory = try TempDirectory()
+        try directory.makeDirectory("Tidied")
+        try directory.makeFile("photo.png")
+        let outcome = try await perform("photo.png", "Tidied/Images/photo.png", in: directory)
+
+        // Put the file back, then clean up exactly what the tidy created.
+        _ = try await perform("Tidied/Images/photo.png", "photo.png", in: directory)
+        await mover.removeEmptyDirectories(outcome.createdDirectories.reversed(), under: directory.url)
+
+        #expect(directory.exists("Tidied"))
+        #expect(!directory.exists("Tidied/Images"))
+    }
+
+    @Test("Every level of a genuinely new chain is reported, parents first")
+    func reportsWholeNewChain() async throws {
+        let directory = try TempDirectory()
+        try directory.makeFile("photo.png")
+
+        let outcome = try await perform("photo.png", "A/B/C/photo.png", in: directory)
+
+        #expect(outcome.createdDirectories == ["A", "A/B", "A/B/C"])
+    }
+}

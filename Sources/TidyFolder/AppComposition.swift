@@ -144,7 +144,7 @@ private final class AppTidyWorkflow: TidyWorkflowProviding {
     }
 
     func recentFolders() async -> [RecentFolder] {
-        await stateStore.currentState().recentFolders.map {
+        await stateStore.currentState().chipFolders.map {
             RecentFolder(
                 id: $0.id,
                 displayName: $0.displayName,

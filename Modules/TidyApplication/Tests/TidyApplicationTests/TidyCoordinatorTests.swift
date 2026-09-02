@@ -37,7 +37,7 @@ struct TidyCoordinatorTests {
 
         let plan = try await coordinator.preview(folder: TestFixture.folder(), rules: RuleSet())
 
-        #expect(plan.selectedCount == 2)
+        #expect(plan.movingCount == 2)
         #expect(plan.groups.map(\.title) == ["Images", "PDFs"])
         #expect(mover.requests.isEmpty)
     }
