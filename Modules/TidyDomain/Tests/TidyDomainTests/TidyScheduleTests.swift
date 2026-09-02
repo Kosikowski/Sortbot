@@ -89,20 +89,22 @@ struct TidyScheduleTests {
         #expect(weekly.matchingComponents.weekday == 2)
     }
 
-    @Test("The description reads the way a person would say it")
-    func description() {
-        let daily = TidySchedule(isEnabled: true, cadence: .daily, hour: 9, minute: 5)
-        #expect(daily.describe(calendar: calendar) == "Every day at 09:05")
+    @Test("The time of day is given as a date, for the reader's locale to format")
+    func timeOfDay() {
+        let schedule = TidySchedule(isEnabled: true, cadence: .daily, hour: 9, minute: 5)
+        let components = calendar.dateComponents(
+            [.hour, .minute],
+            from: schedule.timeOfDay(calendar: calendar)
+        )
 
-        let weekly = TidySchedule(isEnabled: true, cadence: .weekly(weekday: 6), hour: 17, minute: 0)
-        #expect(weekly.describe(calendar: calendar) == "Every Friday at 17:00")
+        #expect(components.hour == 9)
+        #expect(components.minute == 5)
     }
 
-    @Test("An out-of-range weekday still describes something sensible")
-    func outOfRangeWeekday() {
-        let schedule = TidySchedule(isEnabled: true, cadence: .weekly(weekday: 99), hour: 7, minute: 0)
-
-        #expect(schedule.describe(calendar: calendar) == "Every that day at 07:00")
+    @Test("A daily schedule names no weekday; a weekly one does")
+    func weekday() {
+        #expect(TidySchedule(cadence: .daily).weekday == nil)
+        #expect(TidySchedule(cadence: .weekly(weekday: 6)).weekday == 6)
     }
 
     @Test("Schedules round-trip through Codable")

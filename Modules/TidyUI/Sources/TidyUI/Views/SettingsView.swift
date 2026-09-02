@@ -320,6 +320,21 @@ private func gracePeriodLabel(_ seconds: Int) -> String {
 }
 
 private struct FolderProfileView: View {
+    /// An hour as the reader's Mac writes it — "17:00" or "5 PM" — rather than
+    /// as a 24-hour clock everyone is assumed to use.
+    static func hourLabel(_ hour: Int, calendar: Calendar = .current) -> String {
+        let date = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: Date()) ?? Date()
+        return date.formatted(
+            Date.FormatStyle(
+                date: .omitted,
+                time: .shortened,
+                locale: calendar.locale ?? .current,
+                calendar: calendar,
+                timeZone: calendar.timeZone
+            )
+        )
+    }
+
     @Bindable var viewModel: FolderProfileViewModel
     let dismiss: () -> Void
 
@@ -412,7 +427,7 @@ private struct FolderProfileView: View {
                             )
                         ) {
                             ForEach(0 ... 23, id: \.self) { hour in
-                                Text(String(format: "%02d:00", hour)).tag(hour)
+                                Text(verbatim: Self.hourLabel(hour)).tag(hour)
                             }
                         }
                     }

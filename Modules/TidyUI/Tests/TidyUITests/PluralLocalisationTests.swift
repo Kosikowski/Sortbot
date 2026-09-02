@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import TidyDomain
 @testable import TidyUI
 
 @Suite("Counted things read correctly in both languages")
@@ -101,5 +102,68 @@ struct PluralLocalisationTests {
         let data = try Data(contentsOf: url)
         let plist = try PropertyListSerialization.propertyList(from: data, format: nil)
         return try #require(plist as? [String: [String: Any]])
+    }
+}
+
+@MainActor
+@Suite("Times are written the way the reader's Mac writes them")
+struct ScheduleWordingTests {
+    private var polish: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "pl_PL")
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }
+
+    private var american: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "en_US")
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }
+
+    @Test("A daily schedule reads as a sentence, with the time in it")
+    func dailyReads() {
+        let schedule = TidySchedule(isEnabled: true, cadence: .daily, hour: 9, minute: 5)
+        let sentence = FolderProfileViewModel.describe(schedule, calendar: american)
+
+        #expect(sentence.contains("Every day at"))
+        #expect(sentence.contains("9"))
+        #expect(!sentence.contains("%"))
+    }
+
+    @Test("A weekly schedule names the day in the calendar's own language")
+    func weeklyNamesTheDay() {
+        let schedule = TidySchedule(isEnabled: true, cadence: .weekly(weekday: 6), hour: 17, minute: 0)
+
+        #expect(FolderProfileViewModel.describe(schedule, calendar: american).contains("Friday"))
+        #expect(FolderProfileViewModel.describe(schedule, calendar: polish).contains("piątek"))
+    }
+
+    /// "17:00" is right only where a 24-hour clock is. The same schedule has to
+    /// read "5 PM" on a Mac set to a 12-hour one, which a hand-built
+    /// "%02d:%02d" can never do.
+    @Test("The clock follows the reader, not the code")
+    func clockFollowsTheReader() {
+        let hour = FolderProfileViewModel.self
+
+        #expect(hour.describe(
+            TidySchedule(isEnabled: true, cadence: .daily, hour: 17, minute: 0),
+            calendar: american
+        ).contains("5"))
+
+        #expect(hour.describe(
+            TidySchedule(isEnabled: true, cadence: .daily, hour: 17, minute: 0),
+            calendar: polish
+        ).contains("17"))
+    }
+
+    @Test("An out-of-range weekday falls back to the daily wording, not to nonsense")
+    func outOfRangeWeekday() {
+        let schedule = TidySchedule(isEnabled: true, cadence: .weekly(weekday: 99), hour: 7, minute: 0)
+        let sentence = FolderProfileViewModel.describe(schedule, calendar: american)
+
+        #expect(!sentence.isEmpty)
+        #expect(!sentence.contains("99"))
     }
 }

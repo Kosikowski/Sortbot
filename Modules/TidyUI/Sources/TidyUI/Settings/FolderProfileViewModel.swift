@@ -52,7 +52,38 @@ public final class FolderProfileViewModel: Identifiable {
     }
 
     public var scheduleDescription: String {
-        schedule.isEnabled ? schedule.describe() : localised("No reminder set")
+        schedule.isEnabled ? Self.describe(schedule) : localised("No reminder set")
+    }
+
+    /// How the schedule reads in the settings window.
+    ///
+    /// The time is formatted for the reader, not written out: "17:00" is right
+    /// only where a 24-hour clock is, and the same schedule should read "5 PM"
+    /// for someone whose Mac is set to a 12-hour one.
+    static func describe(_ schedule: TidySchedule, calendar: Calendar = .current) -> String {
+        // The style has to be told the calendar's locale and time zone.
+        // `Date.formatted(date:time:)` quietly uses the *system's* instead, so a
+        // time built in one zone comes back rendered in another.
+        let time = schedule.timeOfDay(calendar: calendar).formatted(
+            Date.FormatStyle(
+                date: .omitted,
+                time: .shortened,
+                locale: calendar.locale ?? .current,
+                calendar: calendar,
+                timeZone: calendar.timeZone
+            )
+        )
+
+        guard let weekday = schedule.weekday else {
+            return localised("Every day at \(time)")
+        }
+
+        let names = calendar.weekdaySymbols
+        let index = weekday - 1
+        guard names.indices.contains(index) else {
+            return localised("Every day at \(time)")
+        }
+        return localised("Every \(names[index]) at \(time)")
     }
 
     /// A reminder only ever offers; it never tidies on its own, which is why

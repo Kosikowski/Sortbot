@@ -193,3 +193,5 @@
 "with the date in front" = "with the date in front";
 "TidyFolder has lost access to that folder. Open it again to restore access." = "TidyFolder has lost access to that folder. Open it again to restore access.";
 "TidyFolder doesn't have access to that folder. Open it once to grant access." = "TidyFolder doesn't have access to that folder. Open it once to grant access.";
+"Every day at %@" = "Every day at %@";
+"Every %@ at %@" = "Every %@ at %@";

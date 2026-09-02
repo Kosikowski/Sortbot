@@ -103,6 +103,10 @@ The engine and the main Drop → Preview → Done flow are complete and tested. 
 
 ## Discovered during implementation
 
+- [x] **Times were written as if everyone used a 24-hour clock.** `TidySchedule.describe()` built "17:00" with `String(format: "%02d:%02d")`, and the hour picker did the same. On a Mac set to a 12-hour clock the same schedule should read "5 PM". The sentence was also English prose living in the *domain* layer, where the reader's language is not known and has no business being decided.
+
+  `TidySchedule` now returns the facts — a `Date` for the time and an optional weekday — and the wording moved to `FolderProfileViewModel`, which is where the locale is known. One trap on the way: `Date.formatted(date:time:)` ignores the calendar you hand it and uses `Locale.current` and `TimeZone.current`, so a time built in UTC came back rendered in BST. The format style has to be given the locale, calendar and time zone explicitly; its test now checks a Polish and an American calendar against the same schedule.
+
 - [x] **A predictable failure was showing users developer text.** A stale or missing folder grant reached `MainViewModel.describe` as an unhandled case and fell through to `NSError.localizedDescription`: *"The operation couldn't be completed. (TidyFileSystem.FolderAccessError error 1.)"* — in every language. Found by auditing what the localisation work had missed, which is to say: found because nothing said it in Polish either.
 
   The fix was architectural rather than a string. `FolderAccessError` lived in `TidyFileSystem`, and presentation must not depend on infrastructure, so the UI could not name the case even to handle it. The type now sits beside the `FolderAccessing` port in `TidyApplication` — where it belongs, since these are conditions the user is told about. Tests now assert that no predictable failure leaks a type name.

@@ -55,17 +55,23 @@ public struct TidySchedule: Hashable, Sendable, Codable {
         )
     }
 
-    /// How the schedule reads in the settings window.
-    public func describe(calendar: Calendar = .current) -> String {
-        let time = String(format: "%02d:%02d", hour, minute)
-        switch cadence {
-        case .daily:
-            return "Every day at \(time)"
-        case let .weekly(weekday):
-            let names = calendar.weekdaySymbols
-            let index = weekday - 1
-            let name = names.indices.contains(index) ? names[index] : "that day"
-            return "Every \(name) at \(time)"
-        }
+    /// The time of day this schedule fires, as a date to be formatted.
+    ///
+    /// A date rather than a string: "17:00" is only right for readers who use a
+    /// 24-hour clock, and the domain has no business deciding that. Formatting
+    /// belongs where the reader's locale is known.
+    public func timeOfDay(on reference: Date = Date(), calendar: Calendar = .current) -> Date {
+        calendar.date(
+            bySettingHour: hour,
+            minute: minute,
+            second: 0,
+            of: reference
+        ) ?? reference
+    }
+
+    /// The weekday this schedule fires on, or `nil` when it fires every day.
+    public var weekday: Int? {
+        if case let .weekly(weekday) = cadence { return weekday }
+        return nil
     }
 }
