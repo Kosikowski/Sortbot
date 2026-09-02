@@ -53,8 +53,24 @@ The engine and the main Drop → Preview → Done flow are complete and tested. 
 - [x] **History sheet** (spec 03 §4.5) — past tidies with per-row Undo, partial-undo honesty, and a confirmed Clear History; verified opening in the running app.
 - [x] **Custom rule sentence builder** (spec 03 §4.7) — a live-updating sentence ("Move PDFs whose name contains “invoice” to Finance"), 7 clause types, validation that a rule can never match everything, and tests that the built rule classifies the files its sentence describes.
 - [x] **Launch-at-login toggle** — `Modules/TidyLoginItem` wraps `SMAppService` behind a `LoginItemBackend` seam; handles `.requiresApproval`/`.notFound` with remediation copy, never throws from the toggle, and the settings window re-reads on app activation (ServiceManagement posts no notification when the user changes it in System Settings).
-- [ ] **Shortcuts action** `Tidy Folder (with confirmation)` with a `RememberedFolderEntity` (spec 03 §4.8).
-- [ ] **Localization**: `Localizable.xcstrings` with en + pl; move the screenshot name patterns in `BuiltInCategories` to a localized resource.
+- [x] **Shortcuts action** `Tidy Folder (with confirmation)` with a `RememberedFolderEntity` (spec 03 §4.8) — built with the app target and verified in the shipped bundle: `Metadata.appintents` carries the intent, the entity and both spoken phrases. The action previews rather than tidying, and a folder the app has no grant for is refused with a message saying how to restore it.
+- [x] **Localization** — English and Polish throughout, verified in the shipped bundle: the app plus all seven package resource bundles carry `en.lproj` and `pl.lproj`. `Scripts/check-localisation.sh` fails the build when a module asks for a string its catalogs do not have.
+
+  What had to be decided, and why:
+
+  - **Each package owns its own words**, so a module can be read, tested and translated without the app it is built into. The one exception is the app target, which keeps the `.xcstrings` it already had.
+  - **Two formats, for a reason**: Xcode compiles String Catalogs, SwiftPM does not — it copies `.xcstrings` verbatim, so a package localised that way silently falls back to its keys under `swift test`. Packages therefore ship `.lproj/.strings` (+ `.stringsdict`), which both build systems read.
+  - **Folder names on disk stay English.** Only a category's on/off state and destination are persisted, so a translated *name* needs no migration — but a translated *destination* would scatter a user's files across two sets of folders the first time they changed language.
+  - **Screenshot patterns use every language at once**, not the reader's. A screenshot named in Polish is still a screenshot on an English Mac.
+  - **The model's prompts stay English.** They address a model trained in it; translating them would change the answers rather than the wording.
+
+  Three bugs this turned up, all of which fail silently rather than loudly:
+
+  1. `String.LocalizationValue` is expressible by string interpolation, so a key composed at runtime becomes the format `"category.%@.name"` — a key that exists nowhere and resolves to itself. Composed keys go through `Bundle.localizedString` instead.
+  2. A plural placed after a positional argument must carry its own position, or it restarts at argument 1. The preview summary was reporting the file count as the folder count: a sentence that reads perfectly and is wrong.
+  3. English grammar had been written into Swift twice — file kinds pluralised by appending an "s", and a `DateField` shown by its enum raw value. Neither survives translation.
+
+  Counted strings live in a `.stringsdict` because Polish has three plural forms where English has two (1 plik, 2 pliki, 5 plików); no `count == 1 ? … : …` can express that, and every such ternary is gone.
 - [x] **App icon** — Mateusz supplied the artwork; its white plate and drop shadow were removed so macOS 26 can draw its own plate, and it ships as an `AppIcon.appiconset` (verified in the built bundle, legible at 16 px).
 - [ ] Optional: re-cut the icon in Icon Composer to gain Dark and Mono variants (GUI tool, so it needs a person).
 - [?] **The accent colour no longer matches the icon.** The spec's "Tidy Mint" (#3EBFA5) tints the primary buttons, but the icon is blue — worth deciding whether to move the accent to the icon's blue (#2F80F0-ish) or keep mint as a deliberate contrast.
