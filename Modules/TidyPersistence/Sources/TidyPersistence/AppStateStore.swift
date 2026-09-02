@@ -1,0 +1,210 @@
+public import Foundation
+public import TidyDomain
+public import TidyFileSystem
+
+/// A folder the user has granted access to, plus everything remembered about it.
+///
+/// Keyed by a generated `FolderID`, never by the bookmark blob: bookmark data is
+/// refreshed whenever it goes stale, so it cannot be an identity.
+public struct RememberedFolder: Codable, Sendable, Identifiable, Hashable {
+    public let id: FolderID
+    public var bookmark: Data
+    /// Shown in the UI and used to recognise the folder when its bookmark can no
+    /// longer be resolved.
+    public var lastKnownPath: String
+    public var displayName: String
+    public var lastUsedAt: Date
+    public var hasLostAccess: Bool
+
+    public init(
+        id: FolderID = FolderID(),
+        bookmark: Data,
+        lastKnownPath: String,
+        displayName: String,
+        lastUsedAt: Date,
+        hasLostAccess: Bool = false
+    ) {
+        self.id = id
+        self.bookmark = bookmark
+        self.lastKnownPath = lastKnownPath
+        self.displayName = displayName
+        self.lastUsedAt = lastUsedAt
+        self.hasLostAccess = hasLostAccess
+    }
+}
+
+/// User-editable settings for a built-in category: it can be switched off,
+/// renamed and reordered, but its matching rules are fixed.
+public struct BuiltInCategoryOverride: Codable, Sendable, Hashable {
+    public var ruleID: RuleID
+    public var isEnabled: Bool
+    public var destinationSubpath: String
+
+    public init(ruleID: RuleID, isEnabled: Bool, destinationSubpath: String) {
+        self.ruleID = ruleID
+        self.isEnabled = isEnabled
+        self.destinationSubpath = destinationSubpath
+    }
+}
+
+public struct AppState: Codable, Sendable {
+    public var schemaVersion: Int
+    public var options: TidyOptions
+    public var exclusions: ExclusionPolicy
+    public var customRules: [TidyRule]
+    public var categoryOverrides: [BuiltInCategoryOverride]
+    /// Explicit ordering of built-in categories, when the user has reordered them.
+    public var categoryOrder: [RuleID]
+    public var folders: [RememberedFolder]
+    public var launchAtLoginEnabled: Bool
+
+    public static let currentSchemaVersion = 1
+
+    public init(
+        schemaVersion: Int = AppState.currentSchemaVersion,
+        options: TidyOptions = .standard,
+        exclusions: ExclusionPolicy = .standard,
+        customRules: [TidyRule] = [],
+        categoryOverrides: [BuiltInCategoryOverride] = [],
+        categoryOrder: [RuleID] = [],
+        folders: [RememberedFolder] = [],
+        launchAtLoginEnabled: Bool = false
+    ) {
+        self.schemaVersion = schemaVersion
+        self.options = options
+        self.exclusions = exclusions
+        self.customRules = customRules
+        self.categoryOverrides = categoryOverrides
+        self.categoryOrder = categoryOrder
+        self.folders = folders
+        self.launchAtLoginEnabled = launchAtLoginEnabled
+    }
+
+    /// The built-in categories with the user's overrides and ordering applied.
+    public var effectiveBuiltInRules: [TidyRule] {
+        let overrides = Dictionary(
+            categoryOverrides.map { ($0.ruleID, $0) },
+            uniquingKeysWith: { _, last in last }
+        )
+
+        let rules = BuiltInCategories.defaultRules.map { rule -> TidyRule in
+            guard let override = overrides[rule.id] else { return rule }
+            var rule = rule
+            rule.isEnabled = override.isEnabled
+            rule.destinationSubpath = override.destinationSubpath
+            return rule
+        }
+
+        guard !categoryOrder.isEmpty else { return rules }
+
+        let position = Dictionary(
+            uniqueKeysWithValues: categoryOrder.enumerated().map { ($1, $0) }
+        )
+        return rules.enumerated().sorted { left, right in
+            let leftPosition = position[left.element.id] ?? (categoryOrder.count + left.offset)
+            let rightPosition = position[right.element.id] ?? (categoryOrder.count + right.offset)
+            return leftPosition < rightPosition
+        }
+        .map(\.element)
+    }
+
+    public var ruleSet: RuleSet {
+        RuleSet(custom: customRules, builtIn: effectiveBuiltInRules)
+    }
+
+    /// Most recently used first — the order the chips are shown in.
+    public var recentFolders: [RememberedFolder] {
+        folders.sorted { $0.lastUsedAt > $1.lastUsedAt }
+    }
+}
+
+/// Owns everything the app remembers between launches, and doubles as the
+/// bookmark store the sandbox access layer reads from.
+public actor AppStateStore: BookmarkStoring {
+    /// Chips beyond this are evicted least-recently-used, so the store cannot
+    /// grow without bound.
+    public static let maximumRememberedFolders = 5
+
+    private let store: JSONDocumentStore<AppState>
+    private var state: AppState
+
+    public init(directory: URL) throws {
+        self.store = JSONDocumentStore(
+            url: directory.appending(path: "state.json", directoryHint: .notDirectory)
+        )
+        self.state = (try? store.load()) ?? AppState()
+    }
+
+    public func currentState() -> AppState {
+        state
+    }
+
+    public func update(_ transform: @Sendable (inout AppState) -> Void) throws {
+        var updated = state
+        transform(&updated)
+        state = updated
+        try store.save(updated)
+    }
+
+    // MARK: Folders
+
+    /// Remembers a folder the user just granted, refreshing it if already known.
+    @discardableResult
+    public func remember(url: URL, bookmark: Data, now: Date) throws -> RememberedFolder {
+        let path = url.standardizedFileURL.path
+        let folder: RememberedFolder
+
+        if var existing = state.folders.first(where: { $0.lastKnownPath == path }) {
+            existing.bookmark = bookmark
+            existing.lastUsedAt = now
+            existing.hasLostAccess = false
+            folder = existing
+        } else {
+            folder = RememberedFolder(
+                bookmark: bookmark,
+                lastKnownPath: path,
+                displayName: url.lastPathComponent,
+                lastUsedAt: now
+            )
+        }
+
+        try update { state in
+            state.folders.removeAll { $0.id == folder.id || $0.lastKnownPath == path }
+            state.folders.append(folder)
+
+            let evictable = state.folders.sorted { $0.lastUsedAt > $1.lastUsedAt }
+            if evictable.count > Self.maximumRememberedFolders {
+                let keep = Set(evictable.prefix(Self.maximumRememberedFolders).map(\.id))
+                state.folders.removeAll { !keep.contains($0.id) }
+            }
+        }
+        return folder
+    }
+
+    public func forgetFolder(id: FolderID) throws {
+        try update { $0.folders.removeAll { $0.id == id } }
+    }
+
+    /// Records that a grant no longer resolves, so the UI can offer to re-open
+    /// the folder instead of failing silently.
+    public func markAccessLost(id: FolderID) throws {
+        try update { state in
+            guard let index = state.folders.firstIndex(where: { $0.id == id }) else { return }
+            state.folders[index].hasLostAccess = true
+        }
+    }
+
+    // MARK: BookmarkStoring
+
+    public func bookmark(for id: FolderID) async -> Data? {
+        state.folders.first { $0.id == id }?.bookmark
+    }
+
+    public func setBookmark(_ data: Data, for id: FolderID) async {
+        try? update { state in
+            guard let index = state.folders.firstIndex(where: { $0.id == id }) else { return }
+            state.folders[index].bookmark = data
+            state.folders[index].hasLostAccess = false
+        }
+    }
+}
