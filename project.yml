@@ -40,6 +40,8 @@ packages:
     path: Modules/TidyPersistence
   TidyUI:
     path: Modules/TidyUI
+  TidyWatch:
+    path: Modules/TidyWatch
 
 options:
   bundleIdPrefix: com.mateuszkosikowski   # adjust if you use a different reverse-DNS prefix
@@ -72,6 +74,7 @@ targets:
       - package: TidyLoginItem
       - package: TidyPersistence
       - package: TidyUI
+      - package: TidyWatch
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.mateuszkosikowski.TidyFolder
