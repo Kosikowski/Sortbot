@@ -115,7 +115,8 @@ final class AppComposition {
                             id: $0.folderID,
                             displayName: $0.displayName,
                             readyCount: $0.readyCount,
-                            waitingCount: $0.waitingCount
+                            waitingCount: $0.waitingCount,
+                            hasLostAccess: $0.hasLostAccess
                         )
                     }
                 )

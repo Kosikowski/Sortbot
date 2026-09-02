@@ -5,13 +5,15 @@ import TidyDomain
 private func status(
     _ name: String,
     ready: Int,
-    waiting: Int = 0
+    waiting: Int = 0,
+    hasLostAccess: Bool = false
 ) -> WatchedFolderStatus {
     WatchedFolderStatus(
         id: FolderID(),
         displayName: name,
         readyCount: ready,
-        waitingCount: waiting
+        waitingCount: waiting,
+        hasLostAccess: hasLostAccess
     )
 }
 
@@ -35,6 +37,41 @@ struct MenuBarViewModelTests {
         // Files still inside their grace period are not something to nag about.
         #expect(!viewModel.hasWorkReady)
         #expect(viewModel.badgeSummary == nil)
+    }
+
+    @Test("A folder that can no longer be opened badges nothing, whatever it last counted")
+    func lostAccessDoesNotBadge() {
+        // The counts are the last ones that were true, not a claim about the
+        // folder now: badging them would put a number on the icon that nobody
+        // can stand behind, over a preview that could only fail.
+        let viewModel = MenuBarViewModel(
+            statuses: [status("Downloads", ready: 4, hasLostAccess: true)]
+        )
+
+        #expect(viewModel.isWatching)
+        #expect(!viewModel.hasWorkReady)
+        #expect(viewModel.badgeSummary == nil)
+    }
+
+    @Test("A folder that can no longer be opened says so instead of showing a count")
+    func lostAccessIsSaidOutLoud() {
+        let lost = status("Downloads", ready: 4, waiting: 2, hasLostAccess: true)
+
+        // Silence, or a stale count, reads as a folder where nothing is
+        // happening — the one thing it is not.
+        #expect(lost.summary == "TidyFolder can no longer open this folder")
+        #expect(!lost.isReady)
+    }
+
+    @Test("A reachable folder still counts alongside one that is not")
+    func oneLostFolderDoesNotSilenceTheRest() {
+        let viewModel = MenuBarViewModel(statuses: [
+            status("Downloads", ready: 4, hasLostAccess: true),
+            status("Desktop", ready: 3)
+        ])
+
+        #expect(viewModel.hasWorkReady)
+        #expect(viewModel.badgeSummary == "3 files ready in Desktop")
     }
 
     @Test("Files past their grace period badge the icon and name the folder")

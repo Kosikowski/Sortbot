@@ -147,6 +147,7 @@
 "Then" = "Then";
 "This folder has nothing to tidy." = "This folder has nothing to tidy.";
 "Tidy" = "Tidy";
+"TidyFolder can no longer open this folder" = "TidyFolder can no longer open this folder";
 "TidyFolder can't tidy system folders, which macOS needs to stay as they are." = "TidyFolder can't tidy system folders, which macOS needs to stay as they are.";
 "TidyFolder can't tidy the root of a disk — choose a folder on it instead." = "TidyFolder can't tidy the root of a disk — choose a folder on it instead.";
 "TidyFolder can't tidy your home folder — choose a folder inside it, like Downloads." = "TidyFolder can't tidy your home folder — choose a folder inside it, like Downloads.";

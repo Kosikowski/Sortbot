@@ -147,6 +147,7 @@
 "Then" = "Wtedy";
 "This folder has nothing to tidy." = "W tym folderze nie ma czego porządkować.";
 "Tidy" = "Uporządkuj";
+"TidyFolder can no longer open this folder" = "TidyFolder nie może już otworzyć tego folderu";
 "TidyFolder can't tidy system folders, which macOS needs to stay as they are." = "TidyFolder nie może porządkować folderów systemowych, które macOS musi zachować bez zmian.";
 "TidyFolder can't tidy the root of a disk — choose a folder on it instead." = "TidyFolder nie może uporządkować katalogu głównego dysku — wybierz folder na nim.";
 "TidyFolder can't tidy your home folder — choose a folder inside it, like Downloads." = "TidyFolder nie może uporządkować Twojego folderu domowego — wybierz folder wewnątrz niego, na przykład Pobrane.";

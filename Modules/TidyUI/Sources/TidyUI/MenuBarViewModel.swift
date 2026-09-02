@@ -8,20 +8,40 @@ public struct WatchedFolderStatus: Identifiable, Hashable, Sendable {
     public let displayName: String
     public let readyCount: Int
     public let waitingCount: Int
+    /// True when the folder could not be read at all. The counts beside it are
+    /// then the last ones that were true, not a claim about the folder now.
+    public let hasLostAccess: Bool
 
-    public var isReady: Bool { readyCount > 0 }
+    /// A folder nobody can currently read offers nothing, whatever it had
+    /// waiting the last time anyone could look. Without this the menu bar would
+    /// badge a count it can no longer stand behind and offer a preview that can
+    /// only fail.
+    public var isReady: Bool { !hasLostAccess && readyCount > 0 }
 
-    public init(id: FolderID, displayName: String, readyCount: Int, waitingCount: Int) {
+    public init(
+        id: FolderID,
+        displayName: String,
+        readyCount: Int,
+        waitingCount: Int,
+        hasLostAccess: Bool = false
+    ) {
         self.id = id
         self.displayName = displayName
         self.readyCount = readyCount
         self.waitingCount = waitingCount
+        self.hasLostAccess = hasLostAccess
     }
 
     /// What the row says. Deliberately states the waiting files too, so a folder
     /// with nothing ready does not look like a folder with nothing in it.
     public var summary: String {
-        switch (readyCount, waitingCount) {
+        guard !hasLostAccess else {
+            // Said plainly: silence here reads as a folder where nothing is
+            // happening, which is the one thing it is not.
+            return localised("TidyFolder can no longer open this folder")
+        }
+
+        return switch (readyCount, waitingCount) {
         case (0, 0):
             localised("Nothing waiting")
         case (0, let waiting):
