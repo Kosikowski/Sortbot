@@ -41,9 +41,9 @@ public final class FolderProfileViewModel: Identifiable {
     }
 
     public var summary: String {
-        rules.isEmpty
-            ? "\(displayName) uses the global rules."
-            : "\(displayName) adds \(rules.count == 1 ? "1 rule" : "\(rules.count) rules") of its own, which take priority."
+        guard !rules.isEmpty else { return localised("\(displayName) uses the global rules.") }
+        let own = localised("\(rules.count) rules")
+        return localised("\(displayName) adds \(own) of its own, which take priority.")
     }
 
     public func load() async {
@@ -52,7 +52,7 @@ public final class FolderProfileViewModel: Identifiable {
     }
 
     public var scheduleDescription: String {
-        schedule.isEnabled ? schedule.describe() : "No reminder set"
+        schedule.isEnabled ? schedule.describe() : localised("No reminder set")
     }
 
     /// A reminder only ever offers; it never tidies on its own, which is why

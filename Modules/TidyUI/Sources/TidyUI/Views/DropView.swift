@@ -30,15 +30,15 @@ struct DropView: View {
                 .font(.system(size: 34, weight: .light))
                 .foregroundStyle(viewModel.isDropTargeted ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
 
-            Text("Drop a folder to tidy")
+            Text(module: "Drop a folder to tidy")
                 .font(.title2.weight(.semibold))
 
-            Text("Files are sorted into neat subfolders.\nNothing moves until you approve it.")
+            Text(module: "Files are sorted into neat subfolders.\nNothing moves until you approve it.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
 
-            Button("Choose Folder…") { isChoosingFolder = true }
+            Button(module: "Choose Folder…") { isChoosingFolder = true }
                 .buttonStyle(.glass)
                 .padding(.top, 6)
         }
@@ -64,7 +64,7 @@ struct DropView: View {
     private var recentChips: some View {
         if !viewModel.recentFolders.isEmpty {
             HStack(spacing: 8) {
-                Text("Recent")
+                Text(module: "Recent")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -76,7 +76,11 @@ struct DropView: View {
                     }
                     .buttonStyle(.glass)
                     .buttonBorderShape(.capsule)
-                    .help(folder.hasLostAccess ? "Access was lost — open it again to re-grant" : folder.path)
+                    .help(
+                        folder.hasLostAccess
+                            ? Text(module: "Access was lost — open it again to re-grant")
+                            : Text(verbatim: folder.path)
+                    )
                 }
             }
         }

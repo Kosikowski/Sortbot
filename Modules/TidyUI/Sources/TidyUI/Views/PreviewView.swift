@@ -24,7 +24,7 @@ struct PreviewView: View {
                     .monospacedDigit()
             }
             if case let .preview(folder, _, _) = viewModel.state {
-                Text("Destination: inside “\(folder.displayName)”")
+                Text(module: "Destination: inside “\(folder.displayName)”")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -39,7 +39,7 @@ struct PreviewView: View {
                 // add, and it must not read as the preview being unfinished.
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.mini)
-                    Text("Looking for anything worth suggesting…")
+                    Text(module: "Looking for anything worth suggesting…")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -75,15 +75,16 @@ struct PreviewView: View {
                             }
                         }
                     } header: {
-                        Label(
-                            "Unsorted — \(plan.unsorted.count) files won't move",
-                            systemImage: "questionmark.folder"
-                        )
+                        Label {
+                            Text(module: "Unsorted — \(plan.unsorted.count) files won't move")
+                        } icon: {
+                            Image(systemName: "questionmark.folder")
+                        }
                     }
                 }
 
                 if !plan.skipped.isEmpty {
-                    Section("Skipped") {
+                    Section {
                         ForEach(plan.skipped) { skipped in
                             HStack {
                                 Text(skipped.candidate.name)
@@ -93,6 +94,8 @@ struct PreviewView: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
+                    } header: {
+                        Text(module: "Skipped")
                     }
                 }
             }
@@ -116,7 +119,7 @@ struct PreviewView: View {
 
             Spacer()
 
-            Text("\(group.entries.count) files → \(group.destinationDirectory)/")
+            Text(module: "\(group.entries.count) files → \(group.destinationDirectory)/")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
@@ -140,19 +143,19 @@ struct PreviewView: View {
             Image(systemName: "sparkles")
                 .foregroundStyle(.secondary)
 
-            Text("\(suggestion.reading) — move to \(suggestion.destination)/ instead?")
+            Text(module: "\(suggestion.reading) — move to \(suggestion.destination)/ instead?")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
 
-            Button("Move There") {
+            Button(module: "Move There") {
                 Task { await viewModel.accept(suggestion) }
             }
             .buttonStyle(.borderless)
             .font(.caption)
 
-            Button("No Thanks") { viewModel.dismiss(suggestion) }
+            Button(module: "No Thanks") { viewModel.dismiss(suggestion) }
                 .buttonStyle(.borderless)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -197,9 +200,9 @@ struct PreviewView: View {
 
     private func conflictMenu(_ entry: PlanEntry) -> some View {
         Menu {
-            Button("Keep Both") { viewModel.setResolution(.keepBoth, entryID: entry.id) }
-            Button("Skip") { viewModel.setResolution(.skip, entryID: entry.id) }
-            Button("Replace", role: .destructive) {
+            Button(module: "Keep Both") { viewModel.setResolution(.keepBoth, entryID: entry.id) }
+            Button(module: "Skip") { viewModel.setResolution(.skip, entryID: entry.id) }
+            Button(module: "Replace", role: .destructive) {
                 viewModel.setResolution(.replace, entryID: entry.id)
             }
         } label: {
@@ -213,7 +216,7 @@ struct PreviewView: View {
     private var actionBar: some View {
         GlassEffectContainer(spacing: 8) {
             HStack(spacing: 8) {
-                Button("Cancel") { viewModel.startOver() }
+                Button(module: "Cancel") { viewModel.startOver() }
                     .buttonStyle(.glass)
 
                 Button {
@@ -232,17 +235,17 @@ struct PreviewView: View {
 
     private static func describe(_ reason: SkipReason) -> String {
         switch reason {
-        case .excluded: "on the ignore list"
-        case .dataless: "not downloaded"
-        case .alreadyInPlace: "already in place"
+        case .excluded: localised("on the ignore list")
+        case .dataless: localised("not downloaded")
+        case .alreadyInPlace: localised("already in place")
         }
     }
 
     private static func describe(_ resolution: ConflictResolution) -> String {
         switch resolution {
-        case .keepBoth: "keep both"
-        case .skip: "skip"
-        case .replace: "replace"
+        case .keepBoth: localised("keep both")
+        case .skip: localised("skip")
+        case .replace: localised("replace")
         }
     }
 

@@ -23,10 +23,10 @@ struct RuleEditorView: View {
 
             Form {
                 if viewModel.canDescribeInWords {
-                    Section("Describe it") {
+                    Section {
                         HStack(spacing: 8) {
                             TextField(
-                                "e.g. put invoices older than a month in Finance",
+                                module: "e.g. put invoices older than a month in Finance",
                                 text: $viewModel.spokenDescription
                             )
                             .onSubmit { Task { await viewModel.suggestFromDescription() } }
@@ -34,7 +34,7 @@ struct RuleEditorView: View {
                             if viewModel.isSuggesting {
                                 ProgressView().controlSize(.small)
                             } else {
-                                Button("Fill In") {
+                                Button(module: "Fill In") {
                                     Task { await viewModel.suggestFromDescription() }
                                 }
                                 .disabled(!viewModel.canSuggest)
@@ -44,7 +44,7 @@ struct RuleEditorView: View {
                         // Said plainly, because a filled-in rule that looks
                         // authoritative is exactly the kind someone saves
                         // without reading.
-                        Text("Fills in the conditions below for you to check and change. Nothing leaves your Mac.")
+                        Text(module: "Fills in the conditions below for you to check and change. Nothing leaves your Mac.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
 
@@ -53,10 +53,12 @@ struct RuleEditorView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
+                    } header: {
+                        Text(module: "Describe it")
                     }
                 }
 
-                Section("Conditions") {
+                Section {
                     ForEach(viewModel.conditions) { condition in
                         ConditionRow(
                             condition: condition,
@@ -65,25 +67,37 @@ struct RuleEditorView: View {
                             remove: { viewModel.removeCondition(id: condition.id) }
                         )
                     }
-                    Button("Add Condition", systemImage: "plus") { viewModel.addCondition() }
-                        .buttonStyle(.borderless)
+                    Button { viewModel.addCondition() } label: {
+                        Label(module: "Add Condition", systemImage: "plus")
+                    }
+                    .buttonStyle(.borderless)
+                } header: {
+                    Text(module: "Conditions")
                 }
 
-                Section("Move them to") {
-                    TextField("Folder, e.g. Finance/Invoices", text: $viewModel.destination)
+                Section {
+                    TextField(module: "Folder, e.g. Finance/Invoices", text: $viewModel.destination)
+                } header: {
+                    Text(module: "Move them to")
                 }
 
-                Section("Rename them") {
-                    Picker("Names", selection: $viewModel.renameStyle) {
+                Section {
+                    Picker(selection: $viewModel.renameStyle) {
                         ForEach(RuleEditorViewModel.offeredRenameStyles, id: \.self) { style in
                             Text(RuleEditorViewModel.describe(style)).tag(style)
                         }
+                    } label: {
+                        Text(module: "Names")
                     }
                     .labelsHidden()
+                } header: {
+                    Text(module: "Rename them")
                 }
 
-                Section("Name") {
-                    TextField("Optional — defaults to the folder name", text: $viewModel.name)
+                Section {
+                    TextField(module: "Optional — defaults to the folder name", text: $viewModel.name)
+                } header: {
+                    Text(module: "Name")
                 }
             }
             .formStyle(.grouped)
@@ -99,10 +113,10 @@ struct RuleEditorView: View {
 
                 Spacer()
 
-                Button("Cancel", role: .cancel, action: dismiss)
+                Button(module: "Cancel", role: .cancel, action: dismiss)
                     .buttonStyle(.glass)
 
-                Button("Add Rule") {
+                Button(module: "Add Rule") {
                     Task { if await viewModel.save() { dismiss() } }
                 }
                 .buttonStyle(.glassProminent)
@@ -141,7 +155,7 @@ private struct ConditionRow: View {
             }
 
             if condition.kind.usesText {
-                TextField("value", text: binding(\.text))
+                TextField(module: "value", text: binding(\.text))
                     .textFieldStyle(.roundedBorder)
             }
 
@@ -149,16 +163,21 @@ private struct ConditionRow: View {
                 TextField("", value: binding(\.number), format: .number)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 60)
-                Text(condition.kind == .largerThan ? "MB" : "days")
-                    .foregroundStyle(.secondary)
+                if condition.kind == .largerThan {
+                    Text(module: "MB").foregroundStyle(.secondary)
+                } else {
+                    Text(module: "days").foregroundStyle(.secondary)
+                }
             }
 
             Spacer()
 
             if canRemove {
-                Button("Remove", systemImage: "minus.circle", role: .destructive, action: remove)
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
+                Button(role: .destructive, action: remove) {
+                    Label(module: "Remove", systemImage: "minus.circle")
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
             }
         }
     }

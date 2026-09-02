@@ -11,17 +11,25 @@ public struct SettingsView: View {
 
     public var body: some View {
         TabView {
-            Tab("General", systemImage: "gearshape") {
+            Tab {
                 GeneralSettingsTab(viewModel: viewModel)
+            } label: {
+                Label(module: "General", systemImage: "gearshape")
             }
-            Tab("Rules", systemImage: "list.bullet") {
+            Tab {
                 RulesSettingsTab(viewModel: viewModel)
+            } label: {
+                Label(module: "Rules", systemImage: "list.bullet")
             }
-            Tab("Folders", systemImage: "folder") {
+            Tab {
                 FoldersSettingsTab(viewModel: viewModel)
+            } label: {
+                Label(module: "Folders", systemImage: "folder")
             }
-            Tab("Exclusions", systemImage: "nosign") {
+            Tab {
                 ExclusionsSettingsTab(viewModel: viewModel)
+            } label: {
+                Label(module: "Exclusions", systemImage: "nosign")
             }
         }
         .frame(width: 520, height: 420)
@@ -49,48 +57,50 @@ private struct GeneralSettingsTab: View {
 
     var body: some View {
         Form {
-            Section("Tidying") {
+            Section(module: "Tidying") {
                 Toggle(
-                    "Include files inside subfolders",
+                    module: "Include files inside subfolders",
                     isOn: binding(\.snapshot.options.includesSubfolders, viewModel.setIncludesSubfolders)
                 )
                 Toggle(
-                    "Remove folders left empty",
+                    module: "Remove folders left empty",
                     isOn: binding(\.snapshot.options.removesEmptiedFolders, viewModel.setRemovesEmptiedFolders)
                 )
             }
 
-            Section("When a file of the same name exists") {
+            Section(module: "When a file of the same name exists") {
                 Picker(
-                    "Then",
+                    module: "Then",
                     selection: binding(\.snapshot.options.defaultConflictResolution, viewModel.setConflictResolution)
                 ) {
-                    Text("Keep both").tag(ConflictResolution.keepBoth)
-                    Text("Skip the file").tag(ConflictResolution.skip)
-                    Text("Replace it").tag(ConflictResolution.replace)
+                    Text(module: "Keep both").tag(ConflictResolution.keepBoth)
+                    Text(module: "Skip the file").tag(ConflictResolution.skip)
+                    Text(module: "Replace it").tag(ConflictResolution.replace)
                 }
                 .pickerStyle(.inline)
             }
 
-            Section("Files not downloaded from iCloud") {
+            Section(module: "Files not downloaded from iCloud") {
                 Picker(
-                    "Then",
+                    module: "Then",
                     selection: binding(\.snapshot.options.datalessPolicy, viewModel.setDatalessPolicy)
                 ) {
-                    Text("Leave them where they are").tag(DatalessPolicy.skip)
-                    Text("Download, then move").tag(DatalessPolicy.download)
+                    Text(module: "Leave them where they are").tag(DatalessPolicy.skip)
+                    Text(module: "Download, then move").tag(DatalessPolicy.download)
                 }
                 .pickerStyle(.inline)
             }
 
-            Section("Starting up") {
+            Section(module: "Starting up") {
                 Toggle(
-                    "Keep TidyFolder in the menu bar after logging in",
+                    module: "Keep TidyFolder in the menu bar after logging in",
                     isOn: binding(\.snapshot.loginItem.isOn, viewModel.setLaunchAtLogin)
                 )
                 Text(
                     viewModel.snapshot.loginItem.remediation
-                        ?? "You can also turn this off in System Settings › General › Login Items."
+                        ?? localised(
+                            "You can also turn this off in System Settings › General › Login Items."
+                        )
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -116,7 +126,7 @@ private struct RulesSettingsTab: View {
 
     var body: some View {
         Form {
-            Section("Categories") {
+            Section(module: "Categories") {
                 List {
                     ForEach(viewModel.snapshot.categories) { category in
                         CategoryRow(category: category, viewModel: viewModel)
@@ -127,14 +137,14 @@ private struct RulesSettingsTab: View {
                 }
                 .frame(minHeight: 200)
 
-                Text("Order decides which category claims a file first. Built-in categories can be renamed and switched off, but not edited.")
+                Text(module: "Order decides which category claims a file first. Built-in categories can be renamed and switched off, but not edited.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
-            Section("Your rules") {
+            Section(module: "Your rules") {
                 if viewModel.snapshot.customRules.isEmpty {
-                    Text("Your own rules take priority over the categories above.")
+                    Text(module: "Your own rules take priority over the categories above.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else {
@@ -144,8 +154,10 @@ private struct RulesSettingsTab: View {
                             Spacer()
                             Text(rule.destinationSubpath)
                                 .foregroundStyle(.secondary)
-                            Button("Delete", systemImage: "trash", role: .destructive) {
+                            Button(role: .destructive) {
                                 Task { await viewModel.deleteCustomRule(id: rule.id) }
+                            } label: {
+                                Label(module: "Delete", systemImage: "trash")
                             }
                             .labelStyle(.iconOnly)
                             .buttonStyle(.borderless)
@@ -153,8 +165,10 @@ private struct RulesSettingsTab: View {
                     }
                 }
 
-                Button("Add Rule…", systemImage: "plus") {
+                Button {
                     editor = viewModel.makeRuleEditor()
+                } label: {
+                    Label(module: "Add Rule…", systemImage: "plus")
                 }
                 .buttonStyle(.borderless)
             }
@@ -187,7 +201,7 @@ private struct CategoryRow: View {
 
             Spacer()
 
-            TextField("Folder", text: $destination)
+            TextField(module: "Folder", text: $destination)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 160)
                 .focused($isEditing)
@@ -211,9 +225,9 @@ private struct FoldersSettingsTab: View {
 
     var body: some View {
         Form {
-            Section("Folders TidyFolder remembers") {
+            Section(module: "Folders TidyFolder remembers") {
                 if viewModel.snapshot.folders.isEmpty {
-                    Text("Folders you tidy appear here, so you can open them again in one click.")
+                    Text(module: "Folders you tidy appear here, so you can open them again in one click.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else {
@@ -256,16 +270,16 @@ private struct FolderRow: View {
             Spacer()
 
             if folder.hasLostAccess {
-                Label("Access lost", systemImage: "exclamationmark.triangle")
+                Label(module: "Access lost", systemImage: "exclamationmark.triangle")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .help("Open this folder again to restore access")
+                    .help(Text(module: "Open this folder again to restore access"))
             }
 
-            Button("Rules…", action: edit)
+            Button(module: "Rules…", action: edit)
                 .buttonStyle(.borderless)
 
-            Button("Forget", role: .destructive, action: forget)
+            Button(module: "Forget", role: .destructive, action: forget)
                 .buttonStyle(.borderless)
         }
     }
@@ -273,17 +287,17 @@ private struct FolderRow: View {
     private var scope: String {
         var parts: [String] = []
         if folder.watchPolicy.isEnabled {
-            parts.append("Watched")
+            parts.append(localised("Watched"))
         }
         guard !folder.usesGlobalRulesOnly else {
-            parts.append("uses the global rules")
+            parts.append(localised("uses the global rules"))
             return parts.joined(separator: " · ")
         }
         if folder.ownRuleCount > 0 {
-            parts.append(folder.ownRuleCount == 1 ? "1 own rule" : "\(folder.ownRuleCount) own rules")
+            parts.append(localised("\(folder.ownRuleCount) own rules"))
         }
         if folder.ownCategoryOverrideCount > 0 {
-            parts.append("\(folder.ownCategoryOverrideCount) category changes")
+            parts.append(localised("\(folder.ownCategoryOverrideCount) category changes"))
         }
         return parts.joined(separator: ", ")
     }
@@ -292,16 +306,16 @@ private struct FolderRow: View {
 private func weekdayName(_ weekday: Int) -> String {
     let symbols = Calendar.current.weekdaySymbols
     let index = weekday - 1
-    return symbols.indices.contains(index) ? "Every \(symbols[index])" : "That day"
+    return symbols.indices.contains(index)
+        ? localised("Every \(symbols[index])")
+        : localised("That day")
 }
 
 private func gracePeriodLabel(_ seconds: Int) -> String {
     let hours = seconds / 3_600
     switch hours {
-    case 1: return "1 hour"
-    case ..<24: return "\(hours) hours"
-    case 24: return "1 day"
-    default: return "\(hours / 24) days"
+    case ..<24: return localised("\(hours) hours")
+    default: return localised("\(hours / 24) days")
     }
 }
 
@@ -321,21 +335,21 @@ private struct FolderProfileView: View {
             Divider()
 
             Form {
-                Section("Watching") {
+                Section(module: "Watching") {
                     Toggle(
-                        "Keep an eye on this folder",
+                        module: "Keep an eye on this folder",
                         isOn: Binding(
                             get: { viewModel.watchPolicy.isEnabled },
                             set: { value in Task { await viewModel.setWatching(value) } }
                         )
                     )
-                    Text("TidyFolder will tell you when files are ready, and never move anything on its own.")
+                    Text(module: "TidyFolder will tell you when files are ready, and never move anything on its own.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
                     if viewModel.watchPolicy.isEnabled {
                         Picker(
-                            "Leave new files alone for",
+                            module: "Leave new files alone for",
                             selection: Binding(
                                 get: { viewModel.watchPolicy.gracePeriodSeconds },
                                 set: { value in Task { await viewModel.setGracePeriod(seconds: value) } }
@@ -347,14 +361,14 @@ private struct FolderProfileView: View {
                         }
 
                         if !viewModel.watchPolicy.learnedExceptions.isEmpty {
-                            DisclosureGroup("Files you moved back (\(viewModel.watchPolicy.learnedExceptions.count))") {
+                            DisclosureGroup(module: "Files you moved back (\(viewModel.watchPolicy.learnedExceptions.count))") {
                                 ForEach(Array(viewModel.watchPolicy.learnedExceptions).sorted(), id: \.self) { path in
                                     HStack {
                                         Text(path)
                                             .lineLimit(1)
                                             .truncationMode(.middle)
                                         Spacer()
-                                        Button("Forget", role: .destructive) {
+                                        Button(module: "Forget", role: .destructive) {
                                             Task { await viewModel.forgetException(path) }
                                         }
                                         .buttonStyle(.borderless)
@@ -365,9 +379,9 @@ private struct FolderProfileView: View {
                     }
                 }
 
-                Section("Remind me") {
+                Section(module: "Remind me") {
                     Toggle(
-                        "Remind me to tidy this folder",
+                        module: "Remind me to tidy this folder",
                         isOn: Binding(
                             get: { viewModel.schedule.isEnabled },
                             set: { value in Task { await viewModel.setScheduleEnabled(value) } }
@@ -376,20 +390,20 @@ private struct FolderProfileView: View {
 
                     if viewModel.schedule.isEnabled {
                         Picker(
-                            "How often",
+                            module: "How often",
                             selection: Binding(
                                 get: { viewModel.schedule.cadence },
                                 set: { value in Task { await viewModel.setScheduleCadence(value) } }
                             )
                         ) {
-                            Text("Every day").tag(TidySchedule.Cadence.daily)
+                            Text(module: "Every day").tag(TidySchedule.Cadence.daily)
                             ForEach(1 ... 7, id: \.self) { weekday in
                                 Text(weekdayName(weekday)).tag(TidySchedule.Cadence.weekly(weekday: weekday))
                             }
                         }
 
                         Picker(
-                            "At",
+                            module: "At",
                             selection: Binding(
                                 get: { viewModel.schedule.hour },
                                 set: { value in
@@ -403,27 +417,32 @@ private struct FolderProfileView: View {
                         }
                     }
 
-                    Text(viewModel.reminderHint ?? "A reminder only offers — nothing is moved until you approve the plan.")
+                    Text(
+                        viewModel.reminderHint
+                            ?? localised(
+                                "A reminder only offers — nothing is moved until you approve the plan."
+                            )
+                    )
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
 
-                Section("Archive instead of sorting") {
+                Section(module: "Archive instead of sorting") {
                     Toggle(
-                        "Sweep everything into dated folders",
+                        module: "Sweep everything into dated folders",
                         isOn: Binding(
                             get: { viewModel.hasArchiveSweep },
                             set: { value in Task { await viewModel.setArchiveSweep(value) } }
                         )
                     )
-                    Text("Files go to “Desktop Archive/2026-09” by the month they were last changed, instead of being sorted by kind.")
+                    Text(module: "Files go to “Desktop Archive/2026-09” by the month they were last changed, instead of being sorted by kind.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
 
-                Section("Rules for this folder only") {
+                Section(module: "Rules for this folder only") {
                     if viewModel.usesGlobalRulesOnly {
-                        Text("Add a rule here to change what happens in this folder without affecting the others.")
+                        Text(module: "Add a rule here to change what happens in this folder without affecting the others.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     } else {
@@ -433,8 +452,10 @@ private struct FolderProfileView: View {
                                 Spacer()
                                 Text(rule.destinationSubpath)
                                     .foregroundStyle(.secondary)
-                                Button("Delete", systemImage: "trash", role: .destructive) {
+                                Button(role: .destructive) {
                                     Task { await viewModel.deleteRule(rule.id) }
+                                } label: {
+                                    Label(module: "Delete", systemImage: "trash")
                                 }
                                 .labelStyle(.iconOnly)
                                 .buttonStyle(.borderless)
@@ -442,8 +463,10 @@ private struct FolderProfileView: View {
                         }
                     }
 
-                    Button("Add Rule…", systemImage: "plus") {
+                    Button {
                         editor = viewModel.makeRuleEditor()
+                    } label: {
+                        Label(module: "Add Rule…", systemImage: "plus")
                     }
                     .buttonStyle(.borderless)
                 }
@@ -459,7 +482,7 @@ private struct FolderProfileView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("Done", action: dismiss)
+                Button(module: "Done", action: dismiss)
                     .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
             }
@@ -480,16 +503,16 @@ private struct ExclusionsSettingsTab: View {
 
     var body: some View {
         Form {
-            Section("Always leave alone") {
+            Section(module: "Always leave alone") {
                 Toggle(
-                    "Hidden files",
+                    module: "Hidden files",
                     isOn: Binding(
                         get: { viewModel.snapshot.exclusions.skipsHiddenFiles },
                         set: { value in Task { await viewModel.setSkipsHiddenFiles(value) } }
                     )
                 )
                 Toggle(
-                    "Aliases and symbolic links",
+                    module: "Aliases and symbolic links",
                     isOn: Binding(
                         get: { viewModel.snapshot.exclusions.skipsSymbolicLinks },
                         set: { value in Task { await viewModel.setSkipsSymbolicLinks(value) } }
@@ -497,21 +520,23 @@ private struct ExclusionsSettingsTab: View {
                 )
             }
 
-            Section("Pinned tag") {
-                TextField("Finder tag, e.g. Pinned", text: $pinnedTag)
+            Section(module: "Pinned tag") {
+                TextField(module: "Finder tag, e.g. Pinned", text: $pinnedTag)
                     .onSubmit { Task { await viewModel.setPinnedTag(pinnedTag) } }
-                Text("Files with this Finder tag are never moved.")
+                Text(module: "Files with this Finder tag are never moved.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
-            Section("Name patterns") {
+            Section(module: "Name patterns") {
                 ForEach(viewModel.snapshot.exclusions.ignoredNameGlobs, id: \.self) { pattern in
                     HStack {
                         Text(pattern)
                         Spacer()
-                        Button("Remove", systemImage: "minus.circle", role: .destructive) {
+                        Button(role: .destructive) {
                             Task { await viewModel.removeIgnoredPattern(pattern) }
+                        } label: {
+                            Label(module: "Remove", systemImage: "minus.circle")
                         }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
@@ -519,9 +544,9 @@ private struct ExclusionsSettingsTab: View {
                 }
 
                 HStack {
-                    TextField("Pattern, e.g. *.tmp", text: $newPattern)
+                    TextField(module: "Pattern, e.g. *.tmp", text: $newPattern)
                         .onSubmit(addPattern)
-                    Button("Add", action: addPattern)
+                    Button(module: "Add", action: addPattern)
                         .disabled(newPattern.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }

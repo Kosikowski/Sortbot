@@ -16,7 +16,7 @@ struct ReceiptView: View {
                 .foregroundStyle(.tint)
                 .transition(.symbolEffect(.drawOn))
 
-            Text("\(folderName) is tidy")
+            Text(module: "\(folderName) is tidy")
                 .font(.title2.weight(.semibold))
 
             Text(summary)
@@ -29,14 +29,18 @@ struct ReceiptView: View {
             }
 
             HStack(spacing: 8) {
-                Button("Undo", systemImage: "arrow.uturn.backward") {
+                Button {
                     Task { await viewModel.undo() }
+                } label: {
+                    Label(module: "Undo", systemImage: "arrow.uturn.backward")
                 }
                 .buttonStyle(.glass)
                 .keyboardShortcut("z", modifiers: .command)
 
-                Button("New Tidy", systemImage: "wand.and.sparkles") {
+                Button {
                     viewModel.startOver()
+                } label: {
+                    Label(module: "New Tidy", systemImage: "wand.and.sparkles")
                 }
                 .buttonStyle(.glassProminent)
                 .controlSize(.large)
@@ -48,10 +52,10 @@ struct ReceiptView: View {
     }
 
     private var summary: String {
-        let files = receipt.movedCount == 1 ? "1 file" : "\(receipt.movedCount) files"
-        let folders = receipt.folderCount == 1 ? "1 folder" : "\(receipt.folderCount) folders"
-        let seconds = String(format: "%.1f", receipt.duration)
-        return "\(files) sorted into \(folders) in \(seconds)s"
+        let fileText = localised("\(receipt.movedCount) files")
+        let folderText = localised("\(receipt.folderCount) folders")
+        let seconds = receipt.duration.formatted(.number.precision(.fractionLength(1)))
+        return localised("\(fileText) sorted into \(folderText) in \(seconds)s")
     }
 
     /// Failures are never buried: the count is always visible and expands to the
@@ -61,10 +65,11 @@ struct ReceiptView: View {
             Button {
                 showsFailureDetail.toggle()
             } label: {
-                Label(
-                    "Skipped: \(receipt.failures.count) files",
-                    systemImage: "exclamationmark.triangle"
-                )
+                Label {
+                    Text(module: "Skipped: \(receipt.failures.count) files")
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle")
+                }
                 .font(.callout)
             }
             .buttonStyle(.link)
@@ -72,7 +77,7 @@ struct ReceiptView: View {
             if showsFailureDetail {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(receipt.failures, id: \.operation.sourceRelativePath) { failure in
-                        Text("\(failure.operation.sourceRelativePath) — \(failure.reason)")
+                        Text(verbatim: "\(failure.operation.sourceRelativePath) — \(failure.reason)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -94,16 +99,18 @@ struct UndoneView: View {
                 .font(.system(size: 46))
                 .foregroundStyle(.secondary)
 
-            Text("Restored \(restoredCount) files")
+            Text(module: "Restored \(restoredCount) files")
                 .font(.title2.weight(.semibold))
                 .monospacedDigit()
 
-            Text("\(folderName) is back to how it was.")
+            Text(module: "\(folderName) is back to how it was.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
 
-            Button("New Tidy", systemImage: "wand.and.sparkles") {
+            Button {
                 viewModel.startOver()
+            } label: {
+                Label(module: "New Tidy", systemImage: "wand.and.sparkles")
             }
             .buttonStyle(.glassProminent)
             .controlSize(.large)
@@ -129,7 +136,7 @@ struct FailureView: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 380)
 
-            Button("Choose Another Folder") { viewModel.retryAfterFailure() }
+            Button(module: "Choose Another Folder") { viewModel.retryAfterFailure() }
                 .buttonStyle(.glass)
         }
         .padding(28)

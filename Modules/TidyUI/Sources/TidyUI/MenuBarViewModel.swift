@@ -62,8 +62,9 @@ public final class MenuBarViewModel {
         guard !ready.isEmpty else { return nil }
 
         let total = ready.reduce(0) { $0 + $1.readyCount }
+        let files = localised("\(total) files")
         return ready.count == 1
-            ? localised("\(localised("\(total) files")) ready in \(ready[0].displayName)")
+            ? localised("\(files) ready in \(ready[0].displayName)")
             : localised("\(total) files ready across \(ready.count) folders")
     }
 }

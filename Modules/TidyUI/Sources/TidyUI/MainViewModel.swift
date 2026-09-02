@@ -247,16 +247,20 @@ public final class MainViewModel {
         case let TidyError.folderRefused(reason):
             switch reason {
             case .homeRoot:
-                "TidyFolder can't tidy your home folder — choose a folder inside it, like Downloads."
+                localised(
+                    "TidyFolder can't tidy your home folder — choose a folder inside it, like Downloads."
+                )
             case .volumeRoot:
-                "TidyFolder can't tidy the root of a disk — choose a folder on it instead."
+                localised("TidyFolder can't tidy the root of a disk — choose a folder on it instead.")
             case .systemLocation, .libraryFolder:
-                "TidyFolder can't tidy system folders, which macOS needs to stay as they are."
+                localised(
+                    "TidyFolder can't tidy system folders, which macOS needs to stay as they are."
+                )
             case .insideAPackage:
-                "That item is an app or a library bundle, not a folder to tidy."
+                localised("That item is an app or a library bundle, not a folder to tidy.")
             }
         case TidyError.recordNotFound:
-            "That tidy is no longer in the history, so it can't be undone."
+            localised("That tidy is no longer in the history, so it can't be undone.")
         default:
             (error as NSError).localizedDescription
         }

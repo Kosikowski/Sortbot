@@ -27,11 +27,11 @@ public struct HistoryView: View {
         if viewModel.isLoading {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if viewModel.isEmpty {
-            ContentUnavailableView(
-                "No tidies yet",
-                systemImage: "clock.arrow.circlepath",
-                description: Text("Folders you tidy appear here, and can be undone at any time.")
-            )
+            ContentUnavailableView {
+                Label(module: "No tidies yet", systemImage: "clock.arrow.circlepath")
+            } description: {
+                Text(module: "Folders you tidy appear here, and can be undone at any time.")
+            }
         } else {
             List(viewModel.entries) { entry in
                 HistoryRow(
@@ -57,27 +57,27 @@ public struct HistoryView: View {
             Spacer()
 
             if !viewModel.isEmpty {
-                Button("Clear History…", role: .destructive) { isConfirmingClear = true }
+                Button(module: "Clear History…", role: .destructive) { isConfirmingClear = true }
                     .buttonStyle(.glass)
             }
 
-            Button("Done", action: dismiss)
+            Button(module: "Done", action: dismiss)
                 .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
         }
         .padding(14)
         .confirmationDialog(
-            "Clear the tidy history?",
+            Text(module: "Clear the tidy history?"),
             isPresented: $isConfirmingClear,
             titleVisibility: .visible
         ) {
-            Button("Clear History", role: .destructive) {
+            Button(module: "Clear History", role: .destructive) {
                 Task { await viewModel.clearHistory() }
             }
-            Button("Cancel", role: .cancel) {}
+            Button(module: "Cancel", role: .cancel) {}
         } message: {
             // The files stay put; it is only the ability to undo that goes.
-            Text("Past tidies can no longer be undone. Your files are not changed.")
+            Text(module: "Past tidies can no longer be undone. Your files are not changed.")
         }
     }
 }
@@ -106,10 +106,12 @@ private struct HistoryRow: View {
             if isUndoing {
                 ProgressView().controlSize(.small)
             } else if entry.isUndoable {
-                Button("Undo", systemImage: "arrow.uturn.backward", action: undo)
+                Button(action: undo) {
+                    Label(module: "Undo", systemImage: "arrow.uturn.backward")
+                }
                     .buttonStyle(.borderless)
             } else {
-                Text("Undone")
+                Text(module: "Undone")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -118,13 +120,13 @@ private struct HistoryRow: View {
     }
 
     private var subtitle: String {
-        let files = entry.fileCount == 1 ? "1 file" : "\(entry.fileCount) files"
+        let files = localised("\(entry.fileCount) files")
         let when = entry.performedAt.formatted(.relative(presentation: .named))
 
         return switch entry.undoState {
-        case .notUndone: "\(files) · \(when)"
-        case .partiallyUndone: "\(files) · \(when) · partly undone"
-        case .fullyUndone: "\(files) · \(when) · undone"
+        case .notUndone: localised("\(files) · \(when)")
+        case .partiallyUndone: localised("\(files) · \(when) · partly undone")
+        case .fullyUndone: localised("\(files) · \(when) · undone")
         }
     }
 }

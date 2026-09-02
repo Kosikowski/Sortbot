@@ -69,7 +69,7 @@ public final class SettingsViewModel {
         } catch {
             // Reflect what is actually true rather than leaving the switch lying.
             snapshot.loginItem = await store.snapshot().loginItem
-            warning = "Could not change the login item: \(error.localizedDescription)"
+            warning = localised("Could not change the login item: \(error.localizedDescription)")
         }
     }
 
@@ -88,14 +88,14 @@ public final class SettingsViewModel {
         let trimmed = destination.trimmingCharacters(in: .whitespacesAndNewlines)
         // An empty destination would silently move files to the folder root.
         guard !trimmed.isEmpty else {
-            warning = "A category needs a folder name."
+            warning = localised("A category needs a folder name.")
             return
         }
         // Editable here as well as in the rule editor, so it needs the same
         // guard: a folder that steps outside the tidied folder can never be
         // honoured, and the preview must not promise one.
         guard let sanitised = RelativePath.sanitisedDirectory(trimmed) else {
-            warning = "A folder name can't step outside the folder being tidied."
+            warning = localised("A folder name can't step outside the folder being tidied.")
             return
         }
         snapshot.categories[index].destinationSubpath = sanitised

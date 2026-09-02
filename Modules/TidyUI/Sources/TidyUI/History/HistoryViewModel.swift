@@ -88,17 +88,21 @@ public final class HistoryViewModel {
     }
 
     private static func describe(_ receipt: UndoReceipt) -> String {
-        let files = receipt.restoredCount == 1 ? "1 file" : "\(receipt.restoredCount) files"
+        let files = localised("\(receipt.restoredCount) files")
 
         switch receipt.state {
         case .fullyUndone:
-            return "Restored \(files)."
+            return localised("Restored \(files).")
         case .partiallyUndone:
             // Say plainly what did not come back rather than claiming success.
             let failed = receipt.failures.count
-            return "Restored \(files); \(failed) could not be put back and stayed where they are."
+            return localised(
+                "Restored \(files); \(failed) could not be put back and stayed where they are."
+            )
         case .notUndone:
-            return "Nothing could be restored — the files are no longer where they were left."
+            return localised(
+                "Nothing could be restored — the files are no longer where they were left."
+            )
         }
     }
 }

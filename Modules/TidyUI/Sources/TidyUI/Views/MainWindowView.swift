@@ -20,15 +20,17 @@ public struct MainWindowView: View {
             .navigationSubtitle(subtitle)
             .toolbar {
                 ToolbarItem {
-                    Button("History", systemImage: "clock.arrow.circlepath") {
+                    Button {
                         isShowingHistory = true
+                    } label: {
+                        Label(module: "History", systemImage: "clock.arrow.circlepath")
                     }
                 }
                 ToolbarItem {
                     // SettingsLink is the supported way in; the old
                     // showSettingsWindow: selector is private and unreliable.
                     SettingsLink {
-                        Label("Settings", systemImage: "gearshape")
+                        Label(module: "Settings", systemImage: "gearshape")
                     }
                 }
             }
@@ -54,13 +56,13 @@ public struct MainWindowView: View {
             DropView(viewModel: viewModel)
 
         case let .scanning(folderName):
-            ProgressStateView(title: "Reading \(folderName)…")
+            ProgressStateView(title: localised("Reading \(folderName)…"))
 
         case .preview:
             PreviewView(viewModel: viewModel)
 
         case let .tidying(folderName):
-            ProgressStateView(title: "Tidying \(folderName)…")
+            ProgressStateView(title: localised("Tidying \(folderName)…"))
 
         case let .done(folder, receipt):
             ReceiptView(folderName: folder.displayName, receipt: receipt, viewModel: viewModel)
@@ -76,6 +78,7 @@ public struct MainWindowView: View {
     private var title: String {
         switch viewModel.state {
         case .drop, .failure:
+            // The app's own name, which is not translated.
             "TidyFolder"
         case let .scanning(folderName), let .tidying(folderName):
             folderName
@@ -88,7 +91,7 @@ public struct MainWindowView: View {
 
     private var subtitle: String {
         guard case let .preview(_, plan, _) = viewModel.state else { return "" }
-        return plan.candidateCount == 1 ? "1 item" : "\(plan.candidateCount) items"
+        return localised("\(plan.candidateCount) items")
     }
 }
 

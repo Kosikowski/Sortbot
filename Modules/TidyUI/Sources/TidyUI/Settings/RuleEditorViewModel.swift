@@ -18,13 +18,13 @@ public struct RuleConditionDraft: Identifiable, Hashable, Sendable {
 
         public var label: String {
             switch self {
-            case .fileKind: "is a"
-            case .nameContains: "whose name contains"
-            case .fileExtension: "with extension"
-            case .olderThan: "older than"
-            case .newerThan: "newer than"
-            case .largerThan: "larger than"
-            case .hasTag: "tagged"
+            case .fileKind: localised("is a")
+            case .nameContains: localised("whose name contains")
+            case .fileExtension: localised("with extension")
+            case .olderThan: localised("older than")
+            case .newerThan: localised("newer than")
+            case .largerThan: localised("larger than")
+            case .hasTag: localised("tagged")
             }
         }
 
@@ -115,12 +115,26 @@ public enum RuleFileKind: String, CaseIterable, Sendable, Identifiable {
 
     public var label: String {
         switch self {
-        case .image: "image"
-        case .movie: "video"
-        case .audio: "audio file"
-        case .pdf: "PDF"
-        case .text: "text file"
-        case .archive: "archive"
+        case .image: localised("image")
+        case .movie: localised("video")
+        case .audio: localised("audio file")
+        case .pdf: localised("PDF")
+        case .text: localised("text file")
+        case .archive: localised("archive")
+        }
+    }
+
+    /// Written out rather than made by adding an "s". Polish does not pluralise
+    /// that way — "obraz" becomes "obrazy" — so a sentence built from label + "s"
+    /// is readable only in English.
+    public var pluralLabel: String {
+        switch self {
+        case .image: localised("images")
+        case .movie: localised("videos")
+        case .audio: localised("audio files")
+        case .pdf: localised("PDFs")
+        case .text: localised("text files")
+        case .archive: localised("archives")
         }
     }
 
@@ -211,14 +225,18 @@ public final class RuleEditorViewModel: Identifiable {
         } catch RuleSuggestionError.unavailable(let availability) {
             suggestionMessage = availability.explanation
         } catch {
-            suggestionMessage = "That didn't come through. Try naming what to move and where."
+            suggestionMessage = localised(
+                "That didn't come through. Try naming what to move and where."
+            )
         }
     }
 
     func apply(_ suggestion: RuleSuggestion) {
         let drafts = suggestion.conditionDrafts
         guard !drafts.isEmpty else {
-            suggestionMessage = "That didn't come through. Try naming what to move and where."
+            suggestionMessage = localised(
+                "That didn't come through. Try naming what to move and where."
+            )
             return
         }
 
@@ -237,18 +255,21 @@ public final class RuleEditorViewModel: Identifiable {
     /// Says plainly how far the rule reaches, so a folder-only rule is never
     /// mistaken for a global one.
     public var scopeDescription: String {
-        guard let folderName else { return "Applies to every folder you tidy." }
-        return "Applies to \(folderName) only."
+        guard let folderName else { return localised("Applies to every folder you tidy.") }
+        return localised("Applies to \(folderName) only.")
     }
 
     /// The sentence as it currently reads, so the user sees the rule they are
     /// building rather than a form they must imagine the effect of.
     public var sentence: String {
         let clauses = conditions.compactMap(Self.describe)
-        let subject = clauses.isEmpty ? "files" : clauses.joined(separator: ", and ")
+        let subject = clauses.isEmpty
+            ? localised("files")
+            : clauses.joined(separator: localised(", and "))
         let target = destination.trimmingCharacters(in: .whitespacesAndNewlines)
-        let move = "Move \(subject) to \(target.isEmpty ? "…" : target)"
-        return renameStyle.isRenaming ? "\(move), renaming them \(Self.describe(renameStyle))" : move
+        let move = localised("Move \(subject) to \(target.isEmpty ? "…" : target)")
+        guard renameStyle.isRenaming else { return move }
+        return localised("\(move), renaming them \(Self.describe(renameStyle))")
     }
 
     public var canSave: Bool {
@@ -276,16 +297,18 @@ public final class RuleEditorViewModel: Identifiable {
         let destination = destination.trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard !destination.isEmpty else {
-            validationMessage = "Choose a folder to move matching files into."
+            validationMessage = localised("Choose a folder to move matching files into.")
             return false
         }
         guard !usable.isEmpty else {
-            validationMessage = "Add at least one condition, so the rule cannot match everything."
+            validationMessage = localised(
+                "Add at least one condition, so the rule cannot match everything."
+            )
             return false
         }
 
         guard let destination = Self.sanitisedDestination(destination) else {
-            validationMessage = "A folder name can't step outside the folder being tidied."
+            validationMessage = localised("A folder name can't step outside the folder being tidied.")
             return false
         }
 
@@ -322,9 +345,9 @@ public final class RuleEditorViewModel: Identifiable {
 
     static func describe(_ style: RenameStyle) -> String {
         switch style {
-        case .keepOriginal: "as they are"
-        case .datePrefix: "with the date in front"
-        case .sortableDate: "date first, tidied up"
+        case .keepOriginal: localised("as they are")
+        case .datePrefix: localised("with the date in front")
+        case .sortableDate: localised("date first, tidied up")
         }
     }
 
@@ -336,24 +359,36 @@ public final class RuleEditorViewModel: Identifiable {
         .sortableDate(field: .created)
     ]
 
+    /// The date a rule reads, in words. The enum's raw value is an identifier,
+    /// not English, and putting it on screen leaks it into every language.
+    static func describe(_ field: DateField) -> String {
+        switch field {
+        case .created: localised("created")
+        case .modified: localised("modified")
+        case .added: localised("added")
+        }
+    }
+
     private static func describe(_ draft: RuleConditionDraft) -> String? {
         guard draft.makeCondition() != nil else { return nil }
 
         switch draft.kind {
         case .fileKind:
-            return "\(draft.fileKind.label)s"
+            return draft.fileKind.pluralLabel
         case .nameContains:
-            return "files whose name contains “\(draft.text)”"
+            return localised("files whose name contains “\(draft.text)”")
         case .fileExtension:
-            return "files with extension \(draft.text)"
+            return localised("files with extension \(draft.text)")
         case .olderThan:
-            return "files \(draft.dateField.rawValue) more than \(draft.number) days ago"
+            return localised(
+                "files \(describe(draft.dateField)) more than \(draft.number) days ago"
+            )
         case .newerThan:
-            return "files \(draft.dateField.rawValue) in the last \(draft.number) days"
+            return localised("files \(describe(draft.dateField)) in the last \(draft.number) days")
         case .largerThan:
-            return "files larger than \(draft.number) MB"
+            return localised("files larger than \(draft.number) MB")
         case .hasTag:
-            return "files tagged “\(draft.text)”"
+            return localised("files tagged “\(draft.text)”")
         }
     }
 }
