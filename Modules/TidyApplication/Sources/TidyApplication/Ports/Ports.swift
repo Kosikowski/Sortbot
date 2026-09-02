@@ -148,15 +148,133 @@ public struct FolderChange: Hashable, Sendable {
     }
 }
 
+/// A way in which a watch stops being a reliable account of a folder.
+///
+/// Watching is a promise that the app will notice what arrives. These are the
+/// conditions under which that promise quietly stops being kept, which is worse
+/// than not watching at all: the folder looks calm because nobody is looking.
+public enum FolderWatchDisruption: String, Hashable, Sendable, CaseIterable {
+    /// Events were dropped or coalesced away, so what happened in the folder is
+    /// no longer described by what arrived. A full re-read recovers.
+    case eventsDropped
+    /// The watched folder itself was renamed, moved or deleted. The watch keeps
+    /// running and keeps reporting nothing; only a fresh watch recovers.
+    case rootChanged
+    /// The volume holding the folder went away.
+    case volumeUnmounted
+
+    /// Whether recovering needs the watch rebuilding rather than merely a
+    /// re-read: the stream is still alive but pointed at a folder that is no
+    /// longer where it was.
+    public var needsFreshWatch: Bool { self != .eventsDropped }
+}
+
+/// One report from a watched folder.
+///
+/// Deliberately says nothing about *what* changed — the app re-reads the folder,
+/// which is the only account that cannot drift from what is on disk — but it
+/// does say when the watch itself can no longer be trusted.
+public struct FolderWatchEvent: Hashable, Sendable {
+    public let change: FolderChange
+    /// Empty for an ordinary change.
+    public let disruptions: Set<FolderWatchDisruption>
+
+    /// True when the watch can no longer account for the folder. A re-read
+    /// answers `eventsDropped`; the other two need the watch rebuilding.
+    public var isWatchCompromised: Bool { !disruptions.isEmpty }
+
+    /// True when re-reading the folder is not enough and the watch itself has
+    /// to be torn down and re-established.
+    public var needsFreshWatch: Bool { disruptions.contains { $0.needsFreshWatch } }
+
+    public init(change: FolderChange, disruptions: Set<FolderWatchDisruption> = []) {
+        self.change = change
+        self.disruptions = disruptions
+    }
+}
+
+/// Watches a folder and says when it has stopped being able to account for it.
+///
+/// The disruptions are part of the contract rather than an extra an
+/// implementation may offer: a watcher that goes quiet because the folder was
+/// renamed, and cannot say so, is indistinguishable from a folder where nothing
+/// happens — which is the one failure watching exists to prevent.
 public protocol FolderChangeObserving: Sendable {
     /// Watches a folder until the returned stream is cancelled.
-    func changes(forPath path: String) -> AsyncStream<FolderChange>
+    func events(forPath path: String) -> AsyncStream<FolderWatchEvent>
+}
+
+/// One move a tidy is about to attempt, in paths relative to the two roots.
+///
+/// Deliberately smaller than `TidyRecordEntry`: an intent is written before
+/// anything moves, so the strategy the mover ends up using is not yet known and
+/// claiming one would be a guess written down as fact.
+public struct PlannedMove: Hashable, Sendable, Codable {
+    public let sourceRelativePath: String
+    public let destinationRelativePath: String
+
+    public init(sourceRelativePath: String, destinationRelativePath: String) {
+        self.sourceRelativePath = sourceRelativePath
+        self.destinationRelativePath = destinationRelativePath
+    }
+}
+
+/// A tidy that is about to happen, written down before a single file moves.
+///
+/// The journal is what makes a tidy undoable, and it used to be written only
+/// afterwards: a crash, a force quit or a power cut between the first move and
+/// that write left files somewhere new with nothing on record saying so. An
+/// intent closes that window — worst case the next launch finds an intent that
+/// was never finalised, which is a tidy that may have half happened, and saying
+/// so is the honest answer.
+///
+/// Its `id` is the id of the `TidyRecord` that finalises it, so the two are the
+/// same tidy seen before and after.
+public struct TidyIntent: Hashable, Sendable, Codable, Identifiable {
+    public let id: UUID
+    public let startedAt: Date
+    public let sourceFolderID: FolderID
+    public let destinationFolderID: FolderID
+    public let sourceFolderName: String
+    /// Everything the tidy set out to move. Some, all or none of it may have
+    /// happened by the time an unfinalised intent is read back.
+    public let plannedMoves: [PlannedMove]
+    public let appVersion: String
+
+    public init(
+        id: UUID = UUID(),
+        startedAt: Date,
+        sourceFolderID: FolderID,
+        destinationFolderID: FolderID,
+        sourceFolderName: String,
+        plannedMoves: [PlannedMove],
+        appVersion: String
+    ) {
+        self.id = id
+        self.startedAt = startedAt
+        self.sourceFolderID = sourceFolderID
+        self.destinationFolderID = destinationFolderID
+        self.sourceFolderName = sourceFolderName
+        self.plannedMoves = plannedMoves
+        self.appVersion = appVersion
+    }
 }
 
 public protocol JournalStoring: Sendable {
     func allRecords() async throws -> [TidyRecord]
+    /// Intents whose tidy never wrote its record: the app stopped between the
+    /// first move and the last. Read at launch so the history can admit a tidy
+    /// that may have half happened rather than showing nothing at all.
+    func unfinalisedIntents() async throws -> [TidyIntent]
+    /// Writes down what a tidy is about to attempt. Must reach the disk before
+    /// the caller moves anything, or the window this exists to close stays open.
+    func beginIntent(_ intent: TidyIntent) async throws
+    /// Records what a tidy actually did, retiring the intent that carries the
+    /// same id. A record with no matching intent is still stored: the intent may
+    /// have been cleared with the history while the tidy was in flight.
     func append(_ record: TidyRecord) async throws
     func replace(_ record: TidyRecord) async throws
+    /// Clears the history, unfinalised intents included.
     func deleteAll() async throws
 }
 
@@ -188,4 +306,21 @@ public protocol FolderAccessing: Sendable {
         to folders: [FolderReference],
         perform: sending ([FolderID: URL]) async throws -> T
     ) async throws -> T
+}
+
+/// Reports work that must not be interrupted, so the app can hold off quitting
+/// until what is on disk matches what has been written down.
+///
+/// A port rather than the coordinator itself: the app delegate's only business
+/// with a tidy is whether one is happening, and it has no reason to be able to
+/// start another.
+public protocol UninterruptibleWorkReporting: Sendable {
+    /// True while a tidy or undo is somewhere between being asked for and
+    /// having its outcome recorded.
+    var isWorkInFlight: Bool { get async }
+    /// Returns once nothing is in that window.
+    ///
+    /// Only waits on work that had already been asked for: a caller that has
+    /// stopped the app taking new work will not be kept waiting by any.
+    func waitUntilWorkCompletes() async
 }

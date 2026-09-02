@@ -58,6 +58,13 @@ public enum FolderAccessFailure: Error, Equatable, Sendable {
 public enum TidyError: Error, Equatable, Sendable {
     case folderRefused(ProtectedLocationReason)
     case recordNotFound(UUID)
+    /// Undo needs a live reference to every folder the record names and was not
+    /// given one for this folder.
+    ///
+    /// Refused rather than approximated: a tidy that filed files into a second
+    /// folder is restored by reading *that* folder, and undoing it against the
+    /// source root alone would look for every file in the one place it is not.
+    case undoFolderUnavailable(FolderID)
 }
 
 /// Orchestrates the one flow the app exists for: scan, plan, execute, journal —
@@ -82,7 +89,22 @@ public actor TidyCoordinator {
     /// every `await`, letting a second call in. Without an explicit gate two
     /// tidies of one folder interleave their moves.
     private var busyFolders: Set<FolderID> = []
-    private var waiters: [FolderID: [CheckedContinuation<Void, Never>]] = [:]
+    private var waiters: [FolderID: [Waiter]] = [:]
+
+    /// One caller queued behind a folder, identified so cancellation can find
+    /// and retire exactly that caller's turn.
+    private struct Waiter {
+        let ticket: UUID
+        let continuation: CheckedContinuation<Void, any Error>
+    }
+
+    /// Tidies and undos asked for and not yet finished.
+    ///
+    /// Counted because these are the operations that move files: quitting
+    /// between a move and the write that records it is what leaves a folder
+    /// rearranged with nothing saying how to put it back.
+    private var operationsInFlight = 0
+    private var idleWaiters: [CheckedContinuation<Void, Never>] = []
 
     public init(
         scanner: any FolderScanning,
@@ -110,9 +132,18 @@ public actor TidyCoordinator {
     ///
     /// Acquired in a stable order so two operations that share a folder can
     /// never deadlock waiting on each other.
-    private func beginExclusive(_ ids: [FolderID]) async {
-        for id in Self.acquisitionOrder(ids) {
-            await beginExclusive(id)
+    private func beginExclusive(_ ids: [FolderID]) async throws {
+        var acquired: [FolderID] = []
+        do {
+            for id in Self.acquisitionOrder(ids) {
+                try await beginExclusive(id)
+                acquired.append(id)
+            }
+        } catch {
+            // A caller cancelled partway through must not walk away holding the
+            // folders it did get: nothing could ever touch them again.
+            for id in acquired.reversed() { endExclusive(id) }
+            throw error
         }
     }
 
@@ -126,21 +157,84 @@ public actor TidyCoordinator {
         Array(Set(ids)).sorted { $0.rawValue.uuidString < $1.rawValue.uuidString }
     }
 
-    private func beginExclusive(_ id: FolderID) async {
+    /// Waits for the folder to be free, then claims it.
+    ///
+    /// Throws `CancellationError` instead of claiming it when the caller has
+    /// been cancelled: a queued preview or tidy nobody is waiting for any more
+    /// should stop, not run late against a folder the user has moved on from.
+    private func beginExclusive(_ id: FolderID) async throws {
+        var holdsTurn = false
         while busyFolders.contains(id) {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                waiters[id, default: []].append(continuation)
-            }
+            // Throws only when cancelled while queued, and the cancellation
+            // path takes this caller out of the queue itself — so no turn is
+            // owed to anyone here.
+            try await waitForTurn(id)
+            holdsTurn = true
+        }
+
+        if Task.isCancelled {
+            // A turn handed over and then dropped is a turn nobody gets: the
+            // callers behind this one are only ever woken by whoever holds it.
+            if holdsTurn { resumeNextWaiter(for: id) }
+            throw CancellationError()
         }
         busyFolders.insert(id)
     }
 
+    /// Sleeps until whoever holds the folder hands it on, or this caller is
+    /// cancelled.
+    private func waitForTurn(_ id: FolderID) async throws {
+        let ticket = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                waiters[id, default: []].append(Waiter(ticket: ticket, continuation: continuation))
+            }
+        } onCancel: {
+            // Unstructured on purpose: it must reach the actor even though the
+            // task it belongs to is already cancelled. It cannot overtake the
+            // append above, which runs to completion on this actor before the
+            // first suspension.
+            Task { await self.abandonTurn(ticket: ticket, for: id) }
+        }
+    }
+
+    private func abandonTurn(ticket: UUID, for id: FolderID) {
+        guard var queue = waiters[id],
+              let index = queue.firstIndex(where: { $0.ticket == ticket }) else { return }
+        let waiter = queue.remove(at: index)
+        waiters[id] = queue.isEmpty ? nil : queue
+        waiter.continuation.resume(throwing: CancellationError())
+    }
+
     private func endExclusive(_ id: FolderID) {
         busyFolders.remove(id)
+        resumeNextWaiter(for: id)
+    }
+
+    /// Hands the folder to whoever has been waiting longest. They re-check that
+    /// it is still free: a caller arriving fresh can take it in between, which
+    /// is why waiting is a loop rather than a single sleep.
+    private func resumeNextWaiter(for id: FolderID) {
         guard var queue = waiters[id], !queue.isEmpty else { return }
         let next = queue.removeFirst()
         waiters[id] = queue.isEmpty ? nil : queue
-        next.resume()
+        next.continuation.resume()
+    }
+
+    // MARK: Work in flight
+
+    /// Brackets an operation that moves files, so the app can be told whether
+    /// anything is mid-flight before it lets the process go away.
+    private func beginOperation() {
+        operationsInFlight += 1
+    }
+
+    private func endOperation() {
+        operationsInFlight -= 1
+        guard operationsInFlight == 0, !idleWaiters.isEmpty else { return }
+        let waiting = idleWaiters
+        idleWaiters = []
+        for waiter in waiting { waiter.resume() }
     }
 
     // MARK: Preview
@@ -156,7 +250,7 @@ public actor TidyCoordinator {
         let destination = destination ?? folder
         // Both folders, because a shared destination must not be written by two
         // operations at once.
-        await beginExclusive([folder.id, destination.id])
+        try await beginExclusive([folder.id, destination.id])
         defer { endExclusive([folder.id, destination.id]) }
 
         return try await withResolvedRoots(source: folder, destination: destination) { roots in
@@ -241,14 +335,22 @@ public actor TidyCoordinator {
         options: TidyOptions = .standard
     ) async throws -> TidyReceipt {
         let destination = destination ?? folder
-        await beginExclusive([folder.id, destination.id])
+        beginOperation()
+        defer { endOperation() }
+
+        try await beginExclusive([folder.id, destination.id])
         defer { endExclusive([folder.id, destination.id]) }
 
         let startedAt = now()
         let plannedOperations = plan.operations()
+        // Settled before anything moves so the intent written down first and the
+        // record written down afterwards are the same tidy seen twice.
+        let recordID = UUID()
 
         let mover = self.mover
         let materializer = self.materializer
+        let journal = self.journal
+        let appVersion = self.appVersion
 
         let outcome = try await withResolvedRoots(source: folder, destination: destination) { roots in
             let prepared = await Self.operationsAfterMaterializing(
@@ -258,6 +360,33 @@ public actor TidyCoordinator {
                 options: options,
                 materializer: materializer
             )
+
+            // Write-ahead: what this tidy is about to attempt goes on disk
+            // before the first file moves. Without it a crash, a force quit or a
+            // flat battery in the middle leaves a folder rearranged and nothing
+            // at all saying so.
+            //
+            // Thrown rather than absorbed, unlike a failed record: nothing has
+            // moved yet, so refusing costs the user only the tidy, whereas going
+            // on knowing it cannot be written down manufactures the very state
+            // this exists to prevent.
+            try await journal.beginIntent(
+                TidyIntent(
+                    id: recordID,
+                    startedAt: startedAt,
+                    sourceFolderID: folder.id,
+                    destinationFolderID: destination.id,
+                    sourceFolderName: folder.displayName,
+                    plannedMoves: prepared.operations.map {
+                        PlannedMove(
+                            sourceRelativePath: $0.sourceRelativePath,
+                            destinationRelativePath: $0.destinationRelativePath
+                        )
+                    },
+                    appVersion: appVersion
+                )
+            )
+
             var outcome = try await mover.perform(
                 MoveRequest(
                     operations: prepared.operations,
@@ -293,6 +422,7 @@ public actor TidyCoordinator {
         }
 
         let record = TidyRecord(
+            id: recordID,
             performedAt: startedAt,
             sourceFolderID: folder.id,
             destinationFolderID: destination.id,
@@ -310,7 +440,8 @@ public actor TidyCoordinator {
 
         // The files have already moved. A failure to write the journal must not
         // be reported as a failed tidy — it is reported as a tidy that cannot be
-        // undone, which is the truth.
+        // undone, which is the truth. The intent written before the moves stays
+        // unfinalised, which is how the next launch learns this happened.
         var isRecorded = true
         do {
             try await journal.append(record)
@@ -409,31 +540,76 @@ public actor TidyCoordinator {
         try await journal.allRecords().sorted { $0.performedAt > $1.performedAt }
     }
 
-    public func undo(recordID: UUID, folder: FolderReference) async throws -> UndoReceipt {
-        await beginExclusive([folder.id])
-        defer { endExclusive([folder.id]) }
+    /// Tidies that were written down as about to happen and never finished.
+    ///
+    /// Each one is a tidy the app was in the middle of when it stopped, so the
+    /// files it names may be where they started, where they were headed, or
+    /// some of each. Read at launch so the history can say so.
+    public func unfinishedTidies() async throws -> [TidyIntent] {
+        try await journal.unfinalisedIntents().sorted { $0.startedAt > $1.startedAt }
+    }
 
+    /// Puts a tidy back.
+    ///
+    /// `destination` is the folder the tidy filed into, when that was a
+    /// different folder from the one it read. It is required in that case and
+    /// ignored otherwise: the record's own ids decide which live reference is
+    /// which, so handing them over in the wrong order cannot silently restore
+    /// files into the wrong folder.
+    public func undo(
+        recordID: UUID,
+        folder: FolderReference,
+        destination: FolderReference? = nil
+    ) async throws -> UndoReceipt {
+        beginOperation()
+        defer { endOperation() }
+
+        // Read before locking, because which folders have to be held is written
+        // in the record: a tidy that filed into a second folder is undone by
+        // reading that folder, and both must be still while it happens.
+        guard let recorded = try await journal.allRecords().first(where: { $0.id == recordID }) else {
+            throw TidyError.recordNotFound(recordID)
+        }
+        let folders = try Self.foldersForUndo(
+            of: recorded,
+            offered: [folder, destination].compactMap { $0 }
+        )
+
+        try await beginExclusive([folders.source.id, folders.destination.id])
+        defer { endExclusive([folders.source.id, folders.destination.id]) }
+
+        // Re-read inside the lock. The copy above only said which folders to
+        // hold; an undo that finished while this one queued has moved it on,
+        // and restoring from the stale copy would try to put back files that
+        // are already back.
         guard var record = try await journal.allRecords().first(where: { $0.id == recordID }) else {
             throw TidyError.recordNotFound(recordID)
         }
 
         let directoriesToRemove = record.directoriesToRemoveOnUndo
+        let operations = record.undoOperations()
         let mover = self.mover
-        let outcome = try await access.withAccess(to: [folder]) { urls in
-            guard let root = urls[folder.id] else {
-                throw FolderAccessFailure.unresolved(folder.id)
-            }
+        let outcome = try await withResolvedRoots(
+            source: folders.source,
+            destination: folders.destination
+        ) { roots in
+            // An undo runs the tidy backwards: it reads the folder the files
+            // were filed into and writes back to the one they came from. With
+            // one root for both, every restore of a cross-folder tidy looked in
+            // the one place the files were not.
             let outcome = try await mover.perform(
                 MoveRequest(
-                    operations: record.undoOperations(),
-                    sourceRoot: root,
-                    destinationRoot: root
+                    operations: operations,
+                    sourceRoot: roots.destination,
+                    destinationRoot: roots.source
                 )
             )
             // Inside the grant: outside it the directory cannot even be read, so
             // every folder the tidy created would silently survive the undo.
+            // They were created under the destination root, which is where they
+            // are looked for.
             if outcome.failures.isEmpty, !directoriesToRemove.isEmpty {
-                await mover.removeEmptyDirectories(directoriesToRemove, under: root)
+                await mover.removeEmptyDirectories(directoriesToRemove, under: roots.destination)
             }
             return outcome
         }
@@ -453,8 +629,45 @@ public actor TidyCoordinator {
         )
     }
 
+    /// Matches the live folder references an undo was given to the ones its
+    /// record names, by identity rather than by the order they arrived.
+    ///
+    /// A record whose two ids are the same is a tidy that stayed inside one
+    /// folder — which is every record written before a tidy could target a
+    /// second one — and needs only that folder.
+    private static func foldersForUndo(
+        of record: TidyRecord,
+        offered: [FolderReference]
+    ) throws -> (source: FolderReference, destination: FolderReference) {
+        guard let source = offered.first(where: { $0.id == record.sourceFolderID }) else {
+            throw TidyError.undoFolderUnavailable(record.sourceFolderID)
+        }
+        guard record.destinationFolderID != record.sourceFolderID else {
+            return (source, source)
+        }
+        guard let destination = offered.first(where: {
+            $0.id == record.destinationFolderID
+        }) else {
+            throw TidyError.undoFolderUnavailable(record.destinationFolderID)
+        }
+        return (source, destination)
+    }
+
     public func clearHistory() async throws {
         try await journal.deleteAll()
+    }
+}
+
+extension TidyCoordinator: UninterruptibleWorkReporting {
+    public var isWorkInFlight: Bool {
+        operationsInFlight > 0
+    }
+
+    public func waitUntilWorkCompletes() async {
+        guard operationsInFlight > 0 else { return }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            idleWaiters.append(continuation)
+        }
     }
 }
 

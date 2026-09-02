@@ -295,6 +295,31 @@ public enum ScanError: Error, Equatable, Sendable {
     case unreadableEntries([UnreadableEntry])
 }
 
+/// `LocalizedError` rather than `CustomStringConvertible` because this error
+/// escapes the module: the UI's last resort is `localizedDescription`, which
+/// honours only this conformance — a description would never be read.
+extension ScanError: LocalizedError {
+    /// How many unreadable places are named before the rest become an ellipsis.
+    private static let namedEntryLimit = 5
+
+    public var errorDescription: String? {
+        switch self {
+        case let .unreadableFolder(url):
+            localised("The folder \(url.lastPathComponent) could not be read")
+        case let .unreadableEntries(entries):
+            localised("Some of the folder could not be read: \(Self.listing(entries))")
+        }
+    }
+
+    private static func listing(_ entries: [UnreadableEntry]) -> String {
+        var names = entries.prefix(namedEntryLimit).map(\.url.lastPathComponent)
+        if entries.count > namedEntryLimit {
+            names.append("…")
+        }
+        return names.joined(separator: ", ")
+    }
+}
+
 /// Gathers what a scan could not read.
 ///
 /// A reference type because the enumerator reports its failures through a

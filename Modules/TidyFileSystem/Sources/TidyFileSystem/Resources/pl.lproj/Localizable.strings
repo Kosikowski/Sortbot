@@ -1,4 +1,6 @@
 "%@ could not be replaced, and the file that was there is now named %@" = "Nie udało się zastąpić pliku %@, a plik, który tam był, nazywa się teraz %@";
 "A file already exists at %@" = "Plik już istnieje: %@";
 "An incomplete copy of %@ was left at the destination and could not be removed" = "Niekompletna kopia pliku %@ została w folderze docelowym i nie udało się jej usunąć";
+"Some of the folder could not be read: %@" = "Części folderu nie udało się odczytać: %@";
 "The copy of %@ could not be verified, so nothing was deleted" = "Nie udało się zweryfikować kopii pliku %@, więc nic nie zostało usunięte";
+"The folder %@ could not be read" = "Nie udało się odczytać folderu %@";

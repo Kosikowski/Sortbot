@@ -7,10 +7,10 @@ import TidyDomain
 /// file system.
 private final class ObserverStub: FolderChangeObserving, @unchecked Sendable {
     private let lock = NSLock()
-    private var continuations: [String: AsyncStream<FolderChange>.Continuation] = [:]
+    private var continuations: [String: AsyncStream<FolderWatchEvent>.Continuation] = [:]
     private(set) var watchedPaths: [String] = []
 
-    func changes(forPath path: String) -> AsyncStream<FolderChange> {
+    func events(forPath path: String) -> AsyncStream<FolderWatchEvent> {
         AsyncStream { continuation in
             lock.withLock {
                 watchedPaths.append(path)
@@ -23,9 +23,17 @@ private final class ObserverStub: FolderChangeObserving, @unchecked Sendable {
         lock.withLock { continuations.count }
     }
 
-    func emitChange(at path: String) {
+    func emitChange(
+        at path: String,
+        disruptions: Set<FolderWatchDisruption> = []
+    ) {
         let continuation = lock.withLock { continuations[path] }
-        continuation?.yield(FolderChange(watchedPath: path, observedAt: Date()))
+        continuation?.yield(
+            FolderWatchEvent(
+                change: FolderChange(watchedPath: path, observedAt: Date()),
+                disruptions: disruptions
+            )
+        )
     }
 
     func finish(path: String) {
@@ -34,12 +42,15 @@ private final class ObserverStub: FolderChangeObserving, @unchecked Sendable {
     }
 }
 
-private func makeCoordinator(scanner: ScannerStub) -> TidyCoordinator {
+private func makeCoordinator(
+    scanner: ScannerStub,
+    access: any FolderAccessing = AccessSpy()
+) -> TidyCoordinator {
     TidyCoordinator(
         scanner: scanner,
         mover: MoverSpy(),
         journal: JournalSpy(),
-        access: AccessSpy(),
+        access: access,
         protectedLocations: ProtectedLocationPolicy(homeDirectoryPath: "/Users/tester"),
         appVersion: "1.0",
         now: { TestFixture.now }
@@ -48,9 +59,48 @@ private func makeCoordinator(scanner: ScannerStub) -> TidyCoordinator {
 
 private func watched(
     _ folder: FolderReference,
-    policy: WatchPolicy = WatchPolicy(isEnabled: true, gracePeriodSeconds: 3_600)
+    policy: WatchPolicy = WatchPolicy(isEnabled: true, gracePeriodSeconds: 3_600),
+    rules: RuleSet = RuleSet(),
+    options: TidyOptions = .standard
 ) -> WatchedFolder {
-    WatchedFolder(folder: folder, policy: policy, rules: RuleSet())
+    WatchedFolder(folder: folder, policy: policy, rules: rules, options: options)
+}
+
+/// A rule set with exactly one rule, so a test can tell which one a refresh used
+/// by where it says images belong.
+private func rules(filingImagesInto subpath: String) -> RuleSet {
+    RuleSet(
+        custom: [
+            TidyRule(
+                id: RuleID("test.images"),
+                name: "Images",
+                destinationSubpath: subpath,
+                condition: .conformsToType("public.image")
+            )
+        ],
+        builtIn: []
+    )
+}
+
+/// Refuses every folder, standing in for a grant that no longer resolves.
+private struct LostAccessStub: FolderAccessing {
+    let folderID: FolderID
+
+    func withAccess<T: Sendable>(
+        to folders: [FolderReference],
+        perform: sending ([FolderID: URL]) async throws -> T
+    ) async throws -> T {
+        throw FolderAccessError.accessLost(folderID)
+    }
+}
+
+/// Collects the folders reported as unreachable.
+private actor AccessLossRecorder {
+    private(set) var folderIDs: [FolderID] = []
+
+    func record(_ id: FolderID) {
+        folderIDs.append(id)
+    }
 }
 
 private func file(_ name: String, addedHoursAgo hours: Double) -> FileCandidate {
@@ -60,20 +110,6 @@ private func file(_ name: String, addedHoursAgo hours: Double) -> FileCandidate 
         createdAt: TestFixture.now.addingTimeInterval(-hours * 3_600),
         addedAt: TestFixture.now.addingTimeInterval(-hours * 3_600)
     )
-}
-
-/// Polls the service rather than sleeping a fixed time, so the tests stay quick
-/// and do not depend on a scheduler being prompt.
-private func eventually(
-    timeout: Duration = .seconds(3),
-    _ condition: @Sendable () async -> Bool
-) async -> Bool {
-    let deadline = ContinuousClock.now.advanced(by: timeout)
-    while ContinuousClock.now < deadline {
-        if await condition() { return true }
-        try? await Task.sleep(for: .milliseconds(10))
-    }
-    return await condition()
 }
 
 @Suite("FolderWatchService")
@@ -87,6 +123,7 @@ struct FolderWatchServiceTests {
         let service = FolderWatchService(
             observer: ObserverStub(),
             coordinator: makeCoordinator(scanner: scanner),
+            access: AccessSpy(),
             now: { TestFixture.now }
         )
         let folder = TestFixture.folder()
@@ -115,6 +152,7 @@ struct FolderWatchServiceTests {
         let service = FolderWatchService(
             observer: ObserverStub(),
             coordinator: coordinator,
+            access: AccessSpy(),
             now: { TestFixture.now }
         )
 
@@ -130,6 +168,7 @@ struct FolderWatchServiceTests {
         let service = FolderWatchService(
             observer: observer,
             coordinator: makeCoordinator(scanner: scanner),
+            access: AccessSpy(),
             now: { TestFixture.now }
         )
         let folder = TestFixture.folder()
@@ -147,6 +186,7 @@ struct FolderWatchServiceTests {
         let service = FolderWatchService(
             observer: observer,
             coordinator: makeCoordinator(scanner: ScannerStub()),
+            access: AccessSpy(),
             now: { TestFixture.now }
         )
         let folder = TestFixture.folder()
@@ -164,6 +204,7 @@ struct FolderWatchServiceTests {
         let service = FolderWatchService(
             observer: observer,
             coordinator: makeCoordinator(scanner: scanner),
+            access: AccessSpy(),
             now: { TestFixture.now }
         )
         let folder = TestFixture.folder()
@@ -182,6 +223,7 @@ struct FolderWatchServiceTests {
         let service = FolderWatchService(
             observer: observer,
             coordinator: makeCoordinator(scanner: ScannerStub()),
+            access: AccessSpy(),
             now: { TestFixture.now }
         )
         let folder = TestFixture.folder()
@@ -201,6 +243,7 @@ struct FolderWatchServiceTests {
         let service = FolderWatchService(
             observer: ObserverStub(),
             coordinator: makeCoordinator(scanner: scanner),
+            access: AccessSpy(),
             now: { TestFixture.now }
         )
         let folder = TestFixture.folder()
@@ -217,6 +260,7 @@ struct FolderWatchServiceTests {
         let service = FolderWatchService(
             observer: ObserverStub(),
             coordinator: makeCoordinator(scanner: scanner),
+            access: AccessSpy(),
             now: { TestFixture.now }
         )
         await service.setWatchedFolders([watched(TestFixture.folder())])
@@ -234,6 +278,7 @@ struct FolderWatchServiceTests {
         let service = FolderWatchService(
             observer: ObserverStub(),
             coordinator: makeCoordinator(scanner: scanner),
+            access: AccessSpy(),
             now: { TestFixture.now }
         )
         await service.setWatchedFolders([watched(TestFixture.folder())])
@@ -248,6 +293,7 @@ struct FolderWatchServiceTests {
         let service = FolderWatchService(
             observer: ObserverStub(),
             coordinator: makeCoordinator(scanner: ScannerStub()),
+            access: AccessSpy(),
             now: { TestFixture.now }
         )
         // The home folder is refused by the protected-location guard, so the
@@ -300,6 +346,7 @@ struct WatchRescueTests {
         let service = FolderWatchService(
             observer: ObserverStub(),
             coordinator: coordinator,
+            access: AccessSpy(),
             now: { TestFixture.now },
             onFilesRescued: { id, paths in await reported.record(id, paths) }
         )
@@ -333,6 +380,7 @@ struct WatchRescueTests {
         let service = FolderWatchService(
             observer: ObserverStub(),
             coordinator: coordinator,
+            access: AccessSpy(),
             now: { TestFixture.now },
             onFilesRescued: { id, paths in await reported.record(id, paths) }
         )
@@ -349,6 +397,7 @@ struct WatchRescueTests {
         let service = FolderWatchService(
             observer: ObserverStub(),
             coordinator: makeCoordinator(scanner: scanner),
+            access: AccessSpy(),
             now: { TestFixture.now },
             onFilesRescued: { id, paths in await reported.record(id, paths) }
         )
@@ -366,5 +415,275 @@ private actor RescueRecorder {
     func record(_ id: FolderID, _ newPaths: Set<String>) {
         folderIDs.append(id)
         paths.formUnion(newPaths)
+    }
+}
+
+@Suite("FolderWatchService — keeping up with settings")
+struct WatchConfigurationTests {
+    @Test("A refresh triggered by the folder uses the rules the user has now")
+    func eventDrivenRefreshUsesTheCurrentRules() async {
+        let scanner = ScannerStub(candidates: [file("old.png", addedHoursAgo: 5)])
+        let observer = ObserverStub()
+        let service = FolderWatchService(
+            observer: observer,
+            coordinator: makeCoordinator(scanner: scanner),
+            access: AccessSpy(),
+            now: { TestFixture.now }
+        )
+        let folder = TestFixture.folder()
+
+        await service.setWatchedFolders([watched(folder, rules: rules(filingImagesInto: "Old"))])
+        #expect(await eventually { observer.activePathCount == 1 })
+        await service.setWatchedFolders([watched(folder, rules: rules(filingImagesInto: "New"))])
+
+        // Everything after this point is the folder's own doing, which is the
+        // path that used to be answered with the rules the watch was born with.
+        let readsBefore = scanner.requests.count
+        observer.emitChange(at: folder.url.path)
+        #expect(await eventually { scanner.requests.count > readsBefore })
+
+        #expect(scanner.requests.last?.destinationDirectories == ["New"])
+    }
+
+    @Test("A refresh triggered by the folder uses the options the user has now")
+    func eventDrivenRefreshUsesTheCurrentOptions() async {
+        let scanner = ScannerStub(candidates: [file("old.png", addedHoursAgo: 5)])
+        let observer = ObserverStub()
+        let service = FolderWatchService(
+            observer: observer,
+            coordinator: makeCoordinator(scanner: scanner),
+            access: AccessSpy(),
+            now: { TestFixture.now }
+        )
+        let folder = TestFixture.folder()
+
+        await service.setWatchedFolders([watched(folder)])
+        #expect(await eventually { observer.activePathCount == 1 })
+        await service.setWatchedFolders([
+            watched(folder, options: TidyOptions(includesSubfolders: true))
+        ])
+
+        let readsBefore = scanner.requests.count
+        observer.emitChange(at: folder.url.path)
+        #expect(await eventually { scanner.requests.count > readsBefore })
+
+        #expect(scanner.requests.last?.options.includesSubfolders == true)
+    }
+
+    @Test("Re-applying a folder's settings does not tear its watch down")
+    func reapplyingSettingsKeepsTheSameWatch() async {
+        let scanner = ScannerStub(candidates: [file("photo.png", addedHoursAgo: 5)])
+        let observer = ObserverStub()
+        let service = FolderWatchService(
+            observer: observer,
+            coordinator: makeCoordinator(scanner: scanner),
+            access: AccessSpy(),
+            now: { TestFixture.now }
+        )
+        let folder = TestFixture.folder()
+
+        await service.setWatchedFolders([watched(folder)])
+        #expect(await eventually { observer.activePathCount == 1 })
+
+        var learned = WatchPolicy(isEnabled: true, gracePeriodSeconds: 3_600)
+        learned.learnException("photo.png")
+        await service.setWatchedFolders([watched(folder, policy: learned)])
+
+        #expect(await service.status(for: folder.id)?.readyCount == 0)
+        // A settings edit is not a reason to stop and restart a watch; only the
+        // folder moving is.
+        #expect(observer.watchedPaths == [folder.url.path])
+    }
+}
+
+@Suite("FolderWatchService — a folder it can no longer reach")
+struct WatchAccessLossTests {
+    @Test("A folder that cannot be opened is recorded as lost, not passed over")
+    func accessLossIsReportedAndRecorded() async {
+        let folder = TestFixture.folder()
+        let recorder = AccessLossRecorder()
+        let service = FolderWatchService(
+            observer: ObserverStub(),
+            coordinator: makeCoordinator(
+                scanner: ScannerStub(),
+                access: LostAccessStub(folderID: folder.id)
+            ),
+            access: AccessSpy(),
+            now: { TestFixture.now },
+            onAccessLost: { await recorder.record($0) }
+        )
+
+        await service.setWatchedFolders([watched(folder)])
+
+        // The interactive path records this so the chip can offer to re-open the
+        // folder; the background path had been swallowing it whole.
+        #expect(await recorder.folderIDs == [folder.id])
+        #expect(await service.status(for: folder.id)?.hasLostAccess == true)
+    }
+
+    @Test("A folder nobody can read is not offered as one with work waiting")
+    func aLostFolderOffersNothing() async {
+        let folder = TestFixture.folder()
+        let scanner = ScannerStub(candidates: [file("old.png", addedHoursAgo: 5)])
+        let access = AccessSpy()
+        let service = FolderWatchService(
+            observer: ObserverStub(),
+            coordinator: makeCoordinator(scanner: scanner, access: access),
+            access: AccessSpy(),
+            now: { TestFixture.now }
+        )
+        await service.setWatchedFolders([watched(folder)])
+        #expect(await service.status(for: folder.id)?.hasSomethingToDo == true)
+
+        // The same service, now unable to open the folder at all.
+        let lost = FolderWatchService(
+            observer: ObserverStub(),
+            coordinator: makeCoordinator(
+                scanner: scanner,
+                access: LostAccessStub(folderID: folder.id)
+            ),
+            access: AccessSpy(),
+            now: { TestFixture.now }
+        )
+        await lost.setWatchedFolders([watched(folder)])
+
+        let status = await lost.status(for: folder.id)
+        #expect(status?.hasLostAccess == true)
+        #expect(status?.hasSomethingToDo == false)
+    }
+
+    @Test("An error that is not about access leaves the last status standing")
+    func otherErrorsKeepThePreviousStatus() async {
+        let scanner = ScannerStub(candidates: [file("old.png", addedHoursAgo: 5)])
+        let recorder = AccessLossRecorder()
+        let service = FolderWatchService(
+            observer: ObserverStub(),
+            coordinator: makeCoordinator(scanner: scanner),
+            access: AccessSpy(),
+            now: { TestFixture.now },
+            onAccessLost: { await recorder.record($0) }
+        )
+        // The home folder is refused by the protected-location guard, which says
+        // nothing about whether the folder can be reached.
+        let refused = TestFixture.folder("/Users/tester")
+
+        await service.setWatchedFolders([watched(refused)])
+
+        #expect(await service.status(for: refused.id) == nil)
+        #expect(await recorder.folderIDs.isEmpty)
+    }
+}
+
+@Suite("FolderWatchService — a watch that stopped being able to see")
+struct WatchDisruptionTests {
+    @Test("A folder that moved is watched again where it now is")
+    func rootChangeRebuildsTheWatchAtTheNewPath() async {
+        let scanner = ScannerStub(candidates: [file("old.png", addedHoursAgo: 5)])
+        let observer = ObserverStub()
+        let access = AccessSpy()
+        let folder = TestFixture.folder("/Users/tester/Downloads")
+        let service = FolderWatchService(
+            observer: observer,
+            coordinator: makeCoordinator(scanner: scanner, access: access),
+            access: access,
+            now: { TestFixture.now }
+        )
+
+        await service.setWatchedFolders([watched(folder)])
+        #expect(await eventually { observer.activePathCount == 1 })
+
+        // Renamed since: the bookmark still resolves, to the new location.
+        access.resolvedURLs = [folder.id: URL(fileURLWithPath: "/Users/tester/Inbox")]
+        observer.emitChange(at: folder.url.path, disruptions: [.rootChanged])
+
+        // Without this the stream stays pointed at a path the folder has left,
+        // and reports nothing for the rest of the process.
+        #expect(
+            await eventually {
+                observer.watchedPaths.contains("/Users/tester/Inbox")
+            }
+        )
+    }
+
+    @Test("A folder that cannot be found again is reported rather than watched in vain")
+    func aWatchThatCannotBeRebuiltIsReported() async {
+        let observer = ObserverStub()
+        let folder = TestFixture.folder()
+        let recorder = AccessLossRecorder()
+        let service = FolderWatchService(
+            observer: observer,
+            coordinator: makeCoordinator(scanner: ScannerStub()),
+            access: LostAccessStub(folderID: folder.id),
+            now: { TestFixture.now },
+            onAccessLost: { await recorder.record($0) }
+        )
+
+        await service.setWatchedFolders([watched(folder)])
+        #expect(await eventually { observer.activePathCount == 1 })
+
+        observer.emitChange(at: folder.url.path, disruptions: [.volumeUnmounted])
+
+        #expect(await eventually { await recorder.folderIDs == [folder.id] })
+        #expect(await service.status(for: folder.id)?.hasLostAccess == true)
+    }
+
+    @Test("Dropped events are answered by a re-read, not by rebuilding the watch")
+    func droppedEventsOnlyProvokeAReRead() async {
+        let scanner = ScannerStub(candidates: [file("old.png", addedHoursAgo: 5)])
+        let observer = ObserverStub()
+        let service = FolderWatchService(
+            observer: observer,
+            coordinator: makeCoordinator(scanner: scanner),
+            access: AccessSpy(),
+            now: { TestFixture.now }
+        )
+        let folder = TestFixture.folder()
+        await service.setWatchedFolders([watched(folder)])
+        #expect(await eventually { observer.activePathCount == 1 })
+
+        let readsBefore = scanner.requests.count
+        observer.emitChange(at: folder.url.path, disruptions: [.eventsDropped])
+
+        #expect(await eventually { scanner.requests.count > readsBefore })
+        // A re-read recovers everything a dropped queue lost, so the watch itself
+        // is left alone.
+        #expect(observer.watchedPaths == [folder.url.path])
+    }
+}
+
+@Suite("FolderWatchService — letting subscribers go")
+struct WatchSubscriberTests {
+    @Test("Stopping everything ends the status stream instead of leaving it open")
+    func stopAllFinishesSubscribers() async {
+        let scanner = ScannerStub(candidates: [file("old.png", addedHoursAgo: 5)])
+        let service = FolderWatchService(
+            observer: ObserverStub(),
+            coordinator: makeCoordinator(scanner: scanner),
+            access: AccessSpy(),
+            now: { TestFixture.now }
+        )
+        await service.setWatchedFolders([watched(TestFixture.folder())])
+        #expect(await service.currentStatuses().count == 1)
+
+        // Subscribed here rather than inside the task: `statusUpdates()` only
+        // registers when it runs, and a task that had not been scheduled by the
+        // time `stopAll` swept the subscribers would go on to subscribe to a
+        // service with nobody left to finish it — waiting forever on the very
+        // thing this test exists to rule out.
+        let updates = await service.statusUpdates()
+        let drained = Task {
+            var snapshots: [[WatchStatus]] = []
+            for await statuses in updates {
+                snapshots.append(statuses)
+            }
+            return snapshots
+        }
+
+        await service.stopAll()
+
+        // Without the finish, a consumer sits in its `for await` for the rest of
+        // the process, waiting on a service that will never speak again.
+        let snapshots = await drained.value
+        #expect(snapshots.last?.isEmpty == true)
     }
 }

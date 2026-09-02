@@ -23,6 +23,8 @@ final class AppComposition {
     private let stateStore: AppStateStore
     private let watchService: FolderWatchService
     private let reminders: ReminderScheduler
+    /// Kept so the app can ask whether a tidy is mid-flight before it quits.
+    private let coordinator: TidyCoordinator
 
     init() throws {
         let directory = ApplicationSupportLocation.directory()
@@ -30,14 +32,6 @@ final class AppComposition {
         let journal = JournalStore(directory: directory)
         let reminders = ReminderScheduler(backend: UserNotificationBackend())
         self.reminders = reminders
-        settingsStore = AppSettingsStore(
-            state: stateStore,
-            loginItem: LoginItemService(),
-            reminders: reminders,
-            onSchedulesChanged: { [stateStore] in
-                await Self.applyReminders(stateStore: stateStore, reminders: reminders)
-            }
-        )
 
         let coordinator = TidyCoordinator(
             scanner: FileSystemScanner(),
@@ -49,6 +43,43 @@ final class AppComposition {
                 homeDirectoryPath: FileManager.default.homeDirectoryForCurrentUser.path
             ),
             appVersion: Bundle.main.appVersion
+        )
+        self.coordinator = coordinator
+
+        let watchService = FolderWatchService(
+            observer: FSEventsFolderObserver(),
+            coordinator: coordinator,
+            access: SecurityScopedFolderAccess(store: stateStore),
+            onFilesRescued: { [stateStore] folderID, paths in
+                // The user put these back themselves, so stop proposing the move.
+                try? await stateStore.updateProfile(for: folderID) { profile in
+                    for path in paths {
+                        profile.watchPolicy.learnException(path)
+                    }
+                }
+            },
+            onAccessLost: { [stateStore] folderID in
+                // The same note the interactive path leaves, so a folder the
+                // watch found shut is flagged for re-granting instead of just
+                // going quiet.
+                try? await stateStore.markAccessLost(id: folderID)
+            }
+        )
+        self.watchService = watchService
+
+        // Built after the watch service so it can hand every change straight to
+        // it: settings used to reach only the interactive preview, and a folder
+        // being watched went on counting by whatever was in force at launch.
+        settingsStore = AppSettingsStore(
+            state: stateStore,
+            loginItem: LoginItemService(),
+            reminders: reminders,
+            onSchedulesChanged: { [stateStore] in
+                await Self.applyReminders(stateStore: stateStore, reminders: reminders)
+            },
+            onWatchedConfigurationChanged: { [stateStore] in
+                await Self.applyWatchedFolders(stateStore: stateStore, watchService: watchService)
+            }
         )
 
         workflow = AppTidyWorkflow(
@@ -64,18 +95,6 @@ final class AppComposition {
         historyViewModel = HistoryViewModel(workflow: workflow)
 
         self.stateStore = stateStore
-        watchService = FolderWatchService(
-            observer: FSEventsFolderObserver(),
-            coordinator: coordinator,
-            onFilesRescued: { [stateStore] folderID, paths in
-                // The user put these back themselves, so stop proposing the move.
-                try? await stateStore.updateProfile(for: folderID) { profile in
-                    for path in paths {
-                        profile.watchPolicy.learnException(path)
-                    }
-                }
-            }
-        )
         menuBarViewModel = MenuBarViewModel()
     }
 
@@ -83,10 +102,12 @@ final class AppComposition {
     /// in step with it.
     func startWatching() {
         Task { await self.applyReminders() }
-        Task { [watchService, menuBarViewModel] in
+        // No capture list: the loop calls back into `self` anyway, so listing
+        // the two properties only hid that.
+        Task {
             await self.applyWatchedFolders()
-            for await statuses in await watchService.statusUpdates() {
-                await menuBarViewModel.update(
+            for await statuses in await self.watchService.statusUpdates() {
+                self.menuBarViewModel.update(
                     statuses.map {
                         WatchedFolderStatus(
                             id: $0.folderID,
@@ -100,9 +121,19 @@ final class AppComposition {
         }
     }
 
-    /// Re-reads which folders should be watched. Called after any settings
-    /// change, so turning watching off takes effect at once.
+    /// Re-reads which folders should be watched, and how.
+    ///
+    /// Called at launch and after every settings change that watching reads, so
+    /// turning watching off — or editing the rules it counts by — takes effect
+    /// at once rather than at the next launch.
     func applyWatchedFolders() async {
+        await Self.applyWatchedFolders(stateStore: stateStore, watchService: watchService)
+    }
+
+    private static func applyWatchedFolders(
+        stateStore: AppStateStore,
+        watchService: FolderWatchService
+    ) async {
         let state = await stateStore.currentState()
         let watched = state.watchedFolders.map { folder in
             WatchedFolder(
@@ -121,6 +152,17 @@ final class AppComposition {
 
     func stopWatching() async {
         await watchService.stopAll()
+    }
+
+    /// Lets go of the folders and waits for anything mid-move to finish.
+    ///
+    /// Watching stops first so nothing new can be started while waiting, and
+    /// only then does the app wait on what was already under way: a tidy
+    /// interrupted between the move and the record is the one thing that leaves
+    /// a folder rearranged with no way back.
+    func finishWorkBeforeQuitting() async {
+        await stopWatching()
+        await coordinator.waitUntilWorkCompletes()
     }
 
     func applyReminders() async {
@@ -289,7 +331,26 @@ private final class AppTidyWorkflow: TidyWorkflowProviding {
             id: remembered.id,
             url: URL(fileURLWithPath: remembered.lastKnownPath)
         )
-        return try await coordinator.undo(recordID: record.id, folder: folder)
+
+        // A tidy that filed into a second folder is put back by reading that
+        // folder, so its grant has to be resolved too — the coordinator refuses
+        // rather than guessing if it is not offered one.
+        guard record.destinationFolderID != record.sourceFolderID else {
+            return try await coordinator.undo(recordID: record.id, folder: folder)
+        }
+        guard let destination = state.folders.first(
+            where: { $0.id == record.destinationFolderID }
+        ) else {
+            throw FolderAccessError.notGranted(record.destinationFolderID)
+        }
+        return try await coordinator.undo(
+            recordID: record.id,
+            folder: folder,
+            destination: FolderReference(
+                id: destination.id,
+                url: URL(fileURLWithPath: destination.lastKnownPath)
+            )
+        )
     }
 
     func recentFolders() async -> [RecentFolder] {

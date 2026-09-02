@@ -5,9 +5,29 @@ import TidyNotifications
 import TidyUI
 import UserNotifications
 
+/// `ObservableObject` so the `MenuBarExtra` scene is re-evaluated when the
+/// composition root lands.
+///
+/// The scene body can be asked for before `applicationDidFinishLaunching` has
+/// returned, and it reads `menuBarViewModel` — without a signal here, a menu bar
+/// first drawn against the placeholder would keep showing an empty one for the
+/// rest of the session.
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
-    private var composition: AppComposition?
+final class AppDelegate:
+    NSObject, NSApplicationDelegate, ObservableObject, UNUserNotificationCenterDelegate
+{
+    @Published private var composition: AppComposition? {
+        didSet {
+            guard let composition else { return }
+            let waiting = compositionWaiters
+            compositionWaiters = []
+            for waiter in waiting { waiter.resume(returning: composition) }
+        }
+    }
+
+    /// Callers that asked for the composition root before it existed.
+    private var compositionWaiters: [CheckedContinuation<AppComposition, Never>] = []
+
     private var mainWindowController: MainWindowController?
 
     /// A placeholder until the composition root is built, so the menu bar scene
@@ -107,11 +127,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         Task { await composition?.openRecentFolder(id: id) }
     }
 
+    /// Waits for the composition root rather than insisting it is already there.
+    ///
+    /// `SettingsLink` is live as soon as the menu bar renders, which can be
+    /// before launch has finished building the root — and the settings window
+    /// already shows a spinner until this returns, which is what a user should
+    /// get instead of a crash. A root that never arrives is one the app has
+    /// already put an alert up about and is terminating over.
     func makeSettingsViewModel() async -> SettingsViewModel {
-        guard let composition else {
-            fatalError("Settings opened before the app finished launching")
+        await compositionWhenReady().makeSettingsViewModel()
+    }
+
+    private func compositionWhenReady() async -> AppComposition {
+        if let composition { return composition }
+        return await withCheckedContinuation { continuation in
+            compositionWaiters.append(continuation)
         }
-        return await composition.makeSettingsViewModel()
+    }
+
+    /// Holds the quit until what has been moved has been written down.
+    ///
+    /// Files are moved before the journal records them, so a Quit landing in
+    /// that window strands them with nothing saying where they came from. A
+    /// preview does not count — nothing is on the move — so an idle app still
+    /// quits immediately.
+    func applicationShouldTerminate(
+        _ sender: NSApplication
+    ) -> NSApplication.TerminateReply {
+        guard let composition else { return .terminateNow }
+        Task {
+            await composition.finishWorkBeforeQuitting()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 
     private func mainWindowDidClose() {

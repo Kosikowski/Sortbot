@@ -12,17 +12,33 @@ struct AppSettingsStore: SettingsStoring {
     private let loginItem: LoginItemService
     private let reminders: ReminderScheduler
     private let onSchedulesChanged: @Sendable () async -> Void
+    private let onWatchedConfigurationChanged: @Sendable () async -> Void
 
     init(
         state: AppStateStore,
         loginItem: LoginItemService,
         reminders: ReminderScheduler,
-        onSchedulesChanged: @escaping @Sendable () async -> Void = {}
+        onSchedulesChanged: @escaping @Sendable () async -> Void = {},
+        onWatchedConfigurationChanged: @escaping @Sendable () async -> Void = {}
     ) {
         self.state = state
         self.loginItem = loginItem
         self.reminders = reminders
         self.onSchedulesChanged = onSchedulesChanged
+        self.onWatchedConfigurationChanged = onWatchedConfigurationChanged
+    }
+
+    /// Makes a change and then tells the watch service to re-read.
+    ///
+    /// Every mutator below whose result a watched folder is counted by goes
+    /// through here. Written as one funnel rather than a call at the end of each
+    /// method because the bug this fixes was precisely an omission: watching ran
+    /// on launch-time settings, and nothing in a new mutator would have said so.
+    private func changingWhatWatchingReads(
+        _ mutate: () async throws -> Void
+    ) async throws {
+        try await mutate()
+        await onWatchedConfigurationChanged()
     }
 
     func snapshot() async -> SettingsSnapshot {
@@ -58,40 +74,54 @@ struct AppSettingsStore: SettingsStoring {
     }
 
     func setOptions(_ options: TidyOptions) async throws {
-        try await state.update { $0.options = options }
+        try await changingWhatWatchingReads {
+            try await state.update { $0.options = options }
+        }
     }
 
     func setExclusions(_ exclusions: ExclusionPolicy) async throws {
-        try await state.update { $0.exclusions = exclusions }
+        try await changingWhatWatchingReads {
+            try await state.update { $0.exclusions = exclusions }
+        }
     }
 
     func setCategory(_ setting: CategorySetting) async throws {
-        try await state.update { state in
-            state.categoryOverrides.removeAll { $0.ruleID == setting.id }
-            state.categoryOverrides.append(
-                BuiltInCategoryOverride(
-                    ruleID: setting.id,
-                    isEnabled: setting.isEnabled,
-                    destinationSubpath: setting.destinationSubpath
+        try await changingWhatWatchingReads {
+            try await state.update { state in
+                state.categoryOverrides.removeAll { $0.ruleID == setting.id }
+                state.categoryOverrides.append(
+                    BuiltInCategoryOverride(
+                        ruleID: setting.id,
+                        isEnabled: setting.isEnabled,
+                        destinationSubpath: setting.destinationSubpath
+                    )
                 )
-            )
+            }
         }
     }
 
     func setCategoryOrder(_ ids: [RuleID]) async throws {
-        try await state.update { $0.categoryOrder = ids }
+        try await changingWhatWatchingReads {
+            try await state.update { $0.categoryOrder = ids }
+        }
     }
 
     func addCustomRule(_ rule: TidyRule) async throws {
-        try await state.update { $0.customRules.append(rule) }
+        try await changingWhatWatchingReads {
+            try await state.update { $0.customRules.append(rule) }
+        }
     }
 
     func deleteCustomRule(id: RuleID) async throws {
-        try await state.update { $0.customRules.removeAll { $0.id == id } }
+        try await changingWhatWatchingReads {
+            try await state.update { $0.customRules.removeAll { $0.id == id } }
+        }
     }
 
     func forgetFolder(id: FolderID) async throws {
-        try await state.forgetFolder(id: id)
+        try await changingWhatWatchingReads {
+            try await state.forgetFolder(id: id)
+        }
     }
 
     func folderRules(for id: FolderID) async -> [TidyRule] {
@@ -99,15 +129,21 @@ struct AppSettingsStore: SettingsStoring {
     }
 
     func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws {
-        try await state.updateProfile(for: id) { $0.customRules.append(rule) }
+        try await changingWhatWatchingReads {
+            try await state.updateProfile(for: id) { $0.customRules.append(rule) }
+        }
     }
 
     func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {
-        try await state.updateProfile(for: id) { $0.customRules.removeAll { $0.id == ruleID } }
+        try await changingWhatWatchingReads {
+            try await state.updateProfile(for: id) { $0.customRules.removeAll { $0.id == ruleID } }
+        }
     }
 
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {
-        try await state.updateProfile(for: id) { $0.watchPolicy = policy }
+        try await changingWhatWatchingReads {
+            try await state.updateProfile(for: id) { $0.watchPolicy = policy }
+        }
     }
 
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {
@@ -121,7 +157,7 @@ struct AppSettingsStore: SettingsStoring {
     }
 
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState {
-        let achieved = await MainActor.run { loginItem.setEnabled(isEnabled) }
+        let achieved = await loginItem.setEnabled(isEnabled)
         try await state.update { $0.launchAtLoginEnabled = achieved.isOn }
         return LoginItemState(isOn: achieved.isOn, remediation: achieved.remediation)
     }

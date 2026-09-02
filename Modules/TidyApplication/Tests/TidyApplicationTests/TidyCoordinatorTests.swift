@@ -604,4 +604,178 @@ struct SharedDestinationTests {
         // one operation at a time.
         #expect(mover.maximumConcurrentPerforms == 1)
     }
+
+    private func makeCoordinator(mover: MoverSpy, scanner: ScannerStub) -> TidyCoordinator {
+        TidyCoordinator(
+            scanner: scanner,
+            mover: mover,
+            journal: JournalSpy(),
+            access: AccessSpy(),
+            protectedLocations: ProtectedLocationPolicy(homeDirectoryPath: "/Users/tester"),
+            appVersion: "1.0",
+            now: { TestFixture.now }
+        )
+    }
+
+    @Test("A tidy into another folder is undone by reading that folder")
+    func undoReadsTheDestinationFolder() async throws {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("photo.png", type: TestFixture.png)
+        ])
+        let mover = MoverSpy()
+        let coordinator = makeCoordinator(mover: mover, scanner: scanner)
+        let source = TestFixture.folder("/Users/tester/Downloads")
+        let destination = TestFixture.folder("/Users/tester/Sorted")
+
+        let plan = try await coordinator.preview(
+            folder: source, destination: destination, rules: RuleSet()
+        )
+        let receipt = try await coordinator.execute(
+            plan: plan, folder: source, destination: destination
+        )
+        _ = try await coordinator.undo(
+            recordID: receipt.recordID, folder: source, destination: destination
+        )
+
+        let undone = try #require(mover.requests.last)
+        // The file is in the folder it was filed into, so that is the folder the
+        // undo reads. Against the source root it would look for "Images/photo.png"
+        // in Downloads, where it has never been.
+        #expect(undone.sourceRoot.path == "/Users/tester/Sorted")
+        #expect(undone.destinationRoot.path == "/Users/tester/Downloads")
+        #expect(undone.operations.map(\.sourceRelativePath) == ["Images/photo.png"])
+        #expect(undone.operations.map(\.destinationRelativePath) == ["photo.png"])
+    }
+
+    @Test("The folder a cross-folder tidy created is removed from the right root")
+    func undoCleansUpUnderTheDestinationRoot() async throws {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("photo.png", type: TestFixture.png)
+        ])
+        let mover = MoverSpy()
+        let coordinator = makeCoordinator(mover: mover, scanner: scanner)
+        let source = TestFixture.folder("/Users/tester/Downloads")
+        let destination = TestFixture.folder("/Users/tester/Sorted")
+
+        let plan = try await coordinator.preview(
+            folder: source, destination: destination, rules: RuleSet()
+        )
+        let receipt = try await coordinator.execute(
+            plan: plan, folder: source, destination: destination
+        )
+        _ = try await coordinator.undo(
+            recordID: receipt.recordID, folder: source, destination: destination
+        )
+
+        #expect(mover.removedDirectories == [["Images"]])
+        // "Images" was created in the folder the files went to, which is the only
+        // place it can be found again.
+        #expect(mover.removalRoots.map(\.path) == ["/Users/tester/Sorted"])
+    }
+
+    @Test("A cross-folder tidy is not undone against the source root alone")
+    func undoWithoutTheDestinationIsRefused() async throws {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("photo.png", type: TestFixture.png)
+        ])
+        let mover = MoverSpy()
+        let coordinator = makeCoordinator(mover: mover, scanner: scanner)
+        let source = TestFixture.folder("/Users/tester/Downloads")
+        let destination = TestFixture.folder("/Users/tester/Sorted")
+
+        let plan = try await coordinator.preview(
+            folder: source, destination: destination, rules: RuleSet()
+        )
+        let receipt = try await coordinator.execute(
+            plan: plan, folder: source, destination: destination
+        )
+
+        await #expect(throws: TidyError.undoFolderUnavailable(destination.id)) {
+            _ = try await coordinator.undo(recordID: receipt.recordID, folder: source)
+        }
+        // Refused, not approximated: the tidy's own move is still the only one.
+        #expect(mover.requests.count == 1)
+    }
+
+    @Test("Which reference is which is decided by the record, not by the order")
+    func referencesAreMatchedByIdentity() async throws {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("photo.png", type: TestFixture.png)
+        ])
+        let mover = MoverSpy()
+        let coordinator = makeCoordinator(mover: mover, scanner: scanner)
+        let source = TestFixture.folder("/Users/tester/Downloads")
+        let destination = TestFixture.folder("/Users/tester/Sorted")
+
+        let plan = try await coordinator.preview(
+            folder: source, destination: destination, rules: RuleSet()
+        )
+        let receipt = try await coordinator.execute(
+            plan: plan, folder: source, destination: destination
+        )
+        // Handed over the wrong way round. Trusting the labels would restore
+        // every file into the folder it was filed into.
+        _ = try await coordinator.undo(
+            recordID: receipt.recordID, folder: destination, destination: source
+        )
+
+        let undone = try #require(mover.requests.last)
+        #expect(undone.sourceRoot.path == "/Users/tester/Sorted")
+        #expect(undone.destinationRoot.path == "/Users/tester/Downloads")
+    }
+
+    @Test("A tidy that stayed in one folder is undone against that one folder")
+    func sameFolderUndoIsUnchanged() async throws {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("photo.png", type: TestFixture.png)
+        ])
+        let mover = MoverSpy()
+        let coordinator = makeCoordinator(mover: mover, scanner: scanner)
+        let folder = TestFixture.folder("/Users/tester/Downloads")
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        let receipt = try await coordinator.execute(plan: plan, folder: folder)
+        // No destination given, which is every record written before a tidy
+        // could target a second folder.
+        _ = try await coordinator.undo(recordID: receipt.recordID, folder: folder)
+
+        let undone = try #require(mover.requests.last)
+        #expect(undone.sourceRoot.path == "/Users/tester/Downloads")
+        #expect(undone.destinationRoot.path == "/Users/tester/Downloads")
+        #expect(mover.removalRoots.map(\.path) == ["/Users/tester/Downloads"])
+    }
+
+    @Test("Both folders are held for the length of an undo")
+    func undoHoldsBothFolders() async throws {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("photo.png", type: TestFixture.png)
+        ])
+        let mover = MoverSpy(script: .init(delay: .milliseconds(80)))
+        let coordinator = makeCoordinator(mover: mover, scanner: scanner)
+        let source = TestFixture.folder("/Users/tester/Downloads")
+        let shared = TestFixture.folder("/Users/tester/Sorted")
+        let other = TestFixture.folder("/Users/tester/Desktop")
+
+        let plan = try await coordinator.preview(
+            folder: source, destination: shared, rules: RuleSet()
+        )
+        let receipt = try await coordinator.execute(
+            plan: plan, folder: source, destination: shared
+        )
+        let otherPlan = try await coordinator.preview(
+            folder: other, destination: shared, rules: RuleSet()
+        )
+
+        async let undoing = coordinator.undo(
+            recordID: receipt.recordID, folder: source, destination: shared
+        )
+        async let tidying = coordinator.execute(
+            plan: otherPlan, folder: other, destination: shared
+        )
+        _ = try await (undoing, tidying)
+
+        // The undo writes the shared folder just as a tidy does, so a tidy into
+        // it must not be running at the same time.
+        #expect(mover.maximumConcurrentPerforms == 1)
+    }
 }

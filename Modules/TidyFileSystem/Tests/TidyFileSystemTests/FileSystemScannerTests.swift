@@ -396,3 +396,40 @@ struct SymbolicLinkScanTests {
         #expect(link.isSymbolicLink)
     }
 }
+
+@Suite("ScanError explains itself")
+struct ScanErrorWordingTests {
+    private func entry(_ name: String) -> UnreadableEntry {
+        UnreadableEntry(url: URL(filePath: "/tmp/\(name)"), reason: "Permission denied")
+    }
+
+    @Test("An unreadable folder is named")
+    func folderIsNamed() {
+        let error = ScanError.unreadableFolder(URL(filePath: "/tmp/Downloads"))
+        #expect(error.errorDescription == "The folder Downloads could not be read")
+    }
+
+    @Test("Unreadable places are named, not numbered")
+    func entriesAreNamed() {
+        let error = ScanError.unreadableEntries([entry("Taxes"), entry("scan.pdf")])
+        #expect(error.errorDescription == "Some of the folder could not be read: Taxes, scan.pdf")
+    }
+
+    @Test("A long list of unreadable places ends in an ellipsis rather than a wall of names")
+    func longListsAreCut() {
+        let error = ScanError.unreadableEntries((1 ... 7).map { entry("file\($0)") })
+        #expect(
+            error.errorDescription
+                == "Some of the folder could not be read: file1, file2, file3, file4, file5, …"
+        )
+    }
+
+    @Test("The words reach a module that only knows localizedDescription")
+    func localizedDescriptionCarriesTheWords() {
+        // TidyUI cannot import this module; its last resort is the NSError
+        // bridge, which honours LocalizedError. This is the contract that
+        // makes the copy above reach the screen.
+        let error: any Error = ScanError.unreadableFolder(URL(filePath: "/tmp/Downloads"))
+        #expect(error.localizedDescription == "The folder Downloads could not be read")
+    }
+}

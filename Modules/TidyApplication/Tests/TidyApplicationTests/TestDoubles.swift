@@ -2,6 +2,22 @@ import Foundation
 import TidyApplication
 import TidyDomain
 
+/// A shared, ordered account of what the doubles were asked to do.
+///
+/// Ordering is the whole point of the write-ahead journal: "the intent reached
+/// the disk before the first file moved" is not observable from either spy
+/// alone.
+final class ActionLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _entries: [String] = []
+
+    var entries: [String] { lock.withLock { _entries } }
+
+    func record(_ entry: String) {
+        lock.withLock { _entries.append(entry) }
+    }
+}
+
 /// Records what it was asked to scan and replays a scripted result.
 final class ScannerStub: FolderScanning, @unchecked Sendable {
     private let lock = NSLock()
@@ -37,18 +53,23 @@ final class MoverSpy: FileMoving, @unchecked Sendable {
         var strategy: MoveStrategy = .move
         /// Holds the move open, so overlapping callers become observable.
         var delay: Duration = .zero
+        /// Stands in for the process going away mid-tidy: files move, and
+        /// nothing ever comes back to say which.
+        var isInterrupted = false
     }
 
     private let lock = NSLock()
     private var _requests: [MoveRequest] = []
     private var _removedDirectories: [[String]] = []
     private let script: Script
+    private let log: ActionLog?
 
     var requests: [MoveRequest] { lock.withLock { _requests } }
     var removedDirectories: [[String]] { lock.withLock { _removedDirectories } }
 
-    init(script: Script = Script()) {
+    init(script: Script = Script(), log: ActionLog? = nil) {
         self.script = script
+        self.log = log
     }
 
     private var _activePerforms = 0
@@ -57,6 +78,7 @@ final class MoverSpy: FileMoving, @unchecked Sendable {
     var maximumConcurrentPerforms: Int { lock.withLock { _maximumConcurrentPerforms } }
 
     func perform(_ request: MoveRequest) async throws -> MoveOutcome {
+        log?.record("move")
         lock.withLock {
             _requests.append(request)
             _activePerforms += 1
@@ -66,6 +88,13 @@ final class MoverSpy: FileMoving, @unchecked Sendable {
             try? await Task.sleep(for: script.delay)
         }
         defer { lock.withLock { _activePerforms -= 1 } }
+
+        if script.isInterrupted {
+            // The files really have left where they were; no outcome comes back
+            // to say where they went.
+            log?.record("interrupted")
+            throw MoveInterrupted.processWentAway
+        }
 
         var completed: [CompletedMove] = []
         var failures: [MoveFailure] = []
@@ -125,24 +154,49 @@ final class MaterializerStub: FileMaterializing, @unchecked Sendable {
 
 enum JournalFailure: Error { case scripted }
 
+/// Stands in for the process being taken away in the middle of a tidy.
+enum MoveInterrupted: Error { case processWentAway }
+
 /// In-memory journal with the same contract as the real store.
 final class JournalSpy: JournalStoring, @unchecked Sendable {
     private let lock = NSLock()
     private var records: [TidyRecord] = []
+    private var intents: [TidyIntent] = []
+    private let log: ActionLog?
 
-    init(records: [TidyRecord] = []) {
+    init(records: [TidyRecord] = [], log: ActionLog? = nil) {
         self.records = records
+        self.log = log
     }
 
     func allRecords() async throws -> [TidyRecord] {
         lock.withLock { records }
     }
 
+    func unfinalisedIntents() async throws -> [TidyIntent] {
+        lock.withLock { intents }
+    }
+
+    var failsBeginIntent = false
+
+    func beginIntent(_ intent: TidyIntent) async throws {
+        if failsBeginIntent { throw JournalFailure.scripted }
+        log?.record("intent")
+        lock.withLock {
+            intents.removeAll { $0.id == intent.id }
+            intents.append(intent)
+        }
+    }
+
     var failsAppend = false
 
     func append(_ record: TidyRecord) async throws {
         if failsAppend { throw JournalFailure.scripted }
-        lock.withLock { records.append(record) }
+        log?.record("record")
+        lock.withLock {
+            records.append(record)
+            intents.removeAll { $0.id == record.id }
+        }
     }
 
     func replace(_ record: TidyRecord) async throws {
@@ -154,7 +208,10 @@ final class JournalSpy: JournalStoring, @unchecked Sendable {
     }
 
     func deleteAll() async throws {
-        lock.withLock { records.removeAll() }
+        lock.withLock {
+            records.removeAll()
+            intents.removeAll()
+        }
     }
 }
 
@@ -212,4 +269,18 @@ enum TestFixture {
         identifier: "com.adobe.pdf",
         conformsTo: ["public.data"]
     )
+}
+
+/// Polls rather than sleeping a fixed time, so the tests stay quick and do not
+/// depend on a scheduler being prompt.
+func eventually(
+    timeout: Duration = .seconds(3),
+    _ condition: @Sendable () async -> Bool
+) async -> Bool {
+    let deadline = ContinuousClock.now.advanced(by: timeout)
+    while ContinuousClock.now < deadline {
+        if await condition() { return true }
+        try? await Task.sleep(for: .milliseconds(10))
+    }
+    return await condition()
 }

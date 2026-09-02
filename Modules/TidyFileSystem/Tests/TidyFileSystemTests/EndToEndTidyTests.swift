@@ -20,11 +20,24 @@ private struct DirectFolderAccess: FolderAccessing {
 private final class InMemoryJournal: JournalStoring, @unchecked Sendable {
     private let lock = NSLock()
     private var records: [TidyRecord] = []
+    private var intents: [TidyIntent] = []
 
     func allRecords() async throws -> [TidyRecord] { lock.withLock { records } }
 
+    func unfinalisedIntents() async throws -> [TidyIntent] { lock.withLock { intents } }
+
+    func beginIntent(_ intent: TidyIntent) async throws {
+        lock.withLock {
+            intents.removeAll { $0.id == intent.id }
+            intents.append(intent)
+        }
+    }
+
     func append(_ record: TidyRecord) async throws {
-        lock.withLock { records.append(record) }
+        lock.withLock {
+            records.append(record)
+            intents.removeAll { $0.id == record.id }
+        }
     }
 
     func replace(_ record: TidyRecord) async throws {
@@ -34,7 +47,12 @@ private final class InMemoryJournal: JournalStoring, @unchecked Sendable {
         }
     }
 
-    func deleteAll() async throws { lock.withLock { records.removeAll() } }
+    func deleteAll() async throws {
+        lock.withLock {
+            records.removeAll()
+            intents.removeAll()
+        }
+    }
 }
 
 /// The whole product, end to end, against a real folder on disk: scan a mess,

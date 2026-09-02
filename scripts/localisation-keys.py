@@ -41,6 +41,8 @@ INTEGER, TEXT = True, False
 # rule) is reported rather than guessed, and no key is emitted for it.
 CLASSIFIED: dict[tuple[str, str], bool] = {
     ("FileSystemMover.swift", "url.lastPathComponent"): TEXT,
+    ("FileSystemScanner.swift", "Self.listing(entries)"): TEXT,
+    ("FileSystemScanner.swift", "url.lastPathComponent"): TEXT,
     ("FileSystemMover.swift", "original.lastPathComponent"): TEXT,
     ("FileSystemMover.swift", "strandedAt.lastPathComponent"): TEXT,
     ("RuleSuggesting.swift", "Self.languageName(languageCode)"): TEXT,

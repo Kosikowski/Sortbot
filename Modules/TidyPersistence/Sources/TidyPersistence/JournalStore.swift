@@ -11,12 +11,28 @@ public actor JournalStore: JournalStoring {
     struct Document: Codable, Sendable {
         var schemaVersion: Int
         var records: [TidyRecord]
+        /// Absent from journals written before a tidy wrote down what it was
+        /// about to do; optional so those still decode as they always did.
+        var intents: [TidyIntent]?
     }
 
-    static let currentSchemaVersion = 1
+    /// The journal as this version works with it.
+    ///
+    /// Held together rather than as two caches: every write rewrites the whole
+    /// file, and a records-only write that forgot the intents would retire them
+    /// all without anybody asking.
+    private struct Contents {
+        var records: [TidyRecord] = []
+        var intents: [TidyIntent] = []
+    }
+
+    /// 2 added the intents a tidy writes before it moves anything. A journal
+    /// carrying them must not be read by a build that would drop them on its
+    /// next write, which is what the version guard below is for.
+    static let currentSchemaVersion = 2
 
     private let store: JSONDocumentStore<Document>
-    private var cache: [TidyRecord]?
+    private var cache: Contents?
 
     /// Set when the journal on disk could not be read, so the app can tell the
     /// user their undo history is gone rather than showing an empty list as if
@@ -30,13 +46,36 @@ public actor JournalStore: JournalStoring {
     }
 
     public func allRecords() async throws -> [TidyRecord] {
-        try loadedRecords()
+        try loadedContents().records
     }
 
+    public func unfinalisedIntents() async throws -> [TidyIntent] {
+        try loadedContents().intents
+    }
+
+    /// Writes down a tidy that is about to happen.
+    ///
+    /// Persisted on its own, before the caller moves a file, so the window
+    /// between the first move and the record is one the journal can account
+    /// for. Re-beginning an id that is already down replaces it rather than
+    /// filing it twice.
+    public func beginIntent(_ intent: TidyIntent) async throws {
+        var contents = try loadedContents()
+        contents.intents.removeAll { $0.id == intent.id }
+        contents.intents.append(intent)
+        try persist(contents)
+    }
+
+    /// Records a finished tidy and retires the intent that preceded it.
+    ///
+    /// One write, not two: a record stored and an intent retired separately
+    /// could be interrupted in between, leaving a finished tidy still flagged
+    /// as one that may have half happened.
     public func append(_ record: TidyRecord) async throws {
-        var records = try loadedRecords()
-        records.append(record)
-        try persist(records)
+        var contents = try loadedContents()
+        contents.records.append(record)
+        contents.intents.removeAll { $0.id == record.id }
+        try persist(contents)
     }
 
     /// Updating a record that is no longer there is not an error: the only way
@@ -47,24 +86,24 @@ public actor JournalStore: JournalStoring {
     /// per-record delete is ever added, this silent return becomes a lost write
     /// and must be revisited.
     public func replace(_ record: TidyRecord) async throws {
-        var records = try loadedRecords()
-        guard let index = records.firstIndex(where: { $0.id == record.id }) else { return }
-        records[index] = record
-        try persist(records)
+        var contents = try loadedContents()
+        guard let index = contents.records.firstIndex(where: { $0.id == record.id }) else { return }
+        contents.records[index] = record
+        try persist(contents)
     }
 
     public func deleteAll() async throws {
-        try persist([])
+        try persist(Contents())
     }
 
     /// The journal, read once and then held.
     ///
-    /// Synchronous on purpose. `append` and `replace` read, change and write,
-    /// and an `await` between the read and the write is a point where a second
-    /// call could run in between on this actor — two appends interleaved there
-    /// would leave one of the two tidies unrecorded, and unrecorded means
-    /// un-undoable.
-    private func loadedRecords() throws -> [TidyRecord] {
+    /// Synchronous on purpose. `append`, `beginIntent` and `replace` read,
+    /// change and write, and an `await` between the read and the write is a
+    /// point where a second call could run in between on this actor — two
+    /// appends interleaved there would leave one of the two tidies unrecorded,
+    /// and unrecorded means un-undoable.
+    private func loadedContents() throws -> Contents {
         if let cache { return cache }
 
         let document: Document?
@@ -83,13 +122,13 @@ public actor JournalStore: JournalStoring {
                 throw DocumentStoreError.damagedFileNotPreserved(store.fileURL)
             }
             recoveredFromDamagedJournal = true
-            cache = []
-            return []
+            cache = Contents()
+            return Contents()
         }
 
         guard let document else {
-            cache = []
-            return []
+            cache = Contents()
+            return Contents()
         }
 
         guard document.schemaVersion <= Self.currentSchemaVersion else {
@@ -103,14 +142,23 @@ public actor JournalStore: JournalStoring {
         }
 
         // An older journal has the shape this version reads, so it is taken as
-        // it stands; the next write stamps it with the current number.
-        cache = document.records
-        return document.records
+        // it stands; the next write stamps it with the current number. One
+        // written before intents existed simply has none, which is the truth:
+        // nothing it recorded was ever left half done without saying so.
+        let contents = Contents(records: document.records, intents: document.intents ?? [])
+        cache = contents
+        return contents
     }
 
-    private func persist(_ records: [TidyRecord]) throws {
-        try store.save(Document(schemaVersion: Self.currentSchemaVersion, records: records))
-        cache = records
+    private func persist(_ contents: Contents) throws {
+        try store.save(
+            Document(
+                schemaVersion: Self.currentSchemaVersion,
+                records: contents.records,
+                intents: contents.intents
+            )
+        )
+        cache = contents
     }
 }
 

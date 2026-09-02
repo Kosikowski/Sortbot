@@ -2,42 +2,6 @@ public import Foundation
 public import TidyApplication
 internal import CoreServices
 
-/// A way in which a watch stops being a reliable account of a folder.
-///
-/// Watching is a promise that the app will notice what arrives. These are the
-/// conditions under which that promise quietly stops being kept, which is worse
-/// than not watching at all: the folder looks calm because nobody is looking.
-public enum FolderWatchDisruption: String, Hashable, Sendable, CaseIterable {
-    /// Events were dropped or coalesced away, so what happened in the folder is
-    /// no longer described by what arrived. A full re-read recovers.
-    case eventsDropped
-    /// The watched folder itself was renamed, moved or deleted. The watch keeps
-    /// running and keeps reporting nothing; only a fresh watch recovers.
-    case rootChanged
-    /// The volume holding the folder went away.
-    case volumeUnmounted
-}
-
-/// One report from a watched folder.
-///
-/// Deliberately says nothing about *what* changed — the app re-reads the folder,
-/// which is the only account that cannot drift from what is on disk — but it
-/// does say when the watch itself can no longer be trusted.
-public struct FolderWatchEvent: Hashable, Sendable {
-    public let change: FolderChange
-    /// Empty for an ordinary change.
-    public let disruptions: Set<FolderWatchDisruption>
-
-    /// True when the watch can no longer account for the folder. A re-read
-    /// answers `eventsDropped`; the other two need the watch rebuilding.
-    public var isWatchCompromised: Bool { !disruptions.isEmpty }
-
-    public init(change: FolderChange, disruptions: Set<FolderWatchDisruption> = []) {
-        self.change = change
-        self.disruptions = disruptions
-    }
-}
-
 extension Set where Element == FolderWatchDisruption {
     /// Reads one FSEvents event's flags.
     ///
