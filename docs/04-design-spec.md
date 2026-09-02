@@ -239,14 +239,21 @@ Everything else uses default system transitions. No looping, ambient, or idle an
 
 ## 6. App icon
 
-Built in **Icon Composer** as a layered `.icon` (Default / Dark / Mono; system derives Clear + Tinted):
-- **Background layer:** vertical mint gradient (Tidy Mint family, darker at bottom).
-- **Foreground layer 1:** white folder, front-facing, subtle glass translucency + specular.
-- **Foreground layer 2:** three small sparkles rising from the folder mouth, slight frost, offset for depth.
-- Shapes drawn on the rounded-rect grid, concentric margins; no text, no photo detail. Mono variant: folder + sparkles as single-color glyph.
-- Must read at 16 px (menu bar/Finder) — sparkles merge into one at small sizes via the layer's size-specific tuning.
+Supplied artwork: a blue folder holding image, document and audio sheets, with
+the app's sparkle mark on its face — the subject (files being sorted) rather
+than an abstract logo.
 
----
+- **No plate of its own.** macOS 26 draws the rounded-rect plate, so the artwork
+  ships on transparency; a baked-in white rim would sit inside the system's own.
+  The supplied image's plate and its drop shadow were removed by isolating the
+  coloured artwork and filling its interior, which keeps the white sparkle and
+  text lines that sit inside the folder.
+- **Format:** an `AppIcon.appiconset` in `Resources/Assets.xcassets` (16–512 pt,
+  @1x and @2x, 1024 px master). Icon Composer's layered `.icon` is the newer
+  route and would add Dark and Mono variants; it is a GUI tool, so this stays an
+  appiconset until someone runs it.
+- **Verified** to compile into `AppIcon.icns` plus all 11 catalog entries up to
+  1024 px, and to stay legible down to 16 px on light and dark backgrounds.
 
 ## 7. Accessibility checklist
 

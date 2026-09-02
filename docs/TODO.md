@@ -27,7 +27,9 @@ The engine and the main Drop → Preview → Done flow are complete and tested. 
 - [x] **Launch-at-login toggle** — `Modules/TidyLoginItem` wraps `SMAppService` behind a `LoginItemBackend` seam; handles `.requiresApproval`/`.notFound` with remediation copy, never throws from the toggle, and the settings window re-reads on app activation (ServiceManagement posts no notification when the user changes it in System Settings).
 - [ ] **Shortcuts action** `Tidy Folder (with confirmation)` with a `RememberedFolderEntity` (spec 03 §4.8).
 - [ ] **Localization**: `Localizable.xcstrings` with en + pl; move the screenshot name patterns in `BuiltInCategories` to a localized resource.
-- [?] **App icon**: needs Icon Composer, which is a GUI tool — I cannot produce the `.icon` asset. Design is specced in docs/04 §6 (mint gradient, glass folder, three sparkles; Default/Dark/Mono). project.yml already expects `Resources/AppIcon.icon` with a matching `ASSETCATALOG_COMPILER_APPICON_NAME`.
+- [x] **App icon** — Mateusz supplied the artwork; its white plate and drop shadow were removed so macOS 26 can draw its own plate, and it ships as an `AppIcon.appiconset` (verified in the built bundle, legible at 16 px).
+- [ ] Optional: re-cut the icon in Icon Composer to gain Dark and Mono variants (GUI tool, so it needs a person).
+- [?] **The accent colour no longer matches the icon.** The spec's "Tidy Mint" (#3EBFA5) tints the primary buttons, but the icon is blue — worth deciding whether to move the accent to the icon's blue (#2F80F0-ish) or keep mint as a deliberate contrast.
 - [x] **Dataless download policy** — `FileMaterializing` port + `CloudFileMaterializer` (explicit `startDownloadingUbiquitousItem` with a bounded wait). A file that never arrives is dropped from the plan rather than moved as a placeholder.
 - [x] **Empty-folder cleanup after a tidy** — the coordinator now removes the folders a tidy emptied (deepest first, only when genuinely empty), matching the undo path.
 
