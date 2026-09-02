@@ -30,11 +30,13 @@ struct AppSettingsStore: SettingsStoring {
             },
             customRules: current.customRules,
             folders: current.recentFolders.map {
-                RecentFolder(
+                FolderSummary(
                     id: $0.id,
                     displayName: $0.displayName,
                     path: $0.lastKnownPath,
-                    hasLostAccess: $0.hasLostAccess
+                    hasLostAccess: $0.hasLostAccess,
+                    ownRuleCount: $0.profile.customRules.count,
+                    ownCategoryOverrideCount: $0.profile.categoryOverrides.count
                 )
             },
             // The system's answer, not a remembered preference: the user can
@@ -78,6 +80,18 @@ struct AppSettingsStore: SettingsStoring {
 
     func forgetFolder(id: FolderID) async throws {
         try await state.forgetFolder(id: id)
+    }
+
+    func folderRules(for id: FolderID) async -> [TidyRule] {
+        await state.profile(for: id).customRules
+    }
+
+    func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws {
+        try await state.updateProfile(for: id) { $0.customRules.append(rule) }
+    }
+
+    func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {
+        try await state.updateProfile(for: id) { $0.customRules.removeAll { $0.id == ruleID } }
     }
 
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState {

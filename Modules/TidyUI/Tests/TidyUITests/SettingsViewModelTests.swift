@@ -17,6 +17,7 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
     private(set) var savedCategories: [CategorySetting] = []
     private(set) var savedOrders: [[RuleID]] = []
     private(set) var forgottenFolders: [FolderID] = []
+    var folderRulesByFolder: [FolderID: [TidyRule]] = [:]
 
     init(snapshot: SettingsSnapshot) {
         self.stored = snapshot
@@ -59,6 +60,20 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
         lock.withLock { forgottenFolders.append(id); stored.folders.removeAll { $0.id == id } }
     }
 
+    func folderRules(for id: FolderID) async -> [TidyRule] {
+        lock.withLock { folderRulesByFolder[id] ?? [] }
+    }
+
+    func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws {
+        if failsWrites { throw Failure.scripted }
+        lock.withLock { folderRulesByFolder[id, default: []].append(rule) }
+    }
+
+    func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {
+        if failsWrites { throw Failure.scripted }
+        lock.withLock { folderRulesByFolder[id]?.removeAll { $0.id == ruleID } }
+    }
+
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState {
         if launchAtLoginThrows { throw Failure.scripted }
         let result = launchAtLoginResult ?? LoginItemState(isOn: isEnabled)
@@ -83,7 +98,7 @@ private enum Sample {
                 destinationSubpath: "PDFs"
             )
         ],
-        folders: [RecentFolder] = []
+        folders: [FolderSummary] = []
     ) -> SettingsSnapshot {
         SettingsSnapshot(
             options: .standard,
@@ -285,7 +300,7 @@ struct SettingsViewModelTests {
         let folderID = FolderID()
         let (viewModel, store) = makeViewModel(
             Sample.snapshot(folders: [
-                RecentFolder(
+                FolderSummary(
                     id: folderID,
                     displayName: "Downloads",
                     path: "/Users/tester/Downloads",

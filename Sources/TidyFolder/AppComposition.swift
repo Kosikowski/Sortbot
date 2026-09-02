@@ -106,15 +106,20 @@ private final class AppTidyWorkflow: TidyWorkflowProviding {
     private func preview(folderID: FolderID, url: URL) async throws -> FolderPreview {
         let state = await stateStore.currentState()
         let folder = FolderReference(id: folderID, url: url)
+        let rules = state.ruleSet(forFolder: folderID)
 
         do {
             let plan = try await coordinator.preview(
                 folder: folder,
-                rules: state.ruleSet,
+                rules: rules,
                 exclusions: state.exclusions,
                 options: state.options
             )
-            return FolderPreview(folder: folder, plan: plan)
+            return FolderPreview(
+                folder: folder,
+                plan: plan,
+                folderScopedRuleCount: rules.folderScoped.count
+            )
         } catch FolderAccessError.accessLost {
             // Surface it on the chip rather than failing silently: the user can
             // re-open the folder to re-grant.

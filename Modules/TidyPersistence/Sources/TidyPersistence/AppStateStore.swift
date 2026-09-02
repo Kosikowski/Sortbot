@@ -2,6 +2,33 @@ public import Foundation
 public import TidyDomain
 public import TidyFileSystem
 
+/// What one folder does differently from the global rules.
+///
+/// Empty by default and layered on top rather than replacing anything, so a
+/// folder never starts from a blank slate — the failing that makes rule-based
+/// organisers hard to adopt.
+public struct FolderProfile: Codable, Sendable, Hashable {
+    /// Rules that apply to this folder only. They outrank the global ones.
+    public var customRules: [TidyRule]
+    /// Category changes that apply to this folder only, on top of the global
+    /// overrides.
+    public var categoryOverrides: [BuiltInCategoryOverride]
+
+    public static let empty = FolderProfile()
+
+    public var isEmpty: Bool {
+        customRules.isEmpty && categoryOverrides.isEmpty
+    }
+
+    public init(
+        customRules: [TidyRule] = [],
+        categoryOverrides: [BuiltInCategoryOverride] = []
+    ) {
+        self.customRules = customRules
+        self.categoryOverrides = categoryOverrides
+    }
+}
+
 /// A folder the user has granted access to, plus everything remembered about it.
 ///
 /// Keyed by a generated `FolderID`, never by the bookmark blob: bookmark data is
@@ -15,6 +42,14 @@ public struct RememberedFolder: Codable, Sendable, Identifiable, Hashable {
     public var displayName: String
     public var lastUsedAt: Date
     public var hasLostAccess: Bool
+    /// Optional in storage so a state file written before profiles existed still
+    /// decodes; read it through `profile`.
+    public var storedProfile: FolderProfile?
+
+    public var profile: FolderProfile {
+        get { storedProfile ?? .empty }
+        set { storedProfile = newValue.isEmpty ? nil : newValue }
+    }
 
     public init(
         id: FolderID = FolderID(),
@@ -22,7 +57,8 @@ public struct RememberedFolder: Codable, Sendable, Identifiable, Hashable {
         lastKnownPath: String,
         displayName: String,
         lastUsedAt: Date,
-        hasLostAccess: Bool = false
+        hasLostAccess: Bool = false,
+        profile: FolderProfile = .empty
     ) {
         self.id = id
         self.bookmark = bookmark
@@ -30,6 +66,7 @@ public struct RememberedFolder: Codable, Sendable, Identifiable, Hashable {
         self.displayName = displayName
         self.lastUsedAt = lastUsedAt
         self.hasLostAccess = hasLostAccess
+        self.storedProfile = profile.isEmpty ? nil : profile
     }
 }
 
@@ -80,10 +117,13 @@ public struct AppState: Codable, Sendable {
         self.launchAtLoginEnabled = launchAtLoginEnabled
     }
 
-    /// The built-in categories with the user's overrides and ordering applied.
-    public var effectiveBuiltInRules: [TidyRule] {
+    /// The built-in categories with the user's overrides and ordering applied,
+    /// and a folder's own overrides layered on top of those.
+    public func effectiveBuiltInRules(
+        folderOverrides: [BuiltInCategoryOverride] = []
+    ) -> [TidyRule] {
         let overrides = Dictionary(
-            categoryOverrides.map { ($0.ruleID, $0) },
+            (categoryOverrides + folderOverrides).map { ($0.ruleID, $0) },
             uniquingKeysWith: { _, last in last }
         )
 
@@ -108,8 +148,27 @@ public struct AppState: Codable, Sendable {
         .map(\.element)
     }
 
+    public var effectiveBuiltInRules: [TidyRule] {
+        effectiveBuiltInRules(folderOverrides: [])
+    }
+
     public var ruleSet: RuleSet {
-        RuleSet(custom: customRules, builtIn: effectiveBuiltInRules)
+        ruleSet(forFolder: nil)
+    }
+
+    /// The rules that apply to one folder: its own rules first, then the global
+    /// ones, then the categories — which is what makes a folder's differences
+    /// additive rather than a fresh start.
+    public func ruleSet(forFolder id: FolderID?) -> RuleSet {
+        let profile = id.flatMap { folderID in
+            folders.first { $0.id == folderID }?.profile
+        } ?? .empty
+
+        return RuleSet(
+            folderScoped: profile.customRules,
+            custom: customRules,
+            builtIn: effectiveBuiltInRules(folderOverrides: profile.categoryOverrides)
+        )
     }
 
     /// Most recently used first.
@@ -211,6 +270,24 @@ public actor AppStateStore: BookmarkStoring {
 
         }
         return folder
+    }
+
+    // MARK: Profiles
+
+    public func updateProfile(
+        for id: FolderID,
+        _ transform: @Sendable (inout FolderProfile) -> Void
+    ) throws {
+        try update { state in
+            guard let index = state.folders.firstIndex(where: { $0.id == id }) else { return }
+            var profile = state.folders[index].profile
+            transform(&profile)
+            state.folders[index].profile = profile
+        }
+    }
+
+    public func profile(for id: FolderID) -> FolderProfile {
+        state.folders.first { $0.id == id }?.profile ?? .empty
     }
 
     public func forgetFolder(id: FolderID) throws {

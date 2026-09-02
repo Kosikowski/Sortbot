@@ -31,12 +31,43 @@ public struct LoginItemState: Hashable, Sendable {
     public static let off = LoginItemState(isOn: false)
 }
 
+/// A remembered folder as the Folders tab shows it, including how much it does
+/// differently from the global rules.
+public struct FolderSummary: Identifiable, Hashable, Sendable {
+    public let id: FolderID
+    public let displayName: String
+    public let path: String
+    public let hasLostAccess: Bool
+    public let ownRuleCount: Int
+    public let ownCategoryOverrideCount: Int
+
+    public var usesGlobalRulesOnly: Bool {
+        ownRuleCount == 0 && ownCategoryOverrideCount == 0
+    }
+
+    public init(
+        id: FolderID,
+        displayName: String,
+        path: String,
+        hasLostAccess: Bool,
+        ownRuleCount: Int = 0,
+        ownCategoryOverrideCount: Int = 0
+    ) {
+        self.id = id
+        self.displayName = displayName
+        self.path = path
+        self.hasLostAccess = hasLostAccess
+        self.ownRuleCount = ownRuleCount
+        self.ownCategoryOverrideCount = ownCategoryOverrideCount
+    }
+}
+
 public struct SettingsSnapshot: Sendable {
     public var options: TidyOptions
     public var exclusions: ExclusionPolicy
     public var categories: [CategorySetting]
     public var customRules: [TidyRule]
-    public var folders: [RecentFolder]
+    public var folders: [FolderSummary]
     public var loginItem: LoginItemState
 
     public init(
@@ -44,7 +75,7 @@ public struct SettingsSnapshot: Sendable {
         exclusions: ExclusionPolicy,
         categories: [CategorySetting],
         customRules: [TidyRule],
-        folders: [RecentFolder],
+        folders: [FolderSummary],
         loginItem: LoginItemState
     ) {
         self.options = options
@@ -66,6 +97,10 @@ public protocol SettingsStoring: Sendable {
     func addCustomRule(_ rule: TidyRule) async throws
     func deleteCustomRule(id: RuleID) async throws
     func forgetFolder(id: FolderID) async throws
+    /// The rules that apply to one folder alone.
+    func folderRules(for id: FolderID) async -> [TidyRule]
+    func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws
+    func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws
     /// Returns the state actually achieved, which is not always what was asked:
     /// macOS may require approval, and the user can revoke the item at any time.
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState

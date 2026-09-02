@@ -22,8 +22,13 @@ struct PreviewView: View {
                     .font(.title3.weight(.semibold))
                     .monospacedDigit()
             }
-            if case let .preview(folder, _) = viewModel.state {
+            if case let .preview(folder, _, _) = viewModel.state {
                 Text("Destination: inside “\(folder.displayName)”")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            if let sources = viewModel.ruleSourceSummary {
+                Text(sources)
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }

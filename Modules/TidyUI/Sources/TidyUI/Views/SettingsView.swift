@@ -207,6 +207,7 @@ private struct CategoryRow: View {
 
 private struct FoldersSettingsTab: View {
     @Bindable var viewModel: SettingsViewModel
+    @State private var editingProfile: FolderProfileViewModel?
 
     var body: some View {
         Form {
@@ -217,35 +218,136 @@ private struct FoldersSettingsTab: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(viewModel.snapshot.folders) { folder in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(folder.displayName)
-                                Text(folder.path)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                            }
-
-                            Spacer()
-
-                            if folder.hasLostAccess {
-                                Label("Access lost", systemImage: "exclamationmark.triangle")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .help("Open this folder again to restore access")
-                            }
-
-                            Button("Forget", role: .destructive) {
-                                Task { await viewModel.forgetFolder(id: folder.id) }
-                            }
-                            .buttonStyle(.borderless)
-                        }
+                        FolderRow(
+                            folder: folder,
+                            edit: { editingProfile = viewModel.makeProfileEditor(for: folder) },
+                            forget: { Task { await viewModel.forgetFolder(id: folder.id) } }
+                        )
                     }
                 }
             }
         }
         .formStyle(.grouped)
+        .sheet(item: $editingProfile) { profile in
+            FolderProfileView(viewModel: profile) { editingProfile = nil }
+        }
+    }
+}
+
+private struct FolderRow: View {
+    let folder: FolderSummary
+    let edit: () -> Void
+    let forget: () -> Void
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(folder.displayName)
+                Text(folder.path)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text(scope)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            if folder.hasLostAccess {
+                Label("Access lost", systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .help("Open this folder again to restore access")
+            }
+
+            Button("Rules…", action: edit)
+                .buttonStyle(.borderless)
+
+            Button("Forget", role: .destructive, action: forget)
+                .buttonStyle(.borderless)
+        }
+    }
+
+    private var scope: String {
+        guard !folder.usesGlobalRulesOnly else { return "Uses the global rules" }
+        var parts: [String] = []
+        if folder.ownRuleCount > 0 {
+            parts.append(folder.ownRuleCount == 1 ? "1 own rule" : "\(folder.ownRuleCount) own rules")
+        }
+        if folder.ownCategoryOverrideCount > 0 {
+            parts.append("\(folder.ownCategoryOverrideCount) category changes")
+        }
+        return parts.joined(separator: ", ")
+    }
+}
+
+private struct FolderProfileView: View {
+    @Bindable var viewModel: FolderProfileViewModel
+    let dismiss: () -> Void
+
+    @State private var editor: RuleEditorViewModel?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(viewModel.summary)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .padding(16)
+
+            Divider()
+
+            Form {
+                Section("Rules for this folder only") {
+                    if viewModel.usesGlobalRulesOnly {
+                        Text("Add a rule here to change what happens in this folder without affecting the others.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(viewModel.rules) { rule in
+                            HStack {
+                                Text(rule.name)
+                                Spacer()
+                                Text(rule.destinationSubpath)
+                                    .foregroundStyle(.secondary)
+                                Button("Delete", systemImage: "trash", role: .destructive) {
+                                    Task { await viewModel.deleteRule(rule.id) }
+                                }
+                                .labelStyle(.iconOnly)
+                                .buttonStyle(.borderless)
+                            }
+                        }
+                    }
+
+                    Button("Add Rule…", systemImage: "plus") {
+                        editor = viewModel.makeRuleEditor()
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+            .formStyle(.grouped)
+
+            Divider()
+
+            HStack {
+                if let message = viewModel.message {
+                    Text(message)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Done", action: dismiss)
+                    .buttonStyle(.glassProminent)
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(14)
+        }
+        .frame(width: 520, height: 400)
+        .task { await viewModel.load() }
+        .sheet(item: $editor) { editor in
+            RuleEditorView(viewModel: editor) { self.editor = nil }
+        }
     }
 }
 

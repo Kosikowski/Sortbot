@@ -32,6 +32,15 @@ private final class RuleStoreSpy: SettingsStoring, @unchecked Sendable {
     func setCategoryOrder(_ ids: [RuleID]) async throws {}
     func deleteCustomRule(id: RuleID) async throws {}
     func forgetFolder(id: FolderID) async throws {}
+    private(set) var folderRules: [FolderID: [TidyRule]] = [:]
+    func folderRules(for id: FolderID) async -> [TidyRule] { folderRules[id] ?? [] }
+    func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws {
+        if failsAdd { throw Failure.scripted }
+        lock.withLock { folderRules[id, default: []].append(rule) }
+    }
+    func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {
+        lock.withLock { folderRules[id]?.removeAll { $0.id == ruleID } }
+    }
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState { .off }
 }
 

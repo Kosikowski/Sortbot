@@ -49,9 +49,14 @@ public protocol TidyWorkflowProviding: Sendable {
 public struct FolderPreview: Sendable {
     public let folder: FolderReference
     public let plan: TidyPlan
+    /// How many rules apply to this folder alone. The preview says so, because
+    /// a folder quietly behaving differently from the rest is exactly the kind
+    /// of surprise this app is built to avoid.
+    public let folderScopedRuleCount: Int
 
-    public init(folder: FolderReference, plan: TidyPlan) {
+    public init(folder: FolderReference, plan: TidyPlan, folderScopedRuleCount: Int = 0) {
         self.folder = folder
         self.plan = plan
+        self.folderScopedRuleCount = folderScopedRuleCount
     }
 }

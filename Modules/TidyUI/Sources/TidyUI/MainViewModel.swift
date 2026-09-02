@@ -13,7 +13,7 @@ public final class MainViewModel {
     public enum State: Sendable {
         case drop
         case scanning(folderName: String)
-        case preview(folder: FolderReference, plan: TidyPlan)
+        case preview(folder: FolderReference, plan: TidyPlan, folderScopedRuleCount: Int)
         case tidying(folderName: String)
         case done(folder: FolderReference, receipt: TidyReceipt)
         case undone(folder: FolderReference, restoredCount: Int)
@@ -33,8 +33,16 @@ public final class MainViewModel {
     // MARK: Derived presentation values
 
     public var plan: TidyPlan? {
-        if case let .preview(_, plan) = state { return plan }
+        if case let .preview(_, plan, _) = state { return plan }
         return nil
+    }
+
+    /// Names the rule sources when a folder has its own, so a difference in
+    /// behaviour is always explained.
+    public var ruleSourceSummary: String? {
+        guard case let .preview(folder, _, folderRules) = state, folderRules > 0 else { return nil }
+        let rules = folderRules == 1 ? "1 rule" : "\(folderRules) rules"
+        return "Using: global rules + \(rules) for \(folder.displayName)"
     }
 
     /// The primary button's label states exactly what will happen — the button
@@ -85,7 +93,11 @@ public final class MainViewModel {
     private func load(_ operation: @Sendable () async throws -> FolderPreview) async {
         do {
             let preview = try await operation()
-            state = .preview(folder: preview.folder, plan: preview.plan)
+            state = .preview(
+                folder: preview.folder,
+                plan: preview.plan,
+                folderScopedRuleCount: preview.folderScopedRuleCount
+            )
         } catch {
             state = .failure(message: Self.describe(error))
         }
@@ -95,30 +107,28 @@ public final class MainViewModel {
     // MARK: Editing the plan
 
     public func setSelected(_ isSelected: Bool, entryID: PlanEntry.ID) {
-        guard case let .preview(folder, plan) = state else { return }
-        var updated = plan
-        updated.setSelected(isSelected, entryID: entryID)
-        state = .preview(folder: folder, plan: updated)
+        mutatePlan { $0.setSelected(isSelected, entryID: entryID) }
     }
 
     public func setSelected(_ isSelected: Bool, groupID: PlanGroup.ID) {
-        guard case let .preview(folder, plan) = state else { return }
-        var updated = plan
-        updated.setSelected(isSelected, groupID: groupID)
-        state = .preview(folder: folder, plan: updated)
+        mutatePlan { $0.setSelected(isSelected, groupID: groupID) }
     }
 
     public func setResolution(_ resolution: ConflictResolution, entryID: PlanEntry.ID) {
-        guard case let .preview(folder, plan) = state else { return }
+        mutatePlan { $0.setResolution(resolution, entryID: entryID) }
+    }
+
+    private func mutatePlan(_ transform: (inout TidyPlan) -> Void) {
+        guard case let .preview(folder, plan, folderRules) = state else { return }
         var updated = plan
-        updated.setResolution(resolution, entryID: entryID)
-        state = .preview(folder: folder, plan: updated)
+        transform(&updated)
+        state = .preview(folder: folder, plan: updated, folderScopedRuleCount: folderRules)
     }
 
     // MARK: Running the tidy
 
     public func tidy() async {
-        guard case let .preview(folder, plan) = state, plan.movingCount > 0 else { return }
+        guard case let .preview(folder, plan, _) = state, plan.movingCount > 0 else { return }
         state = .tidying(folderName: folder.displayName)
 
         do {

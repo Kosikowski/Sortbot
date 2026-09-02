@@ -30,10 +30,16 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
 
     private(set) var openOrigins: [FolderOrigin] = []
 
+    var folderScopedRuleCount = 0
+
     func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview {
         lock.withLock { openOrigins.append(origin) }
         if let openError { throw openError }
-        return FolderPreview(folder: folder, plan: plan)
+        return FolderPreview(
+            folder: folder,
+            plan: plan,
+            folderScopedRuleCount: folderScopedRuleCount
+        )
     }
 
     func openRecentFolder(id: FolderID) async throws -> FolderPreview {
@@ -125,7 +131,7 @@ struct MainViewModelTests {
 
         await viewModel.open(url: stub.folder.url, origin: .drop)
 
-        guard case let .preview(_, plan) = viewModel.state else {
+        guard case let .preview(_, plan, _) = viewModel.state else {
             Issue.record("Expected a preview")
             return
         }
@@ -403,6 +409,44 @@ struct MainViewModelTests {
         await viewModel.open(url: stub.folder.url, origin: .openPanel)
 
         #expect(stub.openOrigins == [.drop, .openPanel])
+    }
+
+    @Test("A folder with its own rules says so; one without stays quiet")
+    func ruleSourceSummary() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        let (viewModel, _) = makeViewModel(stub)
+
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        #expect(viewModel.ruleSourceSummary == nil)
+
+        stub.folderScopedRuleCount = 2
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+
+        #expect(viewModel.ruleSourceSummary == "Using: global rules + 2 rules for Downloads")
+    }
+
+    @Test("One folder-scoped rule is described in the singular")
+    func singularRuleSourceSummary() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        stub.folderScopedRuleCount = 1
+        let (viewModel, _) = makeViewModel(stub)
+
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+
+        #expect(viewModel.ruleSourceSummary == "Using: global rules + 1 rule for Downloads")
+    }
+
+    @Test("Editing the plan keeps the folder's rule count")
+    func editingPreservesRuleCount() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
+        stub.folderScopedRuleCount = 3
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+
+        viewModel.setSelected(false, entryID: "photo0.png")
+
+        #expect(viewModel.ruleSourceSummary?.contains("3 rules") == true)
+        #expect(viewModel.plan?.movingCount == 1)
     }
 
     @Test("Drag targeting is reflected for the drop-zone highlight")

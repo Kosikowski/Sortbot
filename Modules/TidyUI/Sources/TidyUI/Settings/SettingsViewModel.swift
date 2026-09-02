@@ -110,6 +110,12 @@ public final class SettingsViewModel {
         }
     }
 
+    public func makeProfileEditor(for folder: FolderSummary) -> FolderProfileViewModel {
+        FolderProfileViewModel(folder: folder, store: store) { [weak self] in
+            await self?.reload()
+        }
+    }
+
     public func deleteCustomRule(id: RuleID) async {
         snapshot.customRules.removeAll { $0.id == id }
         await perform { try await self.store.deleteCustomRule(id: id) }

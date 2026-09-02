@@ -499,3 +499,159 @@ struct DamagedStateTests {
         #expect(!(await store.recoveredFromDamagedState))
     }
 }
+
+@Suite("Folder profiles")
+struct FolderProfileTests {
+    private func makeStore(_ directory: TempDirectory) throws -> AppStateStore {
+        try AppStateStore(directory: directory.url)
+    }
+
+    private func rememberFolder(_ store: AppStateStore) async throws -> FolderID {
+        try await store.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Downloads"),
+            bookmark: Data("bookmark".utf8),
+            now: Sample.now
+        ).id
+    }
+
+    private func rule(_ id: String, destination: String) -> TidyRule {
+        TidyRule(
+            id: RuleID(id),
+            name: id,
+            destinationSubpath: destination,
+            condition: .pathExtensionIn(["pdf"])
+        )
+    }
+
+    @Test("A folder with no profile uses the global rules unchanged")
+    func defaultsToGlobalRules() async throws {
+        let directory = try TempDirectory()
+        let store = try makeStore(directory)
+        let id = try await rememberFolder(store)
+
+        let state = await store.currentState()
+
+        #expect(await store.profile(for: id).isEmpty)
+        #expect(state.ruleSet(forFolder: id).resolutionOrder == state.ruleSet.resolutionOrder)
+    }
+
+    @Test("A folder's own rules outrank the global ones")
+    func folderRulesComeFirst() async throws {
+        let directory = try TempDirectory()
+        let store = try makeStore(directory)
+        let id = try await rememberFolder(store)
+
+        try await store.update { $0.customRules = [self.rule("global", destination: "Global")] }
+        try await store.updateProfile(for: id) {
+            $0.customRules = [TidyRule(
+                id: RuleID("folder"),
+                name: "folder",
+                destinationSubpath: "Local",
+                condition: .pathExtensionIn(["pdf"])
+            )]
+        }
+
+        let ruleSet = await store.currentState().ruleSet(forFolder: id)
+        let match = ruleSet.firstMatch(for: FileCandidate(relativePath: "a.pdf"), now: Sample.now)
+
+        #expect(match?.id == RuleID("folder"))
+        // The global rule is still there, just outranked.
+        #expect(ruleSet.resolutionOrder.map(\.id.rawValue).prefix(2) == ["folder", "global"])
+    }
+
+    @Test("A folder can rename a category without affecting other folders")
+    func categoryOverridesAreScoped() async throws {
+        let directory = try TempDirectory()
+        let store = try makeStore(directory)
+        let id = try await rememberFolder(store)
+
+        try await store.updateProfile(for: id) {
+            $0.categoryOverrides = [
+                BuiltInCategoryOverride(
+                    ruleID: RuleID("builtin.images"),
+                    isEnabled: true,
+                    destinationSubpath: "Photos"
+                )
+            ]
+        }
+
+        let state = await store.currentState()
+        let scoped = state.ruleSet(forFolder: id).builtIn
+            .first { $0.id == RuleID("builtin.images") }
+        let global = state.ruleSet.builtIn
+            .first { $0.id == RuleID("builtin.images") }
+
+        #expect(scoped?.destinationSubpath == "Photos")
+        #expect(global?.destinationSubpath == "Images")
+    }
+
+    @Test("A folder override layers on top of a global one, it does not replace it")
+    func folderOverrideLayersOverGlobal() async throws {
+        let directory = try TempDirectory()
+        let store = try makeStore(directory)
+        let id = try await rememberFolder(store)
+
+        try await store.update {
+            $0.categoryOverrides = [
+                BuiltInCategoryOverride(
+                    ruleID: RuleID("builtin.pdfs"),
+                    isEnabled: false,
+                    destinationSubpath: "PDFs"
+                )
+            ]
+        }
+        try await store.updateProfile(for: id) {
+            $0.categoryOverrides = [
+                BuiltInCategoryOverride(
+                    ruleID: RuleID("builtin.images"),
+                    isEnabled: false,
+                    destinationSubpath: "Images"
+                )
+            ]
+        }
+
+        let rules = await store.currentState().ruleSet(forFolder: id).builtIn
+        // The global change still applies; the folder's change is added to it.
+        #expect(rules.first { $0.id == RuleID("builtin.pdfs") }?.isEnabled == false)
+        #expect(rules.first { $0.id == RuleID("builtin.images") }?.isEnabled == false)
+    }
+
+    @Test("Profiles survive a relaunch")
+    func profilesPersist() async throws {
+        let directory = try TempDirectory()
+        let id = try await rememberFolder(try makeStore(directory))
+        try await makeStore(directory).updateProfile(for: id) {
+            $0.customRules = [self.rule("folder", destination: "Local")]
+        }
+
+        let reopened = try makeStore(directory)
+
+        #expect(await reopened.profile(for: id).customRules.map(\.id.rawValue) == ["folder"])
+    }
+
+    @Test("An emptied profile is dropped rather than stored as noise")
+    func emptyProfileIsNotStored() async throws {
+        let directory = try TempDirectory()
+        let store = try makeStore(directory)
+        let id = try await rememberFolder(store)
+        try await store.updateProfile(for: id) {
+            $0.customRules = [self.rule("folder", destination: "Local")]
+        }
+
+        try await store.updateProfile(for: id) { $0.customRules = [] }
+
+        #expect(await store.currentState().folders.first?.storedProfile == nil)
+    }
+
+    @Test("Updating an unknown folder is ignored")
+    func unknownFolderIsIgnored() async throws {
+        let directory = try TempDirectory()
+        let store = try makeStore(directory)
+
+        try await store.updateProfile(for: FolderID()) {
+            $0.customRules = [self.rule("folder", destination: "Local")]
+        }
+
+        #expect(await store.currentState().folders.isEmpty)
+    }
+}

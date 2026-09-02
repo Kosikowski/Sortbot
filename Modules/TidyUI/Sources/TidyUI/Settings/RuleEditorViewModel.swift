@@ -146,10 +146,27 @@ public final class RuleEditorViewModel: Identifiable {
 
     private let store: any SettingsStoring
     private let onSaved: @MainActor () async -> Void
+    /// When set, the rule applies to that folder alone rather than everywhere.
+    private let folderID: FolderID?
+    private let folderName: String?
 
-    public init(store: any SettingsStoring, onSaved: @escaping @MainActor () async -> Void = {}) {
+    public init(
+        store: any SettingsStoring,
+        folderID: FolderID? = nil,
+        folderName: String? = nil,
+        onSaved: @escaping @MainActor () async -> Void = {}
+    ) {
         self.store = store
+        self.folderID = folderID
+        self.folderName = folderName
         self.onSaved = onSaved
+    }
+
+    /// Says plainly how far the rule reaches, so a folder-only rule is never
+    /// mistaken for a global one.
+    public var scopeDescription: String {
+        guard let folderName else { return "Applies to every folder you tidy." }
+        return "Applies to \(folderName) only."
     }
 
     /// The sentence as it currently reads, so the user sees the rule they are
@@ -208,7 +225,11 @@ public final class RuleEditorViewModel: Identifiable {
         )
 
         do {
-            try await store.addCustomRule(rule)
+            if let folderID {
+                try await store.addFolderRule(rule, to: folderID)
+            } else {
+                try await store.addCustomRule(rule)
+            }
             validationMessage = nil
             await onSaved()
             return true
