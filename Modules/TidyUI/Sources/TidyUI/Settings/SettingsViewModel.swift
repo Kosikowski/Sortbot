@@ -1,6 +1,7 @@
 public import Foundation
 public import Observation
 public import TidyDomain
+public import TidyIntelligence
 
 @MainActor
 @Observable
@@ -11,10 +12,16 @@ public final class SettingsViewModel {
     public private(set) var warning: String?
 
     private let store: any SettingsStoring
+    private let suggester: (any RuleSuggesting)?
 
-    public init(store: any SettingsStoring, snapshot: SettingsSnapshot) {
+    public init(
+        store: any SettingsStoring,
+        snapshot: SettingsSnapshot,
+        suggester: (any RuleSuggesting)? = nil
+    ) {
         self.store = store
         self.snapshot = snapshot
+        self.suggester = suggester
     }
 
     public func reload() async {
@@ -105,13 +112,17 @@ public final class SettingsViewModel {
     /// Hands the editor the same store, and reloads once a rule is added so the
     /// list reflects it immediately.
     public func makeRuleEditor() -> RuleEditorViewModel {
-        RuleEditorViewModel(store: store) { [weak self] in
+        RuleEditorViewModel(store: store, suggester: suggester) { [weak self] in
             await self?.reload()
         }
     }
 
     public func makeProfileEditor(for folder: FolderSummary) -> FolderProfileViewModel {
-        FolderProfileViewModel(folder: folder, store: store) { [weak self] in
+        FolderProfileViewModel(
+            folder: folder,
+            store: store,
+            suggester: suggester
+        ) { [weak self] in
             await self?.reload()
         }
     }

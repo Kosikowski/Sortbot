@@ -1,6 +1,7 @@
 public import Foundation
 public import Observation
 public import TidyDomain
+public import TidyIntelligence
 
 /// One clause of the sentence the user is building.
 public struct RuleConditionDraft: Identifiable, Hashable, Sendable {
@@ -147,7 +148,15 @@ public final class RuleEditorViewModel: Identifiable {
     public private(set) var conditions: [RuleConditionDraft] = [RuleConditionDraft()]
     public private(set) var validationMessage: String?
 
+    /// What the user typed in their own words, before it became clauses.
+    public var spokenDescription: String = ""
+    public private(set) var isSuggesting = false
+    /// Shown under the description field — why nothing happened, or why the
+    /// feature is not on offer here.
+    public private(set) var suggestionMessage: String?
+
     private let store: any SettingsStoring
+    private let suggester: (any RuleSuggesting)?
     private let onSaved: @MainActor () async -> Void
     /// When set, the rule applies to that folder alone rather than everywhere.
     private let folderID: FolderID?
@@ -155,14 +164,74 @@ public final class RuleEditorViewModel: Identifiable {
 
     public init(
         store: any SettingsStoring,
+        suggester: (any RuleSuggesting)? = nil,
         folderID: FolderID? = nil,
         folderName: String? = nil,
         onSaved: @escaping @MainActor () async -> Void = {}
     ) {
         self.store = store
+        self.suggester = suggester
         self.folderID = folderID
         self.folderName = folderName
         self.onSaved = onSaved
+    }
+
+    /// Whether to offer the description field at all. Hidden rather than shown
+    /// disabled: a control that never works is worse than one that was never
+    /// there, and the clauses below it do the same job.
+    public var canDescribeInWords: Bool {
+        suggester?.availability.isAvailable ?? false
+    }
+
+    /// Why the description field is absent, when there is a reason worth giving.
+    public var unavailableExplanation: String? {
+        guard let suggester, !suggester.availability.isAvailable else { return nil }
+        return suggester.availability.explanation
+    }
+
+    public var canSuggest: Bool {
+        !isSuggesting && !spokenDescription.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Fills the clauses in from the sentence, leaving them entirely editable.
+    ///
+    /// A suggestion replaces the draft rather than merging into it, so what the
+    /// user reads back is the whole of what was understood — a merge would let
+    /// a leftover clause masquerade as something the model proposed.
+    public func suggestFromDescription() async {
+        guard let suggester, canSuggest else { return }
+
+        isSuggesting = true
+        suggestionMessage = nil
+        defer { isSuggesting = false }
+
+        do {
+            let suggestion = try await suggester.suggestRule(describedBy: spokenDescription)
+            apply(suggestion)
+        } catch RuleSuggestionError.unavailable(let availability) {
+            suggestionMessage = availability.explanation
+        } catch {
+            suggestionMessage = "That didn't come through. Try naming what to move and where."
+        }
+    }
+
+    func apply(_ suggestion: RuleSuggestion) {
+        let drafts = suggestion.conditionDrafts
+        guard !drafts.isEmpty else {
+            suggestionMessage = "That didn't come through. Try naming what to move and where."
+            return
+        }
+
+        conditions = drafts
+        if let destination = Self.sanitisedDestination(suggestion.destination) {
+            self.destination = destination
+        }
+        // Named from the description so the rule is findable later by what the
+        // person called it, not by where it happens to put things.
+        if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            name = suggestion.destination
+        }
+        suggestionMessage = nil
     }
 
     /// Says plainly how far the rule reaches, so a folder-only rule is never

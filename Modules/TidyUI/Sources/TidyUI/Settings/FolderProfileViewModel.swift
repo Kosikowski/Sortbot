@@ -1,6 +1,7 @@
 internal import Foundation
 public import Observation
 public import TidyDomain
+public import TidyIntelligence
 
 /// Edits what one folder does differently from the global rules.
 @MainActor
@@ -17,11 +18,13 @@ public final class FolderProfileViewModel: Identifiable {
     public private(set) var message: String?
 
     private let store: any SettingsStoring
+    private let suggester: (any RuleSuggesting)?
     private let onChange: @MainActor () async -> Void
 
     public init(
         folder: FolderSummary,
         store: any SettingsStoring,
+        suggester: (any RuleSuggesting)? = nil,
         onChange: @escaping @MainActor () async -> Void = {}
     ) {
         self.id = folder.id
@@ -29,6 +32,7 @@ public final class FolderProfileViewModel: Identifiable {
         self.watchPolicy = folder.watchPolicy
         self.schedule = folder.schedule
         self.store = store
+        self.suggester = suggester
         self.onChange = onChange
     }
 
@@ -89,6 +93,7 @@ public final class FolderProfileViewModel: Identifiable {
     public func makeRuleEditor() -> RuleEditorViewModel {
         RuleEditorViewModel(
             store: store,
+            suggester: suggester,
             folderID: id,
             folderName: displayName
         ) { [weak self] in

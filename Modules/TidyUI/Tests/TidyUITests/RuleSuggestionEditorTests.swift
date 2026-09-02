@@ -1,0 +1,231 @@
+import Foundation
+import Testing
+import TidyDomain
+import TidyIntelligence
+@testable import TidyUI
+
+private struct SuggesterStub: RuleSuggesting {
+    var availability: IntelligenceAvailability = .available
+    var result: Result<RuleSuggestion, RuleSuggestionError> = .success(RuleSuggestion())
+
+    func suggestRule(describedBy text: String) async throws -> RuleSuggestion {
+        try result.get()
+    }
+}
+
+@MainActor
+@Suite("Describing a rule in words")
+struct RuleSuggestionEditorTests {
+    private func editor(
+        _ suggester: (any RuleSuggesting)?
+    ) -> (RuleEditorViewModel, SuggestionStoreSpy) {
+        let store = SuggestionStoreSpy()
+        return (RuleEditorViewModel(store: store, suggester: suggester), store)
+    }
+
+    @Test("The field is absent when there is no suggester at all")
+    func hiddenWithoutSuggester() {
+        let (editor, _) = editor(nil)
+
+        #expect(!editor.canDescribeInWords)
+        #expect(editor.unavailableExplanation == nil)
+    }
+
+    @Test("An unavailable model hides the field and says why")
+    func explainsUnavailability() {
+        let (editor, _) = editor(SuggesterStub(availability: .deviceNotEligible))
+
+        #expect(!editor.canDescribeInWords)
+        #expect(editor.unavailableExplanation != nil)
+    }
+
+    @Test("Nothing is asked of the model until something has been typed")
+    func needsADescription() async {
+        let (editor, _) = editor(
+            SuggesterStub(result: .success(RuleSuggestion(fileKind: "image", destination: "Shots")))
+        )
+
+        #expect(!editor.canSuggest)
+        await editor.suggestFromDescription()
+        #expect(editor.conditions.count == 1)
+        #expect(editor.destination.isEmpty)
+    }
+
+    @Test("A suggestion becomes editable clauses, a destination, and a name")
+    func fillsInTheDraft() async {
+        let (editor, _) = editor(
+            SuggesterStub(
+                result: .success(
+                    RuleSuggestion(
+                        nameContains: "invoice",
+                        olderThanDays: 30,
+                        destination: "Finance"
+                    )
+                )
+            )
+        )
+        editor.spokenDescription = "put invoices older than a month in Finance"
+
+        await editor.suggestFromDescription()
+
+        #expect(editor.destination == "Finance")
+        #expect(editor.name == "Finance")
+        #expect(editor.conditions.map(\.kind) == [.nameContains, .olderThan])
+        #expect(editor.conditions[0].text == "invoice")
+        #expect(editor.conditions[1].number == 30)
+        #expect(editor.canSave)
+        #expect(editor.suggestionMessage == nil)
+    }
+
+    @Test("The filled-in rule reads back as the sentence the user checks")
+    func showsTheSentence() async {
+        let (editor, _) = editor(
+            SuggesterStub(
+                result: .success(RuleSuggestion(fileKind: "image", destination: "Shots"))
+            )
+        )
+        editor.spokenDescription = "move screenshots into Shots"
+
+        await editor.suggestFromDescription()
+
+        #expect(editor.sentence == "Move images to Shots")
+    }
+
+    @Test("A name the user already chose is left alone")
+    func keepsAName() async {
+        let (editor, _) = editor(
+            SuggesterStub(
+                result: .success(RuleSuggestion(fileKind: "image", destination: "Shots"))
+            )
+        )
+        editor.name = "My rule"
+        editor.spokenDescription = "move screenshots into Shots"
+
+        await editor.suggestFromDescription()
+
+        #expect(editor.name == "My rule")
+    }
+
+    @Test("A suggestion replaces the clauses rather than adding to them")
+    func replacesRatherThanMerges() async {
+        let (editor, _) = editor(
+            SuggesterStub(
+                result: .success(RuleSuggestion(fileKind: "audio", destination: "Music"))
+            )
+        )
+        editor.addCondition()
+        editor.addCondition()
+        editor.spokenDescription = "music goes to Music"
+
+        await editor.suggestFromDescription()
+
+        #expect(editor.conditions.count == 1)
+        #expect(editor.conditions[0].fileKind == .audio)
+    }
+
+    @Test("A destination climbing out of the folder is not accepted")
+    func refusesEscapingDestination() async {
+        let (editor, _) = editor(
+            SuggesterStub(
+                result: .success(
+                    RuleSuggestion(fileKind: "image", destination: "../Elsewhere")
+                )
+            )
+        )
+        editor.spokenDescription = "images go up a level"
+
+        await editor.suggestFromDescription()
+
+        #expect(editor.destination.isEmpty)
+        #expect(!editor.canSave)
+    }
+
+    @Test("A suggestion with no conditions is refused rather than shown as a rule")
+    func refusesEmptySuggestion() async {
+        let (editor, _) = editor(
+            SuggesterStub(result: .success(RuleSuggestion(destination: "Finance")))
+        )
+        editor.spokenDescription = "something vague"
+
+        await editor.suggestFromDescription()
+
+        #expect(editor.suggestionMessage != nil)
+        #expect(editor.destination.isEmpty)
+    }
+
+    @Test("A model that did not understand says so without changing the draft")
+    func reportsNotUnderstood() async {
+        let (editor, _) = editor(SuggesterStub(result: .failure(.notUnderstood)))
+        editor.spokenDescription = "asdfgh"
+
+        await editor.suggestFromDescription()
+
+        #expect(editor.suggestionMessage != nil)
+        #expect(editor.conditions.count == 1)
+    }
+
+    @Test("A model that became unavailable mid-edit explains itself")
+    func reportsUnavailability() async {
+        let (editor, _) = editor(
+            SuggesterStub(result: .failure(.unavailable(.modelNotReady)))
+        )
+        editor.spokenDescription = "invoices to Finance"
+
+        await editor.suggestFromDescription()
+
+        #expect(editor.suggestionMessage == IntelligenceAvailability.modelNotReady.explanation)
+    }
+
+    @Test("Every kind the model may return maps to a clause the editor can show")
+    func mapsEveryOfferedKind() {
+        for kind in ["image", "video", "audio", "pdf", "text", "archive"] {
+            #expect(RuleSuggestion.editorKind(for: kind) != nil, "unmapped kind \(kind)")
+        }
+        #expect(RuleSuggestion.editorKind(for: "spreadsheet") == nil)
+    }
+
+    @Test("Extensions arrive as the comma-separated text the editor expects")
+    func mapsExtensions() {
+        let drafts = RuleSuggestion(fileExtensions: ["psd", "ai"], destination: "Design")
+            .conditionDrafts
+
+        #expect(drafts.count == 1)
+        #expect(drafts[0].kind == .fileExtension)
+        #expect(drafts[0].text == "psd, ai")
+        #expect(drafts[0].makeCondition() == .pathExtensionIn(["psd", "ai"]))
+    }
+}
+
+private final class SuggestionStoreSpy: SettingsStoring, @unchecked Sendable {
+    private let lock = NSLock()
+    private(set) var addedRules: [TidyRule] = []
+
+    func snapshot() async -> SettingsSnapshot {
+        SettingsSnapshot(
+            options: .standard,
+            exclusions: .standard,
+            categories: [],
+            customRules: addedRules,
+            folders: [],
+            loginItem: .off
+        )
+    }
+
+    func addCustomRule(_ rule: TidyRule) async throws {
+        lock.withLock { addedRules.append(rule) }
+    }
+
+    func setOptions(_ options: TidyOptions) async throws {}
+    func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
+    func setCategory(_ setting: CategorySetting) async throws {}
+    func setCategoryOrder(_ ids: [RuleID]) async throws {}
+    func deleteCustomRule(id: RuleID) async throws {}
+    func forgetFolder(id: FolderID) async throws {}
+    func folderRules(for id: FolderID) async -> [TidyRule] { [] }
+    func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws {}
+    func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {}
+    func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {}
+    func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {}
+    func reminderAuthorizationHint() async -> String? { nil }
+    func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState { .off }
+}

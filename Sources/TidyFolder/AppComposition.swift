@@ -2,6 +2,7 @@ import Foundation
 import TidyApplication
 import TidyDomain
 import TidyFileSystem
+import TidyIntelligence
 import TidyLoginItem
 import TidyNotifications
 import TidyPersistence
@@ -151,7 +152,11 @@ final class AppComposition {
     /// Built on demand so the settings window always opens on current state,
     /// including a login item the user may have revoked in System Settings.
     func makeSettingsViewModel() async -> SettingsViewModel {
-        SettingsViewModel(store: settingsStore, snapshot: await settingsStore.snapshot())
+        SettingsViewModel(
+            store: settingsStore,
+            snapshot: await settingsStore.snapshot(),
+            suggester: FoundationModelsRuleSuggester()
+        )
     }
 }
 

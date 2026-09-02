@@ -34,6 +34,8 @@ packages:
     path: Modules/TidyApplication
   TidyFileSystem:
     path: Modules/TidyFileSystem
+  TidyIntelligence:
+    path: Modules/TidyIntelligence
   TidyLoginItem:
     path: Modules/TidyLoginItem
   TidyNotifications:
@@ -73,6 +75,7 @@ targets:
       - package: TidyDomain
       - package: TidyApplication
       - package: TidyFileSystem
+      - package: TidyIntelligence
       - package: TidyLoginItem
       - package: TidyNotifications
       - package: TidyPersistence

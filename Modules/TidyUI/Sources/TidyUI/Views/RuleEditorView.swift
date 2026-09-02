@@ -22,6 +22,40 @@ struct RuleEditorView: View {
             Divider()
 
             Form {
+                if viewModel.canDescribeInWords {
+                    Section("Describe it") {
+                        HStack(spacing: 8) {
+                            TextField(
+                                "e.g. put invoices older than a month in Finance",
+                                text: $viewModel.spokenDescription
+                            )
+                            .onSubmit { Task { await viewModel.suggestFromDescription() } }
+
+                            if viewModel.isSuggesting {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Button("Fill In") {
+                                    Task { await viewModel.suggestFromDescription() }
+                                }
+                                .disabled(!viewModel.canSuggest)
+                            }
+                        }
+
+                        // Said plainly, because a filled-in rule that looks
+                        // authoritative is exactly the kind someone saves
+                        // without reading.
+                        Text("Fills in the conditions below for you to check and change. Nothing leaves your Mac.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+
+                        if let message = viewModel.suggestionMessage {
+                            Label(message, systemImage: "exclamationmark.circle")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
                 Section("Conditions") {
                     ForEach(viewModel.conditions) { condition in
                         ConditionRow(
