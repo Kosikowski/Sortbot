@@ -143,7 +143,10 @@ private struct ConditionRow: View {
                 }
             }
             .labelsHidden()
-            .frame(width: 170)
+            // A minimum rather than a width: these labels are translated, and
+            // "whose name contains" is two characters shorter than the Polish
+            // for it. A fixed width would clip whichever language lost.
+            .frame(minWidth: 170)
 
             if condition.kind.usesFileKind {
                 Picker("", selection: binding(\.fileKind)) {
