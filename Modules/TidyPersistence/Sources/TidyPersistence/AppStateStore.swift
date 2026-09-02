@@ -124,6 +124,10 @@ public struct AppState: Codable, Sendable {
     }
 }
 
+public enum AppStateError: Error, Equatable, Sendable {
+    case unsupportedSchema(found: Int, supported: Int)
+}
+
 /// Owns everything the app remembers between launches, and doubles as the
 /// bookmark store the sandbox access layer reads from.
 public actor AppStateStore: BookmarkStoring {
@@ -137,11 +141,35 @@ public actor AppStateStore: BookmarkStoring {
     private let store: JSONDocumentStore<AppState>
     private var state: AppState
 
+    /// Set when the stored state could not be read, so the app can tell the user
+    /// rather than pretending it never had any rules or folders.
+    public private(set) var recoveredFromDamagedState = false
+
     public init(directory: URL) throws {
-        self.store = JSONDocumentStore(
+        let store = JSONDocumentStore<AppState>(
             url: directory.appending(path: "state.json", directoryHint: .notDirectory)
         )
-        self.state = (try? store.load()) ?? AppState()
+        self.store = store
+
+        do {
+            state = try store.load() ?? AppState()
+        } catch {
+            // Starting fresh is the only way forward, but the previous file is
+            // kept: it holds every folder grant and rule, and overwriting it
+            // would make the loss permanent and silent.
+            try? store.preserveDamagedFile()
+            state = AppState()
+            recoveredFromDamagedState = true
+        }
+
+        if state.schemaVersion > AppState.currentSchemaVersion {
+            // Written by a newer build. Refuse rather than quietly discarding
+            // fields this version does not understand.
+            throw AppStateError.unsupportedSchema(
+                found: state.schemaVersion,
+                supported: AppState.currentSchemaVersion
+            )
+        }
     }
 
     public func currentState() -> AppState {
@@ -204,11 +232,19 @@ public actor AppStateStore: BookmarkStoring {
         state.folders.first { $0.id == id }?.bookmark
     }
 
-    public func setBookmark(_ data: Data, for id: FolderID) async {
+    public func setBookmark(_ data: Data, resolvedPath: String, for id: FolderID) async {
         try? update { state in
             guard let index = state.folders.firstIndex(where: { $0.id == id }) else { return }
             state.folders[index].bookmark = data
             state.folders[index].hasLostAccess = false
+            // Keep the remembered path in step with where the folder now is,
+            // otherwise a rename leaves every later operation aimed at the old
+            // location — outside the grant.
+            if !resolvedPath.isEmpty {
+                state.folders[index].lastKnownPath = resolvedPath
+                state.folders[index].displayName = URL(fileURLWithPath: resolvedPath)
+                    .lastPathComponent
+            }
         }
     }
 }

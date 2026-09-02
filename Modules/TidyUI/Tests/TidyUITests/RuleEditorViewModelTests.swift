@@ -273,3 +273,58 @@ struct RuleEditorViewModelTests {
         #expect(!rule.matches(FileCandidate(relativePath: "small.bin", byteSize: 1_000), now: .now))
     }
 }
+
+@MainActor
+@Suite("RuleEditorViewModel — input hygiene")
+struct RuleEditorInputTests {
+    private func makeViewModel() -> (RuleEditorViewModel, RuleStoreSpy) {
+        let store = RuleStoreSpy()
+        return (RuleEditorViewModel(store: store), store)
+    }
+
+    @Test("Extensions typed with a leading dot still match")
+    func stripsLeadingDots() async throws {
+        let (viewModel, store) = makeViewModel()
+        var draft = viewModel.conditions[0]
+        draft.kind = .fileExtension
+        draft.text = ".pdf, .docx"
+        viewModel.update(draft)
+        viewModel.destination = "Documents"
+
+        _ = await viewModel.save()
+        let rule = try #require(store.addedRules.first)
+
+        #expect(rule.matches(FileCandidate(relativePath: "a.pdf"), now: .now))
+        #expect(rule.matches(FileCandidate(relativePath: "b.docx"), now: .now))
+    }
+
+    @Test("A destination cannot climb out of the folder being tidied")
+    func rejectsEscapingDestination() async {
+        let (viewModel, store) = makeViewModel()
+        var draft = viewModel.conditions[0]
+        draft.kind = .fileKind
+        viewModel.update(draft)
+        viewModel.destination = "../Elsewhere"
+
+        let saved = await viewModel.save()
+
+        #expect(!saved)
+        #expect(store.addedRules.isEmpty)
+        #expect(viewModel.validationMessage?.contains("outside") == true)
+    }
+
+    @Test(
+        "Destination sanitising keeps ordinary paths and rejects traversal",
+        arguments: [
+            ("Finance/Invoices", "Finance/Invoices"),
+            ("/Finance/", "Finance"),
+            ("../Elsewhere", nil),
+            ("Finance/../../etc", nil),
+            ("./Finance", nil),
+            ("", nil)
+        ]
+    )
+    func sanitisation(input: String, expected: String?) {
+        #expect(RuleEditorViewModel.sanitisedDestination(input) == expected)
+    }
+}

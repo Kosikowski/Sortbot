@@ -33,6 +33,20 @@ public struct JSONDocumentStore<Document: Codable & Sendable>: Sendable {
         try data.write(to: url, options: .atomic)
     }
 
+    /// Moves an unreadable document aside instead of letting the next write
+    /// overwrite it. Whatever it held may still be recoverable by hand.
+    public func preserveDamagedFile() throws {
+        let fileManager = FileManager()
+        guard fileManager.fileExists(atPath: url.path) else { return }
+
+        let stamp = ISO8601DateFormatter().string(from: Date())
+            .replacingOccurrences(of: ":", with: "-")
+        let backup = url.deletingLastPathComponent()
+            .appending(path: "\(url.lastPathComponent).damaged-\(stamp)")
+        try? fileManager.removeItem(at: backup)
+        try fileManager.moveItem(at: url, to: backup)
+    }
+
     public func delete() throws {
         let fileManager = FileManager()
         guard fileManager.fileExists(atPath: url.path) else { return }

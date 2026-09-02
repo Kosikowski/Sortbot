@@ -133,7 +133,11 @@ public final class SettingsViewModel {
     }
 
     public func addIgnoredPath(_ path: String) async {
-        await updateExclusions { $0.ignoredRelativePaths.insert(path) }
+        // An empty entry would match every candidate, quietly turning every
+        // future tidy into a no-op.
+        let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        await updateExclusions { $0.ignoredRelativePaths.insert(trimmed) }
     }
 
     public func removeIgnoredPath(_ path: String) async {

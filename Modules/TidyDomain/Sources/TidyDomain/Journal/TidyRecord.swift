@@ -87,10 +87,12 @@ public struct TidyRecord: Hashable, Sendable, Codable, Identifiable {
     }
 
     public var undoState: UndoState {
+        // Order matters: an empty record has nothing left to restore, so it is
+        // fully undone rather than untouched.
         let undone = entries.filter(\.isUndone).count
         switch undone {
-        case 0: return .notUndone
         case entries.count: return .fullyUndone
+        case 0: return .notUndone
         default: return .partiallyUndone
         }
     }

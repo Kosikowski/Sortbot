@@ -325,3 +325,61 @@ struct TidyPlannerScopeTests {
         #expect(withRecursion.candidateCount == 1)
     }
 }
+
+@Suite("TidyPlanner — conflicts and cloud state")
+struct TidyPlannerConflictTests {
+    private let planner = TidyPlanner()
+
+    private func plan(
+        _ candidates: [FileCandidate],
+        options: TidyOptions = .standard,
+        inventory: DestinationInventory = .empty
+    ) -> TidyPlan {
+        planner.makePlan(
+            candidates: candidates,
+            rules: RuleSet(),
+            options: options,
+            inventory: inventory,
+            now: Fixture.now
+        )
+    }
+
+    @Test("A clash with a file already there is reported as exactly that")
+    func existingFileConflictIsLabelled() throws {
+        let result = plan(
+            [Fixture.file("photo.png", type: Fixture.UTI.png)],
+            inventory: DestinationInventory(namesByDirectory: ["Images": ["photo.png"]])
+        )
+
+        #expect(try #require(result.allEntries.first).conflict == .existingFile)
+    }
+
+    @Test("A clash with another file in the same plan is not called a pre-existing file")
+    func planCollisionIsLabelled() throws {
+        let result = plan([
+            Fixture.file("a/photo.png", type: Fixture.UTI.png),
+            Fixture.file("b/photo.png", type: Fixture.UTI.png)
+        ], options: TidyOptions(includesSubfolders: true))
+
+        let entries = result.allEntries
+        #expect(entries.count == 2)
+        #expect(entries[0].conflict == nil)
+        // The second file loses the name to the first — which is not the same
+        // thing as the folder already containing it.
+        #expect(entries[1].conflict == .planCollision)
+    }
+
+    @Test("A file still downloading is left alone, like one never downloaded")
+    func downloadingFilesAreSkipped() {
+        let downloading = Fixture.file(
+            "photo.png",
+            type: Fixture.UTI.png,
+            cloudStatus: .downloading
+        )
+
+        let result = plan([downloading])
+
+        #expect(result.skipped.map(\.reason) == [.dataless])
+        #expect(result.movingCount == 0)
+    }
+}

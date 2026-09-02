@@ -343,10 +343,18 @@ struct AppStateStoreTests {
         )
         try await store.markAccessLost(id: folder.id)
 
-        await store.setBookmark(Data("fresh".utf8), for: folder.id)
+        await store.setBookmark(
+            Data("fresh".utf8),
+            resolvedPath: "/Users/tester/Inbox",
+            for: folder.id
+        )
 
         #expect(await store.bookmark(for: folder.id) == Data("fresh".utf8))
         #expect(await store.currentState().folders.first?.hasLostAccess == false)
+        // A refreshed bookmark means the folder moved or was renamed; the
+        // remembered path has to follow it, or later moves aim at the old place.
+        #expect(await store.currentState().folders.first?.lastKnownPath == "/Users/tester/Inbox")
+        #expect(await store.currentState().folders.first?.displayName == "Inbox")
     }
 
     @Test("A lost grant is recorded so the UI can offer to re-open the folder")
@@ -438,5 +446,56 @@ struct JSONDocumentStoreTests {
         try store.delete()
 
         #expect(try store.load() == nil)
+    }
+}
+
+@Suite("AppStateStore — damaged state")
+struct DamagedStateTests {
+    @Test("A corrupt state file is preserved, not silently overwritten")
+    func preservesDamagedFile() async throws {
+        let directory = try TempDirectory()
+        let stateURL = directory.url.appending(path: "state.json")
+        try Data("{ this is not valid json".utf8).write(to: stateURL)
+
+        let store = try AppStateStore(directory: directory.url)
+
+        // Starting fresh is the only way forward...
+        #expect(await store.currentState().folders.isEmpty)
+        #expect(await store.recoveredFromDamagedState)
+
+        // ...but the previous file held every grant and rule, so it is kept.
+        let survivors = try FileManager.default
+            .contentsOfDirectory(atPath: directory.url.path)
+            .filter { $0.contains("damaged") }
+        #expect(survivors.count == 1)
+    }
+
+    @Test("State written by a newer version is refused rather than truncated")
+    func refusesNewerSchema() throws {
+        let directory = try TempDirectory()
+        let stateURL = directory.url.appending(path: "state.json")
+        let future = AppState.currentSchemaVersion + 1
+        try Data("""
+        {"schemaVersion": \(future), "options": {"includesSubfolders": false, \
+        "movesFolders": false, "removesEmptiedFolders": false, \
+        "defaultConflictResolution": "keepBoth", "datalessPolicy": "skip", \
+        "destinationPrefix": ""}, "exclusions": {"ignoredRelativePaths": [], \
+        "ignoredNameGlobs": [], "skipsHiddenFiles": true, "skipsSymbolicLinks": true}, \
+        "customRules": [], "categoryOverrides": [], "categoryOrder": [], \
+        "folders": [], "launchAtLoginEnabled": false}
+        """.utf8).write(to: stateURL)
+
+        #expect(throws: AppStateError.self) {
+            _ = try AppStateStore(directory: directory.url)
+        }
+    }
+
+    @Test("A first run with no file at all is not treated as damage")
+    func freshStartIsNotDamage() async throws {
+        let directory = try TempDirectory()
+
+        let store = try AppStateStore(directory: directory.url)
+
+        #expect(!(await store.recoveredFromDamagedState))
     }
 }

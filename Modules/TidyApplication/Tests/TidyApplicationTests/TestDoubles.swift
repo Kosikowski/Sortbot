@@ -28,6 +28,8 @@ final class MoverSpy: FileMoving, @unchecked Sendable {
     struct Script: Sendable {
         var failingSources: Set<String> = []
         var strategy: MoveStrategy = .move
+        /// Holds the move open, so overlapping callers become observable.
+        var delay: Duration = .zero
     }
 
     private let lock = NSLock()
@@ -42,8 +44,21 @@ final class MoverSpy: FileMoving, @unchecked Sendable {
         self.script = script
     }
 
+    private var _activePerforms = 0
+    private var _maximumConcurrentPerforms = 0
+
+    var maximumConcurrentPerforms: Int { lock.withLock { _maximumConcurrentPerforms } }
+
     func perform(_ request: MoveRequest) async throws -> MoveOutcome {
-        lock.withLock { _requests.append(request) }
+        lock.withLock {
+            _requests.append(request)
+            _activePerforms += 1
+            _maximumConcurrentPerforms = max(_maximumConcurrentPerforms, _activePerforms)
+        }
+        if script.delay > .zero {
+            try? await Task.sleep(for: script.delay)
+        }
+        defer { lock.withLock { _activePerforms -= 1 } }
 
         var completed: [CompletedMove] = []
         var failures: [MoveFailure] = []
@@ -66,8 +81,13 @@ final class MoverSpy: FileMoving, @unchecked Sendable {
         )
     }
 
+    private(set) var removalRoots: [URL] = []
+
     func removeEmptyDirectories(_ relativePaths: [String], under root: URL) async {
-        lock.withLock { _removedDirectories.append(relativePaths) }
+        lock.withLock {
+            _removedDirectories.append(relativePaths)
+            removalRoots.append(root)
+        }
     }
 }
 
@@ -96,6 +116,8 @@ final class MaterializerStub: FileMaterializing, @unchecked Sendable {
     }
 }
 
+enum JournalFailure: Error { case scripted }
+
 /// In-memory journal with the same contract as the real store.
 final class JournalSpy: JournalStoring, @unchecked Sendable {
     private let lock = NSLock()
@@ -109,7 +131,10 @@ final class JournalSpy: JournalStoring, @unchecked Sendable {
         lock.withLock { records }
     }
 
+    var failsAppend = false
+
     func append(_ record: TidyRecord) async throws {
+        if failsAppend { throw JournalFailure.scripted }
         lock.withLock { records.append(record) }
     }
 
@@ -138,9 +163,13 @@ final class AccessSpy: FolderAccessing, @unchecked Sendable {
     var maximumConcurrent: Int { lock.withLock { _maximumConcurrent } }
     var isBalanced: Bool { lock.withLock { _openCount == 0 } }
 
+    /// Where each folder actually resolves to, standing in for a bookmark that
+    /// points somewhere other than the remembered path.
+    var resolvedURLs: [FolderID: URL] = [:]
+
     func withAccess<T: Sendable>(
-        to folder: FolderReference,
-        perform: sending (URL) async throws -> T
+        to folders: [FolderReference],
+        perform: sending ([FolderID: URL]) async throws -> T
     ) async throws -> T {
         lock.withLock {
             _openCount += 1
@@ -148,7 +177,12 @@ final class AccessSpy: FolderAccessing, @unchecked Sendable {
             _maximumConcurrent = max(_maximumConcurrent, _openCount)
         }
         defer { lock.withLock { _openCount -= 1 } }
-        return try await perform(folder.url)
+
+        var urls: [FolderID: URL] = [:]
+        for folder in folders {
+            urls[folder.id] = resolvedURLs[folder.id] ?? folder.url
+        }
+        return try await perform(urls)
     }
 }
 

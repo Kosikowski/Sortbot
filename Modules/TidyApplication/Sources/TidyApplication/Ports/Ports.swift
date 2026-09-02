@@ -141,8 +141,14 @@ public protocol JournalStoring: Sendable {
 /// Scoped by design: macOS caps the number of simultaneously open scopes, and
 /// per-file bracketing is the documented way to hit that cap.
 public protocol FolderAccessing: Sendable {
+    /// Opens every grant needed for one operation and hands back the resolved
+    /// URLs, keyed by folder.
+    ///
+    /// Takes them together rather than one nested call per folder: a `sending`
+    /// closure can only be transferred once, and nesting would also open a
+    /// second scope inside the first for no reason.
     func withAccess<T: Sendable>(
-        to folder: FolderReference,
-        perform: sending (URL) async throws -> T
+        to folders: [FolderReference],
+        perform: sending ([FolderID: URL]) async throws -> T
     ) async throws -> T
 }

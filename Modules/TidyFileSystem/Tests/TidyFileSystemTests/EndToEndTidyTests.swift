@@ -8,10 +8,12 @@ import TidyDomain
 /// discipline itself is covered by the coordinator's own suite.
 private struct DirectFolderAccess: FolderAccessing {
     func withAccess<T: Sendable>(
-        to folder: FolderReference,
-        perform: sending (URL) async throws -> T
+        to folders: [FolderReference],
+        perform: sending ([FolderID: URL]) async throws -> T
     ) async throws -> T {
-        try await perform(folder.url)
+        var urls: [FolderID: URL] = [:]
+        for folder in folders { urls[folder.id] = folder.url }
+        return try await perform(urls)
     }
 }
 

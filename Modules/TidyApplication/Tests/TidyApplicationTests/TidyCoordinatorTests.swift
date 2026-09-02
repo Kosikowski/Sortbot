@@ -451,3 +451,119 @@ struct TidyCoordinatorTests {
         #expect(access.isBalanced)
     }
 }
+
+@Suite("TidyCoordinator — grants and serialisation")
+struct TidyCoordinatorGrantTests {
+    private func makeCoordinator(
+        scanner: ScannerStub = ScannerStub(),
+        mover: MoverSpy = MoverSpy(),
+        journal: JournalSpy = JournalSpy(),
+        access: AccessSpy = AccessSpy()
+    ) -> TidyCoordinator {
+        TidyCoordinator(
+            scanner: scanner,
+            mover: mover,
+            journal: journal,
+            access: access,
+            protectedLocations: ProtectedLocationPolicy(homeDirectoryPath: "/Users/tester"),
+            appVersion: "1.0",
+            now: { TestFixture.now }
+        )
+    }
+
+    @Test("Moves target where the grant resolves, not the remembered path")
+    func usesResolvedRootForDestination() async throws {
+        // The folder was renamed since it was remembered: the bookmark resolves
+        // to the new location, the stored path still names the old one.
+        let folder = TestFixture.folder("/Users/tester/Downloads")
+        let access = AccessSpy()
+        access.resolvedURLs = [folder.id: URL(fileURLWithPath: "/Users/tester/Inbox")]
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("photo.png", type: TestFixture.png)
+        ])
+        let mover = MoverSpy()
+        let coordinator = makeCoordinator(scanner: scanner, mover: mover, access: access)
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        _ = try await coordinator.execute(plan: plan, folder: folder)
+
+        let request = try #require(mover.requests.first)
+        #expect(request.sourceRoot.path == "/Users/tester/Inbox")
+        // The destination must follow the source, or every move aims outside
+        // the open grant.
+        #expect(request.destinationRoot.path == "/Users/tester/Inbox")
+    }
+
+    @Test("Emptied-folder cleanup runs against the resolved root")
+    func cleanupUsesResolvedRoot() async throws {
+        let folder = TestFixture.folder("/Users/tester/Downloads")
+        let access = AccessSpy()
+        access.resolvedURLs = [folder.id: URL(fileURLWithPath: "/Users/tester/Inbox")]
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("old/a.png", type: TestFixture.png)
+        ])
+        let mover = MoverSpy()
+        let coordinator = makeCoordinator(scanner: scanner, mover: mover, access: access)
+        let options = TidyOptions(includesSubfolders: true, removesEmptiedFolders: true)
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet(), options: options)
+        _ = try await coordinator.execute(plan: plan, folder: folder, options: options)
+
+        #expect(mover.removalRoots.map(\.path) == ["/Users/tester/Inbox"])
+    }
+
+    @Test("Undo removes the folders it created, inside the grant")
+    func undoCleansUpInsideGrant() async throws {
+        let folder = TestFixture.folder()
+        let access = AccessSpy()
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("photo.png", type: TestFixture.png)
+        ])
+        let mover = MoverSpy()
+        let coordinator = makeCoordinator(scanner: scanner, mover: mover, access: access)
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        let receipt = try await coordinator.execute(plan: plan, folder: folder)
+        _ = try await coordinator.undo(recordID: receipt.recordID, folder: folder)
+
+        #expect(mover.removedDirectories == [["Images"]])
+        // Every access opened was balanced, including the one undo used.
+        #expect(access.isBalanced)
+    }
+
+    @Test("A failed journal write reports an unrecorded tidy, not a failed one")
+    func journalFailureDoesNotFakeAFailedTidy() async throws {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("photo.png", type: TestFixture.png)
+        ])
+        let journal = JournalSpy()
+        journal.failsAppend = true
+        let coordinator = makeCoordinator(scanner: scanner, journal: journal)
+        let folder = TestFixture.folder()
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        let receipt = try await coordinator.execute(plan: plan, folder: folder)
+
+        // The file really moved, so saying "the tidy failed" would be a lie.
+        #expect(receipt.movedCount == 1)
+        #expect(!receipt.isRecorded)
+    }
+
+    @Test("Two tidies of one folder do not interleave")
+    func operationsOnAFolderSerialise() async throws {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("a.png", type: TestFixture.png)
+        ])
+        let mover = MoverSpy(script: .init(delay: .milliseconds(60)))
+        let coordinator = makeCoordinator(scanner: scanner, mover: mover)
+        let folder = TestFixture.folder()
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+
+        async let first = coordinator.execute(plan: plan, folder: folder)
+        async let second = coordinator.execute(plan: plan, folder: folder)
+        _ = try await (first, second)
+
+        // An actor alone would let these overlap across their awaits.
+        #expect(mover.maximumConcurrentPerforms == 1)
+    }
+}

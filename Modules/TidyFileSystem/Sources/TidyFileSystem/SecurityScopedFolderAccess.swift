@@ -5,7 +5,9 @@ public import TidyDomain
 /// Stores and returns the bookmark blob for a granted folder.
 public protocol BookmarkStoring: Sendable {
     func bookmark(for id: FolderID) async -> Data?
-    func setBookmark(_ data: Data, for id: FolderID) async
+    /// Stores a refreshed bookmark together with where it now resolves to, so a
+    /// renamed folder does not keep a stale path on record.
+    func setBookmark(_ data: Data, resolvedPath: String, for id: FolderID) async
 }
 
 public enum FolderAccessError: Error, Equatable, Sendable {
@@ -29,35 +31,49 @@ public struct SecurityScopedFolderAccess: FolderAccessing {
     }
 
     public func withAccess<T: Sendable>(
-        to folder: FolderReference,
-        perform: sending (URL) async throws -> T
+        to folders: [FolderReference],
+        perform: sending ([FolderID: URL]) async throws -> T
     ) async throws -> T {
-        guard let data = await store.bookmark(for: folder.id) else {
-            throw FolderAccessError.notGranted(folder.id)
-        }
-
-        var isStale = false
-        guard let url = try? URL(
-            resolvingBookmarkData: data,
-            options: [.withSecurityScope],
-            relativeTo: nil,
-            bookmarkDataIsStale: &isStale
-        ) else {
-            throw FolderAccessError.accessLost(folder.id)
-        }
-
-        let didStart = url.startAccessingSecurityScopedResource()
+        var resolved: [FolderID: URL] = [:]
+        var started: [URL] = []
         defer {
-            if didStart { url.stopAccessingSecurityScopedResource() }
+            for url in started { url.stopAccessingSecurityScopedResource() }
         }
 
-        // Stale-but-resolvable is routine after a rename or a move — refresh the
-        // stored blob rather than treating it as a failure.
-        if isStale, let refreshed = try? BookmarkFactory.makeBookmark(for: url) {
-            await store.setBookmark(refreshed, for: folder.id)
+        for folder in folders where resolved[folder.id] == nil {
+            guard let data = await store.bookmark(for: folder.id) else {
+                throw FolderAccessError.notGranted(folder.id)
+            }
+
+            var isStale = false
+            guard let url = try? URL(
+                resolvingBookmarkData: data,
+                options: [.withSecurityScope],
+                relativeTo: nil,
+                bookmarkDataIsStale: &isStale
+            ) else {
+                throw FolderAccessError.accessLost(folder.id)
+            }
+
+            if url.startAccessingSecurityScopedResource() {
+                started.append(url)
+            }
+
+            // Stale-but-resolvable is routine after a rename or a move. Refresh
+            // the blob *and* the remembered path: leaving the old path behind is
+            // how a renamed folder ends up with moves aimed outside its grant.
+            if isStale, let refreshed = try? BookmarkFactory.makeBookmark(for: url) {
+                await store.setBookmark(
+                    refreshed,
+                    resolvedPath: url.standardizedFileURL.path,
+                    for: folder.id
+                )
+            }
+
+            resolved[folder.id] = url
         }
 
-        return try await perform(url)
+        return try await perform(resolved)
     }
 }
 

@@ -79,26 +79,43 @@ public struct FileSystemMover: FileMoving {
         resolution: ConflictResolution,
         fileManager: FileManager
     ) throws -> MoveStrategy {
+        var displaced: URL?
         if fileManager.fileExists(atPath: destination.path) {
             switch resolution {
             case .replace:
-                try fileManager.removeItem(at: destination)
-            case .skip:
-                throw MoveError.destinationOccupied(destination)
-            case .keepBoth:
+                // Move the existing file aside rather than deleting it: if the
+                // move then fails, the user would be left with neither file.
+                let aside = destination.appendingPathExtension("tidyfolder-replacing")
+                try? fileManager.removeItem(at: aside)
+                try fileManager.moveItem(at: destination, to: aside)
+                displaced = aside
+            case .skip, .keepBoth:
                 // The planner resolves keep-both names up front; arriving here
                 // means the folder changed under us since the preview.
                 throw MoveError.destinationOccupied(destination)
             }
         }
 
-        if try isSameVolume(source, destination) {
-            try fileManager.moveItem(at: source, to: destination)
-            return .move
+        do {
+            let strategy: MoveStrategy
+            if try isSameVolume(source, destination) {
+                try fileManager.moveItem(at: source, to: destination)
+                strategy = .move
+            } else {
+                try copyVerifyDelete(from: source, to: destination, fileManager: fileManager)
+                strategy = .copyThenDelete
+            }
+            if let displaced {
+                try? fileManager.removeItem(at: displaced)
+            }
+            return strategy
+        } catch {
+            // Put the displaced file back before reporting the failure.
+            if let displaced {
+                try? fileManager.moveItem(at: displaced, to: destination)
+            }
+            throw error
         }
-
-        try copyVerifyDelete(from: source, to: destination, fileManager: fileManager)
-        return .copyThenDelete
     }
 
     /// Cross-volume: `moveItem` is not atomic across volumes, so copy, verify the

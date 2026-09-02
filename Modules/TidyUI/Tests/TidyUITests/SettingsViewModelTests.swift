@@ -322,3 +322,28 @@ struct SettingsViewModelTests {
         #expect(viewModel.warning == nil)
     }
 }
+
+@MainActor
+@Suite("SettingsViewModel — exclusion hygiene")
+struct SettingsExclusionTests {
+    @Test("An empty ignored path is refused — it would exclude every file")
+    func rejectsEmptyIgnoredPath() async {
+        let snapshot = SettingsSnapshot(
+            options: .standard,
+            exclusions: .standard,
+            categories: [],
+            customRules: [],
+            folders: [],
+            loginItem: .off
+        )
+        let store = SettingsStoreSpy(snapshot: snapshot)
+        let viewModel = SettingsViewModel(store: store, snapshot: snapshot)
+
+        await viewModel.addIgnoredPath("   ")
+
+        #expect(viewModel.snapshot.exclusions.ignoredRelativePaths.isEmpty)
+
+        await viewModel.addIgnoredPath("  Projects  ")
+        #expect(viewModel.snapshot.exclusions.ignoredRelativePaths == ["Projects"])
+    }
+}

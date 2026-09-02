@@ -20,6 +20,9 @@ public struct TidyPlanner: Sendable {
         // Resolved once: rebuilding the ordered rule list for every candidate
         // would allocate it thousands of times on a large folder.
         let orderedRules = rules.resolutionOrder
+        /// Names this plan has already claimed, so an in-plan clash is reported
+        /// as one rather than as a pre-existing file.
+        var plannedNames: Set<String> = []
         var entriesByRule: [RuleID: [PlanEntry]] = [:]
         var unsorted: [FileCandidate] = []
         var skipped: [SkippedEntry] = []
@@ -32,7 +35,9 @@ public struct TidyPlanner: Sendable {
                 continue
             }
 
-            if candidate.cloudStatus == .dataless, options.datalessPolicy == .skip {
+            // Anything not fully local is "not there yet": moving a file that is
+            // still downloading pulls it out from under its own transfer.
+            if candidate.cloudStatus != .local, options.datalessPolicy == .skip {
                 skipped.append(SkippedEntry(candidate: candidate, reason: .dataless))
                 continue
             }
@@ -59,7 +64,8 @@ public struct TidyPlanner: Sendable {
                 rule: rule,
                 directory: directory,
                 options: options,
-                inventory: &inventory
+                inventory: &inventory,
+                plannedNames: &plannedNames
             )
             entriesByRule[rule.id, default: []].append(entry)
         }
@@ -82,15 +88,26 @@ public struct TidyPlanner: Sendable {
         return true
     }
 
+    private static func key(_ name: String, _ directory: String) -> String {
+        "\(directory)/\(name.lowercased())"
+    }
+
     private func makeEntry(
         for candidate: FileCandidate,
         rule: TidyRule,
         directory: String,
         options: TidyOptions,
-        inventory: inout DestinationInventory
+        inventory: inout DestinationInventory,
+        plannedNames: inout Set<String>
     ) -> PlanEntry {
         let taken = inventory.contains(candidate.name, in: directory)
         let resolution = taken ? options.defaultConflictResolution : .keepBoth
+        // Distinguish the two reasons a name is unavailable: telling the user a
+        // file "already exists at the destination" when in fact two files in
+        // this very plan want the name is simply wrong.
+        let conflict: ConflictKind? = taken
+            ? (plannedNames.contains(Self.key(candidate.name, directory)) ? .planCollision : .existingFile)
+            : nil
 
         let resolvedName: String
         switch (taken, resolution) {
@@ -107,13 +124,15 @@ public struct TidyPlanner: Sendable {
         // Reserved even for skip/replace so a later file in this same plan
         // cannot silently claim the same name.
         inventory.reserve(resolvedName, in: directory)
+        plannedNames.insert(Self.key(candidate.name, directory))
+        plannedNames.insert(Self.key(resolvedName, directory))
 
         return PlanEntry(
             candidate: candidate,
             ruleID: rule.id,
             destinationDirectory: directory,
             resolvedName: resolvedName,
-            conflict: taken ? .existingFile : nil,
+            conflict: conflict,
             resolution: resolution
         )
     }

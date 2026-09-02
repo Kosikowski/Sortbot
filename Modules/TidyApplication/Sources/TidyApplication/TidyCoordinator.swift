@@ -7,6 +7,10 @@ public struct TidyReceipt: Sendable {
     public let folderCount: Int
     public let failures: [MoveFailure]
     public let duration: TimeInterval
+    /// False when the files moved but the journal could not be written, which
+    /// means this tidy cannot be undone. The move already happened, so this is
+    /// reported rather than thrown.
+    public let isRecorded: Bool
 
     public var hasFailures: Bool { !failures.isEmpty }
 
@@ -15,13 +19,15 @@ public struct TidyReceipt: Sendable {
         movedCount: Int,
         folderCount: Int,
         failures: [MoveFailure],
-        duration: TimeInterval
+        duration: TimeInterval,
+        isRecorded: Bool = true
     ) {
         self.recordID = recordID
         self.movedCount = movedCount
         self.folderCount = folderCount
         self.failures = failures
         self.duration = duration
+        self.isRecorded = isRecorded
     }
 }
 
@@ -42,6 +48,11 @@ public struct UndoReceipt: Sendable {
         self.failures = failures
         self.state = state
     }
+}
+
+/// Raised when a grant that was expected to be open could not be resolved.
+public enum FolderAccessFailure: Error, Equatable, Sendable {
+    case unresolved(FolderID)
 }
 
 public enum TidyError: Error, Equatable, Sendable {
@@ -65,6 +76,14 @@ public actor TidyCoordinator {
     private let now: @Sendable () -> Date
     private let appVersion: String
 
+    /// Folders with an operation in flight, and who is waiting on them.
+    ///
+    /// Actor isolation alone does not give this: an actor method suspends at
+    /// every `await`, letting a second call in. Without an explicit gate two
+    /// tidies of one folder interleave their moves.
+    private var busyFolders: Set<FolderID> = []
+    private var waiters: [FolderID: [CheckedContinuation<Void, Never>]] = [:]
+
     public init(
         scanner: any FolderScanning,
         mover: any FileMoving,
@@ -87,6 +106,23 @@ public actor TidyCoordinator {
         self.now = now
     }
 
+    private func beginExclusive(_ id: FolderID) async {
+        while busyFolders.contains(id) {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                waiters[id, default: []].append(continuation)
+            }
+        }
+        busyFolders.insert(id)
+    }
+
+    private func endExclusive(_ id: FolderID) {
+        busyFolders.remove(id)
+        guard var queue = waiters[id], !queue.isEmpty else { return }
+        let next = queue.removeFirst()
+        waiters[id] = queue.isEmpty ? nil : queue
+        next.resume()
+    }
+
     // MARK: Preview
 
     public func preview(
@@ -96,16 +132,22 @@ public actor TidyCoordinator {
         exclusions: ExclusionPolicy = .standard,
         options: TidyOptions = .standard
     ) async throws -> TidyPlan {
-        if let reason = protectedLocations.rejectionReason(forPath: folder.url.path) {
-            throw TidyError.folderRefused(reason)
-        }
+        await beginExclusive(folder.id)
+        defer { endExclusive(folder.id) }
 
         let destination = destination ?? folder
-        return try await access.withAccess(to: folder) { sourceRoot in
+        return try await withResolvedRoots(source: folder, destination: destination) { roots in
+            // Checked against the resolved path, not the remembered one: a
+            // folder that has been renamed still resolves through its bookmark,
+            // and the guard must judge where it actually is now.
+            if let reason = protectedLocations.rejectionReason(forPath: roots.source.path) {
+                throw TidyError.folderRefused(reason)
+            }
+
             let result = try await scanner.scan(
                 ScanRequest(
-                    sourceRoot: sourceRoot,
-                    destinationRoot: destination.url,
+                    sourceRoot: roots.source,
+                    destinationRoot: roots.destination,
                     options: options,
                     destinationDirectories: Self.destinationDirectories(
                         for: rules,
@@ -124,6 +166,31 @@ public actor TidyCoordinator {
         }
     }
 
+    /// Resolves both roots through their live grants.
+    ///
+    /// The destination must never come from a remembered path: if the folder has
+    /// been renamed since, that path points somewhere outside the open scope, so
+    /// every move would fail — or worse, land in a different folder that has
+    /// since taken the old name.
+    private func withResolvedRoots<T: Sendable>(
+        source: FolderReference,
+        destination: FolderReference,
+        perform: sending (ResolvedRoots) async throws -> T
+    ) async throws -> T {
+        let body = perform
+        let folders = destination.id == source.id ? [source] : [source, destination]
+
+        return try await access.withAccess(to: folders) { urls in
+            guard let sourceRoot = urls[source.id] else {
+                throw FolderAccessFailure.unresolved(source.id)
+            }
+            let destinationRoot = urls[destination.id] ?? sourceRoot
+            return try await body(
+                ResolvedRoots(source: sourceRoot, destination: destinationRoot)
+            )
+        }
+    }
+
     // MARK: Execute
 
     public func execute(
@@ -132,43 +199,56 @@ public actor TidyCoordinator {
         destination: FolderReference? = nil,
         options: TidyOptions = .standard
     ) async throws -> TidyReceipt {
+        await beginExclusive(folder.id)
+        defer { endExclusive(folder.id) }
+
         let destination = destination ?? folder
         let startedAt = now()
         let plannedOperations = plan.operations()
 
-        let outcome = try await access.withAccess(to: folder) { sourceRoot in
-            let operations = await self.operationsAfterMaterializing(
+        let mover = self.mover
+        let materializer = self.materializer
+
+        let outcome = try await withResolvedRoots(source: folder, destination: destination) { roots in
+            let prepared = await Self.operationsAfterMaterializing(
                 plannedOperations,
                 plan: plan,
-                sourceRoot: sourceRoot,
-                options: options
+                sourceRoot: roots.source,
+                options: options,
+                materializer: materializer
             )
-            return try await mover.perform(
+            var outcome = try await mover.perform(
                 MoveRequest(
-                    operations: operations,
-                    sourceRoot: sourceRoot,
-                    destinationRoot: destination.url
+                    operations: prepared.operations,
+                    sourceRoot: roots.source,
+                    destinationRoot: roots.destination
                 )
             )
-        }
-
-        // Folders the tidy emptied are the ones it took files out of; the mover
-        // removes only those that are genuinely empty afterwards.
-        if options.removesEmptiedFolders {
-            let emptiedDirectories = Set(
-                outcome.completed
-                    .map { RelativePath.parent(of: $0.operation.sourceRelativePath) }
-                    .filter { !$0.isEmpty }
+            // Files that could not be downloaded are reported, never quietly
+            // dropped from the count.
+            outcome = MoveOutcome(
+                completed: outcome.completed,
+                failures: outcome.failures + prepared.failures,
+                createdDirectories: outcome.createdDirectories
             )
-            .sorted { RelativePath.components(of: $0).count > RelativePath.components(of: $1).count }
 
-            if !emptiedDirectories.isEmpty {
-                // Tidying up after the moves is not worth failing the tidy for:
-                // the files are already moved and journalled.
-                try? await access.withAccess(to: folder) { sourceRoot in
-                    await mover.removeEmptyDirectories(emptiedDirectories, under: sourceRoot)
+            // Folders the tidy emptied are the ones it took files out of; the
+            // mover removes only those that are genuinely empty afterwards. This
+            // has to happen inside the grant, or the directory cannot be read.
+            if options.removesEmptiedFolders {
+                let emptied = Set(
+                    outcome.completed
+                        .map { RelativePath.parent(of: $0.operation.sourceRelativePath) }
+                        .filter { !$0.isEmpty }
+                )
+                .sorted {
+                    RelativePath.components(of: $0).count > RelativePath.components(of: $1).count
+                }
+                if !emptied.isEmpty {
+                    await mover.removeEmptyDirectories(emptied, under: roots.source)
                 }
             }
+            return outcome
         }
 
         let record = TidyRecord(
@@ -186,7 +266,16 @@ public actor TidyCoordinator {
             createdDirectories: outcome.createdDirectories,
             appVersion: appVersion
         )
-        try await journal.append(record)
+
+        // The files have already moved. A failure to write the journal must not
+        // be reported as a failed tidy — it is reported as a tidy that cannot be
+        // undone, which is the truth.
+        var isRecorded = true
+        do {
+            try await journal.append(record)
+        } catch {
+            isRecorded = false
+        }
 
         return TidyReceipt(
             recordID: record.id,
@@ -195,7 +284,8 @@ public actor TidyCoordinator {
                 RelativePath.parent(of: $0.operation.destinationRelativePath)
             }).count,
             failures: outcome.failures,
-            duration: now().timeIntervalSince(startedAt)
+            duration: now().timeIntervalSince(startedAt),
+            isRecorded: isRecorded
         )
     }
 
@@ -212,35 +302,60 @@ public actor TidyCoordinator {
         return Array(Set(directories)).sorted()
     }
 
-    /// Downloads cloud placeholders the user asked to be downloaded, and drops
-    /// any that did not arrive — moving a placeholder while claiming to have
-    /// downloaded it is exactly the kind of quiet dishonesty this app exists to
-    /// avoid.
-    private func operationsAfterMaterializing(
+    /// What survived preparation, and what did not.
+    struct PreparedOperations: Sendable {
+        var operations: [FileOperation]
+        var failures: [MoveFailure]
+    }
+
+    /// Downloads cloud placeholders the user asked to be downloaded.
+    ///
+    /// A file that never arrives is not moved — relocating a placeholder while
+    /// claiming to have downloaded it would be a lie — but it is returned as a
+    /// failure so the receipt can say what happened, rather than the file simply
+    /// vanishing from the count.
+    private static func operationsAfterMaterializing(
         _ operations: [FileOperation],
         plan: TidyPlan,
         sourceRoot: URL,
-        options: TidyOptions
-    ) async -> [FileOperation] {
-        guard options.datalessPolicy == .download, let materializer else { return operations }
+        options: TidyOptions,
+        materializer: (any FileMaterializing)?
+    ) async -> PreparedOperations {
+        guard options.datalessPolicy == .download, let materializer else {
+            return PreparedOperations(operations: operations, failures: [])
+        }
 
-        let datalessPaths = Set(
-            plan.selectedEntries
+        let cloudPaths = Set(
+            plan.movingEntries
                 .filter { $0.candidate.cloudStatus != .local }
                 .map(\.candidate.relativePath)
         )
-        guard !datalessPaths.isEmpty else { return operations }
+        guard !cloudPaths.isEmpty else {
+            return PreparedOperations(operations: operations, failures: [])
+        }
 
         let downloaded = await materializer.materialize(
-            Array(datalessPaths),
+            Array(cloudPaths),
             under: sourceRoot,
             timeout: Self.materializationTimeout
         )
 
-        return operations.filter { operation in
-            !datalessPaths.contains(operation.sourceRelativePath)
-                || downloaded.contains(operation.sourceRelativePath)
+        var kept: [FileOperation] = []
+        var failures: [MoveFailure] = []
+        for operation in operations {
+            let path = operation.sourceRelativePath
+            if !cloudPaths.contains(path) || downloaded.contains(path) {
+                kept.append(operation)
+            } else {
+                failures.append(
+                    MoveFailure(
+                        operation: operation,
+                        reason: "Could not be downloaded from the cloud, so it was left where it is"
+                    )
+                )
+            }
         }
+        return PreparedOperations(operations: kept, failures: failures)
     }
 
     private static let materializationTimeout = Duration.seconds(60)
@@ -252,18 +367,32 @@ public actor TidyCoordinator {
     }
 
     public func undo(recordID: UUID, folder: FolderReference) async throws -> UndoReceipt {
+        await beginExclusive(folder.id)
+        defer { endExclusive(folder.id) }
+
         guard var record = try await journal.allRecords().first(where: { $0.id == recordID }) else {
             throw TidyError.recordNotFound(recordID)
         }
 
-        let outcome = try await access.withAccess(to: folder) { root in
-            try await mover.perform(
+        let directoriesToRemove = record.directoriesToRemoveOnUndo
+        let mover = self.mover
+        let outcome = try await access.withAccess(to: [folder]) { urls in
+            guard let root = urls[folder.id] else {
+                throw FolderAccessFailure.unresolved(folder.id)
+            }
+            let outcome = try await mover.perform(
                 MoveRequest(
                     operations: record.undoOperations(),
                     sourceRoot: root,
                     destinationRoot: root
                 )
             )
+            // Inside the grant: outside it the directory cannot even be read, so
+            // every folder the tidy created would silently survive the undo.
+            if outcome.failures.isEmpty, !directoriesToRemove.isEmpty {
+                await mover.removeEmptyDirectories(directoriesToRemove, under: root)
+            }
+            return outcome
         }
 
         // Restored files are matched by where they were moved to, which is the
@@ -272,10 +401,6 @@ public actor TidyCoordinator {
             destinationRelativePaths: Set(outcome.completed.map(\.operation.sourceRelativePath))
         )
         try await journal.replace(record)
-
-        if record.undoState == .fullyUndone {
-            await mover.removeEmptyDirectories(record.directoriesToRemoveOnUndo, under: folder.url)
-        }
 
         return UndoReceipt(
             recordID: record.id,
@@ -287,5 +412,16 @@ public actor TidyCoordinator {
 
     public func clearHistory() async throws {
         try await journal.deleteAll()
+    }
+}
+
+/// The two roots an operation works against, resolved through live grants.
+public struct ResolvedRoots: Sendable {
+    public let source: URL
+    public let destination: URL
+
+    public init(source: URL, destination: URL) {
+        self.source = source
+        self.destination = destination
     }
 }

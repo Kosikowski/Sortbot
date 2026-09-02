@@ -119,3 +119,21 @@ struct TidyRecordTests {
         #expect(decoded == original)
     }
 }
+
+@Suite("TidyRecord — empty records")
+struct EmptyTidyRecordTests {
+    @Test("A record with no entries has nothing left to undo")
+    func emptyRecordIsFullyUndone() {
+        let record = TidyRecord(
+            performedAt: Date(timeIntervalSince1970: 0),
+            sourceFolderID: FolderID(),
+            destinationFolderID: FolderID(),
+            sourceFolderName: "Downloads",
+            entries: [],
+            appVersion: "1.0"
+        )
+
+        #expect(record.undoState == .fullyUndone)
+        #expect(!record.isUndoable)
+    }
+}

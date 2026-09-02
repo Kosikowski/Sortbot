@@ -73,9 +73,17 @@ public struct RuleConditionDraft: Identifiable, Hashable, Sendable {
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? nil : .nameContains(trimmed)
         case .fileExtension:
+            // ".pdf, .docx" is the natural way to type these, but a candidate's
+            // extension never carries the dot — keeping it would build a rule
+            // that silently matches nothing.
             let extensions = Set(
                 text.split(whereSeparator: { $0 == "," || $0 == " " })
-                    .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+                    .map {
+                        $0.trimmingCharacters(in: .whitespaces)
+                            .lowercased()
+                            .drop { $0 == "." }
+                    }
+                    .map(String.init)
                     .filter { !$0.isEmpty }
             )
             return extensions.isEmpty ? nil : .pathExtensionIn(extensions)
@@ -186,6 +194,11 @@ public final class RuleEditorViewModel: Identifiable {
             return false
         }
 
+        guard let destination = Self.sanitisedDestination(destination) else {
+            validationMessage = "A folder name can't step outside the folder being tidied."
+            return false
+        }
+
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let rule = TidyRule(
             id: RuleID("custom.\(UUID().uuidString)"),
@@ -203,6 +216,19 @@ public final class RuleEditorViewModel: Identifiable {
             validationMessage = error.localizedDescription
             return false
         }
+    }
+
+    /// Rejects a destination that would climb out of the folder being tidied.
+    /// The sandbox would refuse the move anyway, but the preview must not
+    /// promise a destination the app cannot honour.
+    static func sanitisedDestination(_ destination: String) -> String? {
+        let components = RelativePath.components(of: destination)
+        guard !components.isEmpty,
+              !components.contains(".."),
+              !components.contains(".") else {
+            return nil
+        }
+        return RelativePath.joining(components)
     }
 
     private static func describe(_ draft: RuleConditionDraft) -> String? {

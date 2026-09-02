@@ -37,6 +37,9 @@ public actor JournalStore: JournalStoring {
         try persist(records)
     }
 
+    /// Updating a record that is no longer there is not an error: the only way
+    /// that happens is the history being cleared while an undo was in flight,
+    /// and there is then nothing left to update.
     public func replace(_ record: TidyRecord) async throws {
         var records = try await allRecords()
         guard let index = records.firstIndex(where: { $0.id == record.id }) else { return }
