@@ -1,0 +1,95 @@
+public import Foundation
+internal import CoreGraphics
+internal import PDFKit
+internal import UniformTypeIdentifiers
+internal import Vision
+
+/// Reads the words out of a file, cheaply first.
+///
+/// A PDF usually carries its text already, and taking it costs almost nothing;
+/// recognising text in a picture costs a great deal more. So each kind of file
+/// is read the cheapest way that works, and only a PDF with no text layer — a
+/// scan — is worth photographing back into words.
+///
+/// Only the first page. What a document is announces itself at the top, and the
+/// alternative is making the preview wait on a hundred-page contract.
+public struct VisionTextExtractor: DocumentTextExtracting {
+    public init() {}
+
+    public func extractText(from url: URL, limit: Int) async -> String? {
+        guard let type = try? url.resourceValues(forKeys: [.contentTypeKey]).contentType else {
+            return nil
+        }
+
+        if type.conforms(to: .pdf) {
+            return await pdfText(at: url, limit: limit)
+        }
+        if type.conforms(to: .image) {
+            return await recognisedText(in: url, limit: limit)
+        }
+        if type.conforms(to: .plainText) {
+            return plainText(at: url, limit: limit)
+        }
+        return nil
+    }
+
+    private func pdfText(at url: URL, limit: Int) async -> String? {
+        guard let document = PDFDocument(url: url), let page = document.page(at: 0) else {
+            return nil
+        }
+
+        if let text = page.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+            return String(text.prefix(limit))
+        }
+
+        // No text layer, so this is a scan. Photographing the page back into
+        // words is the expensive path, and the only one that reads a receipt
+        // someone actually scanned.
+        let bounds = page.bounds(for: .mediaBox)
+        guard bounds.width > 0, bounds.height > 0 else { return nil }
+        let image = page.thumbnail(of: bounds.size, for: .mediaBox)
+        guard let cgImage = image.cgImage(
+            forProposedRect: nil,
+            context: nil,
+            hints: nil
+        ) else { return nil }
+
+        return await recognisedText(in: cgImage, limit: limit)
+    }
+
+    private func recognisedText(in url: URL, limit: Int) async -> String? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        else { return nil }
+
+        return await recognisedText(in: image, limit: limit)
+    }
+
+    private func recognisedText(in image: CGImage, limit: Int) async -> String? {
+        var request = RecognizeTextRequest()
+        request.recognitionLevel = .fast
+        request.usesLanguageCorrection = false
+
+        guard let observations = try? await request.perform(on: image) else { return nil }
+
+        let text = observations
+            .compactMap { $0.topCandidates(1).first?.string }
+            .joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        return text.isEmpty ? nil : String(text.prefix(limit))
+    }
+
+    private func plainText(at url: URL, limit: Int) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+
+        // Read a bounded number of bytes rather than the file: a stray multi-
+        // gigabyte log should not be pulled into memory to be told it is a log.
+        guard let data = try? handle.read(upToCount: limit * 4), !data.isEmpty else { return nil }
+        let text = String(decoding: data, as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        return text.isEmpty ? nil : String(text.prefix(limit))
+    }
+}
