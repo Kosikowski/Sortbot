@@ -23,13 +23,13 @@ public struct WatchedFolderStatus: Identifiable, Hashable, Sendable {
     public var summary: String {
         switch (readyCount, waitingCount) {
         case (0, 0):
-            "Nothing waiting"
+            localised("Nothing waiting")
         case (0, let waiting):
-            waiting == 1 ? "1 file still settling" : "\(waiting) files still settling"
+            localised("\(waiting) files still settling")
         case (let ready, 0):
-            ready == 1 ? "1 file ready" : "\(ready) files ready"
+            localised("\(ready) files ready")
         case (let ready, let waiting):
-            "\(ready) ready, \(waiting) still settling"
+            localised("\(ready) ready, \(waiting) still settling")
         }
     }
 }
@@ -62,9 +62,8 @@ public final class MenuBarViewModel {
         guard !ready.isEmpty else { return nil }
 
         let total = ready.reduce(0) { $0 + $1.readyCount }
-        let files = total == 1 ? "1 file" : "\(total) files"
         return ready.count == 1
-            ? "\(files) ready in \(ready[0].displayName)"
-            : "\(files) ready across \(ready.count) folders"
+            ? localised("\(localised("\(total) files")) ready in \(ready[0].displayName)")
+            : localised("\(total) files ready across \(ready.count) folders")
     }
 }

@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "TidyUI",
+    defaultLocalization: "en",
     platforms: [.macOS("26.0")],
     products: [
         .library(name: "TidyUI", targets: ["TidyUI"])
@@ -20,6 +21,7 @@ let package = Package(
                 .product(name: "TidyApplication", package: "TidyApplication"),
                 .product(name: "TidyIntelligence", package: "TidyIntelligence")
             ],
+            resources: [.process("Resources")],
             swiftSettings: swiftSettings
         ),
         .testTarget(

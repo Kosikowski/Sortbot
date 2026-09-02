@@ -51,16 +51,15 @@ public final class MainViewModel {
     /// behaviour is always explained.
     public var ruleSourceSummary: String? {
         guard case let .preview(folder, _, folderRules) = state, folderRules > 0 else { return nil }
-        let rules = folderRules == 1 ? "1 rule" : "\(folderRules) rules"
-        return "Using: global rules + \(rules) for \(folder.displayName)"
+        let rules = localised("\(folderRules) rules")
+        return localised("Using: global rules + \(rules) for \(folder.displayName)")
     }
 
     /// The primary button's label states exactly what will happen — the button
     /// text is the contract with the user.
     public var primaryActionTitle: String {
-        guard let plan else { return "Tidy" }
-        let count = plan.movingCount
-        return count == 1 ? "Tidy 1 File" : "Tidy \(count) Files"
+        guard let plan else { return localised("Tidy") }
+        return localised("Tidy \(plan.movingCount) Files")
     }
 
     public var canTidy: Bool {
@@ -74,10 +73,11 @@ public final class MainViewModel {
         let folders = plan.destinationFolderCount
 
         guard selected > 0 else {
-            return total == 0 ? "This folder has nothing to tidy." : "Nothing selected to move."
+            return total == 0
+                ? localised("This folder has nothing to tidy.")
+                : localised("Nothing selected to move.")
         }
-        return "\(selected) of \(total) files will move into "
-            + (folders == 1 ? "1 folder" : "\(folders) folders")
+        return localised("\(selected) of \(total) files will move into \(folders) folders")
     }
 
     // MARK: Loading folders
