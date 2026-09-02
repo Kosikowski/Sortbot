@@ -4,6 +4,19 @@ Discoveries, pitfalls, and deferred work found during implementation. Items are 
 
 Legend: `[ ]` open · `[x]` done · `[?]` needs a decision from Mateusz
 
+## What 1.0 still needs
+
+The feature set in spec 03 §4 and §5 is complete and tested, and the release
+policy gates 1.0 on exactly that. Everything below needs Mateusz rather than
+more code:
+
+- [ ] **Set `DEVELOPMENT_TEAM`** in `project.yml`. Until then archives sign as "Sign to Run Locally", which cannot go to App Store Connect.
+- [?] **Decide the accent colour** — mint as specified, or the icon's blue (see below).
+- [ ] **Optional: Dark and Mono icon variants** via Icon Composer, which is a GUI tool.
+- [ ] **Look at the Polish UI.** It is verified to *resolve* — every string, in the shipped bundle, checked by tests and by a bilingual cold launch — but nobody has yet read it on screen for tone and for text that overflows its control.
+
+Then: archive, validate, and submit.
+
 ## Environment
 
 - [x] XcodeGen 2.46.0 installed (≥ 2.45.1 required — 2.44.x silently shreds `AppIcon.icon`).
@@ -14,8 +27,8 @@ Legend: `[ ]` open · `[x]` done · `[?]` needs a decision from Mateusz
 
 - [x] Day-1 menu-bar spike — done (`Spikes/MenuBarSpike/`, findings in docs/05 §3). Outcome: window presentation moves to `NSWindowController`; `SMAppService` works outside /Applications; activation is granted only to user-initiated actions.
 - [x] Spike conclusions verified in the real app: window opens and fronts on user launch, app stays resident with 0 windows after close, no Dock tile, quits cleanly.
-- [ ] Week-1 glass spike — does `glassEffectID` morph fire on `.buttonStyle(.glass)` buttons? Fallback `.materialize`. (Not blocking: the current UI uses `GlassEffectContainer` + glass button styles without the morph.)
-- [ ] Delete `Spikes/MenuBarSpike/` once nothing else needs re-running (kept for now as the record of how the findings were obtained).
+- [~] **Week-1 glass spike** — half answered. `glassEffectID(_:in:)` type-checks on a `.buttonStyle(.glass)` button inside a `GlassEffectContainer` exactly as it does on an explicit `.glassEffect()`, so no `.materialize` fallback is needed at the API level. Whether the morph *animates* between the two is a visual question and needs a person watching it; the current UI does not use the morph, so nothing depends on the answer.
+- [ ] Delete `Spikes/MenuBarSpike/` once nothing else needs re-running (kept deliberately: it is the record of how the launch/activation findings in docs/05 §3 were obtained, and re-running it is the only way to re-check them against a new macOS).
 
 ## Phase 2 — complete
 
