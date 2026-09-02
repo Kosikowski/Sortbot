@@ -12,6 +12,7 @@ A simple, modern macOS app that tidies messy folders — files sorted into clean
 xcodegen generate                                  # regenerate TidyFolder.xcodeproj from project.yml
 xcodebuild -scheme TidyFolder -destination 'platform=macOS' build
 xcrun swift test --package-path Modules/TidyDomain  # …and each other module
+scripts/smoke-test.sh                              # cold-launch gate
 ```
 
 Requires Xcode 26+ and XcodeGen ≥ 2.45.1. Use `xcrun swift` so tests run on the same toolchain as Xcode.

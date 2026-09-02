@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+#
+# Cold-launch smoke test.
+#
+# The unit tests are hosted on the app, so by the time they run the app has
+# already bootstrapped successfully — they structurally cannot catch a crash in
+# AppComposition, a decode trap on a malformed state file, or a menu-bar scene
+# that dies on launch. This starts the built app the way a user would, waits out
+# bootstrap, and asserts it is still alive and shuts down cleanly.
+#
+# The run is pointed at a throwaway HOME so it never reads or writes the real
+# Application Support state, and the app is removed from LaunchServices
+# afterwards so a temp copy cannot linger as a registered handler.
+#
+#   scripts/smoke-test.sh [--no-build] [--seconds=5]
+#
+set -euo pipefail
+
+readonly REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly BUNDLE_ID="com.mateuszkosikowski.TidyFolder"
+
+BUILD=1
+SETTLE_SECONDS=5
+
+for arg in "$@"; do
+    case "$arg" in
+        --no-build) BUILD=0 ;;
+        --seconds=*) SETTLE_SECONDS="${arg#*=}" ;;
+        *) echo "unknown flag: $arg" >&2; exit 64 ;;
+    esac
+done
+
+WORK_DIR="$(mktemp -d)"
+APP_PID=""
+
+cleanup() {
+    if [[ -n "$APP_PID" ]] && kill -0 "$APP_PID" 2>/dev/null; then
+        kill -9 "$APP_PID" 2>/dev/null || true
+    fi
+    if [[ -d "$WORK_DIR/TidyFolder.app" ]]; then
+        lsregister -u "$WORK_DIR/TidyFolder.app" 2>/dev/null || true
+    fi
+    rm -rf "$WORK_DIR"
+}
+trap cleanup EXIT
+
+PATH="/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support:$PATH"
+
+cd "$REPO_ROOT"
+
+if [[ "$BUILD" -eq 1 ]]; then
+    echo "==> building"
+    xcodegen generate >/dev/null
+    xcodebuild -project TidyFolder.xcodeproj -scheme TidyFolder \
+        -destination 'platform=macOS' build >/dev/null
+fi
+
+BUILT_APP="$(xcodebuild -project TidyFolder.xcodeproj -scheme TidyFolder \
+    -destination 'platform=macOS' -showBuildSettings 2>/dev/null \
+    | awk -F' = ' '/ BUILT_PRODUCTS_DIR /{print $2; exit}')/TidyFolder.app"
+
+if [[ ! -d "$BUILT_APP" ]]; then
+    echo "FAIL: no built app at $BUILT_APP" >&2
+    exit 1
+fi
+
+# Run a copy: the real product directory must not gain launch state.
+ditto "$BUILT_APP" "$WORK_DIR/TidyFolder.app"
+
+echo "==> launching with HOME=$WORK_DIR/home"
+mkdir -p "$WORK_DIR/home"
+HOME="$WORK_DIR/home" "$WORK_DIR/TidyFolder.app/Contents/MacOS/TidyFolder" &
+APP_PID=$!
+# Detach from job control so the expected SIGTERM is not reported as if the run
+# had failed.
+disown "$APP_PID" 2>/dev/null || true
+
+sleep "$SETTLE_SECONDS"
+
+if ! kill -0 "$APP_PID" 2>/dev/null; then
+    wait "$APP_PID" 2>/dev/null || true
+    echo "FAIL: the app exited during bootstrap" >&2
+    exit 1
+fi
+echo "    still running after ${SETTLE_SECONDS}s"
+
+echo "==> terminating"
+kill -TERM "$APP_PID" 2>/dev/null || true
+
+for _ in $(seq 1 20); do
+    kill -0 "$APP_PID" 2>/dev/null || break
+    sleep 0.25
+done
+
+if kill -0 "$APP_PID" 2>/dev/null; then
+    echo "FAIL: the app ignored SIGTERM" >&2
+    exit 1
+fi
+
+APP_PID=""
+echo "PASS: cold launch, bootstrap and shutdown are clean"
