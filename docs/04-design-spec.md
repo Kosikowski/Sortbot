@@ -244,10 +244,11 @@ the app's sparkle mark on its face — the subject (files being sorted) rather
 than an abstract logo.
 
 - **No plate of its own.** macOS 26 draws the rounded-rect plate, so the artwork
-  ships on transparency; a baked-in white rim would sit inside the system's own.
-  The supplied image's plate and its drop shadow were removed by isolating the
-  coloured artwork and filling its interior, which keeps the white sparkle and
-  text lines that sit inside the folder.
+  ships on transparency; a baked-in rim would sit inside the system's own. The
+  source (`docs/icon-artwork-source.png`) is cut out of its white background by
+  isolating the coloured artwork and filling its interior, which keeps the white
+  sparkle and text lines inside the folder, then trimmed to the artwork bounds
+  and centred on a square canvas with a 6% margin.
 - **Format:** an `AppIcon.appiconset` in `Resources/Assets.xcassets` (16–512 pt,
   @1x and @2x, 1024 px master). Icon Composer's layered `.icon` is the newer
   route and would add Dark and Mono variants; it is a GUI tool, so this stays an
