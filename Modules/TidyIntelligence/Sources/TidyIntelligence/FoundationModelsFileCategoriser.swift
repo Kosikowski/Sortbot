@@ -9,7 +9,7 @@ internal import FoundationModels
 public struct FoundationModelsFileCategoriser: FileCategorising {
     /// Beyond this the answer stops improving and the wait does not. A receipt
     /// announces itself in the first few lines.
-    static let textLimit = 1200
+    public let usefulTextLength = 1200
 
     private let locale: Locale
     /// A ceiling on how many files one preview will ask about, so a folder of a
@@ -64,7 +64,7 @@ public struct FoundationModelsFileCategoriser: FileCategorising {
     private func suggestCategory(for file: FileSummary) async -> CategorySuggestion? {
         let session = LanguageModelSession(instructions: Self.instructions)
         guard let reading = try? await session.respond(
-            to: Self.prompt(for: file),
+            to: prompt(for: file),
             generating: DraftCategory.self
         ).content else {
             // A file the model could not read is left alone. There is no useful
@@ -79,11 +79,11 @@ public struct FoundationModelsFileCategoriser: FileCategorising {
         )
     }
 
-    static func prompt(for file: FileSummary) -> String {
+    func prompt(for file: FileSummary) -> String {
         var prompt = "File name: \(file.fileName)"
         if let text = file.extractedText?.trimmingCharacters(in: .whitespacesAndNewlines),
            !text.isEmpty {
-            prompt += "\n\nText in the file:\n\(String(text.prefix(textLimit)))"
+            prompt += "\n\nText in the file:\n\(String(text.prefix(usefulTextLength)))"
         }
         return prompt
     }

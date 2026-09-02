@@ -102,6 +102,10 @@ public struct CategorySuggestion: Hashable, Sendable, Identifiable {
 /// Reads what a file appears to be.
 public protocol FileCategorising: Sendable {
     var availability: IntelligenceAvailability { get }
+    /// How much text is worth reading out of a file for this categoriser. Asked
+    /// rather than assumed, so whoever does the reading — the expensive half —
+    /// does not have to know what the categoriser will do with it.
+    var usefulTextLength: Int { get }
     /// Returns only the files it has something to say about, so an empty result
     /// means "no opinion" rather than "failed".
     func suggestCategories(for files: [FileSummary]) async -> [CategorySuggestion]

@@ -1,0 +1,233 @@
+import Foundation
+import Testing
+import TidyDomain
+import TidyIntelligence
+@testable import TidyApplication
+
+private final class SuggestionAccessSpy: FolderAccessing, @unchecked Sendable {
+    private let lock = NSLock()
+    private(set) var openCount = 0
+    private(set) var isOpen = false
+    private(set) var sawReadOutsideScope = false
+
+    var root = URL(filePath: "/tmp/folder")
+
+    func withAccess<T: Sendable>(
+        to folders: [FolderReference],
+        perform: sending ([FolderID: URL]) async throws -> T
+    ) async throws -> T {
+        lock.withLock {
+            openCount += 1
+            isOpen = true
+        }
+        defer { lock.withLock { isOpen = false } }
+        return try await perform(Dictionary(uniqueKeysWithValues: folders.map { ($0.id, root) }))
+    }
+
+    func noteRead(whileOpen open: Bool) {
+        if !open { lock.withLock { sawReadOutsideScope = true } }
+    }
+
+    var wasOpen: Bool { lock.withLock { isOpen } }
+}
+
+private final class SuggestionExtractorSpy: DocumentTextExtracting, @unchecked Sendable {
+    private let lock = NSLock()
+    private(set) var readPaths: [String] = []
+    private(set) var readOutsideScope = false
+    var textByName: [String: String] = [:]
+    /// Set to observe whether reads happen while a grant is open.
+    var access: SuggestionAccessSpy?
+
+    func extractText(from url: URL, limit: Int) async -> String? {
+        lock.withLock {
+            readPaths.append(url.lastPathComponent)
+            if access?.wasOpen == false { readOutsideScope = true }
+        }
+        guard let text = textByName[url.lastPathComponent] else { return nil }
+        return String(text.prefix(limit))
+    }
+}
+
+private struct SuggestionCategoriserStub: FileCategorising {
+    var availability: IntelligenceAvailability = .available
+    var usefulTextLength = 500
+    var categoryByName: [String: DocumentCategory] = [:]
+    /// Records what it was given, so a test can check the text arrived.
+    let seen: SuggestionBox<[FileSummary]> = SuggestionBox([])
+
+    func suggestCategories(for files: [FileSummary]) async -> [CategorySuggestion] {
+        seen.value = files
+        return files.compactMap { file in
+            guard let category = categoryByName[file.fileName] else { return nil }
+            return CategorySuggestion(relativePath: file.relativePath, category: category)
+        }
+    }
+}
+
+private final class SuggestionBox<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value
+    init(_ value: Value) { stored = value }
+    var value: Value {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
+    }
+}
+
+@Suite("Suggesting where a file might belong")
+struct CategorySuggestionServiceTests {
+    private let folder = FolderReference(id: FolderID(), url: URL(filePath: "/tmp/folder"))
+
+    private func candidate(_ name: String) -> FileCandidate {
+        FileCandidate(relativePath: name, byteSize: 10)
+    }
+
+    private func plan(unsorted: [FileCandidate]) -> TidyPlan {
+        TidyPlan(groups: [], unsorted: unsorted, skipped: [])
+    }
+
+    private var rules: RuleSet { RuleSet(builtIn: BuiltInCategories.defaultRules) }
+
+    @Test("A file's words are read and passed to the categoriser")
+    func readsAndCategorises() async {
+        let access = SuggestionAccessSpy()
+        let extractor = SuggestionExtractorSpy()
+        extractor.textByName = ["scan.pdf": "VAT RECEIPT Total 2.15"]
+        let categoriser = SuggestionCategoriserStub(categoryByName: ["scan.pdf": .receipt])
+
+        let service = CategorySuggestionService(
+            access: access,
+            extractor: extractor,
+            categoriser: categoriser
+        )
+        let suggestions = await service.suggestions(
+            for: plan(unsorted: [candidate("scan.pdf")]),
+            rules: rules,
+            folder: folder
+        )
+
+        #expect(suggestions.count == 1)
+        #expect(suggestions[0].destination == "Finance/Receipts")
+        #expect(suggestions[0].reading == "Looks like a receipt")
+        #expect(categoriser.seen.value.first?.extractedText == "VAT RECEIPT Total 2.15")
+    }
+
+    @Test("Files are read inside the folder's grant, and it is opened once")
+    func readsInsideTheGrant() async {
+        let access = SuggestionAccessSpy()
+        let extractor = SuggestionExtractorSpy()
+        extractor.access = access
+
+        let service = CategorySuggestionService(
+            access: access,
+            extractor: extractor,
+            categoriser: SuggestionCategoriserStub()
+        )
+        _ = await service.suggestions(
+            for: plan(unsorted: [candidate("a.pdf"), candidate("b.pdf"), candidate("c.pdf")]),
+            rules: rules,
+            folder: folder
+        )
+
+        #expect(extractor.readPaths.count == 3)
+        #expect(!extractor.readOutsideScope)
+        #expect(access.openCount == 1)
+    }
+
+    @Test("Nothing is read at all when the model is unavailable")
+    func readsNothingWhenUnavailable() async {
+        let extractor = SuggestionExtractorSpy()
+        let service = CategorySuggestionService(
+            access: SuggestionAccessSpy(),
+            extractor: extractor,
+            categoriser: SuggestionCategoriserStub(availability: .deviceNotEligible)
+        )
+
+        let suggestions = await service.suggestions(
+            for: plan(unsorted: [candidate("a.pdf")]),
+            rules: rules,
+            folder: folder
+        )
+
+        #expect(suggestions.isEmpty)
+        #expect(extractor.readPaths.isEmpty)
+    }
+
+    @Test("A file with no readable words is still asked about by name")
+    func passesOnFilesWithoutText() async {
+        let categoriser = SuggestionCategoriserStub(categoryByName: ["boarding-pass.pdf": .ticket])
+        let service = CategorySuggestionService(
+            access: SuggestionAccessSpy(),
+            extractor: SuggestionExtractorSpy(),
+            categoriser: categoriser
+        )
+
+        let suggestions = await service.suggestions(
+            for: plan(unsorted: [candidate("boarding-pass.pdf")]),
+            rules: rules,
+            folder: folder
+        )
+
+        #expect(suggestions.count == 1)
+        #expect(categoriser.seen.value.first?.extractedText == nil)
+    }
+
+    @Test("Only so many files are read, however many the folder holds")
+    func boundsTheWork() async {
+        let extractor = SuggestionExtractorSpy()
+        let service = CategorySuggestionService(
+            access: SuggestionAccessSpy(),
+            extractor: extractor,
+            categoriser: SuggestionCategoriserStub(),
+            fileLimit: 3
+        )
+
+        _ = await service.suggestions(
+            for: plan(unsorted: (0 ..< 50).map { candidate("f\($0).pdf") }),
+            rules: rules,
+            folder: folder
+        )
+
+        #expect(extractor.readPaths.count == 3)
+    }
+
+    @Test("A folder with nothing open to suggestion is not opened at all")
+    func skipsEmptyWork() async {
+        let access = SuggestionAccessSpy()
+        let service = CategorySuggestionService(
+            access: access,
+            extractor: SuggestionExtractorSpy(),
+            categoriser: SuggestionCategoriserStub()
+        )
+
+        let suggestions = await service.suggestions(
+            for: plan(unsorted: []),
+            rules: rules,
+            folder: folder
+        )
+
+        #expect(suggestions.isEmpty)
+        #expect(access.openCount == 0)
+    }
+
+    @Test("The reading is cut to what the categoriser can use")
+    func boundsTextToWhatIsUseful() async {
+        let extractor = SuggestionExtractorSpy()
+        extractor.textByName = ["long.txt": String(repeating: "x", count: 5000)]
+        let categoriser = SuggestionCategoriserStub(usefulTextLength: 40)
+
+        let service = CategorySuggestionService(
+            access: SuggestionAccessSpy(),
+            extractor: extractor,
+            categoriser: categoriser
+        )
+        _ = await service.suggestions(
+            for: plan(unsorted: [candidate("long.txt")]),
+            rules: rules,
+            folder: folder
+        )
+
+        #expect(categoriser.seen.value.first?.extractedText?.count == 40)
+    }
+}

@@ -8,12 +8,16 @@ let package = Package(
         .library(name: "TidyApplication", targets: ["TidyApplication"])
     ],
     dependencies: [
-        .package(path: "../TidyDomain")
+        .package(path: "../TidyDomain"),
+        .package(path: "../TidyIntelligence")
     ],
     targets: [
         .target(
             name: "TidyApplication",
-            dependencies: [.product(name: "TidyDomain", package: "TidyDomain")],
+            dependencies: [
+                .product(name: "TidyDomain", package: "TidyDomain"),
+                .product(name: "TidyIntelligence", package: "TidyIntelligence")
+            ],
             swiftSettings: swiftSettings
         ),
         .testTarget(
