@@ -17,13 +17,22 @@ Legend: `[ ]` open · `[x]` done · `[?]` needs a decision from Mateusz
 - [ ] Week-1 glass spike — does `glassEffectID` morph fire on `.buttonStyle(.glass)` buttons? Fallback `.materialize`. (Not blocking: the current UI uses `GlassEffectContainer` + glass button styles without the morph.)
 - [ ] Delete `Spikes/MenuBarSpike/` once nothing else needs re-running (kept for now as the record of how the findings were obtained).
 
-## Phase 2 — in progress
+## Phase 2 — complete
 
 - [x] **Folder profiles** — per-folder rules and category changes, layered over the global set; the preview names its rule sources.
 - [x] **Watch mode** — `WatchPolicy` (grace period, learned exceptions), FSEvents observing in `Modules/TidyWatch`, `FolderWatchService`, per-folder settings, and menu-bar status. It counts, it never moves.
 - [x] **Scheduled re-tidy** — per-folder reminders via `Modules/TidyNotifications`; permission is asked for only when a reminder is first set, a refusal is explained in Settings, and tapping the reminder opens the preview. Nothing is ever moved unattended.
 - [x] **Drag-back learning** — a file found back where a past tidy moved it from is taken as the user putting it there, and the lesson is persisted so the move is never proposed again.
-- [ ] **On-device smart categorisation** (Vision OCR + Foundation Models, suggestions only).
+- [x] **On-device smart categorisation** — `FoundationModelsFileCategoriser` + `VisionTextExtractor` in `Modules/TidyIntelligence`, composed by `CategorySuggestionService`. Remarks appear beside files in the preview ("Looks like a receipt — move to Finance/Receipts/ instead?") and are accepted one at a time. Verified end to end on real files: OCR reads a receipt out of a PNG with no text layer, PDF text layers give contract and invoice, and a shopping list correctly gets no remark.
+
+  Design decisions worth keeping:
+
+  - **A closed list of readings, not a folder name in the model's own words.** Asked to invent a destination it invents a different one per file, and a tidy that scatters files across fourteen new folders is worse than one that does nothing. `unknown` is offered as a real answer, which is what stops holiday photos being filed as reports.
+  - **Who may be commented on** (`SuggestionScope`): a file no rule caught, or one only a built-in default caught. A rule the user wrote is a decision and is never second-guessed.
+  - **Accepting re-plans** rather than editing the plan in place, so a suggested destination is refused if it escapes the folder, is inventoried, and reports a name clash as a conflict instead of failing at the move.
+  - Classification is far steadier than the rule extraction above — 12–13 of 14 on a fixed set, stable across runs — because it is a choice from a closed set rather than open-ended field extraction.
+
+  Known false positives, accepted: a `report.csv` reads as a report, and a screenshot of a checkout page occasionally reads as a receipt. Both are offered, never applied, and cost one click to refuse.
 - [x] **Natural-language rule creation** — `Modules/TidyIntelligence`, offered in the rule editor as "Describe it", filling in the clauses the user then checks. English only; Polish is unsupported and says so.
 
   Three things the on-device model actually does, found by probing it rather than assumed:
