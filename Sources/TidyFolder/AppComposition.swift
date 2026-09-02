@@ -46,7 +46,15 @@ final class AppComposition {
         self.stateStore = stateStore
         watchService = FolderWatchService(
             observer: FSEventsFolderObserver(),
-            coordinator: coordinator
+            coordinator: coordinator,
+            onFilesRescued: { [stateStore] folderID, paths in
+                // The user put these back themselves, so stop proposing the move.
+                try? await stateStore.updateProfile(for: folderID) { profile in
+                    for path in paths {
+                        profile.watchPolicy.learnException(path)
+                    }
+                }
+            }
         )
         menuBarViewModel = MenuBarViewModel()
     }

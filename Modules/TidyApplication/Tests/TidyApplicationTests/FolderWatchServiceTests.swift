@@ -259,3 +259,112 @@ struct FolderWatchServiceTests {
         #expect(await service.status(for: refused.id) == nil)
     }
 }
+
+@Suite("FolderWatchService — learning from rescues")
+struct WatchRescueTests {
+    private func record(folderID: FolderID, source: String, destination: String) -> TidyRecord {
+        TidyRecord(
+            performedAt: TestFixture.now,
+            sourceFolderID: folderID,
+            destinationFolderID: folderID,
+            sourceFolderName: "Downloads",
+            entries: [
+                TidyRecordEntry(
+                    sourceRelativePath: source,
+                    destinationRelativePath: destination,
+                    strategy: .move
+                )
+            ],
+            appVersion: "1.0"
+        )
+    }
+
+    @Test("A file the user put back is reported so the lesson can be kept")
+    func reportsRescuedFile() async {
+        let folder = TestFixture.folder()
+        let scanner = ScannerStub(candidates: [file("photo.png", addedHoursAgo: 5)])
+        let journal = JournalSpy(records: [
+            record(folderID: folder.id, source: "photo.png", destination: "Images/photo.png")
+        ])
+        let coordinator = TidyCoordinator(
+            scanner: scanner,
+            mover: MoverSpy(),
+            journal: journal,
+            access: AccessSpy(),
+            protectedLocations: ProtectedLocationPolicy(homeDirectoryPath: "/Users/tester"),
+            appVersion: "1.0",
+            now: { TestFixture.now }
+        )
+
+        let reported = RescueRecorder()
+        let service = FolderWatchService(
+            observer: ObserverStub(),
+            coordinator: coordinator,
+            now: { TestFixture.now },
+            onFilesRescued: { id, paths in await reported.record(id, paths) }
+        )
+
+        await service.setWatchedFolders([watched(folder)])
+
+        #expect(await eventually { await reported.paths == ["photo.png"] })
+    }
+
+    @Test("A lesson already learned is not reported again")
+    func doesNotRepeatKnownExceptions() async {
+        let folder = TestFixture.folder()
+        let scanner = ScannerStub(candidates: [file("photo.png", addedHoursAgo: 5)])
+        let journal = JournalSpy(records: [
+            record(folderID: folder.id, source: "photo.png", destination: "Images/photo.png")
+        ])
+        let coordinator = TidyCoordinator(
+            scanner: scanner,
+            mover: MoverSpy(),
+            journal: journal,
+            access: AccessSpy(),
+            protectedLocations: ProtectedLocationPolicy(homeDirectoryPath: "/Users/tester"),
+            appVersion: "1.0",
+            now: { TestFixture.now }
+        )
+
+        var policy = WatchPolicy(isEnabled: true, gracePeriodSeconds: 3_600)
+        policy.learnException("photo.png")
+
+        let reported = RescueRecorder()
+        let service = FolderWatchService(
+            observer: ObserverStub(),
+            coordinator: coordinator,
+            now: { TestFixture.now },
+            onFilesRescued: { id, paths in await reported.record(id, paths) }
+        )
+
+        await service.setWatchedFolders([watched(folder, policy: policy)])
+
+        #expect(await reported.paths.isEmpty)
+    }
+
+    @Test("Nothing is reported when no past tidy explains the file")
+    func nothingToLearn() async {
+        let scanner = ScannerStub(candidates: [file("photo.png", addedHoursAgo: 5)])
+        let reported = RescueRecorder()
+        let service = FolderWatchService(
+            observer: ObserverStub(),
+            coordinator: makeCoordinator(scanner: scanner),
+            now: { TestFixture.now },
+            onFilesRescued: { id, paths in await reported.record(id, paths) }
+        )
+
+        await service.setWatchedFolders([watched(TestFixture.folder())])
+
+        #expect(await reported.paths.isEmpty)
+    }
+}
+
+private actor RescueRecorder {
+    private(set) var paths: Set<String> = []
+    private(set) var folderIDs: [FolderID] = []
+
+    func record(_ id: FolderID, _ newPaths: Set<String>) {
+        folderIDs.append(id)
+        paths.formUnion(newPaths)
+    }
+}

@@ -62,6 +62,9 @@ public actor FolderWatchService {
     private let observer: any FolderChangeObserving
     private let coordinator: TidyCoordinator
     private let now: @Sendable () -> Date
+    /// Called when the user has put files back themselves. The service does not
+    /// own settings, so persisting the lesson is the caller's job.
+    private let onFilesRescued: @Sendable (FolderID, Set<String>) async -> Void
 
     private var watchTasks: [FolderID: Task<Void, Never>] = [:]
     private var statuses: [FolderID: WatchStatus] = [:]
@@ -70,11 +73,13 @@ public actor FolderWatchService {
     public init(
         observer: any FolderChangeObserving,
         coordinator: TidyCoordinator,
-        now: @escaping @Sendable () -> Date = Date.init
+        now: @escaping @Sendable () -> Date = Date.init,
+        onFilesRescued: @escaping @Sendable (FolderID, Set<String>) async -> Void = { _, _ in }
     ) {
         self.observer = observer
         self.coordinator = coordinator
         self.now = now
+        self.onFilesRescued = onFilesRescued
     }
 
     /// Every watched folder's status, updated as folders change.
@@ -153,6 +158,8 @@ public actor FolderWatchService {
             return
         }
 
+        await reportRescuedFiles(in: plan, watched: watched)
+
         let candidates = plan.movingEntries.map(\.candidate)
         let moment = now()
         let status = WatchStatus(
@@ -165,6 +172,22 @@ public actor FolderWatchService {
 
         statuses[watched.folder.id] = status
         publish()
+    }
+
+    /// Notices files the user moved back out of a category folder and passes the
+    /// lesson on, so the app stops proposing that move again.
+    private func reportRescuedFiles(in plan: TidyPlan, watched: WatchedFolder) async {
+        let records = ((try? await coordinator.history()) ?? [])
+            .filter { $0.sourceFolderID == watched.folder.id }
+
+        let rescued = RescuedFileDetector.rescuedPaths(
+            candidates: plan.allCandidates,
+            records: records
+        )
+        .subtracting(watched.policy.learnedExceptions)
+
+        guard !rescued.isEmpty else { return }
+        await onFilesRescued(watched.folder.id, rescued)
     }
 
     private func publish() {

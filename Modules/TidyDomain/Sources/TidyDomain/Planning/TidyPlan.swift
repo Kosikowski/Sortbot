@@ -127,6 +127,11 @@ public struct TidyPlan: Hashable, Sendable, Codable {
         movingEntries.count
     }
 
+    /// Every file the scan saw, whatever the plan decided about it.
+    public var allCandidates: [FileCandidate] {
+        allEntries.map(\.candidate) + unsorted + skipped.map(\.candidate)
+    }
+
     public var candidateCount: Int {
         allEntries.count + unsorted.count + skipped.count
     }

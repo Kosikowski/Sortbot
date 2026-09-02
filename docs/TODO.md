@@ -22,7 +22,7 @@ Legend: `[ ]` open · `[x]` done · `[?]` needs a decision from Mateusz
 - [x] **Folder profiles** — per-folder rules and category changes, layered over the global set; the preview names its rule sources.
 - [x] **Watch mode** — `WatchPolicy` (grace period, learned exceptions), FSEvents observing in `Modules/TidyWatch`, `FolderWatchService`, per-folder settings, and menu-bar status. It counts, it never moves.
 - [ ] **Scheduled re-tidy** ("Re-tidy Downloads every Friday at 5 pm") — a notification with a Preview button, never an unattended move. Needs `UNUserNotificationCenter` authorisation with the pre-prompt described in spec 03 §5.1.
-- [ ] **Drag-back learning** — dragging a file out of a category folder should call `WatchPolicy.learnException`. The policy and its settings UI are done; the gesture that feeds it is not.
+- [x] **Drag-back learning** — a file found back where a past tidy moved it from is taken as the user putting it there, and the lesson is persisted so the move is never proposed again.
 - [ ] **On-device smart categorisation** (Vision OCR + Foundation Models, suggestions only).
 - [ ] **Natural-language rule creation** (Foundation Models; English only — Polish is unsupported).
 - [ ] **Smart renaming per rule** and the **Desktop archive sweep**.
