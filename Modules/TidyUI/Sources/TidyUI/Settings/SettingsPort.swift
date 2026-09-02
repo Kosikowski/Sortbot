@@ -41,6 +41,7 @@ public struct FolderSummary: Identifiable, Hashable, Sendable {
     public let ownRuleCount: Int
     public let ownCategoryOverrideCount: Int
     public let watchPolicy: WatchPolicy
+    public let schedule: TidySchedule
 
     public var usesGlobalRulesOnly: Bool {
         ownRuleCount == 0 && ownCategoryOverrideCount == 0
@@ -53,7 +54,8 @@ public struct FolderSummary: Identifiable, Hashable, Sendable {
         hasLostAccess: Bool,
         ownRuleCount: Int = 0,
         ownCategoryOverrideCount: Int = 0,
-        watchPolicy: WatchPolicy = .disabled
+        watchPolicy: WatchPolicy = .disabled,
+        schedule: TidySchedule = .disabled
     ) {
         self.id = id
         self.displayName = displayName
@@ -62,6 +64,7 @@ public struct FolderSummary: Identifiable, Hashable, Sendable {
         self.ownRuleCount = ownRuleCount
         self.ownCategoryOverrideCount = ownCategoryOverrideCount
         self.watchPolicy = watchPolicy
+        self.schedule = schedule
     }
 }
 
@@ -105,6 +108,10 @@ public protocol SettingsStoring: Sendable {
     func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws
     func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws
+    func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws
+    /// Whether reminders may be posted at all, so the settings window can
+    /// explain a switch that cannot take effect.
+    func reminderAuthorizationHint() async -> String?
     /// Returns the state actually achieved, which is not always what was asked:
     /// macOS may require approval, and the user can revoke the item at any time.
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState

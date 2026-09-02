@@ -1,10 +1,12 @@
 import AppKit
 import TidyDomain
 import TidyFileSystem
+import TidyNotifications
 import TidyUI
+import UserNotifications
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     private var composition: AppComposition?
     private var mainWindowController: MainWindowController?
 
@@ -41,6 +43,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { self?.showMainWindow() }
         }
 
+        // Tapping a reminder has to reach the app, so the delegate is installed
+        // before any reminder can be delivered.
+        UNUserNotificationCenter.current().delegate = self
         composition?.startWatching()
 
         // A login launch stays hidden in the menu bar; a launch the user asked
@@ -73,6 +78,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
         }
         mainWindowController?.show()
+    }
+
+    /// A reminder is an offer: tapping it opens the folder's preview, and never
+    /// moves anything on its own.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        let userInfo = response.notification.request.content.userInfo
+        guard let raw = userInfo[UserNotificationBackend.folderIdentifierKey] as? String,
+              let uuid = UUID(uuidString: raw) else { return }
+
+        await MainActor.run { self.openWatchedFolder(FolderID(rawValue: uuid)) }
+    }
+
+    /// Show the reminder even when TidyFolder is frontmost; the menu bar is easy
+    /// to miss, and the reminder is the whole point of the schedule.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        [.banner, .sound]
     }
 
     func openWatchedFolder(_ id: FolderID) {

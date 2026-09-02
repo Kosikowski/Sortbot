@@ -3,6 +3,7 @@ import TidyApplication
 import TidyDomain
 import TidyFileSystem
 import TidyLoginItem
+import TidyNotifications
 import TidyPersistence
 import TidyUI
 import TidyWatch
@@ -20,12 +21,22 @@ final class AppComposition {
     private let settingsStore: AppSettingsStore
     private let stateStore: AppStateStore
     private let watchService: FolderWatchService
+    private let reminders: ReminderScheduler
 
     init() throws {
         let directory = ApplicationSupportLocation.directory()
         let stateStore = try AppStateStore(directory: directory)
         let journal = JournalStore(directory: directory)
-        settingsStore = AppSettingsStore(state: stateStore, loginItem: LoginItemService())
+        let reminders = ReminderScheduler(backend: UserNotificationBackend())
+        self.reminders = reminders
+        settingsStore = AppSettingsStore(
+            state: stateStore,
+            loginItem: LoginItemService(),
+            reminders: reminders,
+            onSchedulesChanged: { [stateStore] in
+                await Self.applyReminders(stateStore: stateStore, reminders: reminders)
+            }
+        )
 
         let coordinator = TidyCoordinator(
             scanner: FileSystemScanner(),
@@ -62,6 +73,7 @@ final class AppComposition {
     /// Starts watching whatever the user has opted into, and keeps the menu bar
     /// in step with it.
     func startWatching() {
+        Task { await self.applyReminders() }
         Task { [watchService, menuBarViewModel] in
             await self.applyWatchedFolders()
             for await statuses in await watchService.statusUpdates() {
@@ -100,6 +112,25 @@ final class AppComposition {
 
     func stopWatching() async {
         await watchService.stopAll()
+    }
+
+    func applyReminders() async {
+        await Self.applyReminders(stateStore: stateStore, reminders: reminders)
+    }
+
+    /// Keeps the system's reminders in step with the folders that want them.
+    private static func applyReminders(
+        stateStore: AppStateStore,
+        reminders: ReminderScheduler
+    ) async {
+        let scheduled = await stateStore.currentState().scheduledFolders.map {
+            Reminder(
+                folderID: $0.id,
+                folderName: $0.displayName,
+                schedule: $0.profile.schedule
+            )
+        }
+        await reminders.apply(scheduled)
     }
 
     func openFolder(_ url: URL, origin: FolderOrigin = .openPanel) {

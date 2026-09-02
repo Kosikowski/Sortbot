@@ -1,6 +1,7 @@
 import Foundation
 import TidyDomain
 import TidyLoginItem
+import TidyNotifications
 import TidyPersistence
 import TidyUI
 
@@ -9,10 +10,19 @@ import TidyUI
 struct AppSettingsStore: SettingsStoring {
     private let state: AppStateStore
     private let loginItem: LoginItemService
+    private let reminders: ReminderScheduler
+    private let onSchedulesChanged: @Sendable () async -> Void
 
-    init(state: AppStateStore, loginItem: LoginItemService) {
+    init(
+        state: AppStateStore,
+        loginItem: LoginItemService,
+        reminders: ReminderScheduler,
+        onSchedulesChanged: @escaping @Sendable () async -> Void = {}
+    ) {
         self.state = state
         self.loginItem = loginItem
+        self.reminders = reminders
+        self.onSchedulesChanged = onSchedulesChanged
     }
 
     func snapshot() async -> SettingsSnapshot {
@@ -37,7 +47,8 @@ struct AppSettingsStore: SettingsStoring {
                     hasLostAccess: $0.hasLostAccess,
                     ownRuleCount: $0.profile.customRules.count,
                     ownCategoryOverrideCount: $0.profile.categoryOverrides.count,
-                    watchPolicy: $0.profile.watchPolicy
+                    watchPolicy: $0.profile.watchPolicy,
+                    schedule: $0.profile.schedule
                 )
             },
             // The system's answer, not a remembered preference: the user can
@@ -97,6 +108,16 @@ struct AppSettingsStore: SettingsStoring {
 
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {
         try await state.updateProfile(for: id) { $0.watchPolicy = policy }
+    }
+
+    func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {
+        try await state.updateProfile(for: id) { $0.schedule = schedule }
+        await onSchedulesChanged()
+    }
+
+    func reminderAuthorizationHint() async -> String? {
+        await reminders.refreshAuthorization()
+        return await reminders.currentAuthorization().remediation
     }
 
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState {

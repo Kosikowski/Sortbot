@@ -27,6 +27,15 @@ private final class RuleStoreSpy: SettingsStoring, @unchecked Sendable {
     }
 
     var watchPolicies: [FolderID: WatchPolicy] = [:]
+    var schedules: [FolderID: TidySchedule] = [:]
+
+    func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {
+        if failsAdd { throw Failure.scripted }
+        lock.withLock { schedules[id] = schedule }
+    }
+
+    func reminderAuthorizationHint() async -> String? { nil }
+
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {
         lock.withLock { watchPolicies[id] = policy }
     }

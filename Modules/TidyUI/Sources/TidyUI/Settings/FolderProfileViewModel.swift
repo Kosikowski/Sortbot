@@ -10,6 +10,10 @@ public final class FolderProfileViewModel: Identifiable {
     public let displayName: String
     public private(set) var rules: [TidyRule] = []
     public private(set) var watchPolicy: WatchPolicy
+    public private(set) var schedule: TidySchedule
+    /// Set when reminders cannot actually be delivered, so the switch explains
+    /// itself rather than silently doing nothing.
+    public private(set) var reminderHint: String?
     public private(set) var message: String?
 
     private let store: any SettingsStoring
@@ -23,6 +27,7 @@ public final class FolderProfileViewModel: Identifiable {
         self.id = folder.id
         self.displayName = folder.displayName
         self.watchPolicy = folder.watchPolicy
+        self.schedule = folder.schedule
         self.store = store
         self.onChange = onChange
     }
@@ -39,6 +44,46 @@ public final class FolderProfileViewModel: Identifiable {
 
     public func load() async {
         rules = await store.folderRules(for: id)
+        reminderHint = await store.reminderAuthorizationHint()
+    }
+
+    public var scheduleDescription: String {
+        schedule.isEnabled ? schedule.describe() : "No reminder set"
+    }
+
+    /// A reminder only ever offers; it never tidies on its own, which is why
+    /// turning it on asks for nothing more than permission to notify.
+    public func setScheduleEnabled(_ isEnabled: Bool) async {
+        var updated = schedule
+        updated.isEnabled = isEnabled
+        await applySchedule(updated)
+    }
+
+    public func setScheduleCadence(_ cadence: TidySchedule.Cadence) async {
+        var updated = schedule
+        updated.cadence = cadence
+        await applySchedule(updated)
+    }
+
+    public func setScheduleTime(hour: Int, minute: Int) async {
+        var updated = schedule
+        updated.hour = hour
+        updated.minute = minute
+        await applySchedule(updated)
+    }
+
+    private func applySchedule(_ updated: TidySchedule) async {
+        let previous = schedule
+        schedule = updated
+        do {
+            try await store.setSchedule(updated, for: id)
+            message = nil
+        } catch {
+            schedule = previous
+            message = error.localizedDescription
+        }
+        reminderHint = await store.reminderAuthorizationHint()
+        await onChange()
     }
 
     public func makeRuleEditor() -> RuleEditorViewModel {

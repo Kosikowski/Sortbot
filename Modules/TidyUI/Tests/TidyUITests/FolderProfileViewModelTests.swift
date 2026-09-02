@@ -40,6 +40,17 @@ private final class ProfileStoreSpy: SettingsStoring, @unchecked Sendable {
     }
 
     var watchPolicies: [FolderID: WatchPolicy] = [:]
+
+    var schedules: [FolderID: TidySchedule] = [:]
+
+    func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {
+        if failsWrites { throw Failure.scripted }
+        lock.withLock { schedules[id] = schedule }
+    }
+
+    func reminderAuthorizationHint() async -> String? { reminderHint }
+    var reminderHint: String?
+
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {
         if failsWrites { throw Failure.scripted }
         lock.withLock { watchPolicies[id] = policy }
@@ -249,5 +260,71 @@ struct FolderProfileWatchTests {
 
         #expect(viewModel.watchPolicy.learnedExceptions.isEmpty)
         #expect(store.watchPolicies[id]?.learnedExceptions.isEmpty == true)
+    }
+}
+
+@MainActor
+@Suite("FolderProfileViewModel — reminders")
+struct FolderProfileScheduleTests {
+    @Test("No reminder is set until the user asks for one")
+    func remindersAreOptIn() {
+        let viewModel = FolderProfileViewModel(
+            folder: summary(FolderID()),
+            store: ProfileStoreSpy()
+        )
+
+        #expect(!viewModel.schedule.isEnabled)
+        #expect(viewModel.scheduleDescription == "No reminder set")
+    }
+
+    @Test("Turning a reminder on is persisted and described")
+    func enableReminder() async {
+        let id = FolderID()
+        let store = ProfileStoreSpy()
+        let viewModel = FolderProfileViewModel(folder: summary(id), store: store)
+
+        await viewModel.setScheduleEnabled(true)
+
+        #expect(viewModel.schedule.isEnabled)
+        #expect(store.schedules[id]?.isEnabled == true)
+        #expect(viewModel.scheduleDescription.hasPrefix("Every "))
+    }
+
+    @Test("Cadence and time are persisted without disturbing each other")
+    func changeCadenceAndTime() async {
+        let id = FolderID()
+        let store = ProfileStoreSpy()
+        let viewModel = FolderProfileViewModel(folder: summary(id), store: store)
+        await viewModel.setScheduleEnabled(true)
+
+        await viewModel.setScheduleCadence(.daily)
+        await viewModel.setScheduleTime(hour: 8, minute: 0)
+
+        #expect(store.schedules[id]?.cadence == .daily)
+        #expect(store.schedules[id]?.hour == 8)
+        #expect(store.schedules[id]?.isEnabled == true)
+    }
+
+    @Test("A failed write leaves the switch showing what is actually stored")
+    func failedWriteIsRolledBack() async {
+        let store = ProfileStoreSpy()
+        store.failsWrites = true
+        let viewModel = FolderProfileViewModel(folder: summary(FolderID()), store: store)
+
+        await viewModel.setScheduleEnabled(true)
+
+        #expect(!viewModel.schedule.isEnabled)
+        #expect(viewModel.message != nil)
+    }
+
+    @Test("When reminders are blocked the switch explains why")
+    func explainsBlockedReminders() async {
+        let store = ProfileStoreSpy()
+        store.reminderHint = "Turn on notifications for TidyFolder in System Settings."
+        let viewModel = FolderProfileViewModel(folder: summary(FolderID()), store: store)
+
+        await viewModel.load()
+
+        #expect(viewModel.reminderHint?.contains("System Settings") == true)
     }
 }

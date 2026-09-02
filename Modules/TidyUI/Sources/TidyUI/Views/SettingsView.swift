@@ -289,6 +289,12 @@ private struct FolderRow: View {
     }
 }
 
+private func weekdayName(_ weekday: Int) -> String {
+    let symbols = Calendar.current.weekdaySymbols
+    let index = weekday - 1
+    return symbols.indices.contains(index) ? "Every \(symbols[index])" : "That day"
+}
+
 private func gracePeriodLabel(_ seconds: Int) -> String {
     let hours = seconds / 3_600
     switch hours {
@@ -357,6 +363,49 @@ private struct FolderProfileView: View {
                             }
                         }
                     }
+                }
+
+                Section("Remind me") {
+                    Toggle(
+                        "Remind me to tidy this folder",
+                        isOn: Binding(
+                            get: { viewModel.schedule.isEnabled },
+                            set: { value in Task { await viewModel.setScheduleEnabled(value) } }
+                        )
+                    )
+
+                    if viewModel.schedule.isEnabled {
+                        Picker(
+                            "How often",
+                            selection: Binding(
+                                get: { viewModel.schedule.cadence },
+                                set: { value in Task { await viewModel.setScheduleCadence(value) } }
+                            )
+                        ) {
+                            Text("Every day").tag(TidySchedule.Cadence.daily)
+                            ForEach(1 ... 7, id: \.self) { weekday in
+                                Text(weekdayName(weekday)).tag(TidySchedule.Cadence.weekly(weekday: weekday))
+                            }
+                        }
+
+                        Picker(
+                            "At",
+                            selection: Binding(
+                                get: { viewModel.schedule.hour },
+                                set: { value in
+                                    Task { await viewModel.setScheduleTime(hour: value, minute: 0) }
+                                }
+                            )
+                        ) {
+                            ForEach(0 ... 23, id: \.self) { hour in
+                                Text(String(format: "%02d:00", hour)).tag(hour)
+                            }
+                        }
+                    }
+
+                    Text(viewModel.reminderHint ?? "A reminder only offers — nothing is moved until you approve the plan.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
 
                 Section("Rules for this folder only") {

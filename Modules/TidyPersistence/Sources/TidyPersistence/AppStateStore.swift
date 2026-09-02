@@ -15,26 +15,38 @@ public struct FolderProfile: Codable, Sendable, Hashable {
     public var categoryOverrides: [BuiltInCategoryOverride]
     /// Optional so a profile written before watching existed still decodes.
     public var storedWatchPolicy: WatchPolicy?
+    /// Optional for the same reason.
+    public var storedSchedule: TidySchedule?
 
     public var watchPolicy: WatchPolicy {
         get { storedWatchPolicy ?? .disabled }
         set { storedWatchPolicy = newValue == .disabled ? nil : newValue }
     }
 
+    public var schedule: TidySchedule {
+        get { storedSchedule ?? .disabled }
+        set { storedSchedule = newValue == .disabled ? nil : newValue }
+    }
+
     public static let empty = FolderProfile()
 
     public var isEmpty: Bool {
-        customRules.isEmpty && categoryOverrides.isEmpty && watchPolicy == .disabled
+        customRules.isEmpty
+            && categoryOverrides.isEmpty
+            && watchPolicy == .disabled
+            && schedule == .disabled
     }
 
     public init(
         customRules: [TidyRule] = [],
         categoryOverrides: [BuiltInCategoryOverride] = [],
-        watchPolicy: WatchPolicy = .disabled
+        watchPolicy: WatchPolicy = .disabled,
+        schedule: TidySchedule = .disabled
     ) {
         self.customRules = customRules
         self.categoryOverrides = categoryOverrides
         self.storedWatchPolicy = watchPolicy == .disabled ? nil : watchPolicy
+        self.storedSchedule = schedule == .disabled ? nil : schedule
     }
 }
 
@@ -188,6 +200,11 @@ public struct AppState: Codable, Sendable {
     /// Folders the user asked to be watched.
     public var watchedFolders: [RememberedFolder] {
         folders.filter { $0.profile.watchPolicy.isEnabled }
+    }
+
+    /// Folders with a reminder set.
+    public var scheduledFolders: [RememberedFolder] {
+        folders.filter { $0.profile.schedule.isEnabled }
     }
 
     /// The subset shown as chips. Capping happens here, at the presentation
