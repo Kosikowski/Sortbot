@@ -24,18 +24,44 @@ CALL_PATTERNS = [
     ),
 ]
 
-# The interpolations that carry a number. Listed exactly rather than guessed by
-# substring: `folders` is an Int in one file and an already-translated String in
-# another, and matching on the name alone gets one of them wrong.
+# Whether an interpolation formats as a number or as text decides the key —
+# "%lld files" or "%@ files" — and getting it wrong is not cosmetic: a String
+# formatted through %lld prints a pointer.
+#
+# There is no type information here, so anything the `.count` rule does not
+# cover has to be classified by hand, and an expression in neither set is
+# reported rather than guessed. Guessing is what put `folders` — an Int in one
+# file, an already-translated String in another — into the wrong one.
 INTEGER_EXPRESSIONS = frozenset({
-    "draft.number", "entry.fileCount", "failed", "folderRules", "folders",
-    "folder.ownCategoryOverrideCount", "folder.ownRuleCount",
-    "group.entries.count", "hours", "hours / 24", "plan.candidateCount",
-    "plan.movingCount", "plan.unsorted.count", "ready", "ready.count",
-    "receipt.failures.count", "receipt.folderCount", "receipt.movedCount",
-    "rawValue", "receipt.restoredCount", "restoredCount", "selected", "total",
-    "viewModel.watchPolicy.learnedExceptions.count", "waiting",
+    "draft.number", "failed", "folderRules", "folders", "hours", "hours / 24",
+    "rawValue", "ready", "restoredCount", "selected", "total", "waiting",
+    "entry.fileCount", "folder.ownCategoryOverrideCount",
+    "folder.ownRuleCount", "plan.candidateCount", "plan.movingCount",
+    "receipt.folderCount", "receipt.movedCount", "receipt.restoredCount",
 })
+
+TEXT_EXPRESSIONS = frozenset({
+    "Self.describe(renameStyle)", "Self.languageName(languageCode)",
+    "describe(draft.dateField)", "displayName", "draft.text",
+    "error.localizedDescription", "fileText", "files", "folder.displayName",
+    "folderName", "folderText", "group.destinationDirectory", "move",
+    "names[index]", "own", "ready[0].displayName", "rules", "seconds",
+    "subject", "suggestion.destination", "suggestion.reading",
+    "symbols[index]", "target.isEmpty ?", "time", "url.lastPathComponent",
+    "when",
+})
+
+# Expressions nobody has classified, collected so they can be reported.
+UNCLASSIFIED: set[str] = set()
+
+
+def is_integer(expression: str) -> bool | None:
+    """True for a number, False for text, None when nobody has said which."""
+    if expression.endswith(".count") or expression in INTEGER_EXPRESSIONS:
+        return True
+    if expression in TEXT_EXPRESSIONS:
+        return False
+    return None
 
 
 def key_for(literal: str) -> str:
@@ -60,10 +86,14 @@ def key_for(literal: str) -> str:
                     break
             cursor += 1
 
-        expression = literal[start + 2 : cursor]
-        out.append("%lld" if expression.strip() in INTEGER_EXPRESSIONS else "%@")
+        expression = literal[start + 2 : cursor].strip()
+        integer = is_integer(expression)
+        if integer is None:
+            UNCLASSIFIED.add(expression)
+        out.append("%lld" if integer else "%@")
         index = cursor + 1
     return "".join(out)
+
 
 
 def keys_in(sources: pathlib.Path) -> set[str]:
@@ -104,7 +134,15 @@ def main() -> int:
 
     for module in modules:
         sources, resources = module_paths(module)
+        UNCLASSIFIED.clear()
         used = keys_in(sources)
+
+        for expression in sorted(UNCLASSIFIED):
+            print(
+                f"{module} unclassified interpolation: {expression!r} — add it to "
+                "INTEGER_EXPRESSIONS or TEXT_EXPRESSIONS"
+            )
+            failures += 1
 
         if command == "list":
             for key in sorted(used):

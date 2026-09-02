@@ -7,7 +7,6 @@
 "%@ is back to how it was." = "%@ wrócił do poprzedniego stanu.";
 "%@ is tidy" = "%@ jest uporządkowany";
 "%@ ready in %@" = "%@ gotowych w %@";
-"%@ rules" = "%@ reguł";
 "%@ sorted into %@ in %@s" = "%@ posortowano do %@ w %@ s";
 "%@ uses the global rules." = "%@ używa reguł globalnych.";
 "%@ · %@" = "%@ · %@";
