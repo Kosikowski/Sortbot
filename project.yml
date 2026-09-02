@@ -1,0 +1,139 @@
+# TidyFolder — XcodeGen project definition (single source of truth for the Xcode project).
+#
+# Regenerate the project after any change here:
+#   xcodegen generate
+#
+# REQUIREMENTS & TRAPS (all verified — every failure below produces a GREEN build):
+#   * XcodeGen >= 2.45.1 (2.44.x silently shreds the Icon Composer AppIcon.icon
+#     package into loose resources -> the app ships with NO icon; issue #1556).
+#     `brew upgrade xcodegen` before first generation.
+#   * XcodeGen ignores unknown/typo'd keys silently — there is no --validate.
+#     Diff the regenerated project when editing this file.
+#   * Never use INFOPLIST_KEY_* build settings here — GENERATE_INFOPLIST_FILE is NO
+#     for XcodeGen projects, so they are silently dropped. Use info.properties.
+#   * Any *undeclared* .plist dropped into Sources/ silently ships as a bundle
+#     resource. Keep stray plists out of Sources/.
+#
+# TidyFolder.xcodeproj is a build artifact — never edit it by hand, never commit it.
+# The Sources/, Resources/, Config/, and Tests/ directories must exist before the
+# first generation. Resources/ must contain:
+#   * AppIcon.icon        — Icon Composer package; basename MUST match
+#                           ASSETCATALOG_COMPILER_APPICON_NAME (a mismatch silently
+#                           produces no icon: actool exits 0)
+#   * Assets.xcassets     — with the AccentColor colorset ("Tidy Mint"); the .icon
+#                           replaces the icon catalog entry but NOT the accent colorset
+#   * Localizable.xcstrings — en + pl (localized regions derive from resources;
+#                           there is no knownRegions key in XcodeGen)
+
+name: TidyFolder
+
+packages:
+  TidyDomain:
+    path: Modules/TidyDomain
+  TidyApplication:
+    path: Modules/TidyApplication
+  TidyFileSystem:
+    path: Modules/TidyFileSystem
+  TidyLoginItem:
+    path: Modules/TidyLoginItem
+  TidyPersistence:
+    path: Modules/TidyPersistence
+  TidyUI:
+    path: Modules/TidyUI
+
+options:
+  bundleIdPrefix: com.mateuszkosikowski   # adjust if you use a different reverse-DNS prefix
+  deploymentTarget:
+    macOS: "26.0"                          # single source for MACOSX_DEPLOYMENT_TARGET
+  createIntermediateGroups: true
+  developmentLanguage: en
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"                   # Swift 6 language mode = strict concurrency built in
+    CODE_SIGN_STYLE: Automatic
+    # DEVELOPMENT_TEAM: XXXXXXXXXX         # REQUIRED for a distributable archive — without it
+    #                                      # the archive signs as "Sign to Run Locally"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: 1
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+
+targets:
+  TidyFolder:
+    type: application
+    platform: macOS
+    sources:
+      - Sources/TidyFolder
+      - Resources
+    dependencies:
+      - package: TidyDomain
+      - package: TidyApplication
+      - package: TidyFileSystem
+      - package: TidyLoginItem
+      - package: TidyPersistence
+      - package: TidyUI
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mateuszkosikowski.TidyFolder
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor   # .glassProminent is tint-driven
+        ENABLE_HARDENED_RUNTIME: YES       # safe for MAS (TN3125); add no com.apple.security.cs.* entitlements
+    info:
+      path: Config/Info.plist
+      properties:
+        CFBundleDisplayName: TidyFolder
+        # XcodeGen hardcodes version literals otherwise — these wire the build settings in:
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSApplicationCategoryType: public.app-category.utilities   # required for MAS (ITMS-90242)
+        NSHumanReadableCopyright: "© 2026 Mateusz Kosikowski"
+        # Menu-bar resident: launches as accessory (no Dock icon); the app raises
+        # its activation policy to .regular in code while the main window is open.
+        # Note: hiding the window at login also needs .defaultLaunchBehavior(.suppressed)
+        # on the WindowGroup — LSUIElement alone does not suppress it (docs/05 §3).
+        LSUIElement: true
+        ITSAppUsesNonExemptEncryption: false
+        # Finder "Open With" folder handler (docs/03 §4.8) — required to appear in
+        # the Open With menu at all:
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Folder
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.folder
+    entitlements:
+      path: Config/TidyFolder.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.files.user-selected.read-write: true
+        com.apple.security.files.bookmarks.app-scope: true
+        # Deliberately NO network entitlement — the privacy claim "your files never
+        # leave your Mac" is enforced by the sandbox itself (docs/05 §9).
+
+  TidyFolderTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Tests/TidyFolderTests
+    # A test bundle still needs a plist to be code-signed; XcodeGen does not
+    # generate one implicitly (GENERATE_INFOPLIST_FILE is NO for these projects).
+    info:
+      path: Config/TidyFolderTests-Info.plist
+      properties:
+        CFBundleName: TidyFolderTests
+    dependencies:
+      - target: TidyFolder
+
+schemes:
+  TidyFolder:
+    build:
+      targets:
+        TidyFolder: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - TidyFolderTests
+    archive:
+      config: Release
