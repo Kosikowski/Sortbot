@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Unit tests for localisation-keys.py — run: python3 scripts/test-localisation-keys.py"""
+
+from __future__ import annotations
+
+import importlib.util
+import pathlib
+import sys
+import unittest
+
+_SPEC = importlib.util.spec_from_file_location(
+    "localisation_keys", pathlib.Path(__file__).with_name("localisation-keys.py")
+)
+keys = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(keys)
+
+
+def parts_of(literal: str) -> list[tuple[str, str]]:
+    text = f'"{literal}"'
+    parts, end = keys.parse_literal(text, 0)
+    assert end == len(text)
+    return parts
+
+
+class ParseLiteral(unittest.TestCase):
+    def test_plain_text(self):
+        self.assertEqual(parts_of("Move files"), [("text", "Move files")])
+
+    def test_escaped_quote_stays_in_text(self):
+        self.assertEqual(parts_of('say \\"hi\\"'), [("text", 'say \\"hi\\"')])
+
+    def test_single_interpolation(self):
+        self.assertEqual(
+            parts_of("Moved \\(total) files"),
+            [("text", "Moved "), ("interpolation", "total"), ("text", " files")],
+        )
+
+    def test_interpolation_with_nested_parentheses(self):
+        self.assertEqual(
+            parts_of("\\(describe(draft.dateField))"),
+            [("interpolation", "describe(draft.dateField)")],
+        )
+
+    def test_interpolation_nesting_a_string_literal(self):
+        self.assertEqual(
+            parts_of('Move \\(subject) to \\(target.isEmpty ? "…" : target)'),
+            [
+                ("text", "Move "),
+                ("interpolation", "subject"),
+                ("text", " to "),
+                ("interpolation", 'target.isEmpty ? "…" : target'),
+            ],
+        )
+
+    def test_text_after_a_string_nesting_interpolation_is_kept(self):
+        # The regression the old regex had: everything after the nested quote
+        # was dropped, so the extracted key could not change with the string.
+        self.assertEqual(
+            parts_of('to \\(target.isEmpty ? "…" : target) now'),
+            [
+                ("text", "to "),
+                ("interpolation", 'target.isEmpty ? "…" : target'),
+                ("text", " now"),
+            ],
+        )
+
+    def test_nested_string_containing_parentheses(self):
+        self.assertEqual(
+            parts_of('\\(name.isEmpty ? "(none)" : name)'),
+            [("interpolation", 'name.isEmpty ? "(none)" : name')],
+        )
+
+    def test_unterminated_literal_raises(self):
+        with self.assertRaises(keys.UnterminatedLiteral):
+            keys.parse_literal('"never closes', 0)
+
+    def test_literal_broken_by_newline_raises(self):
+        with self.assertRaises(keys.UnterminatedLiteral):
+            keys.parse_literal('"broken\nby a newline"', 0)
+
+    def test_unterminated_interpolation_raises(self):
+        with self.assertRaises(keys.UnterminatedLiteral):
+            keys.parse_literal('"\\(never closes"', 0)
+
+
+class Classify(unittest.TestCase):
+    def test_listed_expressions_use_their_file_entry(self):
+        self.assertIs(keys.classify("MainViewModel.swift", "total"), keys.INTEGER)
+        self.assertIs(keys.classify("MainViewModel.swift", "rules"), keys.TEXT)
+
+    def test_a_name_listed_for_one_file_says_nothing_about_another(self):
+        self.assertIsNone(keys.classify("OtherFile.swift", "total"))
+
+    def test_count_suffix_defaults_to_integer(self):
+        self.assertIs(keys.classify("Anywhere.swift", "ready.count"), keys.INTEGER)
+
+    def test_explicit_entry_beats_the_count_rule(self):
+        entry = ("Anywhere.swift", "formatted.count")
+        keys.CLASSIFIED[entry] = keys.TEXT
+        try:
+            self.assertIs(keys.classify(*entry), keys.TEXT)
+        finally:
+            del keys.CLASSIFIED[entry]
+
+    def test_unknown_expression_is_not_guessed(self):
+        self.assertIsNone(keys.classify("Anywhere.swift", "mystery"))
+
+
+class KeyFor(unittest.TestCase):
+    def test_integer_and_text_specifiers(self):
+        key, unclassified = keys.key_for(
+            "MainViewModel.swift",
+            [
+                ("interpolation", "total"),
+                ("text", " in "),
+                ("interpolation", "rules"),
+            ],
+        )
+        self.assertEqual(key, "%lld in %@")
+        self.assertEqual(unclassified, [])
+
+    def test_unclassified_interpolation_yields_no_key(self):
+        key, unclassified = keys.key_for(
+            "Anywhere.swift",
+            [("text", "Moved "), ("interpolation", "mystery"), ("text", " items")],
+        )
+        self.assertEqual(unclassified, ["mystery"])
+        # The half-built key must never reach a catalog comparison.
+
+    def test_every_unclassified_expression_is_reported(self):
+        _, unclassified = keys.key_for(
+            "Anywhere.swift",
+            [("interpolation", "first"), ("interpolation", "second")],
+        )
+        self.assertEqual(unclassified, ["first", "second"])
+
+
+class KeysIn(unittest.TestCase):
+    def write(self, tmp: pathlib.Path, name: str, swift: str) -> None:
+        (tmp / name).write_text(swift, encoding="utf-8")
+
+    def test_extracts_across_call_patterns(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as raw:
+            tmp = pathlib.Path(raw)
+            self.write(
+                tmp,
+                "MainViewModel.swift",
+                'let a = localised("Moved \\(total) files")\n'
+                'let b = Text(module: "Ready")\n',
+            )
+            found, problems = keys.keys_in(tmp)
+            self.assertEqual(found, {"Moved %lld files", "Ready"})
+            self.assertEqual(problems, [])
+
+    def test_unclassified_is_reported_not_guessed(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as raw:
+            tmp = pathlib.Path(raw)
+            self.write(tmp, "New.swift", 'let a = localised("Moved \\(entry.total) items")\n')
+            found, problems = keys.keys_in(tmp)
+            self.assertEqual(found, set())
+            self.assertEqual(len(problems), 1)
+            self.assertIn("entry.total", problems[0])
+            self.assertIn("New.swift", problems[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

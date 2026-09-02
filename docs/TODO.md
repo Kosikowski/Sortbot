@@ -67,7 +67,7 @@ The engine and the main Drop → Preview → Done flow are complete and tested. 
 - [x] **Custom rule sentence builder** (spec 03 §4.7) — a live-updating sentence ("Move PDFs whose name contains “invoice” to Finance"), 7 clause types, validation that a rule can never match everything, and tests that the built rule classifies the files its sentence describes.
 - [x] **Launch-at-login toggle** — `Modules/TidyLoginItem` wraps `SMAppService` behind a `LoginItemBackend` seam; handles `.requiresApproval`/`.notFound` with remediation copy, never throws from the toggle, and the settings window re-reads on app activation (ServiceManagement posts no notification when the user changes it in System Settings).
 - [x] **Shortcuts action** `Tidy Folder (with confirmation)` with a `RememberedFolderEntity` (spec 03 §4.8) — built with the app target and verified in the shipped bundle: `Metadata.appintents` carries the intent, the entity and both spoken phrases. The action previews rather than tidying, and a folder the app has no grant for is refused with a message saying how to restore it.
-- [x] **Localization** — English and Polish throughout, verified in the shipped bundle: the app plus all seven package resource bundles carry `en.lproj` and `pl.lproj`. `Scripts/check-localisation.sh` fails the build when a module asks for a string its catalogs do not have.
+- [x] **Localization** — English and Polish throughout, verified in the shipped bundle: the app plus all seven package resource bundles carry `en.lproj` and `pl.lproj`. `scripts/check-localisation.sh` fails the build when a module asks for a string its catalogs do not have.
 
   What had to be decided, and why:
 
@@ -99,7 +99,7 @@ The engine and the main Drop → Preview → Done flow are complete and tested. 
 - [x] `NSHostingView.sizingOptions = []` so SwiftUI cannot override the persisted window frame.
 - [x] **xctestplans** — `TestPlans/Sanitised.xctestplan` (Thread + Undefined Behaviour sanitizers, the scheme's default) and `TestPlans/Fast.xctestplan` for iteration. Sanitised is the default so a race fails an ordinary run rather than waiting to be noticed; Fast exists because TSan is slow enough that people otherwise stop running tests.
 
-  A test plan alone would have sanitised almost nothing: the app's own bundle holds 4 tests and the other 519 live in the packages, which is where the concurrency is. `Scripts/test-sanitised.sh` runs every package under `swift test --sanitize=thread` as well as the scheme's plan. All 523 pass clean — worth having, given the actor-reentrancy bug this project already shipped a fix for.
+  A test plan alone would have sanitised almost nothing: the app's own bundle holds 4 tests and the other 519 live in the packages, which is where the concurrency is. `scripts/test-sanitised.sh` runs every package under `swift test --sanitize=thread` as well as the scheme's plan. All 523 pass clean — worth having, given the actor-reentrancy bug this project already shipped a fix for.
 
 ## Discovered during implementation
 

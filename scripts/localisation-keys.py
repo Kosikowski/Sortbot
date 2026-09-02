@@ -5,6 +5,9 @@ The keys are the English source strings, with Swift interpolations rewritten to
 the format specifiers Foundation will look up. Nothing else knows this mapping,
 so `check` below is what stops the catalogs drifting away from the code: a
 missing key fails loudly here rather than quietly rendering as itself on screen.
+
+Diagnostics go to stderr so `list` output stays machine-readable; both commands
+exit non-zero when extraction is incomplete or the catalogs disagree.
 """
 
 from __future__ import annotations
@@ -14,96 +17,196 @@ import plistlib
 import re
 import sys
 
-# Call sites that take a localisation key as their first string argument.
-CALL_PATTERNS = [
-    re.compile(r'\blocalised\(\s*\n?\s*"((?:[^"\\]|\\.)*)"', re.S),
-    re.compile(
-        r'\b(?:Text|Button|Label|Toggle|Section|Picker|TextField|DisclosureGroup)'
-        r'\(\s*module:\s*"((?:[^"\\]|\\.)*)"',
-        re.S,
-    ),
-]
+# Call sites that take a localisation key as their first string argument. The
+# match ends at the literal's opening quote; parse_literal takes it from there,
+# because a regex cannot capture a literal whose interpolation nests another
+# string ("\(a.isEmpty ? "b" : a)").
+CALL_SITES = re.compile(
+    r'\b(?:localised\(|'
+    r'(?:Text|Button|Label|Toggle|Section|Picker|TextField|DisclosureGroup)'
+    r"\(\s*module:)"
+    r'\s*"'
+)
+
+INTEGER, TEXT = True, False
 
 # Whether an interpolation formats as a number or as text decides the key —
 # "%lld files" or "%@ files" — and getting it wrong is not cosmetic: a String
 # formatted through %lld prints a pointer.
 #
-# There is no type information here, so anything the `.count` rule does not
-# cover has to be classified by hand, and an expression in neither set is
-# reported rather than guessed. Guessing is what put `folders` — an Int in one
-# file, an already-translated String in another — into the wrong one.
-INTEGER_EXPRESSIONS = frozenset({
-    "draft.number", "failed", "folderRules", "folders", "hours", "hours / 24",
-    "rawValue", "ready", "restoredCount", "selected", "total", "waiting",
-    "entry.fileCount", "folder.ownCategoryOverrideCount",
-    "folder.ownRuleCount", "plan.candidateCount", "plan.movingCount",
-    "receipt.folderCount", "receipt.movedCount", "receipt.restoredCount",
-})
+# There is no type information here, so classification is by hand, per call
+# site: the same name can be an Int in one file and an already-translated
+# String in another, which is exactly the mistake a global table once made.
+# An expression not listed for its file (and not covered by the `.count`
+# rule) is reported rather than guessed, and no key is emitted for it.
+CLASSIFIED: dict[tuple[str, str], bool] = {
+    ("FileSystemMover.swift", "url.lastPathComponent"): TEXT,
+    ("RuleSuggesting.swift", "Self.languageName(languageCode)"): TEXT,
+    ("LoginItemService.swift", "rawValue"): INTEGER,
+    ("ReminderScheduler.swift", "folderName"): TEXT,
+    ("HistoryViewModel.swift", "failed"): INTEGER,
+    ("HistoryViewModel.swift", "files"): TEXT,
+    ("HistoryViewModel.swift", "receipt.restoredCount"): INTEGER,
+    ("MainViewModel.swift", "folder.displayName"): TEXT,
+    ("MainViewModel.swift", "folderRules"): INTEGER,
+    ("MainViewModel.swift", "folders"): INTEGER,
+    ("MainViewModel.swift", "plan.movingCount"): INTEGER,
+    ("MainViewModel.swift", "rules"): TEXT,
+    ("MainViewModel.swift", "selected"): INTEGER,
+    ("MainViewModel.swift", "total"): INTEGER,
+    ("MenuBarViewModel.swift", "files"): TEXT,
+    ("MenuBarViewModel.swift", "ready"): INTEGER,
+    ("MenuBarViewModel.swift", "ready[0].displayName"): TEXT,
+    ("MenuBarViewModel.swift", "total"): INTEGER,
+    ("MenuBarViewModel.swift", "waiting"): INTEGER,
+    ("FolderProfileViewModel.swift", "displayName"): TEXT,
+    ("FolderProfileViewModel.swift", "names[index]"): TEXT,
+    ("FolderProfileViewModel.swift", "own"): TEXT,
+    ("FolderProfileViewModel.swift", "time"): TEXT,
+    ("RuleEditorViewModel.swift", "Self.describe(renameStyle)"): TEXT,
+    ("RuleEditorViewModel.swift", "describe(draft.dateField)"): TEXT,
+    ("RuleEditorViewModel.swift", "draft.number"): INTEGER,
+    ("RuleEditorViewModel.swift", "draft.text"): TEXT,
+    ("RuleEditorViewModel.swift", "folderName"): TEXT,
+    ("RuleEditorViewModel.swift", "move"): TEXT,
+    ("RuleEditorViewModel.swift", "subject"): TEXT,
+    ("RuleEditorViewModel.swift", 'target.isEmpty ? "…" : target'): TEXT,
+    ("SettingsViewModel.swift", "error.localizedDescription"): TEXT,
+    ("HistoryView.swift", "entry.fileCount"): INTEGER,
+    ("HistoryView.swift", "files"): TEXT,
+    ("HistoryView.swift", "when"): TEXT,
+    ("MainWindowView.swift", "folderName"): TEXT,
+    ("MainWindowView.swift", "plan.candidateCount"): INTEGER,
+    ("PreviewView.swift", "folder.displayName"): TEXT,
+    ("PreviewView.swift", "group.destinationDirectory"): TEXT,
+    ("PreviewView.swift", "suggestion.destination"): TEXT,
+    ("PreviewView.swift", "suggestion.reading"): TEXT,
+    ("ReceiptView.swift", "fileText"): TEXT,
+    ("ReceiptView.swift", "folderName"): TEXT,
+    ("ReceiptView.swift", "folderText"): TEXT,
+    ("ReceiptView.swift", "receipt.folderCount"): INTEGER,
+    ("ReceiptView.swift", "receipt.movedCount"): INTEGER,
+    ("ReceiptView.swift", "restoredCount"): INTEGER,
+    ("ReceiptView.swift", "seconds"): TEXT,
+    ("SettingsView.swift", "folder.ownCategoryOverrideCount"): INTEGER,
+    ("SettingsView.swift", "folder.ownRuleCount"): INTEGER,
+    ("SettingsView.swift", "hours"): INTEGER,
+    ("SettingsView.swift", "hours / 24"): INTEGER,
+    ("SettingsView.swift", "symbols[index]"): TEXT,
+}
 
-TEXT_EXPRESSIONS = frozenset({
-    "Self.describe(renameStyle)", "Self.languageName(languageCode)",
-    "describe(draft.dateField)", "displayName", "draft.text",
-    "error.localizedDescription", "fileText", "files", "folder.displayName",
-    "folderName", "folderText", "group.destinationDirectory", "move",
-    "names[index]", "own", "ready[0].displayName", "rules", "seconds",
-    "subject", "suggestion.destination", "suggestion.reading",
-    "symbols[index]", "target.isEmpty ?", "time", "url.lastPathComponent",
-    "when",
-})
 
-# Expressions nobody has classified, collected so they can be reported.
-UNCLASSIFIED: set[str] = set()
+class UnterminatedLiteral(Exception):
+    """A string literal never closed — a scanner bug or malformed source."""
 
 
-def is_integer(expression: str) -> bool | None:
-    """True for a number, False for text, None when nobody has said which."""
-    if expression.endswith(".count") or expression in INTEGER_EXPRESSIONS:
-        return True
-    if expression in TEXT_EXPRESSIONS:
-        return False
+def classify(file_name: str, expression: str) -> bool | None:
+    """INTEGER, TEXT, or None when nobody has said which."""
+    known = CLASSIFIED.get((file_name, expression))
+    if known is not None:
+        return known
+    if expression.endswith(".count"):
+        return INTEGER
     return None
 
 
-def key_for(literal: str) -> str:
-    """Rewrite Swift interpolations into Foundation format specifiers."""
-    out: list[str] = []
-    index = 0
-    while index < len(literal):
-        start = literal.find("\\(", index)
-        if start == -1:
-            out.append(literal[index:])
+def parse_literal(text: str, opening: int) -> tuple[list[tuple[str, str]], int]:
+    """Parse the single-line string literal whose opening quote is at `opening`.
+
+    Returns ("text", …) and ("interpolation", …) parts plus the index just past
+    the closing quote. Raises UnterminatedLiteral if the literal never closes.
+    """
+    parts: list[tuple[str, str]] = []
+    piece: list[str] = []
+    index = opening + 1
+    while index < len(text):
+        char = text[index]
+        if char == '"':
+            if piece:
+                parts.append(("text", "".join(piece)))
+            return parts, index + 1
+        if char == "\n":
             break
-        out.append(literal[index:start])
+        if char == "\\":
+            if text[index + 1 : index + 2] == "(":
+                if piece:
+                    parts.append(("text", "".join(piece)))
+                    piece = []
+                expression, index = parse_interpolation(text, index + 2)
+                parts.append(("interpolation", expression))
+                continue
+            piece.append(text[index : index + 2])
+            index += 2
+            continue
+        piece.append(char)
+        index += 1
+    raise UnterminatedLiteral(f"literal opened at offset {opening} never closes")
 
-        depth = 0
-        cursor = start + 1
-        while cursor < len(literal):
-            if literal[cursor] == "(":
-                depth += 1
-            elif literal[cursor] == ")":
-                depth -= 1
-                if depth == 0:
-                    break
-            cursor += 1
 
-        expression = literal[start + 2 : cursor].strip()
-        integer = is_integer(expression)
+def parse_interpolation(text: str, start: int) -> tuple[str, int]:
+    """Scan a balanced interpolation body, skipping any string literals inside."""
+    depth = 1
+    index = start
+    while index < len(text):
+        char = text[index]
+        if char == '"':
+            _, index = parse_literal(text, index)
+            continue
+        if char == "\n":
+            break
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth == 0:
+                return text[start:index].strip(), index + 1
+        index += 1
+    raise UnterminatedLiteral(f"interpolation opened at offset {start} never closes")
+
+
+def key_for(file_name: str, parts: list[tuple[str, str]]) -> tuple[str, list[str]]:
+    """Build the Foundation key, or report the expressions blocking it.
+
+    Returns (key, unclassified). A literal with any unclassified interpolation
+    yields no key at all — guessing a specifier would fabricate a key the
+    catalogs must never carry.
+    """
+    out: list[str] = []
+    unclassified: list[str] = []
+    for kind, value in parts:
+        if kind == "text":
+            out.append(value)
+            continue
+        integer = classify(file_name, value)
         if integer is None:
-            UNCLASSIFIED.add(expression)
-        out.append("%lld" if integer else "%@")
-        index = cursor + 1
-    return "".join(out)
+            unclassified.append(value)
+        else:
+            out.append("%lld" if integer else "%@")
+    return "".join(out), unclassified
 
 
-
-def keys_in(sources: pathlib.Path) -> set[str]:
+def keys_in(sources: pathlib.Path) -> tuple[set[str], list[str]]:
+    """Extract the keys used under `sources`, plus any extraction problems."""
     found: set[str] = set()
+    problems: list[str] = []
     for path in sorted(sources.rglob("*.swift")):
         text = path.read_text(encoding="utf-8")
-        for pattern in CALL_PATTERNS:
-            for match in pattern.finditer(text):
-                found.add(key_for(match.group(1)))
-    return found
+        for match in CALL_SITES.finditer(text):
+            try:
+                parts, _ = parse_literal(text, match.end() - 1)
+            except UnterminatedLiteral as error:
+                problems.append(f"{path.name}: {error}")
+                continue
+            key, unclassified = key_for(path.name, parts)
+            if unclassified:
+                problems.extend(
+                    f"{path.name}: unclassified interpolation {expression!r} — "
+                    "add it to CLASSIFIED"
+                    for expression in unclassified
+                )
+            else:
+                found.add(key)
+    return found, problems
 
 
 def catalog_keys(resources: pathlib.Path, language: str) -> set[str]:
@@ -129,19 +232,18 @@ def module_paths(module: str) -> tuple[pathlib.Path, pathlib.Path]:
 
 
 def main() -> int:
+    if len(sys.argv) < 3 or sys.argv[1] not in ("list", "check"):
+        print(f"usage: {sys.argv[0]} list|check module...", file=sys.stderr)
+        return 2
     command, modules = sys.argv[1], sys.argv[2:]
     failures = 0
 
     for module in modules:
         sources, resources = module_paths(module)
-        UNCLASSIFIED.clear()
-        used = keys_in(sources)
+        used, problems = keys_in(sources)
 
-        for expression in sorted(UNCLASSIFIED):
-            print(
-                f"{module} unclassified interpolation: {expression!r} — add it to "
-                "INTEGER_EXPRESSIONS or TEXT_EXPRESSIONS"
-            )
+        for problem in problems:
+            print(f"{module} {problem}", file=sys.stderr)
             failures += 1
 
         if command == "list":
@@ -149,10 +251,15 @@ def main() -> int:
                 print(key)
             continue
 
+        # An incomplete extraction makes the comparison below meaningless —
+        # every verdict would be suspect — so report only the problems.
+        if problems:
+            continue
+
         for language in ("en", "pl"):
             missing = used - catalog_keys(resources, language)
             for key in sorted(missing):
-                print(f"{module} [{language}] missing: {key}")
+                print(f"{module} [{language}] missing: {key}", file=sys.stderr)
                 failures += 1
 
         composed = COMPOSED_PREFIXES.get(module, ())
@@ -162,7 +269,7 @@ def main() -> int:
             if not key.startswith(composed)
         }
         for key in sorted(unused):
-            print(f"{module} [en] unused: {key}")
+            print(f"{module} [en] unused: {key}", file=sys.stderr)
             failures += 1
 
     if command == "check":

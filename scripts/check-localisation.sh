@@ -7,7 +7,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-exec python3 Scripts/localisation-keys.py check \
+python3 scripts/test-localisation-keys.py --quiet
+
+exec python3 scripts/localisation-keys.py check \
     TidyDomain \
     TidyApplication \
     TidyFileSystem \
