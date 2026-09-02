@@ -154,8 +154,12 @@ struct ReminderSchedulerTests {
     func capsAtTheSchedulingBudget() async throws {
         let backend = BackendSpy(authorization: .allowed)
         let scheduler = ReminderScheduler(backend: backend)
+        // A fixed calendar in a zone with no daylight saving: the ordering this
+        // test is about must not depend on where the suite is run.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
         let morning = try #require(
-            Calendar.current.date(bySettingHour: 8, minute: 0, second: 0, of: Date())
+            calendar.date(from: DateComponents(year: 2026, month: 3, day: 4, hour: 8))
         )
         // One a minute from 09:00, and one an hour later that cannot fit.
         let soon = (0 ..< ReminderScheduler.schedulingBudget).map {
@@ -163,7 +167,11 @@ struct ReminderSchedulerTests {
         }
         let latest = reminder("Latest", hour: 10, minute: 0)
 
-        let outcome = await scheduler.apply(soon.shuffled() + [latest], now: morning)
+        let outcome = await scheduler.apply(
+            soon.shuffled() + [latest],
+            now: morning,
+            calendar: calendar
+        )
 
         #expect(await backend.scheduled.first?.count == ReminderScheduler.schedulingBudget)
         #expect(outcome.scheduled.count == ReminderScheduler.schedulingBudget)

@@ -166,10 +166,14 @@ public actor ReminderScheduler {
         await apply(reminders, now: .now)
     }
 
-    /// Takes the moment to measure "soonest" from, so the ordering the budget
-    /// depends on can be tested rather than left to whenever the suite runs.
-    @discardableResult
-    func apply(_ reminders: [Reminder], now: Date) async -> ReminderSchedulingOutcome {
+    /// Takes the moment and the calendar to measure "soonest" against, so the
+    /// ordering the budget depends on can be tested rather than left to whenever
+    /// — and wherever — the suite happens to run.
+    func apply(
+        _ reminders: [Reminder],
+        now: Date,
+        calendar: Calendar = .current
+    ) async -> ReminderSchedulingOutcome {
         let wanted = reminders.filter(\.schedule.isEnabled)
 
         guard !wanted.isEmpty else {
@@ -194,7 +198,7 @@ public actor ReminderScheduler {
             )
         }
 
-        let ordered = Self.soonestFirst(wanted, from: now)
+        let ordered = Self.soonestFirst(wanted, from: now, calendar: calendar)
         let outcome = await backend.replaceScheduled(Array(ordered.prefix(Self.schedulingBudget)))
         let overBudget = ordered
             .dropFirst(Self.schedulingBudget)
@@ -213,9 +217,13 @@ public actor ReminderScheduler {
     /// Ordered by when each next comes round, so a budget that cannot hold them
     /// all keeps the reminders the user is due to see first. Ties break on the
     /// identifier, so the same set of folders always registers the same way.
-    static func soonestFirst(_ reminders: [Reminder], from now: Date) -> [Reminder] {
+    static func soonestFirst(
+        _ reminders: [Reminder],
+        from now: Date,
+        calendar: Calendar = .current
+    ) -> [Reminder] {
         reminders
-            .map { ($0, $0.schedule.nextFireDate(after: now) ?? .distantFuture) }
+            .map { ($0, $0.schedule.nextFireDate(after: now, calendar: calendar) ?? .distantFuture) }
             .sorted { ($0.1, $0.0.requestIdentifier) < ($1.1, $1.0.requestIdentifier) }
             .map(\.0)
     }

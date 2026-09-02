@@ -216,59 +216,86 @@ struct LoginItemServiceTests {
 
 /// Records calls and lets a test script what the system does back — including
 /// the approval path, which cannot be reproduced against real launchd.
+///
+/// Everything goes through the lock, the scripted knobs included: writes really
+/// can overlap now, so a test that changed one mid-flight would be racing this
+/// type rather than merely racing the service.
 private final class RecordingBackend: LoginItemBackend, @unchecked Sendable {
-    private let lock = NSLock()
-    private var status: LoginItemStatus
+    private struct State {
+        var status: LoginItemStatus
+        var registerCount = 0
+        var unregisterCount = 0
+        var statusReads = 0
+        var sawMainThread = false
+        var simulatedStatus: LoginItemStatus?
+        var statusAfterRegister: LoginItemStatus = .enabled
+        var nextRegisterError: (any Error)?
+    }
 
-    private(set) var registerCount = 0
-    private(set) var unregisterCount = 0
-    private(set) var statusReads = 0
+    private let lock = NSLock()
+    private var state: State
+
+    init(initial: LoginItemStatus) {
+        self.state = State(status: initial)
+    }
+
+    var registerCount: Int { lock.withLock { state.registerCount } }
+    var unregisterCount: Int { lock.withLock { state.unregisterCount } }
+    var statusReads: Int { lock.withLock { state.statusReads } }
     /// Whether any call so far arrived on the main thread — where a real one
     /// would stall the window for as long as launchd takes to answer.
-    private(set) var sawMainThread = false
+    var sawMainThread: Bool { lock.withLock { state.sawMainThread } }
 
     /// Overrides the status entirely — stands in for the user changing it in
     /// System Settings while the app was in the background.
-    var simulatedStatus: LoginItemStatus?
-    /// What registering actually achieves; defaults to `.enabled`.
-    var statusAfterRegister: LoginItemStatus = .enabled
-    /// If set, the next `register()` throws it and leaves the status alone.
-    var nextRegisterError: (any Error)?
+    var simulatedStatus: LoginItemStatus? {
+        get { lock.withLock { state.simulatedStatus } }
+        set { lock.withLock { state.simulatedStatus = newValue } }
+    }
 
-    init(initial: LoginItemStatus) {
-        self.status = initial
+    /// What registering actually achieves; defaults to `.enabled`.
+    var statusAfterRegister: LoginItemStatus {
+        get { lock.withLock { state.statusAfterRegister } }
+        set { lock.withLock { state.statusAfterRegister = newValue } }
+    }
+
+    /// If set, the next `register()` throws it and leaves the status alone.
+    var nextRegisterError: (any Error)? {
+        get { lock.withLock { state.nextRegisterError } }
+        set { lock.withLock { state.nextRegisterError = newValue } }
     }
 
     var currentStatus: LoginItemStatus {
         lock.withLock {
-            statusReads += 1
+            state.statusReads += 1
             noteThread()
-            return simulatedStatus ?? status
+            return state.simulatedStatus ?? state.status
         }
     }
 
     func register() throws {
         try lock.withLock {
-            registerCount += 1
+            state.registerCount += 1
             noteThread()
-            if let error = nextRegisterError {
-                nextRegisterError = nil
+            if let error = state.nextRegisterError {
+                state.nextRegisterError = nil
                 throw error
             }
-            status = statusAfterRegister
+            state.status = state.statusAfterRegister
         }
     }
 
     func unregister() throws {
         lock.withLock {
-            unregisterCount += 1
+            state.unregisterCount += 1
             noteThread()
-            status = .notRegistered
+            state.status = .notRegistered
         }
     }
 
+    /// Called only from inside the lock.
     private func noteThread() {
-        if Thread.isMainThread { sawMainThread = true }
+        if Thread.isMainThread { state.sawMainThread = true }
     }
 }
 
