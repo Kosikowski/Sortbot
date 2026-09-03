@@ -244,6 +244,7 @@ private struct RulesSettingsTab: View {
                             Spacer()
                             Text(rule.destinationSubpath)
                                 .foregroundStyle(.secondary)
+                            EditRuleButton(rule: rule) { viewModel.makeRuleEditor(editing: rule) }
                             Button(role: .destructive) {
                                 Task { await viewModel.deleteCustomRule(id: rule.id) }
                             } label: {
@@ -598,6 +599,9 @@ private struct FolderProfileView: View {
                                 Spacer()
                                 Text(rule.destinationSubpath)
                                     .foregroundStyle(.secondary)
+                                EditRuleButton(rule: rule) {
+                                    viewModel.makeRuleEditor(editing: rule)
+                                }
                                 Button(role: .destructive) {
                                     Task { await viewModel.deleteRule(rule.id) }
                                 } label: {
@@ -706,6 +710,44 @@ private struct FolderCategoryRow: View {
         Task {
             await viewModel.setCategoryDestination(edited, id: category.id)
             destination = viewModel.destination(forCategory: category.id) ?? edited
+        }
+    }
+}
+
+/// Opens a rule in the sentence builder — where the sentence builder can hold
+/// it exactly.
+///
+/// Where it cannot, there is no button and a note says why rather than a
+/// disabled control with no explanation. A rule using a glob, a nested
+/// condition, a dated destination or a size that is not a whole number of
+/// megabytes is beyond the ten clauses this editor draws, and an editor that
+/// cannot represent a rule cannot write it back unchanged.
+private struct EditRuleButton: View {
+    let rule: TidyRule
+    let makeEditor: () -> RuleEditorViewModel?
+
+    @State private var editor: RuleEditorViewModel?
+
+    var body: some View {
+        Group {
+            if RuleRoundTrip.editableDrafts(for: rule) != nil {
+                Button {
+                    editor = makeEditor()
+                } label: {
+                    Label(module: "Edit", systemImage: "pencil")
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help(Text(module: "Edit this rule"))
+            } else {
+                Image(systemName: "pencil.slash")
+                    .foregroundStyle(.tertiary)
+                    .help(Text(module: "This rule does more than the sentence builder can show, so it can't be edited here. Delete it and write a new one to change it."))
+                    .accessibilityLabel(Text(module: "This rule can't be edited here"))
+            }
+        }
+        .sheet(item: $editor) { editor in
+            RuleEditorView(viewModel: editor) { self.editor = nil }
         }
     }
 }

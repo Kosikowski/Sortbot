@@ -92,6 +92,8 @@ private final class ProfileStoreSpy: SettingsStoring, @unchecked Sendable {
     func addCustomRule(_ rule: TidyRule) async throws {}
     func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
     func deleteCustomRule(id: RuleID) async throws {}
+    func updateCustomRule(_ rule: TidyRule) async throws {}
+    func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {}
     func forgetFolder(id: FolderID) async throws {}
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState { .off }
 

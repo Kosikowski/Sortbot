@@ -5,18 +5,18 @@ internal import Foundation
 /// A blank rule list is the failing that makes rule-based organisers hard to
 /// adopt: the user is asked to invent a rule before they have seen one. These
 /// arrive disabled, so nothing behaves differently until the user says so, and
-/// they are ordinary custom rules — enable one, reorder it, delete it, or copy
-/// its shape into a rule of your own.
+/// they are ordinary custom rules — enable one, reorder it, edit it, delete it,
+/// or copy its shape into a rule of your own.
 ///
 /// Three of them reach past what the sentence builder can express: a glob
 /// (`cameraImports`), a nested `.any` of globs plus a dated destination
 /// (`datedScreenshots`), and a byte count that is not a whole number of
 /// megabytes (`largeFiles`). That is not an oversight — the rule algebra is
 /// wider than the editor's ten clauses, and these are here to show what a rule
-/// can be. It is also why there is no "edit" button beside them: an editor that
-/// cannot represent a rule cannot be trusted to write it back unchanged, and a
-/// rule that quietly changes when you open it is worse than one you rewrite.
-/// The reasoning, and what a safe version would need, is in docs/TODO.md.
+/// can be — and it is why those three have no Edit button while the other five
+/// do. `RuleRoundTrip.editableDrafts(for:)` offers one only where decomposing a
+/// rule and compiling it back yields the very same rule, so an editor that
+/// cannot hold something is never given the chance to write it back changed.
 public enum ExampleRules {
     /// Seeded on a first run only. Localised at that moment rather than looked
     /// up on every read, because unlike a built-in category these become the

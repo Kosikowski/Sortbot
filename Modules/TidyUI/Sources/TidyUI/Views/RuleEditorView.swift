@@ -116,8 +116,14 @@ struct RuleEditorView: View {
                 Button(module: "Cancel", role: .cancel, action: dismiss)
                     .buttonStyle(.glass)
 
-                Button(module: "Add Rule") {
+                Button {
                     Task { if await viewModel.save() { dismiss() } }
+                } label: {
+                    if viewModel.isEditing {
+                        Text(module: "Save Changes")
+                    } else {
+                        Text(module: "Add Rule")
+                    }
                 }
                 .buttonStyle(.glassProminent)
                 .disabled(!viewModel.canSave)

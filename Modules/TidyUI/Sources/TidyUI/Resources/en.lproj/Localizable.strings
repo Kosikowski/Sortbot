@@ -256,3 +256,8 @@
 "TidyFolder couldn’t read %@. Anything inside is left out of this plan." = "TidyFolder couldn’t read %@. Anything inside is left out of this plan.";
 "Sort loose folders too, not only files" = "Sort loose folders too, not only files";
 "Apps and other bundles are always treated as single items, never opened up." = "Apps and other bundles are always treated as single items, never opened up.";
+"Edit" = "Edit";
+"Edit this rule" = "Edit this rule";
+"Save Changes" = "Save Changes";
+"This rule can't be edited here" = "This rule can't be edited here";
+"This rule does more than the sentence builder can show, so it can't be edited here. Delete it and write a new one to change it." = "This rule does more than the sentence builder can show, so it can't be edited here. Delete it and write a new one to change it.";

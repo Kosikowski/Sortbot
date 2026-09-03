@@ -222,6 +222,8 @@ private final class SuggestionStoreSpy: SettingsStoring, @unchecked Sendable {
     func setCategory(_ setting: CategorySetting) async throws {}
     func setCategoryOrder(_ ids: [RuleID]) async throws {}
     func deleteCustomRule(id: RuleID) async throws {}
+    func updateCustomRule(_ rule: TidyRule) async throws {}
+    func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {}
     func forgetFolder(id: FolderID) async throws {}
     func folderRules(for id: FolderID) async -> [TidyRule] { [] }
     func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws {}

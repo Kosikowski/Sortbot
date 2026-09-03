@@ -269,6 +269,22 @@ public final class FolderProfileViewModel: Identifiable {
         }
     }
 
+    /// An editor opened on one of this folder's own rules, or `nil` when the
+    /// sentence builder cannot hold it exactly — the archive sweep, for one,
+    /// whose condition matches everything and decomposes to no clauses at all.
+    public func makeRuleEditor(editing rule: TidyRule) -> RuleEditorViewModel? {
+        RuleEditorViewModel(
+            editing: rule,
+            store: store,
+            suggester: suggester,
+            folderID: id,
+            folderName: displayName
+        ) { [weak self] in
+            await self?.load()
+            await self?.onChange()
+        }
+    }
+
     /// Turning watching on is the moment the app starts looking at a folder by
     /// itself, so it is opt-in per folder and never implied by anything else.
     public func setWatching(_ isEnabled: Bool) async {

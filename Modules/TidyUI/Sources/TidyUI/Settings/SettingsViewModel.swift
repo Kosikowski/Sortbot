@@ -144,6 +144,19 @@ public final class SettingsViewModel {
         }
     }
 
+    /// An editor opened on an existing rule, or `nil` when the sentence builder
+    /// cannot hold that rule exactly.
+    ///
+    /// Nil is a real answer and the row acts on it: a rule using a glob, a
+    /// nested condition or a dated destination has no Edit button at all,
+    /// because an editor that cannot represent it cannot write it back
+    /// unchanged.
+    public func makeRuleEditor(editing rule: TidyRule) -> RuleEditorViewModel? {
+        RuleEditorViewModel(editing: rule, store: store, suggester: suggester) { [weak self] in
+            await self?.reload()
+        }
+    }
+
     public func makeProfileEditor(for folder: FolderSummary) -> FolderProfileViewModel {
         FolderProfileViewModel(
             folder: folder,

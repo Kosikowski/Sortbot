@@ -212,6 +212,12 @@ public final class RuleEditorViewModel: Identifiable {
     /// When set, the rule applies to that folder alone rather than everywhere.
     private let folderID: FolderID?
     private let folderName: String?
+    /// The rule this editor was opened on, when it was opened on one.
+    ///
+    /// Kept whole rather than as its id: saving has to put back everything the
+    /// sentence builder does not show — whether the rule is switched on, and
+    /// where it sits in the order, which is its priority.
+    private let editing: TidyRule?
 
     public init(
         store: any SettingsStoring,
@@ -225,7 +231,43 @@ public final class RuleEditorViewModel: Identifiable {
         self.folderID = folderID
         self.folderName = folderName
         self.onSaved = onSaved
+        self.editing = nil
     }
+
+    /// Opens the editor on a rule that already exists.
+    ///
+    /// Fails when the sentence builder cannot hold the rule exactly — see
+    /// `RuleRoundTrip.editableDrafts(for:)`. Failable rather than lenient on
+    /// purpose: an editor that cannot represent a rule cannot write it back
+    /// unchanged, and there is no way to construct one that would try.
+    public init?(
+        editing rule: TidyRule,
+        store: any SettingsStoring,
+        suggester: (any RuleSuggesting)? = nil,
+        folderID: FolderID? = nil,
+        folderName: String? = nil,
+        onSaved: @escaping @MainActor () async -> Void = {}
+    ) {
+        guard let drafts = RuleRoundTrip.editableDrafts(for: rule) else { return nil }
+
+        self.store = store
+        self.suggester = suggester
+        self.folderID = folderID
+        self.folderName = folderName
+        self.onSaved = onSaved
+        self.editing = rule
+
+        self.conditions = drafts
+        self.destination = rule.destinationSubpath
+        self.renameStyle = rule.renameStyle
+        // Left blank when it is only the destination echoed back, so the field's
+        // placeholder ("defaults to the folder name") stays true and the name
+        // goes on following the destination if that is edited.
+        self.name = rule.name == rule.destinationSubpath ? "" : rule.name
+    }
+
+    /// Whether this editor is changing a rule rather than writing a new one.
+    public var isEditing: Bool { editing != nil }
 
     /// Whether to offer the description field at all. Hidden rather than shown
     /// disabled: a control that never works is worse than one that was never
@@ -330,14 +372,13 @@ public final class RuleEditorViewModel: Identifiable {
     }
 
     public func save() async -> Bool {
-        let usable = conditions.compactMap { $0.makeCondition() }
         let destination = destination.trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard !destination.isEmpty else {
             validationMessage = localised("Choose a folder to move matching files into.")
             return false
         }
-        guard !usable.isEmpty else {
+        guard let condition = RuleRoundTrip.condition(from: conditions) else {
             validationMessage = localised(
                 "Add at least one condition, so the rule cannot match everything."
             )
@@ -351,19 +392,23 @@ public final class RuleEditorViewModel: Identifiable {
 
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let rule = TidyRule(
-            id: RuleID("custom.\(UUID().uuidString)"),
+            // An edited rule keeps its identity. A fresh id would move it to the
+            // end of the list, and the order is what decides which of two rules
+            // claims a file first.
+            id: editing?.id ?? RuleID("custom.\(UUID().uuidString)"),
             name: trimmedName.isEmpty ? destination : trimmedName,
             destinationSubpath: destination,
-            condition: usable.count == 1 ? usable[0] : .all(usable),
+            condition: condition,
+            // Both carried through: neither is on this screen, and a rule that
+            // switched itself on because it was edited would be the app making
+            // a decision nobody asked for.
+            isEnabled: editing?.isEnabled ?? true,
+            isBuiltIn: editing?.isBuiltIn ?? false,
             renameStyle: renameStyle
         )
 
         do {
-            if let folderID {
-                try await store.addFolderRule(rule, to: folderID)
-            } else {
-                try await store.addCustomRule(rule)
-            }
+            try await write(rule)
             validationMessage = nil
             await onSaved()
             return true
@@ -372,6 +417,19 @@ public final class RuleEditorViewModel: Identifiable {
                 "The rule could not be saved: \(FailureMessage.text(for: error))"
             )
             return false
+        }
+    }
+
+    private func write(_ rule: TidyRule) async throws {
+        switch (editing, folderID) {
+        case let (.some, .some(folderID)):
+            try await store.updateFolderRule(rule, in: folderID)
+        case (.some, .none):
+            try await store.updateCustomRule(rule)
+        case let (.none, .some(folderID)):
+            try await store.addFolderRule(rule, to: folderID)
+        case (.none, .none):
+            try await store.addCustomRule(rule)
         }
     }
 
@@ -392,7 +450,11 @@ public final class RuleEditorViewModel: Identifiable {
 
     /// The renaming choices offered, in the order they read as increasingly
     /// opinionated.
-    public static let offeredRenameStyles: [RenameStyle] = [
+    ///
+    /// `nonisolated` because the round-trip check reads it, and whether a rule
+    /// can be represented is a fact about the rule rather than about the main
+    /// actor.
+    public nonisolated static let offeredRenameStyles: [RenameStyle] = [
         .keepOriginal,
         .datePrefix(field: .created),
         .sortableDate(field: .created)

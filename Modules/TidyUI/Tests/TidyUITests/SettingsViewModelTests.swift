@@ -73,6 +73,23 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
 
     func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
 
+    private(set) var updatedRules: [TidyRule] = []
+
+    func updateCustomRule(_ rule: TidyRule) async throws {
+        if failsWrites { throw Failure.scripted }
+        lock.withLock {
+            updatedRules.append(rule)
+            guard let index = stored.customRules.firstIndex(where: { $0.id == rule.id })
+            else { return }
+            stored.customRules[index] = rule
+        }
+    }
+
+    func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {
+        if failsWrites { throw Failure.scripted }
+        lock.withLock { updatedRules.append(rule) }
+    }
+
     func deleteCustomRule(id: RuleID) async throws {
         if failsWrites { throw Failure.scripted }
         lock.withLock { stored.customRules.removeAll { $0.id == id } }

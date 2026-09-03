@@ -133,6 +133,12 @@ public protocol SettingsStoring: Sendable {
     /// a file wins, so this is how a user says which of two overlapping rules
     /// they meant.
     func setCustomRuleOrder(_ ids: [RuleID]) async throws
+    /// Replaces a rule the user has edited.
+    ///
+    /// Keyed by the rule's own id, and it keeps its place in the list: order is
+    /// priority, so a rule that moved because it was edited would quietly change
+    /// which of two overlapping rules claims a file.
+    func updateCustomRule(_ rule: TidyRule) async throws
     func deleteCustomRule(id: RuleID) async throws
     /// Switches one of the user's own rules on or off. The example rules ship
     /// off, so this is how they are taken up.
@@ -157,6 +163,7 @@ public protocol SettingsStoring: Sendable {
     /// again — including changes made to it later.
     func clearFolderCategory(_ ruleID: RuleID, for id: FolderID) async throws
     func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws
+    func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws
     func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws

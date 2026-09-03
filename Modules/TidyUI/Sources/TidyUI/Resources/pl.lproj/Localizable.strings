@@ -256,3 +256,8 @@
 "TidyFolder couldn’t read %@. Anything inside is left out of this plan." = "TidyFolder nie odczytał %@. Ich zawartość nie jest ujęta w tym planie.";
 "Sort loose folders too, not only files" = "Sortuj też luźne foldery, nie tylko pliki";
 "Apps and other bundles are always treated as single items, never opened up." = "Aplikacje i inne pakiety są zawsze traktowane jako pojedyncze elementy i nigdy nie są otwierane.";
+"Edit" = "Edytuj";
+"Edit this rule" = "Edytuj tę regułę";
+"Save Changes" = "Zapisz zmiany";
+"This rule can't be edited here" = "Tej reguły nie można tu edytować";
+"This rule does more than the sentence builder can show, so it can't be edited here. Delete it and write a new one to change it." = "Ta reguła robi więcej, niż kreator zdań potrafi pokazać, więc nie można jej tu edytować. Usuń ją i napisz nową, aby ją zmienić.";

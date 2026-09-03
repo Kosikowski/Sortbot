@@ -148,6 +148,21 @@ struct AppSettingsStore: SettingsStoring {
         }
     }
 
+    /// Replaces a rule in place, so editing one does not move it.
+    ///
+    /// A rule that is no longer there is not put back: the only way that happens
+    /// is the rule being deleted from another window while the editor was open,
+    /// and re-adding it would resurrect something the user has just discarded.
+    func updateCustomRule(_ rule: TidyRule) async throws {
+        try await changingWhatWatchingReads {
+            try await state.update { state in
+                guard let index = state.customRules.firstIndex(where: { $0.id == rule.id })
+                else { return }
+                state.customRules[index] = rule
+            }
+        }
+    }
+
     func deleteCustomRule(id: RuleID) async throws {
         try await changingWhatWatchingReads {
             try await state.update { $0.customRules.removeAll { $0.id == id } }
@@ -253,6 +268,16 @@ struct AppSettingsStore: SettingsStoring {
     func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws {
         try await changingWhatWatchingReads {
             try await state.updateProfile(for: id) { $0.customRules.append(rule) }
+        }
+    }
+
+    func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {
+        try await changingWhatWatchingReads {
+            try await state.updateProfile(for: id) { profile in
+                guard let index = profile.customRules.firstIndex(where: { $0.id == rule.id })
+                else { return }
+                profile.customRules[index] = rule
+            }
         }
     }
 

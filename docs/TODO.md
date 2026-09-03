@@ -320,29 +320,25 @@ a person, and the list below is what they would have found.
 
 ### Left undone, deliberately
 
-- [ ] **Editing a saved rule.** The spec does not ask for it (§4.7 asks only
-  that rules can be created, reordered and deleted), and reading a stored
-  `FileCondition` back into clauses is lossy — measurably so, in rules the app
-  ships:
+- [x] **Editing a saved rule.** Built, gated on a round-trip equality check
+  rather than on a cleverer decompiler: `RuleRoundTrip.editableDrafts(for:)`
+  decomposes a rule into clauses, compiles them back, and offers Edit only when
+  the result is the very same rule — condition, renaming style, destination
+  style and destination path alike. A decomposition that ever approximates
+  therefore costs a missing Edit button, never a changed rule, which is what
+  makes the thing safe to extend later. Sabotaging the decomposer in a scratch
+  run turned 33 tests red, all of them refusals; none let a changed rule
+  through.
 
-  | Rule | What the editor cannot hold |
-  |---|---|
-  | `ExampleRules.cameraImports` | `.nameMatchesGlob("IMG_*")` — no glob clause |
-  | `ExampleRules.datedScreenshots` | `.any` nested inside `.all`; the clause list is flat. Also `destinationStyle: .dated`, which has no control at all |
-  | `ExampleRules.largeFiles` | `.largerThan(bytes: 1_000_000_000)`. The draft holds whole megabytes, so it comes back as 953 MB — 999,292,928 bytes, and 707,072 bytes' worth of files newly match |
-  | `BuiltInCategories.desktopArchive()` | `.all([])`, which matches everything. Decompiled it is *zero* clauses, so the editor shows its default and saving turns a sweep-everything rule into an images-only one. It is added to a folder profile by the archive-sweep toggle and renders in the same list an Edit button would go on |
+  Where the gate refuses there is no button and a note says why. The four cases
+  that would have hurt are pinned by name: `ExampleRules.cameraImports` (a
+  glob), `datedScreenshots` (a nested `.any` and a dated destination),
+  `largeFiles` (1,000,000,000 bytes is not a whole number of megabytes) and
+  `BuiltInCategories.desktopArchive()` (`.all([])`, which decomposes to no
+  clauses and would have come back as a rule about images).
 
-  Also `.not`, `.isPackage`, any `conformsToType` outside the six `RuleFileKind`
-  cases, and any `RenameStyle` outside `offeredRenameStyles`. And `save()` mints
-  a fresh `RuleID` every time, so editing would have to preserve identity or
-  silently reorder the rule.
-
-  A safe version is buildable and is worth doing. The design that makes it safe
-  is a **round-trip equality check**, not a cleverer decompiler: offer Edit only
-  where `compile(decompose(rule)) == rule`, and offer "Duplicate as a new rule"
-  everywhere else — lossless by construction, because it does not claim to
-  preserve anything. The equality check is the guarantee; the decompiler is just
-  an optimisation of how often it succeeds.
+  An edit keeps the rule's id — order is priority — and keeps whether it is
+  switched on, since neither is on that screen.
 
 - [ ] **The example rules no longer cover every clause the builder offers.**
   `nameBeginsWith`, `nameEndsWith`, `newerThan` and `smallerThan` were added to
