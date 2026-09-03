@@ -322,11 +322,35 @@ a person, and the list below is what they would have found.
 
 - [ ] **Editing a saved rule.** The spec does not ask for it (§4.7 asks only
   that rules can be created, reordered and deleted), and reading a stored
-  `FileCondition` back into clauses is lossy for anything the editor did not
-  itself produce — a rule from the natural-language path, or one hand-edited in
-  `state.json`. A rule that quietly changes when you open it is worse than one
-  you have to rewrite. Worth doing only alongside a condition tree the editor
-  can represent exactly.
+  `FileCondition` back into clauses is lossy — measurably so, in rules the app
+  ships:
+
+  | Rule | What the editor cannot hold |
+  |---|---|
+  | `ExampleRules.cameraImports` | `.nameMatchesGlob("IMG_*")` — no glob clause |
+  | `ExampleRules.datedScreenshots` | `.any` nested inside `.all`; the clause list is flat. Also `destinationStyle: .dated`, which has no control at all |
+  | `ExampleRules.largeFiles` | `.largerThan(bytes: 1_000_000_000)`. The draft holds whole megabytes, so it comes back as 953 MB — 999,292,928 bytes, and 707,072 bytes' worth of files newly match |
+  | `BuiltInCategories.desktopArchive()` | `.all([])`, which matches everything. Decompiled it is *zero* clauses, so the editor shows its default and saving turns a sweep-everything rule into an images-only one. It is added to a folder profile by the archive-sweep toggle and renders in the same list an Edit button would go on |
+
+  Also `.not`, `.isPackage`, any `conformsToType` outside the six `RuleFileKind`
+  cases, and any `RenameStyle` outside `offeredRenameStyles`. And `save()` mints
+  a fresh `RuleID` every time, so editing would have to preserve identity or
+  silently reorder the rule.
+
+  A safe version is buildable and is worth doing. The design that makes it safe
+  is a **round-trip equality check**, not a cleverer decompiler: offer Edit only
+  where `compile(decompose(rule)) == rule`, and offer "Duplicate as a new rule"
+  everywhere else — lossless by construction, because it does not claim to
+  preserve anything. The equality check is the guarantee; the decompiler is just
+  an optimisation of how often it succeeds.
+
+- [ ] **The example rules no longer cover every clause the builder offers.**
+  `nameBeginsWith`, `nameEndsWith`, `newerThan` and `smallerThan` were added to
+  the sentence builder on 2026-09-03 and no example uses them, so the examples
+  have stopped being the builder's documentation. A "Scans" example
+  (`nameBeginsWith("Scan")` → `Documents/Scans`) would be a natural addition;
+  `newerThan` is genuinely awkward to demonstrate, because this app's whole
+  posture is to leave new files alone.
 
 ## Discovered during implementation
 
