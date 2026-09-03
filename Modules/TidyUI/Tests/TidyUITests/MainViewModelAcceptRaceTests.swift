@@ -2,7 +2,6 @@ import Foundation
 import Testing
 import TidyApplication
 import TidyDomain
-import TidyIntelligence
 @testable import TidyUI
 
 /// Holds `reopenFolder` open so a test can act while a suggestion is being

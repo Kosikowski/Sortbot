@@ -1,4 +1,5 @@
 import Foundation
+import TidyApplication
 import Testing
 @testable import TidyIntelligence
 

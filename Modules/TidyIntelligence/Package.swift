@@ -9,19 +9,21 @@ import PackageDescription
 /// where the model is unavailable.
 let package = Package(
     name: "TidyIntelligence",
-    defaultLocalization: "en",
     platforms: [.macOS("26.0")],
     products: [
         .library(name: "TidyIntelligence", targets: ["TidyIntelligence"])
     ],
     dependencies: [
-        .package(path: "../TidyDomain")
+        .package(path: "../TidyDomain"),
+        .package(path: "../TidyApplication")
     ],
     targets: [
         .target(
             name: "TidyIntelligence",
-            dependencies: [.product(name: "TidyDomain", package: "TidyDomain")],
-            resources: [.process("Resources")],
+            dependencies: [
+                .product(name: "TidyDomain", package: "TidyDomain"),
+                .product(name: "TidyApplication", package: "TidyApplication")
+            ],
             swiftSettings: swiftSettings
         ),
         .testTarget(

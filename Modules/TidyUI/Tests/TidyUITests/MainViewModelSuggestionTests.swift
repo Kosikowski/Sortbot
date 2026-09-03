@@ -2,7 +2,6 @@ import Foundation
 import Testing
 import TidyApplication
 import TidyDomain
-import TidyIntelligence
 @testable import TidyUI
 
 /// Scriptable stand-in that offers remarks about files.

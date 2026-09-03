@@ -10,14 +10,12 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../TidyDomain"),
-        .package(path: "../TidyIntelligence")
     ],
     targets: [
         .target(
             name: "TidyApplication",
             dependencies: [
-                .product(name: "TidyDomain", package: "TidyDomain"),
-                .product(name: "TidyIntelligence", package: "TidyIntelligence")
+                .product(name: "TidyDomain", package: "TidyDomain")
             ],
             resources: [.process("Resources")],
             swiftSettings: swiftSettings

@@ -2,7 +2,6 @@ import Foundation
 import Testing
 import TidyApplication
 import TidyDomain
-import TidyIntelligence
 @testable import TidyUI
 
 /// A store that refuses every write with one chosen error, so a test can see

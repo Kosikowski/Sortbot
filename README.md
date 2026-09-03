@@ -19,17 +19,18 @@ Requires Xcode 26+ and XcodeGen ≥ 2.45.1. Use `xcrun swift` so tests run on th
 
 ## Architecture
 
-Clean layering, one SPM package per layer, dependencies pointing inward only:
+Clean layering, one SPM package per layer, dependencies pointing inward only. Every port a layer needs is declared in that layer, never in whatever happens to implement it — which is what keeps `TidyUI` free of Foundation Models and `TidyPersistence` free of the file system:
 
 | Module | Layer | Contains |
 |---|---|---|
 | `Modules/TidyDomain` | Domain (pure Swift, no I/O) | `FileCandidate`, `FileCondition`/`TidyRule`/`RuleSet`, `BuiltInCategories`, `TidyPlanner`, `TidyPlan`, `ExclusionPolicy`, `ProtectedLocationPolicy`, `TidyRecord` |
-| `Modules/TidyApplication` | Application | Ports (`FolderScanning`, `FileMoving`, `FileMaterializing`, `JournalStoring`, `FolderAccessing`) and `TidyCoordinator` (preview → execute → journal → undo) |
+| `Modules/TidyApplication` | Application | Ports (`FolderScanning`, `FileMoving`, `FileMaterializing`, `JournalStoring`, `FolderAccessing`, `BookmarkStoring`, `FileCategorising`, `RuleSuggesting`) and `TidyCoordinator` (preview → execute → journal → undo) |
+| `Modules/TidyIntelligence` | Infrastructure | `FoundationModelsFileCategoriser`, `FoundationModelsRuleSuggester`, `VisionTextExtractor` — the on-device model and Vision, behind the ports above |
 | `Modules/TidyFileSystem` | Infrastructure | `FileSystemScanner`, `FileSystemMover`, `SecurityScopedFolderAccess`, `CloudFileMaterializer`, `DatalessMaterialization` |
 | `Modules/TidyLoginItem` | Infrastructure | `LoginItemService` over `SMAppService`, behind a `LoginItemBackend` seam |
 | `Modules/TidyWatch` | Infrastructure | `FSEventsFolderObserver` — reports that a watched folder changed |
 | `Modules/TidyNotifications` | Infrastructure | `ReminderScheduler` over `UNUserNotificationCenter`, behind a `ReminderBackend` seam |
-| `Modules/TidyPersistence` | Data | `JSONDocumentStore`, `JournalStore`, `AppStateStore` (also the bookmark store) |
+| `Modules/TidyPersistence` | Data | `JSONDocumentStore`, `JournalStore`, `AppStateStore` (also the bookmark store) — depends on Domain and Application only |
 | `Modules/TidyUI` | Presentation | `MainViewModel`, `SettingsViewModel` + SwiftUI views, behind the `TidyWorkflowProviding` / `SettingsStoring` ports |
 | `Sources/TidyFolder` | Composition root | `MenuBarExtra` + `Settings` scenes, `AppDelegate`, `MainWindowController`, `AppComposition`, `AppSettingsStore` |
 

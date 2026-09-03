@@ -2,7 +2,6 @@ import Foundation
 import Testing
 import TidyApplication
 import TidyDomain
-import TidyIntelligence
 @testable import TidyUI
 
 /// Scriptable stand-in for the whole app behind the UI.

@@ -1,4 +1,5 @@
 public import Foundation
+public import TidyApplication
 internal import FoundationModels
 
 /// Turns a sentence into a draft rule using the on-device model.

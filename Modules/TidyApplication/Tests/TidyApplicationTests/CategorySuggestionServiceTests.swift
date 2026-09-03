@@ -1,7 +1,6 @@
 import Foundation
 import Testing
 import TidyDomain
-import TidyIntelligence
 @testable import TidyApplication
 
 private final class SuggestionAccessSpy: FolderAccessing, @unchecked Sendable {

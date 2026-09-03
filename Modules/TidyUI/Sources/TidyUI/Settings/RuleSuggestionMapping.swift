@@ -1,5 +1,5 @@
 internal import Foundation
-internal import TidyIntelligence
+internal import TidyApplication
 
 /// Turns a suggested rule into the clauses the editor already knows how to show.
 ///

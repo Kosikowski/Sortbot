@@ -1,4 +1,5 @@
 public import Foundation
+public import TidyApplication
 internal import CoreGraphics
 internal import PDFKit
 internal import UniformTypeIdentifiers

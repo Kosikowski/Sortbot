@@ -1,7 +1,6 @@
 public import Foundation
 public import TidyApplication
 public import TidyDomain
-public import TidyIntelligence
 
 /// A folder the app offers as a one-click shortcut.
 public struct RecentFolder: Hashable, Sendable, Identifiable {

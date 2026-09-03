@@ -1,6 +1,5 @@
 internal import Foundation
 public import TidyDomain
-public import TidyIntelligence
 
 /// Works out what the app has to say about the files in a plan.
 ///

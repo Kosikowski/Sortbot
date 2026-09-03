@@ -1,7 +1,7 @@
 internal import Foundation
+public import TidyApplication
 public import Observation
 public import TidyDomain
-public import TidyIntelligence
 
 /// Edits what one folder does differently from the global rules.
 @MainActor

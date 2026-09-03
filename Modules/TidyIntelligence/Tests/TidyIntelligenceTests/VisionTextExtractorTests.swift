@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import TidyApplication
 import PDFKit
 import Testing
 @testable import TidyIntelligence

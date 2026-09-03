@@ -13,7 +13,6 @@ exec python3 scripts/localisation-keys.py check \
     TidyDomain \
     TidyApplication \
     TidyFileSystem \
-    TidyIntelligence \
     TidyLoginItem \
     TidyNotifications \
     TidyUI

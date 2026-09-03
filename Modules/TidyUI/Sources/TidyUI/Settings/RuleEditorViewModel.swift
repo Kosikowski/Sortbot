@@ -1,7 +1,7 @@
 public import Foundation
+public import TidyApplication
 public import Observation
 public import TidyDomain
-public import TidyIntelligence
 
 /// One clause of the sentence the user is building.
 public struct RuleConditionDraft: Identifiable, Hashable, Sendable {

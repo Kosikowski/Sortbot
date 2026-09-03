@@ -1,6 +1,6 @@
 internal import SwiftUI
+internal import TidyApplication
 internal import TidyDomain
-internal import TidyIntelligence
 
 /// The differentiator: the plan, in full, before anything moves.
 struct PreviewView: View {

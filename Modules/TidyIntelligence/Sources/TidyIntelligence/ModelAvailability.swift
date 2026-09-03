@@ -1,4 +1,5 @@
 internal import Foundation
+internal import TidyApplication
 internal import FoundationModels
 
 /// Whether the on-device model can be asked anything, and in the user's own

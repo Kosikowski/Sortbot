@@ -1,4 +1,5 @@
 public import Foundation
+public import TidyApplication
 internal import FoundationModels
 
 /// Reads what each file appears to be, using the on-device model.

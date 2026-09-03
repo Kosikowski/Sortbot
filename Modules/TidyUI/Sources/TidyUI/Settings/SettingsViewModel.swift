@@ -1,7 +1,7 @@
 public import Foundation
+public import TidyApplication
 public import Observation
 public import TidyDomain
-public import TidyIntelligence
 
 @MainActor
 @Observable

@@ -2,7 +2,6 @@ public import Foundation
 public import Observation
 public import TidyApplication
 public import TidyDomain
-public import TidyIntelligence
 
 /// Drives the single window: Drop → Preview → Done.
 ///

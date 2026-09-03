@@ -1,7 +1,7 @@
 import Foundation
 import Testing
+import TidyApplication
 import TidyDomain
-import TidyIntelligence
 @testable import TidyUI
 
 private struct SuggesterStub: RuleSuggesting {
