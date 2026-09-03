@@ -55,6 +55,13 @@ public final class HistoryViewModel {
     /// The tidy currently being undone, so its row can show progress while the
     /// rest of the list stays usable.
     public private(set) var undoingID: UUID?
+    /// True when the journal on disk could not be read.
+    ///
+    /// Separate from `message`, which is dismissible and about the last thing
+    /// the user did. This is a standing fact about the list itself: an empty
+    /// history and a destroyed one look identical, and only one of them means
+    /// the tidies the user remembers can no longer be undone.
+    public private(set) var historyWasLost = false
 
     private let workflow: any TidyWorkflowProviding
 
@@ -72,6 +79,8 @@ public final class HistoryViewModel {
     public func load() async {
         isLoading = true
         defer { isLoading = false }
+
+        historyWasLost = await workflow.historyWasLost()
 
         do {
             // Interleaved by time rather than pinned to the top: an unfinished

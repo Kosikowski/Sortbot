@@ -183,6 +183,85 @@ struct ReminderSchedulerTests {
         }
     }
 
+    @Test("Nothing is wrong when every reminder is registered")
+    func noProblemWhenAllScheduled() async {
+        let backend = BackendSpy(authorization: .allowed)
+        let scheduler = ReminderScheduler(backend: backend)
+
+        await scheduler.apply([reminder("Downloads")])
+
+        #expect(await scheduler.currentProblem() == nil)
+    }
+
+    @Test("A reminder the system refused is explained, not left to look unwanted")
+    func aRefusalIsExplained() async {
+        let backend = BackendSpy(authorization: .allowed)
+        await backend.setRefusedFolders(["Downloads"])
+        let scheduler = ReminderScheduler(backend: backend)
+
+        await scheduler.apply([reminder("Downloads")])
+
+        // The outcome used to be handed back and dropped on the floor, so a
+        // reminder the centre refused was silent in exactly the way one nobody
+        // asked for is.
+        let problem = await scheduler.currentProblem()
+        #expect(problem != nil)
+        #expect(problem?.isEmpty == false)
+    }
+
+    @Test("Reminders left out to stay inside the budget say so")
+    func overBudgetIsExplained() async {
+        let backend = BackendSpy(authorization: .allowed)
+        let scheduler = ReminderScheduler(backend: backend)
+        let wanted = (0 ... ReminderScheduler.schedulingBudget).map { reminder("Folder \($0)") }
+
+        await scheduler.apply(wanted)
+
+        #expect(await scheduler.currentProblem() != nil)
+    }
+
+    @Test("Missing permission outranks every other complaint, because it causes them")
+    func permissionOutranksTheRest() async {
+        let backend = BackendSpy(authorization: .denied)
+        let scheduler = ReminderScheduler(backend: backend)
+
+        await scheduler.apply([reminder("Downloads")])
+
+        #expect(await scheduler.currentProblem() == ReminderAuthorization.denied.remediation)
+    }
+
+    @Test("Turning the last reminder off clears the complaint with it")
+    func theProblemClearsWithTheReminders() async {
+        let backend = BackendSpy(authorization: .allowed)
+        await backend.setRefusedFolders(["Downloads"])
+        let scheduler = ReminderScheduler(backend: backend)
+        await scheduler.apply([reminder("Downloads")])
+        #expect(await scheduler.currentProblem() != nil)
+
+        await scheduler.apply([])
+
+        #expect(await scheduler.currentProblem() == nil)
+    }
+
+    @Test("Every reason a reminder is not registered has something to say")
+    func everyReasonExplainsItself() {
+        let reminder = reminder("Downloads")
+        let reasons: [UnscheduledReminder.Reason] = [
+            .notPermitted(.denied),
+            .overBudget,
+            .refused(CentreRefusal.refused)
+        ]
+
+        for reason in reasons {
+            let explanation = UnscheduledReminder(reminder: reminder, reason: reason).reason
+                .explanation
+            #expect(explanation?.isEmpty == false)
+            // Never the system's own words: they name nothing the person can
+            // act on, and the log already keeps them.
+            #expect(explanation?.contains("CentreRefusal") != true)
+        }
+    }
+
     @Test("The budget stays clear of the 64 pending requests the system allows")
     func budgetIsUnderTheSystemLimit() {
         #expect(ReminderScheduler.schedulingBudget < 64)

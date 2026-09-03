@@ -41,6 +41,7 @@ protocol TidyCoordinating: Sendable {
 
     func history() async throws -> [TidyRecord]
     func unfinishedTidies() async throws -> [TidyIntent]
+    func historyWasLost() async -> Bool
     func clearHistory() async throws
 }
 

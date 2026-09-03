@@ -26,6 +26,16 @@ public struct HistoryView: View {
     private var content: some View {
         if viewModel.isLoading {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if viewModel.historyWasLost, viewModel.isEmpty {
+            // An empty list and a destroyed one look identical, and only one of
+            // them means the tidies the user remembers can no longer be undone.
+            // Saying nothing here would let the app pass the second off as the
+            // first.
+            ContentUnavailableView {
+                Label(module: "The tidy history could not be read", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(module: "Past tidies can no longer be undone. The file it was kept in was left beside the new one, in case it can still be read by hand. Your files have not been changed.")
+            }
         } else if viewModel.isEmpty {
             ContentUnavailableView {
                 Label(module: "No tidies yet", systemImage: "clock.arrow.circlepath")

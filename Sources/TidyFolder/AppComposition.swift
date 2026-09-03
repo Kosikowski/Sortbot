@@ -101,6 +101,15 @@ final class AppComposition {
         menuBarViewModel = MenuBarViewModel()
     }
 
+    /// Where the unreadable settings file was left, when this launch found one.
+    ///
+    /// Asked at launch and said out loud: a user whose rules and folder grants
+    /// were destroyed opens a settings window that looks exactly like a first
+    /// run, and nothing else in the app would ever mention it.
+    func damagedSettingsFile() async -> URL? {
+        await stateStore.damagedStateFile
+    }
+
     /// Starts watching whatever the user has opted into, and keeps the menu bar
     /// in step with it.
     func startWatching() {
@@ -203,12 +212,19 @@ final class AppComposition {
         Task { await mainViewModel.open(url: url, origin: origin) }
     }
 
+    /// Every folder the app holds a grant for.
+    ///
+    /// The full list, not the chips. `chipFolders` caps at five and leaves the
+    /// destination folder out, which is right for a row of buttons and wrong for
+    /// everything else: a Shortcuts action built against a folder that later
+    /// dropped out of the top five stopped resolving, and the menu bar could
+    /// offer a preview of a watched folder it then could not open.
     func rememberedFolders() async -> [RecentFolder] {
-        await workflow.recentFolders()
+        await workflow.grantedFolders()
     }
 
     func openRecentFolder(id: FolderID) async {
-        guard let folder = await workflow.recentFolders().first(where: { $0.id == id }) else {
+        guard let folder = await workflow.grantedFolders().first(where: { $0.id == id }) else {
             return
         }
         await mainViewModel.openRecent(folder)
@@ -448,15 +464,34 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         )
     }
 
+    /// The folders offered as one-click chips: recent, capped, and without the
+    /// folder tidies file *into* — which is a destination, not somewhere the
+    /// user wants to be offered a tidy of.
     func recentFolders() async -> [RecentFolder] {
-        await stateStore.currentState().chipFolders.map {
-            RecentFolder(
-                id: $0.id,
-                displayName: $0.displayName,
-                path: $0.lastKnownPath,
-                hasLostAccess: $0.hasLostAccess
-            )
-        }
+        await stateStore.currentState().chipFolders.map(Self.chip(for:))
+    }
+
+    /// Every folder the app has a grant for, most recently used first.
+    ///
+    /// Separate from `recentFolders()` on purpose. That list is a presentation
+    /// cap; anything that has to *resolve* a folder the user named earlier — a
+    /// Shortcuts action, a menu-bar row, a reminder — has to look at all of
+    /// them, or a folder falling off the end of a five-item list silently stops
+    /// working.
+    func grantedFolders() async -> [RecentFolder] {
+        await stateStore.currentState().recentFolders.map(Self.chip(for:))
+    }
+
+    /// The one mapping from a remembered folder to what the UI shows. Written
+    /// once because two copies of it is how one of them ends up carrying a
+    /// field the other has since started to set.
+    private static func chip(for folder: RememberedFolder) -> RecentFolder {
+        RecentFolder(
+            id: folder.id,
+            displayName: folder.displayName,
+            path: folder.lastKnownPath,
+            hasLostAccess: folder.hasLostAccess
+        )
     }
 
     func history() async throws -> [TidyRecord] {
@@ -465,6 +500,10 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
 
     func unfinishedTidies() async throws -> [TidyIntent] {
         try await coordinator.unfinishedTidies()
+    }
+
+    func historyWasLost() async -> Bool {
+        await coordinator.historyWasLost()
     }
 
     func clearHistory() async throws {

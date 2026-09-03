@@ -30,7 +30,7 @@ private final class RefusingStore: SettingsStoring, @unchecked Sendable {
     func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws { throw error }
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws { throw error }
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws { throw error }
-    func reminderAuthorizationHint() async -> String? { nil }
+    func reminderHint() async -> String? { nil }
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState { throw error }
 
     func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws { throw error }
@@ -68,6 +68,8 @@ private final class RefusingWorkflow: TidyWorkflowProviding, @unchecked Sendable
         if let historyError { throw historyError }
         return []
     }
+    var lostHistory = false
+    func historyWasLost() async -> Bool { lostHistory }
     func clearHistory() async throws { throw error }
 
     func showInFinder(folderID: FolderID) async -> Bool { false }
@@ -374,7 +376,7 @@ private final class PermissiveStore: SettingsStoring, @unchecked Sendable {
     func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {}
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {}
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {}
-    func reminderAuthorizationHint() async -> String? { nil }
+    func reminderHint() async -> String? { nil }
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState { achieved }
 
     func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws {}

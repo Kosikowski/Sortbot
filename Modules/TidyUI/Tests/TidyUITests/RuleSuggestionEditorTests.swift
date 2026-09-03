@@ -226,7 +226,7 @@ private final class SuggestionStoreSpy: SettingsStoring, @unchecked Sendable {
     func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {}
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {}
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {}
-    func reminderAuthorizationHint() async -> String? { nil }
+    func reminderHint() async -> String? { nil }
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState { .off }
 
 

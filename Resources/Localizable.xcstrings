@@ -2,23 +2,6 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
-    "Preview…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preview…"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Podgląd…"
-          }
-        }
-      }
-    },
     "Drop a folder in the window to tidy it.": {
       "extractionState": "manual",
       "localizations": {
@@ -32,91 +15,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Upuść folder w oknie, aby go uporządkować."
-          }
-        }
-      }
-    },
-    "Open TidyFolder": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open TidyFolder"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Otwórz TidyFolder"
-          }
-        }
-      }
-    },
-    "Settings…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Settings…"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ustawienia…"
-          }
-        }
-      }
-    },
-    "Quit": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quit"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zakończ"
-          }
-        }
-      }
-    },
-    "TidyFolder can't start": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "TidyFolder can't start"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "TidyFolder nie może wystartować"
-          }
-        }
-      }
-    },
-    "Tidy Folder": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tidy Folder"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uporządkuj folder"
           }
         }
       }
@@ -138,6 +36,23 @@
         }
       }
     },
+    "Open TidyFolder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open TidyFolder"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwórz TidyFolder"
+          }
+        }
+      }
+    },
     "Opens TidyFolder showing exactly what would move. Nothing is moved until you approve the plan.": {
       "extractionState": "manual",
       "localizations": {
@@ -151,6 +66,125 @@
           "stringUnit": {
             "state": "translated",
             "value": "Otwiera TidyFolder, pokazując dokładnie, co zostałoby przeniesione. Nic nie jest przenoszone, dopóki nie zatwierdzisz planu."
+          }
+        }
+      }
+    },
+    "Preview…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podgląd…"
+          }
+        }
+      }
+    },
+    "Quit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zakończ"
+          }
+        }
+      }
+    },
+    "Settings…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ustawienia…"
+          }
+        }
+      }
+    },
+    "Tidy Folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidy Folder"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uporządkuj folder"
+          }
+        }
+      }
+    },
+    "Tidy a folder with %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidy a folder with %@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uporządkuj folder w %@"
+          }
+        }
+      }
+    },
+    "TidyFolder can't start": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TidyFolder can't start"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TidyFolder nie może wystartować"
+          }
+        }
+      }
+    },
+    "TidyFolder couldn’t read your settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TidyFolder couldn’t read your settings"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TidyFolder nie mógł odczytać Twoich ustawień"
           }
         }
       }
@@ -172,19 +206,19 @@
         }
       }
     },
-    "Tidy a folder with %@": {
+    "Your rules, folders and exclusions have been started fresh. The file that could not be read was kept as %@, in case it can still be recovered by hand. Your files have not been changed.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tidy a folder with %@"
+            "value": "Your rules, folders and exclusions have been started fresh. The file that could not be read was kept as %@, in case it can still be recovered by hand. Your files have not been changed."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uporządkuj folder w %@"
+            "value": "Twoje reguły, foldery i wykluczenia zaczynają od nowa. Plik, którego nie udało się odczytać, zachowano jako %@, na wypadek gdyby dało się go jeszcze odzyskać ręcznie. Twoje pliki nie zostały zmienione."
           }
         }
       }

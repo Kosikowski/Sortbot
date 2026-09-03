@@ -261,6 +261,13 @@ public struct TidyIntent: Hashable, Sendable, Codable, Identifiable {
 }
 
 public protocol JournalStoring: Sendable {
+    /// True when the journal on disk could not be read and a fresh one was
+    /// started in its place.
+    ///
+    /// Part of the port because it is the difference between "you have never
+    /// tidied anything" and "everything you tidied is no longer undoable", and
+    /// only one of those is worth showing a person an empty list for.
+    func hasLostItsHistory() async -> Bool
     func allRecords() async throws -> [TidyRecord]
     /// Intents whose tidy never wrote its record: the app stopped between the
     /// first move and the last. Read at launch so the history can admit a tidy

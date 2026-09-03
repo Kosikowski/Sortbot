@@ -159,6 +159,11 @@ enum MoveInterrupted: Error { case processWentAway }
 
 /// In-memory journal with the same contract as the real store.
 final class JournalSpy: JournalStoring, @unchecked Sendable {
+    /// Set when the double should stand in for a journal that lost its history.
+    var lostItsHistory = false
+
+    func hasLostItsHistory() async -> Bool { lock.withLock { lostItsHistory } }
+
     private let lock = NSLock()
     private var records: [TidyRecord] = []
     private var intents: [TidyIntent] = []

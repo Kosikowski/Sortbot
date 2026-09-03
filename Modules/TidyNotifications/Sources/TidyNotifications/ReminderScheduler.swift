@@ -76,6 +76,24 @@ public struct UnscheduledReminder: Sendable {
         case overBudget
         /// The notification centre refused this one request.
         case refused(any Error)
+
+        /// What to tell the user. Never the underlying error's own words: a
+        /// notification centre failure is a system fault whose text names
+        /// nothing the person can act on, and the log already keeps it.
+        public var explanation: String? {
+            switch self {
+            case let .notPermitted(authorization):
+                authorization.remediation
+            case .overBudget:
+                localised(
+                    "Too many folders have reminders. The ones due soonest are set; the rest are not."
+                )
+            case .refused:
+                localised(
+                    "macOS would not accept this reminder. Turning it off and on again asks for it afresh."
+                )
+            }
+        }
     }
 
     public let reminder: Reminder
@@ -136,12 +154,30 @@ public actor ReminderScheduler {
     private let backend: any ReminderBackend
     private var authorization: ReminderAuthorization = .notDetermined
 
+    /// What the last `apply` actually achieved.
+    ///
+    /// Kept rather than discarded, which is what the outcome type exists for: a
+    /// reminder the system refused, or one left out to stay inside its budget,
+    /// is silent in exactly the way one nobody asked for is — and the settings
+    /// window is the only place that can tell the two apart for the user.
+    public private(set) var lastOutcome = ReminderSchedulingOutcome()
+
     public init(backend: any ReminderBackend) {
         self.backend = backend
     }
 
     public func currentAuthorization() -> ReminderAuthorization {
         authorization
+    }
+
+    /// What is wrong with the reminders as they currently stand, if anything.
+    ///
+    /// Permission first: without it nothing is registered at all, and every
+    /// other complaint is downstream of that one. Otherwise the first reminder
+    /// that is not in place says why.
+    public func currentProblem() -> String? {
+        if let remediation = authorization.remediation { return remediation }
+        return lastOutcome.unscheduled.compactMap(\.reason.explanation).first
     }
 
     public func refreshAuthorization() async {
@@ -178,7 +214,8 @@ public actor ReminderScheduler {
 
         guard !wanted.isEmpty else {
             await backend.cancelAll()
-            return ReminderSchedulingOutcome()
+            lastOutcome = ReminderSchedulingOutcome()
+            return lastOutcome
         }
 
         // Asked afresh every time rather than trusted from last time: permission
@@ -191,11 +228,12 @@ public actor ReminderScheduler {
             // Without permission there is nothing to register; the settings
             // window reports why rather than leaving a switch that does nothing.
             await backend.cancelAll()
-            return ReminderSchedulingOutcome(
+            lastOutcome = ReminderSchedulingOutcome(
                 unscheduled: wanted.map {
                     UnscheduledReminder(reminder: $0, reason: .notPermitted(authorization))
                 }
             )
+            return lastOutcome
         }
 
         let ordered = Self.soonestFirst(wanted, from: now, calendar: calendar)
@@ -204,14 +242,16 @@ public actor ReminderScheduler {
             .dropFirst(Self.schedulingBudget)
             .map { UnscheduledReminder(reminder: $0, reason: .overBudget) }
 
-        return ReminderSchedulingOutcome(
+        lastOutcome = ReminderSchedulingOutcome(
             scheduled: outcome.scheduled,
             unscheduled: outcome.unscheduled + overBudget
         )
+        return lastOutcome
     }
 
     public func cancelAll() async {
         await backend.cancelAll()
+        lastOutcome = ReminderSchedulingOutcome()
     }
 
     /// Ordered by when each next comes round, so a budget that cannot hold them

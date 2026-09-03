@@ -129,9 +129,12 @@ public protocol SettingsStoring: Sendable {
     func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws
-    /// Whether reminders may be posted at all, so the settings window can
-    /// explain a switch that cannot take effect.
-    func reminderAuthorizationHint() async -> String?
+    /// What stands between the user's reminders and the system delivering
+    /// them, if anything: permission not given, the system's budget for pending
+    /// requests, or a request it refused outright. Nil when they are all in
+    /// place. The settings window explains a switch that cannot take effect
+    /// rather than leaving it looking as though it did.
+    func reminderHint() async -> String?
     /// Returns the state actually achieved, which is not always what was asked:
     /// macOS may require approval, and the user can revoke the item at any time.
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState

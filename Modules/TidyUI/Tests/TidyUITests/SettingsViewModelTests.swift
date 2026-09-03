@@ -70,8 +70,10 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
         lock.withLock { schedules[id] = schedule }
     }
 
-    func reminderAuthorizationHint() async -> String? { reminderHint }
-    var reminderHint: String?
+    func reminderHint() async -> String? { scriptedReminderHint }
+    /// Named apart from the method it answers: a stored property and a method
+    /// sharing one name compiles, and then reads as a recursive call.
+    var scriptedReminderHint: String?
 
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {
         if failsWrites { throw Failure.scripted }

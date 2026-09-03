@@ -205,9 +205,9 @@ struct AppSettingsStore: SettingsStoring {
         await onSchedulesChanged()
     }
 
-    func reminderAuthorizationHint() async -> String? {
+    func reminderHint() async -> String? {
         await reminders.refreshAuthorization()
-        return await reminders.currentAuthorization().remediation
+        return await reminders.currentProblem()
     }
 
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState {

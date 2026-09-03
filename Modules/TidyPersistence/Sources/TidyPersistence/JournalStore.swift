@@ -45,6 +45,13 @@ public actor JournalStore: JournalStoring {
         )
     }
 
+    /// Reads the file if it has not been read yet, so the answer is about the
+    /// journal on disk rather than about whether anyone has asked for it.
+    public func hasLostItsHistory() async -> Bool {
+        _ = try? loadedContents()
+        return recoveredFromDamagedJournal
+    }
+
     public func allRecords() async throws -> [TidyRecord] {
         try loadedContents().records
     }

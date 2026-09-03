@@ -66,6 +66,10 @@ public protocol TidyWorkflowProviding: Sendable {
     /// beside the history so a folder that was rearranged mid-tidy says so
     /// instead of leaving a gap the user has to notice for themselves.
     func unfinishedTidies() async throws -> [TidyIntent]
+    /// True when the journal on disk could not be read, so every past tidy is
+    /// gone rather than never having happened. The history says so instead of
+    /// showing an empty list, which is the same shape and a different fact.
+    func historyWasLost() async -> Bool
     func clearHistory() async throws
     /// Opens a Finder window on a folder the app has a grant for. Returns false
     /// when it can no longer be reached, so the caller can say so rather than

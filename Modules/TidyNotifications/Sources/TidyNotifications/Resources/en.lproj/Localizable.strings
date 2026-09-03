@@ -1,3 +1,5 @@
 "Turn on notifications for TidyFolder in System Settings › Notifications to be reminded." = "Turn on notifications for TidyFolder in System Settings › Notifications to be reminded.";
 "Open TidyFolder to see what would move. Nothing has been moved." = "Open TidyFolder to see what would move. Nothing has been moved.";
 "%@ could use a tidy" = "%@ could use a tidy";
+"Too many folders have reminders. The ones due soonest are set; the rest are not." = "Too many folders have reminders. The ones due soonest are set; the rest are not.";
+"macOS would not accept this reminder. Turning it off and on again asks for it afresh." = "macOS would not accept this reminder. Turning it off and on again asks for it afresh.";

@@ -1,3 +1,5 @@
 "Turn on notifications for TidyFolder in System Settings › Notifications to be reminded." = "Włącz powiadomienia dla TidyFolder w Ustawieniach systemowych › Powiadomienia, aby otrzymywać przypomnienia.";
 "Open TidyFolder to see what would move. Nothing has been moved." = "Otwórz TidyFolder, aby zobaczyć, co zostałoby przeniesione. Nic nie zostało przeniesione.";
 "%@ could use a tidy" = "%@ przydałoby się uporządkować";
+"Too many folders have reminders. The ones due soonest are set; the rest are not." = "Zbyt wiele folderów ma przypomnienia. Ustawione są te najbliższe; pozostałe nie.";
+"macOS would not accept this reminder. Turning it off and on again asks for it afresh." = "macOS nie przyjął tego przypomnienia. Wyłączenie i ponowne włączenie prosi o nie od nowa.";

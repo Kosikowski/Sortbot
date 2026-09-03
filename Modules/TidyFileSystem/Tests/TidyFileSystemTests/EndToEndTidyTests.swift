@@ -18,6 +18,8 @@ private struct DirectFolderAccess: FolderAccessing {
 }
 
 private final class InMemoryJournal: JournalStoring, @unchecked Sendable {
+    func hasLostItsHistory() async -> Bool { false }
+
     private let lock = NSLock()
     private var records: [TidyRecord] = []
     private var intents: [TidyIntent] = []

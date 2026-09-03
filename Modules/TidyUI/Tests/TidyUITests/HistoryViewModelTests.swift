@@ -98,6 +98,11 @@ private final class HistoryWorkflowStub: TidyWorkflowProviding, @unchecked Senda
         return lock.withLock { intents }
     }
 
+    /// Stands in for a journal file that could not be read at all.
+    var lostHistory = false
+
+    func historyWasLost() async -> Bool { lock.withLock { lostHistory } }
+
     func clearHistory() async throws {
         lock.withLock {
             clearCount += 1
@@ -407,6 +412,44 @@ struct HistoryViewModelTests {
         await viewModel.undo(id: UUID())
 
         #expect(stub.undoneRecords.isEmpty)
+    }
+
+    @Test("A history that could not be read says so, rather than looking like a first run")
+    func aLostHistoryIsAnnounced() async {
+        let stub = HistoryWorkflowStub(records: [])
+        stub.lostHistory = true
+        let viewModel = HistoryViewModel(workflow: stub)
+
+        await viewModel.load()
+
+        // An empty list and a destroyed one are the same shape. Only one of
+        // them means the tidies the user remembers can no longer be undone.
+        #expect(viewModel.historyWasLost)
+        #expect(viewModel.isEmpty)
+    }
+
+    @Test("A history that is merely empty makes no such claim")
+    func anEmptyHistoryIsNotALoss() async {
+        let viewModel = HistoryViewModel(workflow: HistoryWorkflowStub(records: []))
+
+        await viewModel.load()
+
+        #expect(!viewModel.historyWasLost)
+        #expect(viewModel.isEmpty)
+    }
+
+    @Test("A journal that reads fine after a loss stops claiming one")
+    func theClaimFollowsTheJournal() async {
+        let stub = HistoryWorkflowStub(records: [])
+        stub.lostHistory = true
+        let viewModel = HistoryViewModel(workflow: stub)
+        await viewModel.load()
+        #expect(viewModel.historyWasLost)
+
+        stub.lostHistory = false
+        await viewModel.load()
+
+        #expect(!viewModel.historyWasLost)
     }
 
     @Test("Clearing the history empties the list")

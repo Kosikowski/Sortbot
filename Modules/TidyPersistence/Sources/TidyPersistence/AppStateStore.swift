@@ -260,9 +260,16 @@ public actor AppStateStore: BookmarkStoring {
     private let store: JSONDocumentStore<AppState>
     private var state: AppState
 
+    /// Where the unreadable state file was put, when there was one.
+    ///
+    /// Kept rather than discarded so the app can tell the user their rules and
+    /// folders are gone *and* where to look — an empty settings window is the
+    /// same shape as a first run, and only one of the two is a loss.
+    public private(set) var damagedStateFile: URL?
+
     /// Set when the stored state could not be read, so the app can tell the user
     /// rather than pretending it never had any rules or folders.
-    public private(set) var recoveredFromDamagedState = false
+    public var recoveredFromDamagedState: Bool { damagedStateFile != nil }
 
     public init(directory: URL) throws {
         let store = JSONDocumentStore<AppState>(
@@ -280,8 +287,9 @@ public actor AppStateStore: BookmarkStoring {
             // Starting fresh is the only way forward, but the previous file is
             // kept: it holds every folder grant and rule, and overwriting it
             // would make the loss permanent and silent.
+            let preserved: URL?
             do {
-                try store.preserveDamagedFile()
+                preserved = try store.preserveDamagedFile()
             } catch {
                 // No copy was taken, so starting fresh would overwrite the only
                 // record of the user's rules the moment anything is saved.
@@ -289,7 +297,11 @@ public actor AppStateStore: BookmarkStoring {
                 throw RecordStoreError.damagedFileNotPreserved(store.fileURL)
             }
             state = AppState()
-            recoveredFromDamagedState = true
+            // `preserveDamagedFile` answers nil when there was nothing there,
+            // which is a first run rather than a loss — but reaching here means
+            // the read failed, so there was something. Named either way, because
+            // the alternative is telling the user a file exists that does not.
+            damagedStateFile = preserved ?? store.fileURL
         }
 
         if state.schemaVersion > AppState.currentSchemaVersion {

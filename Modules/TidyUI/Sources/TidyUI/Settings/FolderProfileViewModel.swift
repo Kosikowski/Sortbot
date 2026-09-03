@@ -48,7 +48,7 @@ public final class FolderProfileViewModel: Identifiable {
 
     public func load() async {
         rules = await store.folderRules(for: id)
-        reminderHint = await store.reminderAuthorizationHint()
+        reminderHint = await store.reminderHint()
     }
 
     public var scheduleDescription: String {
@@ -156,7 +156,7 @@ public final class FolderProfileViewModel: Identifiable {
                 "The reminder could not be changed: \(FailureMessage.text(for: error))"
             )
         }
-        reminderHint = await store.reminderAuthorizationHint()
+        reminderHint = await store.reminderHint()
         await onChange()
     }
 

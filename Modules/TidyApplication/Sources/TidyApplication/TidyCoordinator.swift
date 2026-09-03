@@ -545,6 +545,15 @@ public actor TidyCoordinator {
 
     // MARK: Undo
 
+    /// True when the journal could not be read and the history it held is gone.
+    ///
+    /// Asked separately from `history()` because an empty list is the same shape
+    /// whether nothing was ever tidied or everything was lost, and the app must
+    /// not present the second as the first.
+    public func historyWasLost() async -> Bool {
+        await journal.hasLostItsHistory()
+    }
+
     public func history() async throws -> [TidyRecord] {
         try await journal.allRecords().sorted { $0.performedAt > $1.performedAt }
     }

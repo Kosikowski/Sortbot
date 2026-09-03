@@ -73,6 +73,26 @@ final class AppDelegate:
         if !isLoginLaunch(notification) {
             showMainWindow()
         }
+
+        Task { await self.reportDamagedSettingsIfAny() }
+    }
+
+    /// Says so when this launch found the settings file unreadable.
+    ///
+    /// Said out loud, because the alternative is a settings window that looks
+    /// exactly like a first run to someone who had rules in it yesterday. The
+    /// file itself is named, since it was kept rather than overwritten and may
+    /// still be readable by hand.
+    private func reportDamagedSettingsIfAny() async {
+        guard let composition, let file = await composition.damagedSettingsFile() else { return }
+
+        let alert = NSAlert()
+        alert.messageText = String(localized: "TidyFolder couldn\u{2019}t read your settings")
+        alert.informativeText = String(
+            localized: "Your rules, folders and exclusions have been started fresh. The file that could not be read was kept as \(file.lastPathComponent), in case it can still be recovered by hand. Your files have not been changed."
+        )
+        alert.alertStyle = .warning
+        alert.runModal()
     }
 
     /// Clicking the Dock or app icon while the app is already running.

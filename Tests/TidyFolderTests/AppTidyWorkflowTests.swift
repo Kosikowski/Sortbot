@@ -104,6 +104,9 @@ private final class CoordinatorSpy: TidyCoordinating, @unchecked Sendable {
 
     func history() async throws -> [TidyRecord] { lock.withLock { records } }
     func unfinishedTidies() async throws -> [TidyIntent] { lock.withLock { intents } }
+    /// Stands in for a journal file that could not be read at all.
+    var lostHistory = false
+    func historyWasLost() async -> Bool { lock.withLock { lostHistory } }
     func clearHistory() async throws { lock.withLock { records.removeAll() } }
 }
 
@@ -245,7 +248,7 @@ private enum Sample {
     }
 
     static func makeWorkflow(
-        coordinator: CoordinatorSpy,
+        coordinator: CoordinatorSpy = CoordinatorSpy(),
         stateStore: StateStoreSpy,
         bookmarks: BookmarkSpy = BookmarkSpy(),
         access: GrantingAccess = GrantingAccess(),
@@ -500,6 +503,81 @@ struct AppTidyWorkflowUndoTests {
             _ = try await workflow.undo(recordID: record.id)
         }
         #expect(coordinator.undos.isEmpty)
+    }
+}
+
+@Suite("AppTidyWorkflow — which folders it offers")
+struct AppTidyWorkflowFolderListTests {
+    /// Six folders, so the five-chip cap has something to cut.
+    private func stateWithSixFolders() -> (AppState, [RememberedFolder]) {
+        var state = AppState()
+        let folders = (1 ... 6).map { index in
+            Sample.folder(path: "/Users/tester/Folder\(index)")
+        }
+        // Oldest first, so the sixth is the one the chip list drops.
+        state.folders = folders.enumerated().map { offset, folder in
+            var folder = folder
+            folder.lastUsedAt = Date(timeIntervalSince1970: TimeInterval(1_000 - offset))
+            return folder
+        }
+        return (state, state.folders)
+    }
+
+    @Test("The chip list is capped, because a row of buttons has to end somewhere")
+    func chipsAreCapped() async {
+        let (state, _) = stateWithSixFolders()
+        let workflow = Sample.makeWorkflow(stateStore: StateStoreSpy(state: state))
+
+        #expect(await workflow.recentFolders().count == AppStateStore.maximumRecentChips)
+    }
+
+    @Test("Every granted folder can still be named, however long ago it was used")
+    func grantedFoldersAreNotCapped() async {
+        let (state, folders) = stateWithSixFolders()
+        let workflow = Sample.makeWorkflow(stateStore: StateStoreSpy(state: state))
+
+        let granted = await workflow.grantedFolders()
+
+        // The regression: Shortcuts and the menu bar both resolved folders
+        // through the chip list, so a folder that fell past fifth place stopped
+        // resolving — a saved shortcut simply failed, with nothing said.
+        #expect(granted.count == 6)
+        #expect(Set(granted.map(\.id)) == Set(folders.map(\.id)))
+    }
+
+    @Test("The folder tidies file into is offered as a grant, though never as a chip")
+    func theDestinationIsGrantedButNotAChip() async {
+        let source = Sample.folder(path: "/Users/tester/Downloads")
+        let archive = Sample.folder(path: "/Users/tester/Archive")
+        var state = AppState()
+        state.folders = [source, archive]
+        state.destination = .folder(id: archive.id, isDated: false)
+        let workflow = Sample.makeWorkflow(stateStore: StateStoreSpy(state: state))
+
+        #expect(await !workflow.recentFolders().contains { $0.id == archive.id })
+        #expect(await workflow.grantedFolders().contains { $0.id == archive.id })
+    }
+}
+
+@Suite("AppTidyWorkflow — a journal it could not read")
+struct AppTidyWorkflowLostHistoryTests {
+    @Test("A journal that could not be read is reported, not passed off as an empty one")
+    func aLostJournalIsReported() async {
+        let coordinator = CoordinatorSpy()
+        coordinator.lostHistory = true
+        let workflow = Sample.makeWorkflow(
+            coordinator: coordinator,
+            stateStore: StateStoreSpy(state: AppState())
+        )
+
+        #expect(await workflow.historyWasLost())
+    }
+
+    @Test("A journal that reads fine makes no such claim")
+    func areadableJournalIsNotReported() async {
+        let workflow = Sample.makeWorkflow(stateStore: StateStoreSpy(state: AppState()))
+
+        #expect(await !workflow.historyWasLost())
     }
 }
 
