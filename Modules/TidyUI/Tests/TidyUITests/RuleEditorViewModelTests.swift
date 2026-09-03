@@ -26,6 +26,8 @@ private final class RuleStoreSpy: SettingsStoring, @unchecked Sendable {
         lock.withLock { addedRules.append(rule) }
     }
 
+    func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
+
     var watchPolicies: [FolderID: WatchPolicy] = [:]
     var schedules: [FolderID: TidySchedule] = [:]
 
@@ -418,5 +420,123 @@ struct RuleEditorRenamingTests {
         for style in RuleEditorViewModel.offeredRenameStyles {
             #expect(!RuleEditorViewModel.describe(style).isEmpty)
         }
+    }
+}
+
+/// Spec 03 §4.7 lists the clauses the sentence builder offers: "kind,
+/// extension, name contains/begins/ends, date created/modified/added
+/// (relative), size, Finder tag". Three of those were missing, and the date
+/// field was modelled, rendered and settable by nothing.
+@MainActor
+@Suite("Every clause the spec asks for is on offer")
+struct RuleEditorClauseCoverageTests {
+    private func editor() -> RuleEditorViewModel {
+        RuleEditorViewModel(store: RuleStoreSpy())
+    }
+
+    @Test("A name can be matched at its start, its end, or anywhere")
+    func everyNameClauseIsOffered() {
+        let offered = Set(RuleConditionDraft.Kind.allCases)
+
+        #expect(offered.contains(.nameContains))
+        #expect(offered.contains(.nameBeginsWith))
+        #expect(offered.contains(.nameEndsWith))
+    }
+
+    @Test("Size can be bounded in either direction")
+    func sizeGoesBothWays() {
+        #expect(RuleConditionDraft.Kind.allCases.contains(.smallerThan))
+    }
+
+    @Test("A prefix clause builds the condition it reads as")
+    func beginsWithBuildsItsCondition() {
+        var draft = RuleConditionDraft(kind: .nameBeginsWith)
+        draft.text = "  invoice  "
+
+        #expect(draft.makeCondition() == .nameBeginsWith("invoice"))
+    }
+
+    @Test("A suffix clause builds the condition it reads as")
+    func endsWithBuildsItsCondition() {
+        var draft = RuleConditionDraft(kind: .nameEndsWith)
+        draft.text = "-final.pdf"
+
+        #expect(draft.makeCondition() == .nameEndsWith("-final.pdf"))
+    }
+
+    @Test("A smaller-than clause is measured in megabytes, as the larger one is")
+    func smallerThanBuildsItsCondition() {
+        var draft = RuleConditionDraft(kind: .smallerThan)
+        draft.number = 5
+
+        #expect(draft.makeCondition() == .smallerThan(bytes: 5 * 1_048_576))
+    }
+
+    @Test("An empty name edge is refused, exactly as an empty fragment is")
+    func emptyEdgesAreRefused() {
+        #expect(RuleConditionDraft(kind: .nameBeginsWith, text: "  ").makeCondition() == nil)
+        #expect(RuleConditionDraft(kind: .nameEndsWith, text: "").makeCondition() == nil)
+        #expect(RuleConditionDraft(kind: .smallerThan, number: 0).makeCondition() == nil)
+    }
+
+    @Test("A date clause measures the date it was told to", arguments: DateField.allCases)
+    func theDateFieldIsHonoured(field: DateField) {
+        var older = RuleConditionDraft(kind: .olderThan)
+        older.number = 30
+        older.dateField = field
+        var newer = RuleConditionDraft(kind: .newerThan)
+        newer.number = 7
+        newer.dateField = field
+
+        // Before this the field was carried, rendered in the sentence, and set
+        // by nothing — so every date rule silently measured "modified".
+        #expect(older.makeCondition() == .olderThan(days: 30, field: field))
+        #expect(newer.makeCondition() == .newerThan(days: 7, field: field))
+    }
+
+    @Test("Only the date clauses ask which date, and only the numeric ones a unit")
+    func theControlsMatchTheClause() {
+        for kind in RuleConditionDraft.Kind.allCases {
+            let isDateClause = kind == .olderThan || kind == .newerThan
+            #expect(kind.usesDateField == isDateClause)
+            #expect((kind.unitLabel != nil) == kind.usesNumber)
+        }
+    }
+
+    @Test("Every clause reads as a sentence rather than vanishing from it")
+    func everyClauseHasWords() async {
+        for kind in RuleConditionDraft.Kind.allCases {
+            #expect(!kind.label.isEmpty)
+
+            let editor = editor()
+            editor.destination = "Somewhere"
+            var draft = editor.conditions[0]
+            draft.kind = kind
+            draft.text = "invoice"
+            draft.number = 3
+            editor.update(draft)
+
+            // A clause the sentence cannot describe is one the user is asked to
+            // approve without being shown.
+            #expect(editor.sentence.contains("Somewhere"))
+            #expect(editor.canSave, "\(kind) built nothing usable")
+        }
+    }
+
+    @Test("A rule built from a prefix clause classifies the files its sentence describes")
+    func aPrefixRuleClassifiesWhatItSays() async {
+        let store = RuleStoreSpy()
+        let editor = RuleEditorViewModel(store: store)
+        editor.destination = "Finance"
+        var draft = editor.conditions[0]
+        draft.kind = .nameBeginsWith
+        draft.text = "invoice"
+        editor.update(draft)
+
+        #expect(await editor.save())
+
+        let rule = store.addedRules.last
+        #expect(rule?.matches(FileCandidate(relativePath: "invoice-2025.pdf"), now: .now) == true)
+        #expect(rule?.matches(FileCandidate(relativePath: "2025-invoice.pdf"), now: .now) == false)
     }
 }

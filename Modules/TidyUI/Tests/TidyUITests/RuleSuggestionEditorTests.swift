@@ -215,6 +215,8 @@ private final class SuggestionStoreSpy: SettingsStoring, @unchecked Sendable {
         lock.withLock { addedRules.append(rule) }
     }
 
+    func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
+
     func setOptions(_ options: TidyOptions) async throws {}
     func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
     func setCategory(_ setting: CategorySetting) async throws {}

@@ -8,10 +8,13 @@ public struct RuleConditionDraft: Identifiable, Hashable, Sendable {
     public enum Kind: String, CaseIterable, Sendable, Identifiable {
         case fileKind
         case nameContains
+        case nameBeginsWith
+        case nameEndsWith
         case fileExtension
         case olderThan
         case newerThan
         case largerThan
+        case smallerThan
         case hasTag
 
         public var id: String { rawValue }
@@ -20,24 +23,50 @@ public struct RuleConditionDraft: Identifiable, Hashable, Sendable {
             switch self {
             case .fileKind: localised("is a")
             case .nameContains: localised("whose name contains")
+            case .nameBeginsWith: localised("whose name begins with")
+            case .nameEndsWith: localised("whose name ends with")
             case .fileExtension: localised("with extension")
             case .olderThan: localised("older than")
             case .newerThan: localised("newer than")
             case .largerThan: localised("larger than")
+            case .smallerThan: localised("smaller than")
             case .hasTag: localised("tagged")
             }
         }
 
         var usesText: Bool {
-            self == .nameContains || self == .fileExtension || self == .hasTag
+            switch self {
+            case .nameContains, .nameBeginsWith, .nameEndsWith, .fileExtension, .hasTag: true
+            default: false
+            }
         }
 
         var usesNumber: Bool {
-            self == .olderThan || self == .newerThan || self == .largerThan
+            switch self {
+            case .olderThan, .newerThan, .largerThan, .smallerThan: true
+            default: false
+            }
         }
 
         var usesFileKind: Bool {
             self == .fileKind
+        }
+
+        /// Whether the clause reads a date, and so needs the user to say which
+        /// one. Spec 03 §4.7 asks for created, modified and added; the draft
+        /// carried the field from the start and no control ever set it, so every
+        /// rule silently measured "modified".
+        var usesDateField: Bool {
+            self == .olderThan || self == .newerThan
+        }
+
+        /// The unit shown after the number, when there is one.
+        var unitLabel: String? {
+            switch self {
+            case .olderThan, .newerThan: localised("days")
+            case .largerThan, .smallerThan: localised("MB")
+            default: nil
+            }
         }
     }
 
@@ -73,6 +102,12 @@ public struct RuleConditionDraft: Identifiable, Hashable, Sendable {
         case .nameContains:
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? nil : .nameContains(trimmed)
+        case .nameBeginsWith:
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : .nameBeginsWith(trimmed)
+        case .nameEndsWith:
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : .nameEndsWith(trimmed)
         case .fileExtension:
             // ".pdf, .docx" is the natural way to type these, but a candidate's
             // extension never carries the dot — keeping it would build a rule
@@ -94,6 +129,8 @@ public struct RuleConditionDraft: Identifiable, Hashable, Sendable {
             return number > 0 ? .newerThan(days: number, field: dateField) : nil
         case .largerThan:
             return number > 0 ? .largerThan(bytes: Int64(number) * 1_048_576) : nil
+        case .smallerThan:
+            return number > 0 ? .smallerThan(bytes: Int64(number) * 1_048_576) : nil
         case .hasTag:
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? nil : .hasTag(trimmed)
@@ -361,9 +398,12 @@ public final class RuleEditorViewModel: Identifiable {
         .sortableDate(field: .created)
     ]
 
+    /// The date fields a clause can measure, in the order they read.
+    public static let offeredDateFields: [DateField] = [.created, .modified, .added]
+
     /// The date a rule reads, in words. The enum's raw value is an identifier,
     /// not English, and putting it on screen leaks it into every language.
-    static func describe(_ field: DateField) -> String {
+    public static func describe(_ field: DateField) -> String {
         switch field {
         case .created: localised("created")
         case .modified: localised("modified")
@@ -379,6 +419,10 @@ public final class RuleEditorViewModel: Identifiable {
             return draft.fileKind.pluralLabel
         case .nameContains:
             return localised("files whose name contains “\(draft.text)”")
+        case .nameBeginsWith:
+            return localised("files whose name begins with “\(draft.text)”")
+        case .nameEndsWith:
+            return localised("files whose name ends with “\(draft.text)”")
         case .fileExtension:
             return localised("files with extension \(draft.text)")
         case .olderThan:
@@ -389,6 +433,8 @@ public final class RuleEditorViewModel: Identifiable {
             return localised("files \(describe(draft.dateField)) in the last \(draft.number) days")
         case .largerThan:
             return localised("files larger than \(draft.number) MB")
+        case .smallerThan:
+            return localised("files smaller than \(draft.number) MB")
         case .hasTag:
             return localised("files tagged “\(draft.text)”")
         }

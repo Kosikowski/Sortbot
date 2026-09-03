@@ -172,11 +172,23 @@ private struct ConditionRow: View {
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 60)
                     .accessibilityLabel(Text(module: "Amount"))
-                if condition.kind == .largerThan {
-                    Text(module: "MB").foregroundStyle(.secondary)
-                } else {
-                    Text(module: "days").foregroundStyle(.secondary)
+                if let unit = condition.kind.unitLabel {
+                    Text(unit).foregroundStyle(.secondary)
                 }
+            }
+
+            // Spec 03 §4.7 asks for created, modified and added. The draft has
+            // carried the field since it was written and nothing ever set it, so
+            // every date rule silently measured "modified".
+            if condition.kind.usesDateField {
+                Picker("", selection: binding(\.dateField)) {
+                    ForEach(RuleEditorViewModel.offeredDateFields, id: \.self) { field in
+                        Text(RuleEditorViewModel.describe(field)).tag(field)
+                    }
+                }
+                .labelsHidden()
+                .accessibilityLabel(Text(module: "Which date"))
+                .fixedSize()
             }
 
             Spacer()

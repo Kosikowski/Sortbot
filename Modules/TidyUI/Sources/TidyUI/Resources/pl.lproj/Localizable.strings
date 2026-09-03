@@ -244,3 +244,11 @@
 "That category could not be changed: %@" = "Nie udało się zmienić tej kategorii: %@";
 "%@ changes %@ for itself." = "%@ zmienia dla siebie %@.";
 "%@ adds %@ of its own and changes %@." = "%@ dodaje własne %@ i zmienia %@.";
+"whose name begins with" = "których nazwa zaczyna się od";
+"whose name ends with" = "których nazwa kończy się na";
+"smaller than" = "mniejsze niż";
+"Which date" = "Która data";
+"Drag to reorder. The first rule that claims a file wins." = "Przeciągnij, aby zmienić kolejność. Wygrywa pierwsza reguła, która obejmie plik.";
+"files whose name begins with “%@”" = "pliki, których nazwa zaczyna się od „%@”";
+"files whose name ends with “%@”" = "pliki, których nazwa kończy się na „%@”";
+"files smaller than %lld MB" = "pliki mniejsze niż %lld MB";

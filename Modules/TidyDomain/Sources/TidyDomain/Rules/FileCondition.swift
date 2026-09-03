@@ -9,6 +9,11 @@ public indirect enum FileCondition: Hashable, Sendable, Codable {
     case conformsToType(String)
     case pathExtensionIn(Set<String>)
     case nameContains(String)
+    /// Written out rather than compiled into a glob: a name the user types is
+    /// text, and "report*" as a prefix means a name starting with those seven
+    /// characters — not a name starting with "report" and then anything.
+    case nameBeginsWith(String)
+    case nameEndsWith(String)
     case nameMatchesGlob(String)
     case olderThan(days: Int, field: DateField)
     case newerThan(days: Int, field: DateField)
@@ -32,6 +37,22 @@ public indirect enum FileCondition: Hashable, Sendable, Codable {
         case let .nameContains(fragment):
             !fragment.isEmpty
                 && candidate.name.range(of: fragment, options: .caseInsensitive) != nil
+
+        // Case-insensitive like every other name test here, and like the volume
+        // these names live on.
+        case let .nameBeginsWith(prefix):
+            !prefix.isEmpty
+                && candidate.name.range(
+                    of: prefix,
+                    options: [.caseInsensitive, .anchored]
+                ) != nil
+
+        case let .nameEndsWith(suffix):
+            !suffix.isEmpty
+                && candidate.name.range(
+                    of: suffix,
+                    options: [.caseInsensitive, .anchored, .backwards]
+                ) != nil
 
         case let .nameMatchesGlob(pattern):
             GlobPattern.matches(pattern: pattern, name: candidate.name)

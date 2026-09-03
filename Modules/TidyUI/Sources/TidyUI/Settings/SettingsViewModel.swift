@@ -146,6 +146,14 @@ public final class SettingsViewModel {
         }
     }
 
+    /// Reorders the user's own rules, which is what decides priority between
+    /// two that could both claim a file.
+    public func moveCustomRules(fromOffsets source: IndexSet, toOffset destination: Int) async {
+        snapshot.customRules.move(fromOffsets: source, toOffset: destination)
+        let order = snapshot.customRules.map(\.id)
+        await perform { try await self.store.setCustomRuleOrder(order) }
+    }
+
     public func deleteCustomRule(id: RuleID) async {
         snapshot.customRules.removeAll { $0.id == id }
         await perform { try await self.store.deleteCustomRule(id: id) }

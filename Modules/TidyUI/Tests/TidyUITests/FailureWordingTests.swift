@@ -22,6 +22,7 @@ private final class RefusingStore: SettingsStoring, @unchecked Sendable {
     func setCategory(_ setting: CategorySetting) async throws { throw error }
     func setCategoryOrder(_ ids: [RuleID]) async throws { throw error }
     func addCustomRule(_ rule: TidyRule) async throws { throw error }
+    func setCustomRuleOrder(_ ids: [RuleID]) async throws { throw error }
     func deleteCustomRule(id: RuleID) async throws { throw error }
     func forgetFolder(id: FolderID) async throws { throw error }
     func folderRules(for id: FolderID) async -> [TidyRule] { [] }
@@ -373,6 +374,7 @@ private final class PermissiveStore: SettingsStoring, @unchecked Sendable {
     func setCategory(_ setting: CategorySetting) async throws {}
     func setCategoryOrder(_ ids: [RuleID]) async throws {}
     func addCustomRule(_ rule: TidyRule) async throws {}
+    func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
     func deleteCustomRule(id: RuleID) async throws {}
     func forgetFolder(id: FolderID) async throws {}
     func folderRules(for id: FolderID) async -> [TidyRule] { [] }

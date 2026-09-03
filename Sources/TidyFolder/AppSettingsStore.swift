@@ -126,6 +126,28 @@ struct AppSettingsStore: SettingsStoring {
         }
     }
 
+    /// Reorders the user's rules. Written as an explicit order rather than a
+    /// move, so a list the window has since reloaded cannot apply an offset to
+    /// the wrong rule.
+    func setCustomRuleOrder(_ ids: [RuleID]) async throws {
+        try await changingWhatWatchingReads {
+            try await state.update { state in
+                let position = Dictionary(
+                    uniqueKeysWithValues: ids.enumerated().map { ($1, $0) }
+                )
+                // Anything the window did not know about keeps its place at the
+                // end rather than vanishing: the order arrives from a snapshot,
+                // and a rule added since is not in it.
+                state.customRules = state.customRules.enumerated().sorted { left, right in
+                    let leftPosition = position[left.element.id] ?? (ids.count + left.offset)
+                    let rightPosition = position[right.element.id] ?? (ids.count + right.offset)
+                    return leftPosition < rightPosition
+                }
+                .map(\.element)
+            }
+        }
+    }
+
     func deleteCustomRule(id: RuleID) async throws {
         try await changingWhatWatchingReads {
             try await state.update { $0.customRules.removeAll { $0.id == id } }

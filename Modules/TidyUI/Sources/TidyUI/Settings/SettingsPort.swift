@@ -129,6 +129,10 @@ public protocol SettingsStoring: Sendable {
     func setCategory(_ setting: CategorySetting) async throws
     func setCategoryOrder(_ ids: [RuleID]) async throws
     func addCustomRule(_ rule: TidyRule) async throws
+    /// Reorders the user's own rules. Order is priority: the first rule to claim
+    /// a file wins, so this is how a user says which of two overlapping rules
+    /// they meant.
+    func setCustomRuleOrder(_ ids: [RuleID]) async throws
     func deleteCustomRule(id: RuleID) async throws
     /// Switches one of the user's own rules on or off. The example rules ship
     /// off, so this is how they are taken up.

@@ -71,6 +71,8 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
         lock.withLock { stored.customRules.append(rule) }
     }
 
+    func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
+
     func deleteCustomRule(id: RuleID) async throws {
         if failsWrites { throw Failure.scripted }
         lock.withLock { stored.customRules.removeAll { $0.id == id } }

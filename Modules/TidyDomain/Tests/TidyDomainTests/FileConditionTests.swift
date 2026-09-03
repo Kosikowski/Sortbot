@@ -142,3 +142,58 @@ struct FileConditionTests {
         #expect(decoded == condition)
     }
 }
+
+@Suite("Matching the start and the end of a name")
+struct NameEdgeConditionTests {
+    private func file(_ name: String) -> FileCandidate {
+        FileCandidate(relativePath: name)
+    }
+
+    @Test("A prefix matches the start and nowhere else")
+    func beginsWithMatchesOnlyTheStart() {
+        let condition = FileCondition.nameBeginsWith("invoice")
+
+        #expect(condition.evaluate(file("invoice-2025.pdf"), now: .now))
+        #expect(!condition.evaluate(file("2025-invoice.pdf"), now: .now))
+        #expect(!condition.evaluate(file("inv.pdf"), now: .now))
+    }
+
+    @Test("A suffix matches the end and nowhere else")
+    func endsWithMatchesOnlyTheEnd() {
+        let condition = FileCondition.nameEndsWith("-final.pdf")
+
+        #expect(condition.evaluate(file("contract-final.pdf"), now: .now))
+        #expect(!condition.evaluate(file("contract-final.pdf.bak"), now: .now))
+    }
+
+    @Test("Both are case-insensitive, like the volume the names live on")
+    func caseIsIgnored() {
+        #expect(FileCondition.nameBeginsWith("INVOICE").evaluate(file("invoice.pdf"), now: .now))
+        #expect(FileCondition.nameEndsWith(".PDF").evaluate(file("invoice.pdf"), now: .now))
+    }
+
+    @Test("An empty fragment matches nothing, rather than everything")
+    func anEmptyFragmentMatchesNothing() {
+        // The same rule the other name conditions follow: a clause with nothing
+        // in it would otherwise claim every file in the folder.
+        #expect(!FileCondition.nameBeginsWith("").evaluate(file("anything.pdf"), now: .now))
+        #expect(!FileCondition.nameEndsWith("").evaluate(file("anything.pdf"), now: .now))
+    }
+
+    @Test("The text is taken literally, not read as a pattern")
+    func theTextIsNotAGlob() {
+        // Compiled into a glob these would match far more than the user meant.
+        #expect(FileCondition.nameBeginsWith("report*").evaluate(file("report*2025.pdf"), now: .now))
+        #expect(!FileCondition.nameBeginsWith("report*").evaluate(file("report2025.pdf"), now: .now))
+    }
+
+    @Test("Both survive a round trip through storage")
+    func bothAreCodable() throws {
+        let conditions: [FileCondition] = [.nameBeginsWith("invoice"), .nameEndsWith(".pdf")]
+
+        let data = try JSONEncoder().encode(conditions)
+        let decoded = try JSONDecoder().decode([FileCondition].self, from: data)
+
+        #expect(decoded == conditions)
+    }
+}

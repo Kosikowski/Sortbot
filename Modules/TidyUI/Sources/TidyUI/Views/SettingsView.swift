@@ -216,6 +216,8 @@ private struct RulesSettingsTab: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else {
+                    // Reorderable, because order is priority: spec 03 §4.7 asks
+                    // for it, and only the built-in categories above had it.
                     ForEach(viewModel.snapshot.customRules) { rule in
                         HStack {
                             // The example rules ship off, so a rule needs a way
@@ -244,6 +246,18 @@ private struct RulesSettingsTab: View {
                             .buttonStyle(.borderless)
                         }
                     }
+                    .onMove { source, destination in
+                        Task {
+                            await viewModel.moveCustomRules(
+                                fromOffsets: source,
+                                toOffset: destination
+                            )
+                        }
+                    }
+
+                    Text(module: "Drag to reorder. The first rule that claims a file wins.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
 
                 Button {
