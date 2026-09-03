@@ -39,17 +39,29 @@ struct AppSettingsStore: SettingsStoring {
         self.onWatchedConfigurationChanged = onWatchedConfigurationChanged
     }
 
-    /// Makes a change and then tells the watch service to re-read.
+    /// Makes a change, and then tells the watch service to re-read without
+    /// waiting for it to finish.
     ///
     /// Every mutator below whose result a watched folder is counted by goes
     /// through here. Written as one funnel rather than a call at the end of each
     /// method because the bug this fixes was precisely an omission: watching ran
     /// on launch-time settings, and nothing in a new mutator would have said so.
+    ///
+    /// The re-read is *not* awaited, and that is the point. It re-scans and
+    /// re-plans every watched folder, which on a large one is seconds — and
+    /// `SettingsViewModel` queues each write behind the last, so awaiting it put
+    /// an unbounded wait between two ticks of a checkbox. Worse, the wait
+    /// outlived the app: quit is held for tidies, not for settings, so a write
+    /// still queued behind a re-scan was lost after the switch had already shown
+    /// it applied. Returning once the change is *on disk* closes that window;
+    /// the counts are allowed to arrive late, and `refresh` already discards an
+    /// answer that lands out of order.
     private func changingWhatWatchingReads(
         _ mutate: () async throws -> Void
     ) async throws {
         try await mutate()
-        await onWatchedConfigurationChanged()
+        let notify = onWatchedConfigurationChanged
+        Task { await notify() }
     }
 
     func snapshot() async -> SettingsSnapshot {
