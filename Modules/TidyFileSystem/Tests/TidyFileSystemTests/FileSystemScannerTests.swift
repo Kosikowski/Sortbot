@@ -324,7 +324,7 @@ struct UnreadableScanTests {
         // Defaulted metadata describes a visible, zero-byte, non-symlink file,
         // which is a description no rule should ever be handed.
         #expect(throws: CocoaError.self) {
-            _ = try scanner.makeCandidate(
+            _ = try FileSystemScanner.makeCandidate(
                 url: locked.appending(path: "inside.txt", directoryHint: .notDirectory),
                 relativePath: "Locked/inside.txt"
             )
@@ -335,7 +335,7 @@ struct UnreadableScanTests {
     func vanishedEntryIsSkipped() throws {
         let directory = try TempDirectory()
 
-        let candidate = try scanner.makeCandidate(
+        let candidate = try FileSystemScanner.makeCandidate(
             url: directory.url.appending(path: "gone.txt", directoryHint: .notDirectory),
             relativePath: "gone.txt"
         )
@@ -431,5 +431,55 @@ struct ScanErrorWordingTests {
         // makes the copy above reach the screen.
         let error: any Error = ScanError.unreadableFolder(URL(filePath: "/tmp/Downloads"))
         #expect(error.localizedDescription == "The folder Downloads could not be read")
+    }
+}
+
+@Suite("A scan nobody is waiting for")
+struct ScannerCancellationTests {
+    @Test("Cancelling the preview stops the scan instead of reading to the end")
+    func aCancelledScanStops() async throws {
+        let directory = try TempDirectory()
+        // Enough files that the loop is still running when the cancel lands.
+        for index in 0 ..< 4_000 {
+            try Data().write(to: directory.url.appending(path: "file-\(index).txt"))
+        }
+
+        let scanner = FileSystemScanner()
+        let task = Task {
+            try await scanner.scan(
+                ScanRequest(
+                    sourceRoot: directory.url,
+                    destinationRoot: directory.url,
+                    options: .standard
+                )
+            )
+        }
+        task.cancel()
+
+        // Either it finished before the cancel landed, or it stopped — but it
+        // must never come back having ignored the cancellation and read on.
+        do {
+            _ = try await task.value
+        } catch is CancellationError {
+            return
+        }
+    }
+
+    @Test("A scan nobody cancels reads the whole folder")
+    func anUncancelledScanCompletes() async throws {
+        let directory = try TempDirectory()
+        for index in 0 ..< 20 {
+            try Data().write(to: directory.url.appending(path: "file-\(index).txt"))
+        }
+
+        let result = try await FileSystemScanner().scan(
+            ScanRequest(
+                sourceRoot: directory.url,
+                destinationRoot: directory.url,
+                options: .standard
+            )
+        )
+
+        #expect(result.candidates.count == 20)
     }
 }

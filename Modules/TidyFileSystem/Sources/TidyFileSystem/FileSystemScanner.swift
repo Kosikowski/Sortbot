@@ -26,28 +26,39 @@ public struct FileSystemScanner: FolderScanning {
 
     public init() {}
 
+    /// Reads the folder, off the cooperative pool and stoppable.
+    ///
+    /// Every line below this is synchronous `FileManager` work with no
+    /// suspension in it, so running it inline would hold one of the pool's
+    /// threads for the length of the folder. Cancellation is checked between
+    /// entries: a preview nobody is waiting for should stop reading a hundred
+    /// thousand files, and the enclosing task is the only thing that knows.
     public func scan(_ request: ScanRequest) async throws -> ScanResult {
-        let fileManager = FileManager()
-        let unreadable = UnreadableEntryLog()
+        try await BlockingWork.runCancellable { isCancelled in
+            let fileManager = FileManager()
+            let unreadable = UnreadableEntryLog()
 
-        let candidates = try enumerateCandidates(
-            root: request.sourceRoot,
-            recursive: request.options.includesSubfolders,
-            fileManager: fileManager,
-            unreadable: unreadable
-        )
-        let inventory = buildInventory(
-            destinationRoot: request.destinationRoot,
-            directories: request.destinationDirectories,
-            fileManager: fileManager,
-            unreadable: unreadable
-        )
+            let candidates = try Self.enumerateCandidates(
+                root: request.sourceRoot,
+                recursive: request.options.includesSubfolders,
+                fileManager: fileManager,
+                unreadable: unreadable,
+                isCancelled: isCancelled
+            )
+            let inventory = Self.buildInventory(
+                destinationRoot: request.destinationRoot,
+                directories: request.destinationDirectories,
+                fileManager: fileManager,
+                unreadable: unreadable
+            )
 
-        // Everything the scan could not read is reported together, and reported
-        // as a failure: a plan built from a folder we could only partly see
-        // would present itself as the whole account of that folder.
-        guard unreadable.isEmpty else { throw ScanError.unreadableEntries(unreadable.entries) }
-        return ScanResult(candidates: candidates, inventory: inventory)
+            // Everything the scan could not read is reported together, and
+            // reported as a failure: a plan built from a folder we could only
+            // partly see would present itself as the whole account of that
+            // folder.
+            guard unreadable.isEmpty else { throw ScanError.unreadableEntries(unreadable.entries) }
+            return ScanResult(candidates: candidates, inventory: inventory)
+        }
     }
 
     public func inventory(at root: URL, directories: [String]) async -> DestinationInventory {
@@ -56,19 +67,23 @@ public struct FileSystemScanner: FolderScanning {
         // directory it fails to read is left out, and the clash it would have
         // predicted then surfaces at the move itself, which refuses to write
         // over a file it was not told about.
-        buildInventory(
-            destinationRoot: root,
-            directories: directories,
-            fileManager: FileManager(),
-            unreadable: nil
-        )
+        let inventory = try? await BlockingWork.run {
+            Self.buildInventory(
+                destinationRoot: root,
+                directories: directories,
+                fileManager: FileManager(),
+                unreadable: nil
+            )
+        }
+        return inventory ?? .empty
     }
 
-    private func enumerateCandidates(
+    private static func enumerateCandidates(
         root: URL,
         recursive: Bool,
         fileManager: FileManager,
-        unreadable: UnreadableEntryLog
+        unreadable: UnreadableEntryLog,
+        isCancelled: @Sendable () -> Bool
     ) throws -> [FileCandidate] {
         // `enumerator(at:)` happily returns an empty enumerator for a folder that
         // does not exist, which would report "nothing to tidy" for a deleted
@@ -113,6 +128,10 @@ public struct FileSystemScanner: FolderScanning {
         var candidates: [FileCandidate] = []
 
         for case let url as URL in enumerator {
+            // Between entries, because a synchronous enumeration cannot be
+            // interrupted inside one. A folder nobody is waiting for any more
+            // should stop being read, not read to the end and thrown away.
+            if isCancelled() { throw CancellationError() }
             guard let relativePath = Self.relativePath(of: url, under: rootPaths) else {
                 // An entry the enumerator produced from this root always sits
                 // inside it. If one ever does not, saying so beats dropping a
@@ -142,7 +161,7 @@ public struct FileSystemScanner: FolderScanning {
     /// defaulted metadata describes a visible, zero-byte, non-symlink file that
     /// nothing on disk matches, and a rule matching that description would move
     /// something it was never meant to touch.
-    func makeCandidate(url: URL, relativePath: String) throws -> FileCandidate? {
+    static func makeCandidate(url: URL, relativePath: String) throws -> FileCandidate? {
         let values: URLResourceValues
         do {
             values = try url.resourceValues(forKeys: Set(Self.resourceKeys))
@@ -197,7 +216,7 @@ public struct FileSystemScanner: FolderScanning {
     /// itself, its immediate subdirectories, and every directory the rules
     /// target — the last of these matters because a category can be pointed at a
     /// nested path such as "Media/Images".
-    private func buildInventory(
+    private static func buildInventory(
         destinationRoot: URL,
         directories: [String],
         fileManager: FileManager,

@@ -11,7 +11,17 @@ internal import TidyDomain
 public struct FileSystemMover: FileMoving {
     public init() {}
 
+    /// Performs the plan, off the cooperative pool.
+    ///
+    /// Deliberately not cancellable, unlike the scan. A tidy stopped between two
+    /// moves leaves a folder half rearranged, and by the time this runs the
+    /// caller has already written down that it was going to happen — so the
+    /// honest thing is to finish and report, which is what the receipt is for.
     public func perform(_ request: MoveRequest) async throws -> MoveOutcome {
+        try await BlockingWork.run { try Self.performSynchronously(request) }
+    }
+
+    private static func performSynchronously(_ request: MoveRequest) throws -> MoveOutcome {
         let fileManager = FileManager()
         var completed: [CompletedMove] = []
         var failures: [MoveFailure] = []
@@ -57,6 +67,15 @@ public struct FileSystemMover: FileMoving {
     }
 
     public func removeEmptyDirectories(_ relativePaths: [String], under root: URL) async {
+        // Off the pool for the same reason as the moves: `rmdir` is a blocking
+        // syscall, and a tidy can empty a great many folders.
+        try? await BlockingWork.run { Self.removeEmptyDirectoriesSynchronously(relativePaths, under: root) }
+    }
+
+    private static func removeEmptyDirectoriesSynchronously(
+        _ relativePaths: [String],
+        under root: URL
+    ) {
         for relativePath in relativePaths where !relativePath.isEmpty {
             let url = root.appending(path: relativePath, directoryHint: .isDirectory)
             // `rmdir` is the whole guarantee: it removes a directory only while
@@ -76,7 +95,7 @@ public struct FileSystemMover: FileMoving {
 
     // MARK: Moving
 
-    private func move(
+    private static func move(
         from source: URL,
         to destination: URL,
         resolution: ConflictResolution,
@@ -151,7 +170,7 @@ public struct FileSystemMover: FileMoving {
     /// Puts a completed move back where it came from and restores the file it
     /// replaced, so a failure discovered after the bytes landed still leaves the
     /// folder exactly as it was found.
-    private func rollBack(
+    private static func rollBack(
         from destination: URL,
         to source: URL,
         restoring displaced: URL,
@@ -167,7 +186,7 @@ public struct FileSystemMover: FileMoving {
 
     /// Cross-volume: `moveItem` is not atomic across volumes, so copy, verify the
     /// bytes landed, and only then remove the original.
-    func copyVerifyDelete(
+    static func copyVerifyDelete(
         from source: URL,
         to destination: URL,
         fileManager: FileManager
@@ -197,12 +216,12 @@ public struct FileSystemMover: FileMoving {
         try fileManager.removeItem(at: source)
     }
 
-    private func removeIfPresent(_ url: URL, fileManager: FileManager) throws {
+    private static func removeIfPresent(_ url: URL, fileManager: FileManager) throws {
         guard fileManager.fileExists(atPath: url.path) else { return }
         try fileManager.removeItem(at: url)
     }
 
-    private func fileSize(of url: URL) throws -> Int64 {
+    private static func fileSize(of url: URL) throws -> Int64 {
         let values = try url.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey])
         // Directories and packages have no meaningful size; verification for
         // those is the copy succeeding without error.
@@ -210,7 +229,7 @@ public struct FileSystemMover: FileMoving {
         return Int64(values.fileSize ?? 0)
     }
 
-    private func isSameVolume(_ source: URL, _ destination: URL) throws -> Bool {
+    private static func isSameVolume(_ source: URL, _ destination: URL) throws -> Bool {
         let sourceVolume = try source.resourceValues(forKeys: [.volumeIdentifierKey])
             .volumeIdentifier
         let destinationVolume = try destination.deletingLastPathComponent()
@@ -229,7 +248,7 @@ public struct FileSystemMover: FileMoving {
     /// Each level is checked separately: reporting a pre-existing folder as
     /// "created" would let undo delete a folder the user already had, as long as
     /// it happened to be empty.
-    private func createIntermediateDirectories(
+    private static func createIntermediateDirectories(
         _ relativeDirectory: String,
         under root: URL,
         fileManager: FileManager

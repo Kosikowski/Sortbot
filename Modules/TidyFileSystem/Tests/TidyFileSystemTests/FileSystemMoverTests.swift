@@ -359,7 +359,7 @@ struct CrossVolumeCopyTests {
         let directory = try TempDirectory()
         try directory.makeFile("photo.png", contents: "image-bytes")
 
-        try mover.copyVerifyDelete(
+        try FileSystemMover.copyVerifyDelete(
             from: directory.url.appending(path: "photo.png", directoryHint: .notDirectory),
             to: directory.url.appending(path: "copied.png", directoryHint: .notDirectory),
             fileManager: FileManager()
@@ -389,7 +389,7 @@ struct CrossVolumeCopyTests {
         }
 
         #expect(throws: (any Error).self) {
-            try mover.copyVerifyDelete(
+            try FileSystemMover.copyVerifyDelete(
                 from: directory.url.appending(path: "Bundle", directoryHint: .isDirectory),
                 to: directory.url.appending(path: "Copied", directoryHint: .isDirectory),
                 fileManager: FileManager()

@@ -284,30 +284,50 @@ public actor TidyCoordinator {
             // Classify first, then inventory exactly where the files are headed:
             // a dated rule's folder is only knowable once the files are known.
             let moment = now()
-            let directories = planner.destinationDirectories(
-                candidates: result.candidates,
-                rules: rules,
-                exclusions: exclusions,
-                options: options,
-                acceptedSuggestions: acceptedSuggestions,
-                now: moment
-            )
+            let planner = self.planner
+            let directories = await Self.offActor {
+                planner.destinationDirectories(
+                    candidates: result.candidates,
+                    rules: rules,
+                    exclusions: exclusions,
+                    options: options,
+                    acceptedSuggestions: acceptedSuggestions,
+                    now: moment
+                )
+            }
             let inventory = await scanner.inventory(
                 at: roots.destination,
                 directories: directories
             )
 
-            return planner.makePlan(
-                candidates: result.candidates,
-                rules: rules,
-                exclusions: exclusions,
-                options: options,
-                inventory: inventory,
-                acceptedSuggestions: acceptedSuggestions,
-                destinationIsSourceFolder: destination.id == folder.id,
-                now: moment
-            )
+            return await Self.offActor {
+                planner.makePlan(
+                    candidates: result.candidates,
+                    rules: rules,
+                    exclusions: exclusions,
+                    options: options,
+                    inventory: inventory,
+                    acceptedSuggestions: acceptedSuggestions,
+                    destinationIsSourceFolder: destination.id == folder.id,
+                    now: moment
+                )
+            }
         }
+    }
+
+    /// Runs a pure computation somewhere other than this actor.
+    ///
+    /// `nonisolated` and `async`, which is what moves it: the body of such a
+    /// function runs on the generic executor rather than the caller's actor.
+    /// Planning is O(candidates × rules), it runs twice for every preview, and
+    /// left inline it ran *on the coordinator* — holding up every other folder's
+    /// preview, undo and watch refresh for its duration. This actor exists to
+    /// serialise one folder's operations, not to be the queue for everyone's
+    /// arithmetic.
+    private nonisolated static func offActor<T: Sendable>(
+        _ work: @Sendable () -> T
+    ) async -> T {
+        work()
     }
 
     /// Resolves both roots through their live grants.
