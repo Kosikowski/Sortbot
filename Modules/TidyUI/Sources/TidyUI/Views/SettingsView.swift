@@ -461,6 +461,33 @@ private struct FolderProfileView: View {
             Divider()
 
             Form {
+                // Above the switches that raise it, because it is about both of
+                // them and about nothing else on this sheet.
+                if let offer = viewModel.launchAtLoginOffer {
+                    Section {
+                        Label {
+                            Text(offer)
+                                .font(.callout)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: "power")
+                        }
+
+                        HStack {
+                            Spacer()
+                            Button(module: "Not Now") {
+                                viewModel.declineLaunchAtLoginOffer()
+                            }
+                            .buttonStyle(.glass)
+
+                            Button(module: "Open at Login") {
+                                Task { await viewModel.acceptLaunchAtLoginOffer() }
+                            }
+                            .buttonStyle(.glassProminent)
+                        }
+                    }
+                }
+
                 Section(module: "Watching") {
                     Toggle(
                         module: "Keep an eye on this folder",

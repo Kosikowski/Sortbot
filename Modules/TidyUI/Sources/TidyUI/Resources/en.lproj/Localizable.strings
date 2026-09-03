@@ -154,12 +154,14 @@
 "No Thanks" = "No Thanks";
 "No tidies yet" = "No tidies yet";
 "not downloaded" = "not downloaded";
+"Not Now" = "Not Now";
 "Nothing could be restored — the files are no longer where they were left." = "Nothing could be restored — the files are no longer where they were left.";
 "Nothing selected to move." = "Nothing selected to move.";
 "Nothing waiting" = "Nothing waiting";
 "Nothing yet. Right-click a file in the preview and choose “Never Move This”, or drop one here." = "Nothing yet. Right-click a file in the preview and choose “Never Move This”, or drop one here.";
 "older than" = "older than";
 "on the ignore list" = "on the ignore list";
+"Open at Login" = "Open at Login";
 "Open this folder again to restore access" = "Open this folder again to restore access";
 "Optional — defaults to the folder name" = "Optional — defaults to the folder name";
 "Order decides which category claims a file first. Built-in categories can be renamed and switched off, but not edited." = "Order decides which category claims a file first. Built-in categories can be renamed and switched off, but not edited.";
@@ -238,6 +240,7 @@
 "TidyFolder couldn’t read %@. Anything inside is left out of this plan." = "TidyFolder couldn’t read %@. Anything inside is left out of this plan.";
 "TidyFolder doesn't have access to that folder. Open it once to grant access." = "TidyFolder doesn't have access to that folder. Open it once to grant access.";
 "TidyFolder has lost access to that folder. Open it again to restore access." = "TidyFolder has lost access to that folder. Open it again to restore access.";
+"TidyFolder has to be running to watch a folder or remind you about one. Open it at login?" = "TidyFolder has to be running to watch a folder or remind you about one. Open it at login?";
 "TidyFolder will tell you when files are ready, and never move anything on its own." = "TidyFolder will tell you when files are ready, and never move anything on its own.";
 "Tidying" = "Tidying";
 "Tidying %@…" = "Tidying %@…";

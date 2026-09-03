@@ -19,6 +19,18 @@ public final class FolderProfileViewModel: Identifiable {
     public private(set) var reminderHint: String?
     public private(set) var message: String?
 
+    /// Set when the user has just asked for something the app has to be running
+    /// to do, and it is not set to run.
+    ///
+    /// An offer, never an action: spec 03 §4.8 makes launch-at-login
+    /// user-initiated, so this puts the sentence and the button in front of the
+    /// person at the one moment it means anything to them — and takes no for an
+    /// answer.
+    public private(set) var launchAtLoginOffer: String?
+    /// Whether the offer has already been made in this editor, so switching
+    /// watching off and on again does not ask twice.
+    @ObservationIgnored private var hasOfferedLaunchAtLogin = false
+
     private let store: any SettingsStoring
     private let suggester: (any RuleSuggesting)?
     private let onChange: @MainActor () async -> Void
@@ -247,6 +259,9 @@ public final class FolderProfileViewModel: Identifiable {
         do {
             try await store.setSchedule(updated, for: id)
             message = nil
+            if updated.isEnabled, !previous.isEnabled {
+                await offerLaunchAtLoginIfNeeded()
+            }
         } catch {
             schedule = previous
             message = localised(
@@ -255,6 +270,48 @@ public final class FolderProfileViewModel: Identifiable {
         }
         reminderHint = await store.reminderHint()
         await onChange()
+    }
+
+    // MARK: Being here to do it
+
+    /// Offers to open TidyFolder at login, if it is not already set to.
+    ///
+    /// Raised at the moment it starts to mattter and nowhere else: watching a
+    /// folder and sending a reminder are both things a quit app cannot do, and
+    /// until one of them is switched on there is nothing to explain. Asked of
+    /// the system rather than remembered, because the user can revoke the login
+    /// item in System Settings without telling the app.
+    private func offerLaunchAtLoginIfNeeded() async {
+        guard !hasOfferedLaunchAtLogin else { return }
+        // The whole snapshot for one field, deliberately: `loginItem` on it is
+        // the system's live answer, and a second, narrower way to ask would be
+        // a second answer waiting to disagree with the first.
+        guard !(await store.snapshot().loginItem.isOn) else { return }
+
+        hasOfferedLaunchAtLogin = true
+        launchAtLoginOffer = localised(
+            "TidyFolder has to be running to watch a folder or remind you about one. Open it at login?"
+        )
+    }
+
+    /// Takes the offer up. Reports what the system actually did, which is not
+    /// always what was asked — macOS may want the item approved first.
+    public func acceptLaunchAtLoginOffer() async {
+        launchAtLoginOffer = nil
+        do {
+            let achieved = try await store.setLaunchAtLogin(true)
+            message = achieved.isOn
+                ? nil
+                : (achieved.remediation ?? localised("macOS did not apply that change."))
+        } catch {
+            message = localised(
+                "Could not change the login item: \(FailureMessage.text(for: error))"
+            )
+        }
+    }
+
+    public func declineLaunchAtLoginOffer() {
+        launchAtLoginOffer = nil
     }
 
     public func makeRuleEditor() -> RuleEditorViewModel {
@@ -311,6 +368,9 @@ public final class FolderProfileViewModel: Identifiable {
         do {
             try await store.setWatchPolicy(policy, for: id)
             message = nil
+            if policy.isEnabled, !previous.isEnabled {
+                await offerLaunchAtLoginIfNeeded()
+            }
         } catch {
             watchPolicy = previous
             message = localised(

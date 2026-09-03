@@ -154,12 +154,14 @@
 "No Thanks" = "Nie, dziękuję";
 "No tidies yet" = "Brak porządkowań";
 "not downloaded" = "niepobrany";
+"Not Now" = "Nie teraz";
 "Nothing could be restored — the files are no longer where they were left." = "Nie udało się nic przywrócić — plików nie ma już tam, gdzie je zostawiono.";
 "Nothing selected to move." = "Nie wybrano nic do przeniesienia.";
 "Nothing waiting" = "Nic nie czeka";
 "Nothing yet. Right-click a file in the preview and choose “Never Move This”, or drop one here." = "Na razie nic. Kliknij plik w podglądzie prawym przyciskiem i wybierz „Nigdy nie przenoś tego” albo upuść go tutaj.";
 "older than" = "starsze niż";
 "on the ignore list" = "na liście ignorowanych";
+"Open at Login" = "Otwieraj przy logowaniu";
 "Open this folder again to restore access" = "Otwórz ten folder ponownie, aby przywrócić dostęp";
 "Optional — defaults to the folder name" = "Opcjonalnie — domyślnie nazwa folderu";
 "Order decides which category claims a file first. Built-in categories can be renamed and switched off, but not edited." = "Kolejność decyduje, która kategoria pierwsza przejmie plik. Kategorie wbudowane można zmienić nazwą i wyłączyć, ale nie edytować.";
@@ -238,6 +240,7 @@
 "TidyFolder couldn’t read %@. Anything inside is left out of this plan." = "TidyFolder nie odczytał %@. Ich zawartość nie jest ujęta w tym planie.";
 "TidyFolder doesn't have access to that folder. Open it once to grant access." = "TidyFolder nie ma dostępu do tego folderu. Otwórz go raz, aby przyznać dostęp.";
 "TidyFolder has lost access to that folder. Open it again to restore access." = "TidyFolder utracił dostęp do tego folderu. Otwórz go ponownie, aby przywrócić dostęp.";
+"TidyFolder has to be running to watch a folder or remind you about one. Open it at login?" = "TidyFolder musi być uruchomiony, aby obserwować folder lub o nim przypominać. Otwierać go przy logowaniu?";
 "TidyFolder will tell you when files are ready, and never move anything on its own." = "TidyFolder powie Ci, kiedy pliki będą gotowe, i nigdy niczego nie przeniesie sam.";
 "Tidying" = "Porządkowanie";
 "Tidying %@…" = "Porządkowanie %@…";

@@ -11,6 +11,14 @@ private final class ProfileStoreSpy: SettingsStoring, @unchecked Sendable {
     var failsWrites = false
     private(set) var deletedRules: [RuleID] = []
 
+    /// The login item as the system currently has it, so a test can say
+    /// whether the app is already set to open at login.
+    var loginItem: LoginItemState = .off
+    /// What `setLaunchAtLogin` will report having achieved, which is not always
+    /// what was asked: macOS may want the item approved first.
+    var loginItemAfterWrite: LoginItemState?
+    private(set) var launchAtLoginWrites: [Bool] = []
+
     func snapshot() async -> SettingsSnapshot {
         SettingsSnapshot(
             options: .standard,
@@ -18,7 +26,7 @@ private final class ProfileStoreSpy: SettingsStoring, @unchecked Sendable {
             categories: [],
             customRules: [],
             folders: [],
-            loginItem: .off
+            loginItem: lock.withLock { loginItem }
         )
     }
 
@@ -95,7 +103,15 @@ private final class ProfileStoreSpy: SettingsStoring, @unchecked Sendable {
     func updateCustomRule(_ rule: TidyRule) async throws {}
     func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {}
     func forgetFolder(id: FolderID) async throws {}
-    func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState { .off }
+    func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState {
+        if failsWrites { throw Failure.scripted }
+        return lock.withLock {
+            launchAtLoginWrites.append(isEnabled)
+            let achieved = loginItemAfterWrite ?? LoginItemState(isOn: isEnabled)
+            loginItem = achieved
+            return achieved
+        }
+    }
 
 
     func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws {}
@@ -545,5 +561,150 @@ struct FolderProfileArchiveTests {
 
         #expect(!viewModel.hasArchiveSweep)
         #expect(store.rulesByFolder[id]?.isEmpty == true)
+    }
+}
+
+
+/// Spec 03 §4.8: launch-at-login is user-initiated and default off, and
+/// enabling watch mode or a schedule "offers to turn it on with a one-line
+/// explanation". Both are things a quit app cannot do, so the offer is the only
+/// place the app says so.
+@MainActor
+@Suite("Offering to open at login")
+struct LaunchAtLoginOfferTests {
+    private func model(_ store: ProfileStoreSpy) -> FolderProfileViewModel {
+        FolderProfileViewModel(folder: summary(FolderID()), store: store)
+    }
+
+    @Test("Nothing is offered until something needs the app to be running")
+    func noOfferBeforeAnythingIsOn() async {
+        let store = ProfileStoreSpy()
+        let profile = model(store)
+
+        await profile.load()
+
+        #expect(profile.launchAtLoginOffer == nil)
+    }
+
+    @Test("Turning watching on offers it")
+    func watchingOffersIt() async {
+        let store = ProfileStoreSpy()
+        let profile = model(store)
+
+        await profile.setWatching(true)
+
+        #expect(profile.launchAtLoginOffer != nil)
+    }
+
+    @Test("Turning a reminder on offers it")
+    func scheduleOffersIt() async {
+        let store = ProfileStoreSpy()
+        let profile = model(store)
+
+        await profile.setScheduleEnabled(true)
+
+        #expect(profile.launchAtLoginOffer != nil)
+    }
+
+    /// An offer, not an action. Nothing is registered until the person says so.
+    @Test("The offer alone registers nothing")
+    func offeringWritesNothing() async {
+        let store = ProfileStoreSpy()
+        let profile = model(store)
+
+        await profile.setWatching(true)
+
+        #expect(store.launchAtLoginWrites.isEmpty)
+    }
+
+    @Test("Accepting registers it and clears the offer")
+    func acceptingRegistersIt() async {
+        let store = ProfileStoreSpy()
+        let profile = model(store)
+        await profile.setWatching(true)
+
+        await profile.acceptLaunchAtLoginOffer()
+
+        #expect(store.launchAtLoginWrites == [true])
+        #expect(profile.launchAtLoginOffer == nil)
+        #expect(profile.message == nil)
+    }
+
+    @Test("Declining registers nothing and clears the offer")
+    func decliningRegistersNothing() async {
+        let store = ProfileStoreSpy()
+        let profile = model(store)
+        await profile.setWatching(true)
+
+        profile.declineLaunchAtLoginOffer()
+
+        #expect(store.launchAtLoginWrites.isEmpty)
+        #expect(profile.launchAtLoginOffer == nil)
+    }
+
+    /// macOS may register the item and then wait to be approved. Reporting that
+    /// as done would leave the user believing something that is not yet true.
+    @Test("An item macOS wants approved says so rather than reading as done")
+    func approvalNeededIsReported() async {
+        let store = ProfileStoreSpy()
+        store.loginItemAfterWrite = LoginItemState(isOn: false, remediation: "Approve it.")
+        let profile = model(store)
+        await profile.setWatching(true)
+
+        await profile.acceptLaunchAtLoginOffer()
+
+        #expect(profile.message == "Approve it.")
+    }
+
+    @Test("An app already set to open at login is not asked about it")
+    func noOfferWhenAlreadyOn() async {
+        let store = ProfileStoreSpy()
+        store.loginItem = LoginItemState(isOn: true)
+        let profile = model(store)
+
+        await profile.setWatching(true)
+
+        #expect(profile.launchAtLoginOffer == nil)
+    }
+
+    /// Declined once is an answer. Switching watching off and on again while
+    /// the same sheet is open must not read it as an invitation to ask again.
+    @Test("Declining is not re-asked within the same editor")
+    func declineIsNotReAsked() async {
+        let store = ProfileStoreSpy()
+        let profile = model(store)
+        await profile.setWatching(true)
+        profile.declineLaunchAtLoginOffer()
+
+        await profile.setWatching(false)
+        await profile.setWatching(true)
+
+        #expect(profile.launchAtLoginOffer == nil)
+    }
+
+    /// Turning watching *off* is not a reason to ask for anything.
+    @Test("Switching something off never offers")
+    func switchingOffNeverOffers() async {
+        let store = ProfileStoreSpy()
+        let profile = model(store)
+
+        await profile.setWatching(false)
+        await profile.setScheduleEnabled(false)
+
+        #expect(profile.launchAtLoginOffer == nil)
+    }
+
+    /// A change that could not be saved has not turned anything on, so there is
+    /// nothing for the app to need to be running for.
+    @Test("A watch that could not be saved offers nothing")
+    func failedWriteOffersNothing() async {
+        let store = ProfileStoreSpy()
+        store.failsWrites = true
+        let profile = model(store)
+
+        await profile.setWatching(true)
+
+        #expect(profile.launchAtLoginOffer == nil)
+        #expect(profile.message != nil)
     }
 }
