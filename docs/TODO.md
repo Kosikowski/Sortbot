@@ -6,9 +6,17 @@ Legend: `[ ]` open · `[x]` done · `[?]` needs a decision from Mateusz
 
 ## What 1.0 still needs
 
-The feature set in spec 03 §4 and §5 is complete and tested, and the release
-policy gates 1.0 on exactly that. Everything below needs Mateusz rather than
-more code:
+The release policy gates 1.0 on the whole of spec 03 §4 and §5. An audit of the
+spec against the code found five features that were specified and never built —
+this file had claimed the set was complete, which it was not. Four are now done
+(see "Built after the completeness audit" below). One is left:
+
+- [ ] **Xcode-project soft warning** (§4.10) — a folder whose root holds an
+  `.xcodeproj` should draw a soft warning before it is tidied, since it is
+  another app's live data. Nothing in the repository detects it. A warning, not
+  a block, so the shape is a note on the preview rather than a refusal.
+
+Everything below needs Mateusz rather than more code:
 
 - [ ] **Set `DEVELOPMENT_TEAM`** in `project.yml`. Until then archives sign as "Sign to Run Locally", which cannot go to App Store Connect.
 - [?] **Decide the accent colour** — mint as specified, or the icon's blue (see below).
@@ -100,6 +108,45 @@ The engine and the main Drop → Preview → Done flow are complete and tested. 
 - [x] **xctestplans** — `TestPlans/Sanitised.xctestplan` (Thread + Undefined Behaviour sanitizers, the scheme's default) and `TestPlans/Fast.xctestplan` for iteration. Sanitised is the default so a race fails an ordinary run rather than waiting to be noticed; Fast exists because TSan is slow enough that people otherwise stop running tests.
 
   A test plan alone would have sanitised almost nothing: the app's own bundle holds 4 tests and the other 519 live in the packages, which is where the concurrency is. `scripts/test-sanitised.sh` runs every package under `swift test --sanitize=thread` as well as the scheme's plan. All 523 pass clean — worth having, given the actor-reentrancy bug this project already shipped a fix for.
+
+## Built after the completeness audit (2026-09-03)
+
+Asked whether every feature was implemented, an audit of spec 03 §4/§5 against
+the code turned up five that were not. The pattern in four of them was the same
+one this project has now caught three times: a capability fully built and tested
+in the engine, with nothing in the UI ever reaching it.
+
+- [x] **Alternate destination folder + dated wrapper** (§4.3, §4.9). The
+  coordinator had taken a `destination:` since it was written, and
+  `TidyOptions.destinationPrefix` had its own planner test asserting
+  "Tidied 2026-09-02" — but every production call site passed `nil` and an empty
+  prefix, and the General tab had no control. Now: a picker, an open panel that
+  is itself the grant, and a dated wrapper computed per tidy rather than
+  persisted, so an app left open overnight cannot go on filing into yesterday.
+
+  Two bugs the wiring exposed, both invisible while nothing used the feature:
+  the planner's "already in place" skip compared a source-relative path against
+  a destination-relative folder, so with two roots a file in `Images/` was left
+  behind while the rest of its category moved; and the protected-location guard
+  judged only the folder being read, so filing *into* a home folder or Library
+  would have gone through unchecked.
+
+- [x] **Show in Finder** (§4.5) on every history row, interrupted tidies
+  included — for those it is the only recourse the app can still offer. Resolved
+  through the folder's grant rather than its remembered path, so a renamed
+  folder still opens.
+
+- [x] **"Never Move This"** (§4.6) in the preview's context menu. Re-plans rather
+  than striking the row, for the same reason accepting a remark re-plans. Needed
+  a non-fatal message channel on `MainViewModel`: a failure excluding one file
+  must not replace the plan with an error screen.
+
+- [x] **Eight example rules** (§4.7), shipped switched off and seeded on a first
+  run only — not after damage, where handing back examples a user may have
+  deleted would be the app claiming to have restored something. This needed an
+  enable toggle on custom rules: they could only be deleted before, so a rule
+  shipped off could never have been taken up.
+
 
 ## Acted on from the full code review (docs/06, 2026-09-02)
 
