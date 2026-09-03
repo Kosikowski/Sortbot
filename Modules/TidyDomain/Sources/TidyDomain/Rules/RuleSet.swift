@@ -55,6 +55,10 @@ public struct RuleSet: Hashable, Sendable, Codable {
 
     /// The first rule that claims the candidate, or `nil` when nothing matches
     /// (the file stays put and is reported as unsorted).
+    ///
+    /// For asking about *one* file. It rebuilds `resolutionOrder` on every call,
+    /// which is exactly the allocation `TidyPlanner` resolves once and reuses —
+    /// so a loop over candidates wants that, not this.
     public func firstMatch(for candidate: FileCandidate, now: Date) -> TidyRule? {
         resolutionOrder.first { $0.matches(candidate, now: now) }
     }

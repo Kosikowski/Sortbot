@@ -222,7 +222,7 @@
 "That tidy could not be undone: %@" = "Nie udało się cofnąć tego porządkowania: %@";
 "That tidy is no longer in the history, so it can't be undone." = "Tego porządkowania nie ma już w historii, więc nie można go cofnąć.";
 "The archive sweep could not be changed: %@" = "Nie udało się zmienić zbiorczego archiwizowania: %@";
-"The files moved, but this tidy could not be written to the history — so it can't be undone from here. Their new folders are shown above." = "Pliki zostały przeniesione, ale tego porządkowania nie udało się zapisać w historii — nie można go stąd cofnąć. Ich nowe foldery są pokazane powyżej.";
+"The files moved, but this tidy could not be written to the history — so it can't be undone from here. Open the folder in the Finder to see where they went." = "Pliki zostały przeniesione, ale tego porządkowania nie udało się zapisać w historii — więc nie można go tu cofnąć. Otwórz folder w Finderze, aby zobaczyć, dokąd trafiły.";
 "The history could not be cleared: %@" = "Nie udało się wyczyścić historii: %@";
 "The history could not be read: %@" = "Nie udało się odczytać historii: %@";
 "The reminder could not be changed: %@" = "Nie udało się zmienić przypomnienia: %@";

@@ -4,34 +4,32 @@
    reader's language, but a destination changing would scatter a user's files
    across two sets of folders. */
 
-"category.screenshots.name" = "Screenshots";
-"category.design.name" = "Design";
-"category.images.name" = "Images";
-"category.videos.name" = "Videos";
+"category.applications.name" = "Apps";
+"category.archives.name" = "Archives";
 "category.audio.name" = "Audio";
-"category.pdfs.name" = "PDFs";
+"category.code.name" = "Code";
+"category.design.name" = "Design";
+"category.desktoparchive.name" = "Archive by date";
+"category.documents.name" = "Documents";
 "category.ebooks.name" = "Ebooks";
 "category.fonts.name" = "Fonts";
-"category.models3d.name" = "3D Models";
+"category.images.name" = "Images";
 "category.installers.name" = "Installers";
-"category.applications.name" = "Apps";
-"category.spreadsheets.name" = "Spreadsheets";
+"category.models3d.name" = "3D Models";
+"category.pdfs.name" = "PDFs";
 "category.presentations.name" = "Presentations";
-"category.code.name" = "Code";
-"category.documents.name" = "Documents";
-"category.archives.name" = "Archives";
-"category.desktoparchive.name" = "Archive by date";
-
-/* Names of the example rules shipped switched off. Their destinations stay
-   English for the same reason the categories' do — see above. A name here is
-   written into the user's own rules the first time the app runs, so it is
-   localised at that moment rather than on every read. */
-
-"example.invoices.name" = "Invoices";
-"example.receipts.name" = "Receipts";
-"example.contracts.name" = "Contracts";
+"category.screenshots.name" = "Screenshots";
+"category.spreadsheets.name" = "Spreadsheets";
+"category.videos.name" = "Videos";
 "example.camera-imports.name" = "Camera imports";
-"example.tagged-for-review.name" = "Tagged for review";
+"example.contracts.name" = "Contracts";
+"example.dated-screenshots.name" = "Screenshots by month";
+"example.drafts.name" = "Drafts";
+"example.invoices.name" = "Invoices";
 "example.large-files.name" = "Large files";
 "example.old-installers.name" = "Old installers";
-"example.dated-screenshots.name" = "Screenshots by month";
+"example.receipts.name" = "Receipts";
+"example.recent-downloads.name" = "Arrived This Week";
+"example.scans.name" = "Scans";
+"example.small-images.name" = "Small Images";
+"example.tagged-for-review.name" = "Tagged for review";

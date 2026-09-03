@@ -165,7 +165,7 @@ struct FolderWatchEventStreamTests {
         let event = await firstEvent(in: stream)
 
         #expect(event?.change.watchedPath == directory.url.path)
-        #expect(event?.isWatchCompromised == false)
+        #expect(event?.disruptions.isEmpty == true)
     }
 
     @Test("Renaming the watched folder is reported rather than passed over in silence")
@@ -281,7 +281,7 @@ struct FolderWatchEventBufferingTests {
         // A folder that was renamed has no further events coming, so losing
         // this one to a buffer would end the watch in silence.
         #expect(event?.disruptions == [.rootChanged])
-        #expect(event?.isWatchCompromised == true)
+        #expect(event?.disruptions.isEmpty == false)
     }
 
     @Test("Ordinary events coalesce to one, as a re-read covers them all")
@@ -295,7 +295,7 @@ struct FolderWatchEventBufferingTests {
         var iterator = stream.makeAsyncIterator()
         let first = await iterator.next()
 
-        #expect(first?.isWatchCompromised == false)
+        #expect(first?.disruptions.isEmpty == true)
         #expect(first?.change.watchedPath == "/watched")
     }
 

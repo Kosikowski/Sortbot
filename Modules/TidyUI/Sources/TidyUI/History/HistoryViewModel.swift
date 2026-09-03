@@ -129,11 +129,10 @@ public final class HistoryViewModel {
         guard let entry = entries.first(where: { $0.id == id }) else { return }
         message = nil
 
-        guard await workflow.showInFinder(folderID: entry.folderID) else {
+        if await !workflow.showInFinder(folderID: entry.folderID) {
             message = localised(
                 "That folder can no longer be opened. Open it in TidyFolder once to restore access."
             )
-            return
         }
     }
 

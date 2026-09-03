@@ -4,34 +4,32 @@
    reader's language, but a destination changing would scatter a user's files
    across two sets of folders. */
 
-"category.screenshots.name" = "Zrzuty ekranu";
-"category.design.name" = "Projekty graficzne";
-"category.images.name" = "Obrazy";
-"category.videos.name" = "Filmy";
+"category.applications.name" = "Aplikacje";
+"category.archives.name" = "Archiwa";
 "category.audio.name" = "Dźwięk";
-"category.pdfs.name" = "Pliki PDF";
+"category.code.name" = "Kod";
+"category.design.name" = "Projekty graficzne";
+"category.desktoparchive.name" = "Archiwum według daty";
+"category.documents.name" = "Dokumenty";
 "category.ebooks.name" = "E-booki";
 "category.fonts.name" = "Czcionki";
-"category.models3d.name" = "Modele 3D";
+"category.images.name" = "Obrazy";
 "category.installers.name" = "Instalatory";
-"category.applications.name" = "Aplikacje";
-"category.spreadsheets.name" = "Arkusze kalkulacyjne";
+"category.models3d.name" = "Modele 3D";
+"category.pdfs.name" = "Pliki PDF";
 "category.presentations.name" = "Prezentacje";
-"category.code.name" = "Kod";
-"category.documents.name" = "Dokumenty";
-"category.archives.name" = "Archiwa";
-"category.desktoparchive.name" = "Archiwum według daty";
-
-/* Names of the example rules shipped switched off. Their destinations stay
-   English for the same reason the categories' do — see above. A name here is
-   written into the user's own rules the first time the app runs, so it is
-   localised at that moment rather than on every read. */
-
-"example.invoices.name" = "Faktury";
-"example.receipts.name" = "Paragony";
-"example.contracts.name" = "Umowy";
+"category.screenshots.name" = "Zrzuty ekranu";
+"category.spreadsheets.name" = "Arkusze kalkulacyjne";
+"category.videos.name" = "Filmy";
 "example.camera-imports.name" = "Zdjęcia z aparatu";
-"example.tagged-for-review.name" = "Oznaczone do przeglądu";
+"example.contracts.name" = "Umowy";
+"example.dated-screenshots.name" = "Zrzuty ekranu według miesiąca";
+"example.drafts.name" = "Szkice";
+"example.invoices.name" = "Faktury";
 "example.large-files.name" = "Duże pliki";
 "example.old-installers.name" = "Stare instalatory";
-"example.dated-screenshots.name" = "Zrzuty ekranu według miesiąca";
+"example.receipts.name" = "Paragony";
+"example.recent-downloads.name" = "Z tego tygodnia";
+"example.scans.name" = "Skany";
+"example.small-images.name" = "Małe obrazy";
+"example.tagged-for-review.name" = "Oznaczone do przeglądu";

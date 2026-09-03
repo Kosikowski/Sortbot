@@ -196,10 +196,6 @@ public struct FolderWatchEvent: Hashable, Sendable {
     /// Empty for an ordinary change.
     public let disruptions: Set<FolderWatchDisruption>
 
-    /// True when the watch can no longer account for the folder. A re-read
-    /// answers `eventsDropped`; the other two need the watch rebuilding.
-    public var isWatchCompromised: Bool { !disruptions.isEmpty }
-
     /// True when re-reading the folder is not enough and the watch itself has
     /// to be torn down and re-established.
     public var needsFreshWatch: Bool { disruptions.contains { $0.needsFreshWatch } }

@@ -181,7 +181,7 @@ struct AppStateStoreTests {
         // The user has just lost every rule they wrote. Handing them back a set
         // of examples they may have deleted years ago would be the app claiming
         // to have restored something.
-        #expect(await store.recoveredFromDamagedState)
+        #expect(await store.damagedStateFile != nil)
         #expect(await store.currentState().customRules.isEmpty)
     }
 
@@ -214,7 +214,7 @@ struct AppStateStoreTests {
 
         let store = try makeStore(directory)
 
-        #expect(!(await store.recoveredFromDamagedState))
+        #expect(await store.damagedStateFile == nil)
         #expect(await store.currentState().destination == .inPlace)
     }
 
@@ -298,7 +298,7 @@ struct AppStateStoreTests {
 
         let store = try makeStore(directory)
 
-        #expect(!(await store.recoveredFromDamagedState))
+        #expect(await store.damagedStateFile == nil)
         #expect(await store.currentState().options.includesSubfolders)
     }
 
@@ -574,17 +574,6 @@ struct JSONDocumentStoreTests {
         #expect(try JSONDocumentStore<Sample>(url: url).load() == nil)
     }
 
-    @Test("Deleting removes the document and tolerates it being gone")
-    func delete() throws {
-        let directory = try TempDirectory()
-        let store = JSONDocumentStore<Sample>(url: directory.url.appending(path: "doc.json"))
-        try store.save(Sample(name: "a", count: 1))
-
-        try store.delete()
-        try store.delete()
-
-        #expect(try store.load() == nil)
-    }
 }
 
 @Suite("AppStateStore — damaged state")
@@ -599,7 +588,7 @@ struct DamagedStateTests {
 
         // Starting fresh is the only way forward...
         #expect(await store.currentState().folders.isEmpty)
-        #expect(await store.recoveredFromDamagedState)
+        #expect(await store.damagedStateFile != nil)
 
         // ...but the previous file held every grant and rule, so it is kept.
         let survivors = try FileManager.default
@@ -634,7 +623,7 @@ struct DamagedStateTests {
 
         let store = try AppStateStore(directory: directory.url)
 
-        #expect(!(await store.recoveredFromDamagedState))
+        #expect(await store.damagedStateFile == nil)
     }
 }
 
@@ -1046,7 +1035,7 @@ struct SchemaMigrationTests {
         // Age is not damage: treating it as damage discards every rule and
         // folder grant the user has built up.
         #expect(await store.currentState().customRules.map(\.id) == [rule.id])
-        #expect(!(await store.recoveredFromDamagedState))
+        #expect(await store.damagedStateFile == nil)
         // And it is written back at the current number, so it migrates once.
         #expect(try schemaVersion(of: stateURL) == AppState.currentSchemaVersion)
         #expect(await store.currentState().schemaVersion == AppState.currentSchemaVersion)

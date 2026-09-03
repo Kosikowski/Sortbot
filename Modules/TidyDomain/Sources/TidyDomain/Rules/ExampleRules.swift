@@ -8,12 +8,16 @@ internal import Foundation
 /// they are ordinary custom rules — enable one, reorder it, edit it, delete it,
 /// or copy its shape into a rule of your own.
 ///
-/// Three of them reach past what the sentence builder can express: a glob
+/// Between them they use every clause the sentence builder offers, which is
+/// what makes them its documentation: a person can open one, see the shape, and
+/// copy it. When a clause is added to the builder, an example should follow it.
+///
+/// Three of them reach past what the builder can express: a glob
 /// (`cameraImports`), a nested `.any` of globs plus a dated destination
 /// (`datedScreenshots`), and a byte count that is not a whole number of
 /// megabytes (`largeFiles`). That is not an oversight — the rule algebra is
 /// wider than the editor's ten clauses, and these are here to show what a rule
-/// can be — and it is why those three have no Edit button while the other five
+/// can be — and it is why those three have no Edit button while the others
 /// do. `RuleRoundTrip.editableDrafts(for:)` offers one only where decomposing a
 /// rule and compiling it back yields the very same rule, so an editor that
 /// cannot hold something is never given the chance to write it back changed.
@@ -23,8 +27,9 @@ public enum ExampleRules {
     /// user's own rules the instant they are written down — renaming them
     /// afterwards is the user's business, not the app's.
     public static var all: [TidyRule] {
-        [invoices, receipts, contracts, cameraImports, taggedForReview,
-         largeFiles, oldInstallers, datedScreenshots]
+        [invoices, receipts, contracts, scans, drafts, cameraImports,
+         taggedForReview, largeFiles, smallImages, recentDownloads,
+         oldInstallers, datedScreenshots]
     }
 
     public static var invoices: TidyRule {
@@ -54,6 +59,27 @@ public enum ExampleRules {
         )
     }
 
+    /// A scanner names everything it produces the same way, which is what
+    /// "begins with" is for — "Scan" anywhere in the name would also catch
+    /// "Rescanned notes".
+    public static var scans: TidyRule {
+        rule(
+            "scans",
+            destination: "Documents/Scans",
+            condition: .nameBeginsWith("Scan")
+        )
+    }
+
+    /// The other end of the name: a suffix people add by hand, and the one
+    /// clause that reads a file's tail.
+    public static var drafts: TidyRule {
+        rule(
+            "drafts",
+            destination: "Drafts",
+            condition: .nameEndsWith("-draft")
+        )
+    }
+
     /// Cameras and phones name their files this way, and they arrive in bulk.
     public static var cameraImports: TidyRule {
         rule(
@@ -78,6 +104,34 @@ public enum ExampleRules {
             "large-files",
             destination: "Large Files",
             condition: .largerThan(bytes: 1_000_000_000)
+        )
+    }
+
+    /// Thumbnails and icons that came down with something else, told apart
+    /// from real pictures by size rather than by name.
+    public static var smallImages: TidyRule {
+        rule(
+            "small-images",
+            destination: "Images/Small",
+            condition: .all([
+                .conformsToType("public.image"),
+                // A whole megabyte, so the sentence builder can hold it and a
+                // person can open this to see the shape. `largeFiles` is the
+                // one that deliberately cannot be opened.
+                .smallerThan(bytes: 1_048_576)
+            ])
+        )
+    }
+
+    /// The awkward one, and worth shipping for exactly that reason: this app's
+    /// whole posture is to leave new files alone, so "newer than" earns its
+    /// place only where the point is to *find* what just arrived rather than to
+    /// file it away. Switched off like the rest, and a folder to look in.
+    public static var recentDownloads: TidyRule {
+        rule(
+            "recent-downloads",
+            destination: "This Week",
+            condition: .newerThan(days: 7, field: .added)
         )
     }
 

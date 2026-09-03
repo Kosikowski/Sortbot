@@ -222,7 +222,7 @@
 "That tidy could not be undone: %@" = "That tidy could not be undone: %@";
 "That tidy is no longer in the history, so it can't be undone." = "That tidy is no longer in the history, so it can't be undone.";
 "The archive sweep could not be changed: %@" = "The archive sweep could not be changed: %@";
-"The files moved, but this tidy could not be written to the history — so it can't be undone from here. Their new folders are shown above." = "The files moved, but this tidy could not be written to the history — so it can't be undone from here. Their new folders are shown above.";
+"The files moved, but this tidy could not be written to the history — so it can't be undone from here. Open the folder in the Finder to see where they went." = "The files moved, but this tidy could not be written to the history — so it can't be undone from here. Open the folder in the Finder to see where they went.";
 "The history could not be cleared: %@" = "The history could not be cleared: %@";
 "The history could not be read: %@" = "The history could not be read: %@";
 "The reminder could not be changed: %@" = "The reminder could not be changed: %@";

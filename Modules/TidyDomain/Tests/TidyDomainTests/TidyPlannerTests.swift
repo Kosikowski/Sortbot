@@ -289,7 +289,7 @@ struct TidyPlannerTests {
     func emptyInput() {
         let result = plan([])
 
-        #expect(result.isEmpty)
+        #expect(result.groups.isEmpty)
         #expect(result.candidateCount == 0)
         #expect(result.operations().isEmpty)
     }

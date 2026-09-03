@@ -88,7 +88,7 @@ struct ReminderSchedulerTests {
         #expect(await backend.requestCount == 1)
         #expect(await backend.scheduled.count == 1)
         #expect(await backend.scheduled.first?.map(\.folderName) == ["Downloads"])
-        #expect(outcome.isComplete)
+        #expect(outcome.unscheduled.isEmpty)
         #expect(outcome.scheduled.map(\.folderName) == ["Downloads"])
     }
 
@@ -103,7 +103,7 @@ struct ReminderSchedulerTests {
         #expect(await backend.scheduled.isEmpty)
         #expect(await scheduler.currentAuthorization() == .denied)
         #expect(ReminderAuthorization.denied.remediation?.contains("System Settings") == true)
-        #expect(!outcome.isComplete)
+        #expect(!outcome.unscheduled.isEmpty)
         guard case .notPermitted(.denied) = try #require(outcome.unscheduled.first).reason else {
             Issue.record("a reminder left out for want of permission should say so")
             return
@@ -141,7 +141,7 @@ struct ReminderSchedulerTests {
         let outcome = await scheduler.apply([reminder("Downloads"), reminder("Desktop")])
 
         #expect(outcome.scheduled.map(\.folderName) == ["Downloads"])
-        #expect(!outcome.isComplete)
+        #expect(!outcome.unscheduled.isEmpty)
         let left = try #require(outcome.unscheduled.first)
         #expect(left.reminder.folderName == "Desktop")
         guard case .refused = left.reason else {
@@ -278,7 +278,7 @@ struct ReminderSchedulerTests {
         #expect(await backend.scheduled.isEmpty)
         #expect(await backend.cancelCount == 1)
         // Nothing was wanted, so nothing is missing.
-        #expect(outcome.isComplete)
+        #expect(outcome.unscheduled.isEmpty)
     }
 
     @Test("Turning the last reminder off clears what was registered")

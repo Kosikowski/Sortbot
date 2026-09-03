@@ -145,10 +145,6 @@ public struct TidyPlan: Hashable, Sendable, Codable {
         self.cautions = cautions
     }
 
-    public var isEmpty: Bool {
-        groups.allSatisfy(\.entries.isEmpty)
-    }
-
     public var allEntries: [PlanEntry] {
         groups.flatMap(\.entries)
     }

@@ -306,7 +306,6 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         self.now = now
     }
 
-
     func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview {
         // Only a dropped URL arrives with its scope already started; balancing a
         // panel URL that was never started would be an unbalanced stop.

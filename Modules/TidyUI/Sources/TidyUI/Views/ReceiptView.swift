@@ -71,7 +71,7 @@ struct ReceiptView: View {
     /// did move, and that is exactly why the missing record matters.
     private var unrecordedNotice: some View {
         Label {
-            Text(module: "The files moved, but this tidy could not be written to the history — so it can't be undone from here. Their new folders are shown above.")
+            Text(module: "The files moved, but this tidy could not be written to the history — so it can't be undone from here. Open the folder in the Finder to see where they went.")
                 .font(.callout)
                 .multilineTextAlignment(.leading)
         } icon: {

@@ -64,9 +64,8 @@ public struct FSEventsFolderObserver: FolderChangeObserving {
     /// Every change, and the conditions under which the watch has stopped being
     /// able to account for the folder.
     ///
-    /// An event whose `isWatchCompromised` is true means the folder must be
-    /// re-read, and — for anything but `eventsDropped` — the watch itself
-    /// rebuilt.
+    /// An event carrying any disruption means the folder must be re-read, and —
+    /// for anything but `eventsDropped` — the watch itself rebuilt.
     public func events(forPath path: String) -> AsyncStream<FolderWatchEvent> {
         stream(forPath: path, deliver: Self.yieldMergingDisruptions)
     }
@@ -99,10 +98,13 @@ public struct FSEventsFolderObserver: FolderChangeObserving {
     /// thing — "read the folder again" — so a backlog of them is a backlog of
     /// work the newest event already covers. Unbounded buffering would hold a
     /// queue of stale duplicates for a consumer that is busy re-reading.
-    private func stream<Element>(
+    private func stream(
         forPath path: String,
-        deliver: @escaping @Sendable (AsyncStream<Element>.Continuation, FolderWatchEvent) -> Void
-    ) -> AsyncStream<Element> {
+        deliver: @escaping @Sendable (
+            AsyncStream<FolderWatchEvent>.Continuation,
+            FolderWatchEvent
+        ) -> Void
+    ) -> AsyncStream<FolderWatchEvent> {
         let latency = latency
         let now = now
 

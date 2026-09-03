@@ -42,7 +42,7 @@ final class AppDelegate:
         // Reading a dataless file materialises it, so a preview of a cloud-synced
         // folder could silently download gigabytes. Off for the whole process;
         // explicit downloads still work.
-        DatalessMaterialization.disableImplicitMaterialization()
+        DatalessMaterialization.preventImplicitMaterialization()
 
         do {
             let composition = try AppComposition()

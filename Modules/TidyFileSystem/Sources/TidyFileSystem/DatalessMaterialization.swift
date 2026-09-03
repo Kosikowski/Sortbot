@@ -1,5 +1,4 @@
 import Darwin
-import Synchronization
 
 /// Stops the process from silently downloading cloud placeholders.
 ///
@@ -12,41 +11,31 @@ import Synchronization
 /// Process-scoped on purpose: Swift concurrency hops threads freely, so a
 /// thread-scoped policy would not reliably cover the work it is meant to guard.
 public enum DatalessMaterialization {
-    /// How many operations currently want implicit downloads off.
+    /// Stops this process downloading a cloud placeholder just because
+    /// something read it.
     ///
-    /// Counted because the policy is process-wide and the operations that need
-    /// it are not: without the count, the first preview to finish would turn
-    /// downloading back on underneath every scan still running, and those scans
-    /// would start pulling the placeholders they exist to leave alone.
-    private static let requests = Mutex(0)
-
+    /// Set once, at launch, and never unset — which is why there is no count
+    /// here any more. It used to be a bracketed pair with a request count, so
+    /// two overlapping operations could each ask for it and the second would
+    /// not turn downloading back on under the first. Nothing ever bracketed it:
+    /// the app wants this off for the life of the process, and the one thing
+    /// that downloads on purpose — `CloudFileMaterializer` — asks explicitly
+    /// through `startDownloadingUbiquitousItem`, which the policy does not
+    /// touch. A count nothing counts is a correctness argument for a use that
+    /// does not exist.
     @discardableResult
-    public static func disableImplicitMaterialization() -> Bool {
-        requests.withLock { count in
-            guard count == 0 else {
-                count += 1
-                return true
-            }
-            guard setPolicy(IOPOL_MATERIALIZE_DATALESS_FILES_OFF) else { return false }
-            count = 1
-            return true
-        }
+    public static func preventImplicitMaterialization() -> Bool {
+        setPolicy(IOPOL_MATERIALIZE_DATALESS_FILES_OFF)
     }
 
+    /// Puts the policy back.
+    ///
+    /// Internal: no part of the app wants implicit downloads on, and offering
+    /// that publicly would invite exactly the bracketing this no longer
+    /// supports. It exists so a test can leave the process as it found it.
     @discardableResult
-    public static func enableImplicitMaterialization() -> Bool {
-        requests.withLock { count in
-            guard count > 1 else {
-                // Also the path for a call with no matching disable: the policy
-                // is the process's, and leaving it off because the books do not
-                // balance would strand every later read of a cloud file.
-                guard setPolicy(IOPOL_MATERIALIZE_DATALESS_FILES_ON) else { return false }
-                count = 0
-                return true
-            }
-            count -= 1
-            return true
-        }
+    static func allowImplicitMaterialization() -> Bool {
+        setPolicy(IOPOL_MATERIALIZE_DATALESS_FILES_ON)
     }
 
     private static func setPolicy(_ policy: Int32) -> Bool {

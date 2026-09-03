@@ -134,9 +134,6 @@ public struct ReminderSchedulingOutcome: Sendable {
     /// Everything the user wanted that is not registered.
     public let unscheduled: [UnscheduledReminder]
 
-    /// Whether every wanted reminder is registered.
-    public var isComplete: Bool { unscheduled.isEmpty }
-
     public init(scheduled: [Reminder] = [], unscheduled: [UnscheduledReminder] = []) {
         self.scheduled = scheduled
         self.unscheduled = unscheduled
@@ -184,6 +181,11 @@ public actor ReminderScheduler {
         self.backend = backend
     }
 
+    /// What the system last said about permission.
+    ///
+    /// The actor's only window onto a value that decides whether anything is
+    /// registered at all, which is why it stays even though the settings window
+    /// reads `currentHint()` instead.
     public func currentAuthorization() -> ReminderAuthorization {
         authorization
     }

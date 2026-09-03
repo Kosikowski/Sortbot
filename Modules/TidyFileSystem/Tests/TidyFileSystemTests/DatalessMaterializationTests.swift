@@ -8,27 +8,35 @@ struct DatalessMaterializationTests {
         getiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_PROCESS)
     }
 
-    @Test("Overlapping operations keep implicit downloads off until the last one ends")
-    func nestedRequests() {
-        defer { DatalessMaterialization.enableImplicitMaterialization() }
-        #expect(policy == IOPOL_MATERIALIZE_DATALESS_FILES_ON)
+    /// Reading a dataless file materialises it, so a preview of a cloud-synced
+    /// Downloads folder could quietly pull gigabytes — the same breach of trust
+    /// as an unwanted move.
+    @Test("Preventing implicit materialisation turns the policy off for the process")
+    func preventTurnsItOff() {
+        defer { DatalessMaterialization.allowImplicitMaterialization() }
 
-        #expect(DatalessMaterialization.disableImplicitMaterialization())
-        #expect(DatalessMaterialization.disableImplicitMaterialization())
+        #expect(DatalessMaterialization.preventImplicitMaterialization())
+
         #expect(policy == IOPOL_MATERIALIZE_DATALESS_FILES_OFF)
-
-        #expect(DatalessMaterialization.enableImplicitMaterialization())
-        // The second operation is still running: turning downloads back on here
-        // would let it pull the placeholders it exists to leave alone.
-        #expect(policy == IOPOL_MATERIALIZE_DATALESS_FILES_OFF)
-
-        #expect(DatalessMaterialization.enableImplicitMaterialization())
-        #expect(policy == IOPOL_MATERIALIZE_DATALESS_FILES_ON)
     }
 
-    @Test("An unbalanced restore still leaves the process able to download")
-    func unbalancedEnable() {
-        #expect(DatalessMaterialization.enableImplicitMaterialization())
+    /// Asking twice is asking for the same thing, and there is nothing to
+    /// balance: the app sets this once at launch and leaves it.
+    @Test("Asking twice is asking for the same thing")
+    func repeatedRequestsAreIdempotent() {
+        defer { DatalessMaterialization.allowImplicitMaterialization() }
+
+        #expect(DatalessMaterialization.preventImplicitMaterialization())
+        #expect(DatalessMaterialization.preventImplicitMaterialization())
+
+        #expect(policy == IOPOL_MATERIALIZE_DATALESS_FILES_OFF)
+    }
+
+    @Test("Putting the policy back leaves the process able to download again")
+    func allowTurnsItOn() {
+        DatalessMaterialization.preventImplicitMaterialization()
+
+        #expect(DatalessMaterialization.allowImplicitMaterialization())
 
         #expect(policy == IOPOL_MATERIALIZE_DATALESS_FILES_ON)
     }

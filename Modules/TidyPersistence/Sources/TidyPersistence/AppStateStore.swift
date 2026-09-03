@@ -289,10 +289,6 @@ public actor AppStateStore: BookmarkStoring {
     /// same shape as a first run, and only one of the two is a loss.
     public private(set) var damagedStateFile: URL?
 
-    /// Set when the stored state could not be read, so the app can tell the user
-    /// rather than pretending it never had any rules or folders.
-    public var recoveredFromDamagedState: Bool { damagedStateFile != nil }
-
     public init(directory: URL) throws {
         let store = JSONDocumentStore<AppState>(
             url: directory.appending(path: "state.json", directoryHint: .notDirectory)

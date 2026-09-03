@@ -344,8 +344,6 @@ extension ScanError: LocalizedError {
 final class UnreadableEntryLog {
     private(set) var entries: [UnreadableEntry] = []
 
-    var isEmpty: Bool { entries.isEmpty }
-
     func record(_ url: URL, _ error: any Error) {
         record(url, reason: (error as NSError).localizedDescription)
     }

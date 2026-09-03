@@ -187,6 +187,9 @@ public actor FolderWatchService {
         }
     }
 
+    /// One folder's status. Kept beside `currentStatuses()` rather than folded
+    /// into it: asking about a folder by name is what a caller with a folder in
+    /// hand means, and the alternative reads as a search through a list.
     public func status(for id: FolderID) -> WatchStatus? {
         statuses[id]
     }

@@ -214,6 +214,14 @@ public actor TidyCoordinator {
     /// Hands the folder to whoever has been waiting longest. They re-check that
     /// it is still free: a caller arriving fresh can take it in between, which
     /// is why waiting is a loop rather than a single sleep.
+    ///
+    /// So the queue is ordered but not a guarantee. A waiter that loses the
+    /// folder to a fresh caller rejoins at the back, and with enough arrivals
+    /// could in principle wait indefinitely. Left as it is deliberately: the
+    /// callers are a preview, a tidy, an undo and a watch refresh, at most a
+    /// handful at once, and a ticketed hand-off would be more machinery than
+    /// the contention warrants. Worth revisiting if anything ever queues in
+    /// bulk.
     private func resumeNextWaiter(for id: FolderID) {
         guard var queue = waiters[id], !queue.isEmpty else { return }
         let next = queue.removeFirst()

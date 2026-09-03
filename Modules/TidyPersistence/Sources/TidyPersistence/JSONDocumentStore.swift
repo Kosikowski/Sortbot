@@ -68,12 +68,6 @@ public struct JSONDocumentStore<Document: Codable & Sendable>: Sendable {
         return backup
     }
 
-    public func delete() throws {
-        let fileManager = FileManager()
-        guard fileManager.fileExists(atPath: url.path) else { return }
-        try fileManager.removeItem(at: url)
-    }
-
     private static var encoder: JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
