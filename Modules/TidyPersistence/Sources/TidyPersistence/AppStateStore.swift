@@ -370,7 +370,8 @@ public actor AppStateStore: BookmarkStoring {
         // case-insensitive, so opening "~/downloads" after "~/Downloads" made a
         // second remembered folder for one directory — its own id, its own
         // profile, its own watch, and two rows in the Folders tab.
-        if var existing = state.folders.first(where: { Self.isSameFolder($0.lastKnownPath, path) }) {
+        let match = state.folders.first { Self.isSameFolder($0.lastKnownPath, path) }
+        if var existing = match {
             existing.bookmark = bookmark
             existing.lastUsedAt = now
             existing.hasLostAccess = false

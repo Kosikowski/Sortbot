@@ -124,7 +124,10 @@ public struct VisionTextExtractor: DocumentTextExtracting {
             // sequence is whole, or this byte begins the one that is not.
             if byte & 0b1100_0000 != 0b1000_0000 {
                 let expected = Self.sequenceLength(leadByte: byte)
-                return expected == walked + 1 ? data : data[data.startIndex ..< data.index(before: end)]
+                guard expected == walked + 1 else {
+                    return data[data.startIndex ..< data.index(before: end)]
+                }
+                return data
             }
             end = data.index(before: end)
             walked += 1
