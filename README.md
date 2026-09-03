@@ -4,7 +4,7 @@ A simple, modern macOS app that tidies messy folders — files sorted into clean
 
 > Folder Tidy's simplicity and one-time price, a genuine preview-first trust model, and modern macOS 26 design — no subscription, no cloud, no account.
 
-**Status:** Every feature in spec 03 §4 and §5 is built and tested (780 tests). What remains before 1.0 needs a person rather than more code: signing, and a read-through of the Polish UI. See [docs/TODO.md](docs/TODO.md).
+**Status:** Every feature in spec 03 §4 and §5 is built and tested (863 tests). Two full code reviews are closed ([docs/06](docs/06-code-review-2026-09-02.md), [docs/07](docs/07-code-review-2026-09-03.md)). What remains before 1.0 needs a person rather than more code: signing, and a read-through of the Polish UI. See [docs/TODO.md](docs/TODO.md).
 
 ## Build
 
@@ -12,6 +12,9 @@ A simple, modern macOS app that tidies messy folders — files sorted into clean
 xcodegen generate                                  # regenerate TidyFolder.xcodeproj from project.yml
 xcodebuild -scheme TidyFolder -destination 'platform=macOS' build
 xcrun swift test --package-path Modules/TidyDomain  # …and each other module
+scripts/check-layering.sh                          # module dependencies point inward only
+scripts/check-localisation.sh                      # every string a module says, it has
+scripts/test-sanitised.sh                          # every package under Thread + UB sanitizers
 scripts/smoke-test.sh                              # cold-launch gate
 ```
 
@@ -51,6 +54,8 @@ Read in order:
 | [docs/03-product-spec.md](docs/03-product-spec.md) | Vision, pillars, personas, release policy, the Drop → Preview → Done flow, full feature spec (Phase 1 core + Phase 2 extended — both gate 1.0), pricing |
 | [docs/04-design-spec.md](docs/04-design-spec.md) | Visual design: window anatomy, wireframes for every state, typography, color, motion, app icon, accessibility, API mapping |
 | [docs/05-technical-foundations.md](docs/05-technical-foundations.md) | Sandbox/file-access model, residency & watching architecture, scanning engine, undo journal, on-device AI, testing focus, privacy posture |
+| [docs/06-code-review-2026-09-02.md](docs/06-code-review-2026-09-02.md) | First full review — silent failure, check-then-act races, the composition root, asymmetric test coverage. Closed. |
+| [docs/07-code-review-2026-09-03.md](docs/07-code-review-2026-09-03.md) | Second full review — capabilities the engine builds that nothing reaches, two layering inversions, blocking I/O on the cooperative pool. Closed. |
 
 ## The product in one diagram
 

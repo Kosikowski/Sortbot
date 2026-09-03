@@ -231,6 +231,103 @@ Three things the review did not find, turned up while closing it:
   that could only fail.
 
 
+## Acted on from the full code review (docs/07, 2026-09-03)
+
+The review found 2 Critical, 9 Major, 14 Minor and 6 Nit. All of them are
+closed. It named one dominant theme, and it is the one this project has now
+caught four times:
+
+> A capability fully built and tested in the engine, with nothing in the UI
+> reaching it — or reaching it wrongly.
+
+Ten findings were instances, both Criticals among them. The completeness audit
+above did not catch these because it checked *features against the spec*; these
+are **values the engine produces that nothing consumes**. `scripts/check-layering.sh`
+is the new guard for the architectural half of that; the reading half still needs
+a person, and the list below is what they would have found.
+
+- [x] **The receipt's Undo passed no destination**, so every undo of a tidy
+  filed into a second folder was refused — and refused with
+  "(TidyApplication.TidyError error 2.)" in both languages, because that case
+  had no wording. There is one `undo(recordID:)` now, which reads the record and
+  resolves every folder it names. The receipt and the history reach it by the
+  same road, so neither can drift again.
+
+- [x] **A watch that lost its folder never came back.** It returned leaving a
+  finished task in its slot, and `setWatchedFolders` reads an occupied slot as
+  "already covered" — so a folder whose volume returned, and whose grant the
+  user re-gave, was never watched again for the rest of the session. Watches
+  carry a generation and retire only their own slot.
+
+  Writing that test found a second hole underneath it: an occupied slot never
+  meant a *live* watch. A stream the observer gave up on raced any re-apply, and
+  losing the race left a wanted folder unwatched with nothing said. A watch that
+  ends unasked now points itself at the folder again, up to a bounded number of
+  attempts, and says so when it runs out.
+
+- [x] **Three things the engine reported and nobody read**: `isRecorded` (the
+  receipt now says a tidy could not be written down, and offers no undo it
+  cannot perform), both `recoveredFromDamaged*` flags (the history says the
+  journal was lost; the launch says the settings were, and names the file that
+  was kept), and `ReminderSchedulingOutcome` (the settings window says what
+  stands between a reminder and the system delivering it).
+
+- [x] **Two spec features with no UI at all.** "Never Move This" wrote to an
+  ignore list that had no screen and no way off — a one-way door in an app whose
+  promise is that it has none. Per-folder category overrides (§5.3) were
+  modelled, persisted, applied by the planner and *counted in the Folders tab*,
+  with nothing able to set one.
+
+- [x] **Shortcuts resolved folders through `chipFolders`**, a five-item
+  presentation cap, so a saved shortcut stopped resolving once its folder fell
+  past fifth place. The menu bar had the same bug.
+
+- [x] **Two module dependencies pointed outward**, both because a port was
+  declared in whatever implements it: `BookmarkStoring` in TidyFileSystem (so
+  the data layer depended on infrastructure) and the intelligence ports in
+  TidyIntelligence (so every TidyUI test linked FoundationModels and Vision).
+  Both moved beside the other ports in TidyApplication — the rule this project
+  already wrote down when `FolderAccessError` moved for the same reason.
+  `scripts/check-layering.sh` now fails the build when an arrow turns round.
+
+- [x] **The scan and the move were `async` functions that never suspend**, so
+  each held one cooperative-pool thread — one per core — for the length of the
+  folder. Both run on a dispatch queue now. The scan is stoppable; the move
+  deliberately is not.
+
+- [x] **Planning ran on the coordinator actor**, twice per preview, holding up
+  every other folder's preview, undo and watch refresh.
+
+- [x] **The menu bar counted by a different filing than the preview offered.**
+  There is one `Filing.resolve(from:now:)` now: the wrapper folder is worked out
+  per read, and a destination the app cannot find stops watching rather than
+  quietly falling back to filing in place.
+
+- [x] **Three error types reached users as `Module.SomeError error N`.** They
+  are one `RecordStoreError`, declared beside the ports; the launch alert routes
+  through `FailureMessage` like every other screen.
+
+- [x] **Every clause spec §4.7 asks for is on offer**: name begins/ends with,
+  smaller than, and the date field — which the draft had carried since it was
+  written, with no control ever setting it, so every "older than" rule silently
+  measured *modified*. Custom rules drag to reorder.
+
+- [x] **A folder the scan could only partly read** is a caution above the plan
+  rather than a refusal of the whole preview.
+
+- [x] The app target builds with the same rigour as every package, which
+  immediately caught a public extension member on a non-public import.
+
+### Left undone, deliberately
+
+- [ ] **Editing a saved rule.** The spec does not ask for it (§4.7 asks only
+  that rules can be created, reordered and deleted), and reading a stored
+  `FileCondition` back into clauses is lossy for anything the editor did not
+  itself produce — a rule from the natural-language path, or one hand-edited in
+  `state.json`. A rule that quietly changes when you open it is worse than one
+  you have to rewrite. Worth doing only alongside a condition tree the editor
+  can represent exactly.
+
 ## Discovered during implementation
 
 - [x] **Folder names were sorted by scalar value, which is alphabetical in no language.** `sorted { $0.displayName < $1.displayName }` files "Zdjęcia" before "Zebra" and strands every accented name after "Z" — wrong in English too, not only in Polish. The menu-bar list now uses `localizedStandardCompare`, which is what the Finder uses; it also orders "Folder 2" before "Folder 10", which the old comparison did not. The ordering was pulled out as a pure function so it could be tested without adding a test-only seam to the service.
