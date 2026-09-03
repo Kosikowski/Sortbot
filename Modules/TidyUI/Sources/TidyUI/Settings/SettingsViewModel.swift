@@ -210,12 +210,47 @@ public final class SettingsViewModel {
         await updateExclusions { $0.ignoredNameGlobs.removeAll { $0 == pattern } }
     }
 
+    /// The ignore list, in the order a person reading it would expect.
+    ///
+    /// `<` on `String` compares scalar values, which files accented names after
+    /// "Z" and "Item 10" before "Item 2". `localizedStandardCompare` is what the
+    /// Finder uses.
+    public var ignoredPaths: [String] {
+        snapshot.exclusions.ignoredRelativePaths.sorted {
+            $0.localizedStandardCompare($1) == .orderedAscending
+        }
+    }
+
     public func addIgnoredPath(_ path: String) async {
         // An empty entry would match every candidate, quietly turning every
         // future tidy into a no-op.
         let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         await updateExclusions { $0.ignoredRelativePaths.insert(trimmed) }
+    }
+
+    /// Adds a file or folder the user dropped in, or picked from a panel.
+    ///
+    /// The ignore list is written in paths relative to whatever folder is being
+    /// tidied, and a dropped URL is absolute — so it is measured against the
+    /// folders the app already knows. Anything outside all of them is kept by
+    /// name, which is what its relative path would be if it sat at the top of a
+    /// folder the user later tidies.
+    public func addIgnoredFile(at url: URL) async {
+        await addIgnoredPath(Self.ignorePath(for: url, in: snapshot.folders))
+    }
+
+    static func ignorePath(for url: URL, in folders: [FolderSummary]) -> String {
+        let path = url.standardizedFileURL.path
+        let relatives = folders.compactMap { folder -> String? in
+            let root = URL(fileURLWithPath: folder.path).standardizedFileURL.path
+            guard path.hasPrefix(root + "/") else { return nil }
+            return String(path.dropFirst(root.count + 1))
+        }
+        // The deepest root wins. A remembered folder inside another remembered
+        // folder gives the shorter path, and the shorter path is the one that
+        // describes the file where the user actually sees it.
+        return relatives.min { $0.count < $1.count } ?? url.lastPathComponent
     }
 
     public func removeIgnoredPath(_ path: String) async {

@@ -2,6 +2,26 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>%lld categories</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld kategorie</string>
+			<key>many</key>
+			<string>%lld kategorii</string>
+			<key>one</key>
+			<string>%lld kategorię</string>
+			<key>other</key>
+			<string>%lld kategorii</string>
+		</dict>
+	</dict>
 	<key>%lld files</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

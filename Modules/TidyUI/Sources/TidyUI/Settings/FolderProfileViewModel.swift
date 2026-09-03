@@ -10,6 +10,8 @@ public final class FolderProfileViewModel: Identifiable {
     public let id: FolderID
     public let displayName: String
     public private(set) var rules: [TidyRule] = []
+    /// The built-in categories as this folder sees them.
+    public private(set) var categories: [FolderCategorySetting] = []
     public private(set) var watchPolicy: WatchPolicy
     public private(set) var schedule: TidySchedule
     /// Set when reminders cannot actually be delivered, so the switch explains
@@ -36,19 +38,114 @@ public final class FolderProfileViewModel: Identifiable {
         self.onChange = onChange
     }
 
-    public var usesGlobalRulesOnly: Bool {
+    /// True when this folder adds no rules of its own. Named for what it
+    /// measures rather than for "global only", which now also depends on the
+    /// categories below and is `FolderSummary.usesGlobalRulesOnly`'s job.
+    public var hasNoOwnRules: Bool {
         rules.isEmpty
     }
 
+    /// The categories this folder has taken into its own hands.
+    public var overriddenCategoryCount: Int {
+        categories.count(where: \.isOverridden)
+    }
+
     public var summary: String {
-        guard !rules.isEmpty else { return localised("\(displayName) uses the global rules.") }
-        let own = localised("\(rules.count) rules")
-        return localised("\(displayName) adds \(own) of its own, which take priority.")
+        let ownRules = rules.count
+        let ownCategories = overriddenCategoryCount
+        // Counted words in their own right, so Polish gets its three plural
+        // forms rather than an "s" appended to an English noun.
+        let ruleText = localised("\(ownRules) rules")
+        let categoryText = localised("\(ownCategories) categories")
+
+        switch (ownRules, ownCategories) {
+        case (0, 0):
+            return localised("\(displayName) uses the global rules.")
+        case (0, _):
+            return localised("\(displayName) changes \(categoryText) for itself.")
+        case (_, 0):
+            return localised("\(displayName) adds \(ruleText) of its own, which take priority.")
+        default:
+            return localised(
+                "\(displayName) adds \(ruleText) of its own and changes \(categoryText)."
+            )
+        }
     }
 
     public func load() async {
         rules = await store.folderRules(for: id)
+        categories = await store.folderCategories(for: id)
         reminderHint = await store.reminderHint()
+    }
+
+    // MARK: Categories, for this folder only
+
+    /// Switches a category off — or back on — for this folder alone.
+    public func setCategoryEnabled(_ isEnabled: Bool, id categoryID: RuleID) async {
+        guard var setting = categories.first(where: { $0.id == categoryID })?.setting else {
+            return
+        }
+        setting.isEnabled = isEnabled
+        await applyCategory(setting)
+    }
+
+    /// Points a category somewhere else for this folder alone.
+    public func setCategoryDestination(_ destination: String, id categoryID: RuleID) async {
+        guard var setting = categories.first(where: { $0.id == categoryID })?.setting else {
+            return
+        }
+
+        let trimmed = destination.trimmingCharacters(in: .whitespacesAndNewlines)
+        // The same two guards the global editor has. An empty destination would
+        // move files to the folder root, and one that climbs out of the folder
+        // being tidied can never be honoured.
+        guard !trimmed.isEmpty else {
+            message = localised("A category needs a folder name.")
+            return
+        }
+        guard let sanitised = RelativePath.sanitisedDirectory(trimmed) else {
+            message = localised("A folder name can't step outside the folder being tidied.")
+            return
+        }
+
+        setting.destinationSubpath = sanitised
+        await applyCategory(setting)
+    }
+
+    /// What a category stores for this folder right now.
+    ///
+    /// A rejected edit leaves the stored value untouched, so the field that was
+    /// typed into has nothing to observe changing; it reads the truth back from
+    /// here instead of going on showing what was refused.
+    public func destination(forCategory categoryID: RuleID) -> String? {
+        categories.first { $0.id == categoryID }?.setting.destinationSubpath
+    }
+
+    /// Hands a category back to the global setting, changes to it included.
+    public func resetCategory(id categoryID: RuleID) async {
+        do {
+            try await store.clearFolderCategory(categoryID, for: id)
+            message = nil
+        } catch {
+            message = localised(
+                "That category could not be changed: \(FailureMessage.text(for: error))"
+            )
+        }
+        await load()
+        await onChange()
+    }
+
+    private func applyCategory(_ setting: CategorySetting) async {
+        do {
+            try await store.setFolderCategory(setting, for: id)
+            message = nil
+        } catch {
+            message = localised(
+                "That category could not be changed: \(FailureMessage.text(for: error))"
+            )
+        }
+        await load()
+        await onChange()
     }
 
     public var scheduleDescription: String {

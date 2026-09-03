@@ -233,3 +233,14 @@
 "The files moved, but this tidy could not be written to the history — so it can't be undone from here. Their new folders are shown above." = "The files moved, but this tidy could not be written to the history — so it can't be undone from here. Their new folders are shown above.";
 "The tidy history could not be read" = "The tidy history could not be read";
 "Past tidies can no longer be undone. The file it was kept in was left beside the new one, in case it can still be read by hand. Your files have not been changed." = "Past tidies can no longer be undone. The file it was kept in was left beside the new one, in case it can still be read by hand. Your files have not been changed.";
+"Never move these" = "Never move these";
+"Nothing yet. Right-click a file in the preview and choose “Never Move This”, or drop one here." = "Nothing yet. Right-click a file in the preview and choose “Never Move This”, or drop one here.";
+"Files here are never moved, in any folder you tidy." = "Files here are never moved, in any folder you tidy.";
+"Let TidyFolder move this again" = "Let TidyFolder move this again";
+"Add…" = "Add…";
+"Categories for this folder only" = "Categories for this folder only";
+"Changing a category here leaves every other folder as it is. Untouched ones follow the global setting, including changes made to it later." = "Changing a category here leaves every other folder as it is. Untouched ones follow the global setting, including changes made to it later.";
+"Use the global setting" = "Use the global setting";
+"That category could not be changed: %@" = "That category could not be changed: %@";
+"%@ changes %@ for itself." = "%@ changes %@ for itself.";
+"%@ adds %@ of its own and changes %@." = "%@ adds %@ of its own and changes %@.";

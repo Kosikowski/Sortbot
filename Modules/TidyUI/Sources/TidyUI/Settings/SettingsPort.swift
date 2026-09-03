@@ -17,6 +17,24 @@ public struct CategorySetting: Identifiable, Hashable, Sendable {
     }
 }
 
+/// A built-in category as one folder sees it.
+///
+/// Carries whether *this folder* is the reason it reads as it does, because the
+/// difference matters to the person editing it: an inherited setting changes
+/// when they change it everywhere, and an overridden one has stopped listening.
+public struct FolderCategorySetting: Identifiable, Hashable, Sendable {
+    public let setting: CategorySetting
+    /// True when this folder overrides the global setting for the category.
+    public let isOverridden: Bool
+
+    public var id: RuleID { setting.id }
+
+    public init(setting: CategorySetting, isOverridden: Bool) {
+        self.setting = setting
+        self.isOverridden = isOverridden
+    }
+}
+
 /// How the login item stands, in terms the settings window can render.
 public struct LoginItemState: Hashable, Sendable {
     public var isOn: Bool
@@ -125,6 +143,15 @@ public protocol SettingsStoring: Sendable {
     func forgetFolder(id: FolderID) async throws
     /// The rules that apply to one folder alone.
     func folderRules(for id: FolderID) async -> [TidyRule]
+    /// The built-in categories as one folder sees them: the global settings with
+    /// that folder's own layered on top, each saying which it is.
+    func folderCategories(for id: FolderID) async -> [FolderCategorySetting]
+    /// Changes a category for this folder alone, leaving every other folder as
+    /// it was.
+    func setFolderCategory(_ setting: CategorySetting, for id: FolderID) async throws
+    /// Drops this folder's override, so the category follows the global setting
+    /// again — including changes made to it later.
+    func clearFolderCategory(_ ruleID: RuleID, for id: FolderID) async throws
     func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws
     func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws

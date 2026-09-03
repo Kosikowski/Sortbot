@@ -30,9 +30,14 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
         lock.withLock { savedOptions.append(options); stored.options = options }
     }
 
+    private(set) var savedExclusions: [ExclusionPolicy] = []
+
     func setExclusions(_ exclusions: ExclusionPolicy) async throws {
         if failsWrites { throw Failure.scripted }
-        lock.withLock { stored.exclusions = exclusions }
+        lock.withLock {
+            savedExclusions.append(exclusions)
+            stored.exclusions = exclusions
+        }
     }
 
     func setCategory(_ setting: CategorySetting) async throws {
@@ -93,6 +98,10 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
         if failsWrites { throw Failure.scripted }
         lock.withLock { folderRulesByFolder[id]?.removeAll { $0.id == ruleID } }
     }
+
+    func folderCategories(for id: FolderID) async -> [FolderCategorySetting] { [] }
+    func setFolderCategory(_ setting: CategorySetting, for id: FolderID) async throws {}
+    func clearFolderCategory(_ ruleID: RuleID, for id: FolderID) async throws {}
 
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState {
         if launchAtLoginThrows { throw Failure.scripted }
@@ -423,6 +432,127 @@ struct SettingsExclusionTests {
 
         await viewModel.addIgnoredPath("  Projects  ")
         #expect(viewModel.snapshot.exclusions.ignoredRelativePaths == ["Projects"])
+    }
+}
+
+/// "Never Move This" put files on this list and nothing ever took them off:
+/// there was no ignore-list UI at all, in an app whose promise is that nothing
+/// it does is a one-way door.
+@MainActor
+@Suite("SettingsViewModel — the ignore list")
+struct IgnoreListTests {
+    private func makeViewModel(
+        ignored: Set<String> = [],
+        folders: [FolderSummary] = []
+    ) -> (SettingsViewModel, SettingsStoreSpy) {
+        let snapshot = SettingsSnapshot(
+            options: .standard,
+            exclusions: ExclusionPolicy(ignoredRelativePaths: ignored),
+            categories: [],
+            customRules: [],
+            folders: folders,
+            loginItem: .off
+        )
+        let store = SettingsStoreSpy(snapshot: snapshot)
+        return (SettingsViewModel(store: store, snapshot: snapshot), store)
+    }
+
+    private func folder(_ path: String) -> FolderSummary {
+        FolderSummary(
+            id: FolderID(),
+            displayName: URL(filePath: path).lastPathComponent,
+            path: path,
+            hasLostAccess: false
+        )
+    }
+
+    @Test("A file taken off the list is moved again, and the change is saved")
+    func removingAPathPersists() async {
+        let (viewModel, store) = makeViewModel(ignored: ["Taxes 2025.pdf", "Projects"])
+
+        await viewModel.removeIgnoredPath("Projects")
+
+        #expect(viewModel.snapshot.exclusions.ignoredRelativePaths == ["Taxes 2025.pdf"])
+        #expect(store.savedExclusions.last?.ignoredRelativePaths == ["Taxes 2025.pdf"])
+    }
+
+    @Test("Removing something that is not on the list changes nothing")
+    func removingAnAbsentPathIsHarmless() async {
+        let (viewModel, _) = makeViewModel(ignored: ["Projects"])
+
+        await viewModel.removeIgnoredPath("Nothing")
+
+        #expect(viewModel.snapshot.exclusions.ignoredRelativePaths == ["Projects"])
+    }
+
+    @Test("The list reads in the order the Finder would put it in")
+    func theListIsSortedTheWayPeopleRead() async {
+        let (viewModel, _) = makeViewModel(
+            ignored: ["Item 10", "Item 2", "Zebra", "Zdjęcia"]
+        )
+
+        // `<` on String compares scalar values: it puts "Item 10" before
+        // "Item 2" and strands every accented name after "Z".
+        #expect(viewModel.ignoredPaths == ["Item 2", "Item 10", "Zdjęcia", "Zebra"])
+    }
+
+    @Test("A file dropped in from a folder the app knows is kept relative to it")
+    func aDroppedFileIsMeasuredAgainstAKnownFolder() async {
+        let (viewModel, _) = makeViewModel(folders: [folder("/Users/tester/Downloads")])
+
+        await viewModel.addIgnoredFile(at: URL(filePath: "/Users/tester/Downloads/Taxes/2025.pdf"))
+
+        // The list is written in paths relative to whatever folder is being
+        // tidied, which is also what "Never Move This" stores.
+        #expect(viewModel.snapshot.exclusions.ignoredRelativePaths == ["Taxes/2025.pdf"])
+    }
+
+    @Test("A file from outside every known folder is kept by name")
+    func aStrangerIsKeptByName() async {
+        let (viewModel, _) = makeViewModel(folders: [folder("/Users/tester/Downloads")])
+
+        await viewModel.addIgnoredFile(at: URL(filePath: "/Users/tester/Documents/Notes.txt"))
+
+        // Which is what its relative path would be if it sat at the top of a
+        // folder the user later tidies.
+        #expect(viewModel.snapshot.exclusions.ignoredRelativePaths == ["Notes.txt"])
+    }
+
+    @Test("A folder inside another remembered folder gives the shorter path")
+    func theDeepestKnownFolderWins() {
+        let path = SettingsViewModel.ignorePath(
+            for: URL(filePath: "/Users/tester/Downloads/Taxes/2025.pdf"),
+            in: [folder("/Users/tester"), folder("/Users/tester/Downloads")]
+        )
+
+        #expect(path == "Taxes/2025.pdf")
+    }
+
+    @Test("A folder is added as itself, taking its whole subtree with it")
+    func aDroppedFolderIsAddedWhole() async {
+        let (viewModel, _) = makeViewModel(folders: [folder("/Users/tester/Downloads")])
+
+        await viewModel.addIgnoredFile(at: URL(filePath: "/Users/tester/Downloads/Taxes"))
+
+        #expect(viewModel.snapshot.exclusions.ignoredRelativePaths == ["Taxes"])
+        // `ExclusionPolicy` treats an ignored folder as covering everything
+        // under it, so one entry is the whole subtree.
+        #expect(
+            viewModel.snapshot.exclusions.excludes(
+                FileCandidate(relativePath: "Taxes/2025.pdf")
+            )
+        )
+    }
+
+    @Test("Adding the same file twice leaves one entry")
+    func addingTwiceIsIdempotent() async {
+        let (viewModel, _) = makeViewModel(folders: [folder("/Users/tester/Downloads")])
+        let url = URL(filePath: "/Users/tester/Downloads/Notes.txt")
+
+        await viewModel.addIgnoredFile(at: url)
+        await viewModel.addIgnoredFile(at: url)
+
+        #expect(viewModel.snapshot.exclusions.ignoredRelativePaths == ["Notes.txt"])
     }
 }
 

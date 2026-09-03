@@ -54,6 +54,10 @@ private final class RuleStoreSpy: SettingsStoring, @unchecked Sendable {
     func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {
         lock.withLock { folderRules[id]?.removeAll { $0.id == ruleID } }
     }
+
+    func folderCategories(for id: FolderID) async -> [FolderCategorySetting] { [] }
+    func setFolderCategory(_ setting: CategorySetting, for id: FolderID) async throws {}
+    func clearFolderCategory(_ ruleID: RuleID, for id: FolderID) async throws {}
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState { .off }
 
 

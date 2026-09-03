@@ -233,3 +233,14 @@
 "The files moved, but this tidy could not be written to the history — so it can't be undone from here. Their new folders are shown above." = "Pliki zostały przeniesione, ale tego porządkowania nie udało się zapisać w historii — nie można go stąd cofnąć. Ich nowe foldery są pokazane powyżej.";
 "The tidy history could not be read" = "Nie udało się odczytać historii porządkowania";
 "Past tidies can no longer be undone. The file it was kept in was left beside the new one, in case it can still be read by hand. Your files have not been changed." = "Wcześniejszych porządkowań nie można już cofnąć. Plik, w którym były zapisane, pozostawiono obok nowego, na wypadek gdyby dało się go jeszcze odczytać ręcznie. Twoje pliki nie zostały zmienione.";
+"Never move these" = "Nigdy nie przenoś tych";
+"Nothing yet. Right-click a file in the preview and choose “Never Move This”, or drop one here." = "Na razie nic. Kliknij plik w podglądzie prawym przyciskiem i wybierz „Nigdy nie przenoś tego” albo upuść go tutaj.";
+"Files here are never moved, in any folder you tidy." = "Pliki z tej listy nie są przenoszone w żadnym porządkowanym folderze.";
+"Let TidyFolder move this again" = "Pozwól TidyFolder znów to przenosić";
+"Add…" = "Dodaj…";
+"Categories for this folder only" = "Kategorie tylko dla tego folderu";
+"Changing a category here leaves every other folder as it is. Untouched ones follow the global setting, including changes made to it later." = "Zmiana kategorii tutaj nie rusza żadnego innego folderu. Nietknięte kategorie podążają za ustawieniem globalnym, także za jego późniejszymi zmianami.";
+"Use the global setting" = "Użyj ustawienia globalnego";
+"That category could not be changed: %@" = "Nie udało się zmienić tej kategorii: %@";
+"%@ changes %@ for itself." = "%@ zmienia dla siebie %@.";
+"%@ adds %@ of its own and changes %@." = "%@ dodaje własne %@ i zmienia %@.";

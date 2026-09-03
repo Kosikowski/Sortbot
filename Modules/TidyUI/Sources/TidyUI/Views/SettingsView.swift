@@ -547,8 +547,19 @@ private struct FolderProfileView: View {
                         .foregroundStyle(.secondary)
                 }
 
+                Section {
+                    ForEach(viewModel.categories) { category in
+                        FolderCategoryRow(category: category, viewModel: viewModel)
+                    }
+                    Text(module: "Changing a category here leaves every other folder as it is. Untouched ones follow the global setting, including changes made to it later.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } header: {
+                    Text(module: "Categories for this folder only")
+                }
+
                 Section(module: "Rules for this folder only") {
-                    if viewModel.usesGlobalRulesOnly {
+                    if viewModel.hasNoOwnRules {
                         Text(module: "Add a rule here to change what happens in this folder without affecting the others.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
@@ -603,10 +614,79 @@ private struct FolderProfileView: View {
     }
 }
 
+/// One built-in category as a single folder sees it: the effective setting,
+/// plus a way back to the global one when this folder has taken it over.
+private struct FolderCategoryRow: View {
+    let category: FolderCategorySetting
+    @Bindable var viewModel: FolderProfileViewModel
+
+    @State private var destination: String = ""
+    @FocusState private var isEditing: Bool
+
+    var body: some View {
+        HStack {
+            Toggle(
+                category.setting.name,
+                isOn: Binding(
+                    get: { category.setting.isEnabled },
+                    set: { value in
+                        Task { await viewModel.setCategoryEnabled(value, id: category.id) }
+                    }
+                )
+            )
+            .toggleStyle(.checkbox)
+
+            Spacer()
+
+            TextField(module: "Folder", text: $destination)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 140)
+                .focused($isEditing)
+                .onSubmit { commit() }
+                .onChange(of: isEditing) { _, focused in
+                    if !focused { commit() }
+                }
+
+            // Shown only where there is something to undo: a category this
+            // folder has taken over has stopped following the global setting,
+            // and nothing else on screen would say so.
+            if category.isOverridden {
+                Button {
+                    Task { await viewModel.resetCategory(id: category.id) }
+                } label: {
+                    Label(module: "Use the global setting", systemImage: "arrow.uturn.backward")
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help(Text(module: "Use the global setting"))
+            }
+        }
+        .onAppear { destination = category.setting.destinationSubpath }
+        // The stored value is the truth, and a refused edit leaves it untouched.
+        // Skipped while the field has focus, so a resync never overwrites live
+        // typing.
+        .onChange(of: category.setting.destinationSubpath) { _, stored in
+            guard !isEditing else { return }
+            destination = stored
+        }
+    }
+
+    @MainActor
+    private func commit() {
+        let edited = destination
+        guard edited != category.setting.destinationSubpath else { return }
+        Task {
+            await viewModel.setCategoryDestination(edited, id: category.id)
+            destination = viewModel.destination(forCategory: category.id) ?? edited
+        }
+    }
+}
+
 private struct ExclusionsSettingsTab: View {
     @Bindable var viewModel: SettingsViewModel
     @State private var newPattern = ""
     @State private var pinnedTag = ""
+    @State private var isChoosingIgnoredFile = false
     @FocusState private var isEditingTag: Bool
 
     var body: some View {
@@ -637,6 +717,51 @@ private struct ExclusionsSettingsTab: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section {
+                if viewModel.ignoredPaths.isEmpty {
+                    Text(module: "Nothing yet. Right-click a file in the preview and choose “Never Move This”, or drop one here.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(viewModel.ignoredPaths, id: \.self) { path in
+                        HStack {
+                            Text(path)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer()
+                            Button(role: .destructive) {
+                                Task { await viewModel.removeIgnoredPath(path) }
+                            } label: {
+                                Label(module: "Remove", systemImage: "minus.circle")
+                            }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                            .help(Text(module: "Let TidyFolder move this again"))
+                        }
+                    }
+                }
+
+                HStack {
+                    Text(module: "Files here are never moved, in any folder you tidy.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(module: "Add…") { isChoosingIgnoredFile = true }
+                        .buttonStyle(.borderless)
+                }
+            } header: {
+                Text(module: "Never move these")
+            }
+            // The whole section takes a drop, which is how the spec asks for
+            // things to get on this list. Without it the only way on was the
+            // preview's context menu — and there was no way back off at all.
+            .dropDestination(for: URL.self) { urls, _ in
+                Task {
+                    for url in urls { await viewModel.addIgnoredFile(at: url) }
+                }
+                return !urls.isEmpty
+            }
+
             Section(module: "Name patterns") {
                 ForEach(viewModel.snapshot.exclusions.ignoredNameGlobs, id: \.self) { pattern in
                     HStack {
@@ -661,6 +786,16 @@ private struct ExclusionsSettingsTab: View {
             }
         }
         .formStyle(.grouped)
+        .fileImporter(
+            isPresented: $isChoosingIgnoredFile,
+            allowedContentTypes: [.item],
+            allowsMultipleSelection: true
+        ) { result in
+            guard case let .success(urls) = result else { return }
+            Task {
+                for url in urls { await viewModel.addIgnoredFile(at: url) }
+            }
+        }
         .onAppear { pinnedTag = storedTag }
         // The stored tag is the truth: it is trimmed on the way in, and dropped
         // altogether when it is blank. Following it back is what stops the

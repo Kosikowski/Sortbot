@@ -182,6 +182,52 @@ struct AppSettingsStore: SettingsStoring {
         await state.profile(for: id).customRules
     }
 
+    /// The categories as one folder sees them.
+    ///
+    /// The same layering the planner uses — global overrides first, then the
+    /// folder's own — so what the settings window shows is what a tidy of that
+    /// folder will actually do.
+    func folderCategories(for id: FolderID) async -> [FolderCategorySetting] {
+        let current = await state.currentState()
+        let profile = current.folders.first { $0.id == id }?.profile ?? .empty
+        let overridden = Set(profile.categoryOverrides.map(\.ruleID))
+
+        return current.effectiveBuiltInRules(folderOverrides: profile.categoryOverrides).map {
+            FolderCategorySetting(
+                setting: CategorySetting(
+                    id: $0.id,
+                    name: $0.name,
+                    isEnabled: $0.isEnabled,
+                    destinationSubpath: $0.destinationSubpath
+                ),
+                isOverridden: overridden.contains($0.id)
+            )
+        }
+    }
+
+    func setFolderCategory(_ setting: CategorySetting, for id: FolderID) async throws {
+        try await changingWhatWatchingReads {
+            try await state.updateProfile(for: id) { profile in
+                profile.categoryOverrides.removeAll { $0.ruleID == setting.id }
+                profile.categoryOverrides.append(
+                    BuiltInCategoryOverride(
+                        ruleID: setting.id,
+                        isEnabled: setting.isEnabled,
+                        destinationSubpath: setting.destinationSubpath
+                    )
+                )
+            }
+        }
+    }
+
+    func clearFolderCategory(_ ruleID: RuleID, for id: FolderID) async throws {
+        try await changingWhatWatchingReads {
+            try await state.updateProfile(for: id) { profile in
+                profile.categoryOverrides.removeAll { $0.ruleID == ruleID }
+            }
+        }
+    }
+
     func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws {
         try await changingWhatWatchingReads {
             try await state.updateProfile(for: id) { $0.customRules.append(rule) }
