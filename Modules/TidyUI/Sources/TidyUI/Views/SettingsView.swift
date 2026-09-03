@@ -712,6 +712,12 @@ private struct ExclusionsSettingsTab: View {
                 TextField(module: "Finder tag, e.g. Pinned", text: $pinnedTag)
                     .focused($isEditingTag)
                     .onSubmit { commitPinnedTag() }
+                    // Clicking away is how most people leave a text field.
+                    // Without this the tag they typed was simply discarded, and
+                    // the category field two tabs over already knew better.
+                    .onChange(of: isEditingTag) { _, focused in
+                        if !focused { commitPinnedTag() }
+                    }
                 Text(module: "Files with this Finder tag are never moved.")
                     .font(.caption)
                     .foregroundStyle(.secondary)

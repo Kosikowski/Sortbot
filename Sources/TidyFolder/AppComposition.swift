@@ -24,7 +24,12 @@ final class AppComposition {
     private let watchService: FolderWatchService
     private let reminders: ReminderScheduler
     /// Kept so the app can ask whether a tidy is mid-flight before it quits.
-    private let coordinator: TidyCoordinator
+    ///
+    /// Held as the narrow port rather than as the coordinator: the delegate's
+    /// only business with a tidy is whether one is happening, and it has no
+    /// reason to be able to start another. That is what the port says it is for,
+    /// and this is the one place that was supposed to use it.
+    private let uninterruptibleWork: any UninterruptibleWorkReporting
 
     /// - Parameter directory: where the app's state and journal live. Injectable
     ///   so a test can build the whole root against a temporary folder instead of
@@ -46,7 +51,7 @@ final class AppComposition {
             ),
             appVersion: Bundle.main.appVersion
         )
-        self.coordinator = coordinator
+        self.uninterruptibleWork = coordinator
 
         let watchService = FolderWatchService(
             observer: FSEventsFolderObserver(),
@@ -185,6 +190,12 @@ final class AppComposition {
         await watchService.stopAll()
     }
 
+    /// True while a tidy or undo is somewhere between being asked for and having
+    /// its outcome recorded.
+    var isWorkInFlight: Bool {
+        get async { await uninterruptibleWork.isWorkInFlight }
+    }
+
     /// Lets go of the folders and waits for anything mid-move to finish.
     ///
     /// Watching stops first so nothing new can be started while waiting, and
@@ -193,7 +204,7 @@ final class AppComposition {
     /// a folder rearranged with no way back.
     func finishWorkBeforeQuitting() async {
         await stopWatching()
-        await coordinator.waitUntilWorkCompletes()
+        await uninterruptibleWork.waitUntilWorkCompletes()
     }
 
     func applyReminders() async {

@@ -14,6 +14,14 @@ public final class SettingsViewModel {
     private let store: any SettingsStoring
     private let suggester: (any RuleSuggesting)?
 
+    /// The last write asked for, so the next one queues behind it.
+    ///
+    /// Every mutator here is fired from a SwiftUI binding and forgotten, and two
+    /// rapid changes to one setting enter the store in whatever order their
+    /// tasks happen to be scheduled — so the value the user set *first* could be
+    /// the one that landed last and stayed.
+    @ObservationIgnored private var lastWrite: Task<Void, Never>?
+
     public init(
         store: any SettingsStoring,
         snapshot: SettingsSnapshot,
@@ -268,23 +276,37 @@ public final class SettingsViewModel {
     // MARK: Folders
 
     public func forgetFolder(id: FolderID) async {
+        // Forgetting the folder tidies file *into* resets that setting in the
+        // store, and the General tab would go on naming a folder the app no
+        // longer has. Reloaded rather than guessed at, for the same reason
+        // choosing a destination is.
+        let wasDestination = snapshot.destination.folderID == id
         snapshot.folders.removeAll { $0.id == id }
         await perform { try await self.store.forgetFolder(id: id) }
+        if wasDestination {
+            await reload()
+        }
     }
 
     public func dismissWarning() {
         warning = nil
     }
 
-    private func perform(_ operation: @Sendable () async throws -> Void) async {
-        do {
-            try await operation()
-            warning = nil
-        } catch {
-            warning = localised(
-                "That change could not be saved: \(FailureMessage.text(for: error))"
-            )
-            await reload()
+    private func perform(_ operation: @escaping @Sendable () async throws -> Void) async {
+        let previous = lastWrite
+        let write = Task { @MainActor in
+            _ = await previous?.value
+            do {
+                try await operation()
+                warning = nil
+            } catch {
+                warning = localised(
+                    "That change could not be saved: \(FailureMessage.text(for: error))"
+                )
+                await reload()
+            }
         }
+        lastWrite = write
+        await write.value
     }
 }

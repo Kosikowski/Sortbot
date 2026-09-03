@@ -25,9 +25,25 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
 
     func snapshot() async -> SettingsSnapshot { lock.withLock { stored } }
 
+    /// Makes each write take long enough for an unqueued pair to overlap.
+    var writeDelay: Duration = .zero
+    private var writesInFlight = 0
+    /// The most writes ever inside the store at once. More than one means the
+    /// order they land in is the order they happen to finish in.
+    private(set) var maximumConcurrentWrites = 0
+
     func setOptions(_ options: TidyOptions) async throws {
         if failsWrites { throw Failure.scripted }
-        lock.withLock { savedOptions.append(options); stored.options = options }
+        lock.withLock {
+            writesInFlight += 1
+            maximumConcurrentWrites = max(maximumConcurrentWrites, writesInFlight)
+        }
+        if writeDelay > .zero { try? await Task.sleep(for: writeDelay) }
+        lock.withLock {
+            savedOptions.append(options)
+            stored.options = options
+            writesInFlight -= 1
+        }
     }
 
     private(set) var savedExclusions: [ExclusionPolicy] = []
@@ -62,7 +78,16 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
 
     func forgetFolder(id: FolderID) async throws {
         if failsWrites { throw Failure.scripted }
-        lock.withLock { forgottenFolders.append(id); stored.folders.removeAll { $0.id == id } }
+        lock.withLock {
+            forgottenFolders.append(id)
+            stored.folders.removeAll { $0.id == id }
+            // The real store resets the setting with the grant: a destination
+            // the app no longer has is not a destination.
+            if stored.destination.folderID == id {
+                stored.destination = .inPlace
+                stored.destinationFolder = nil
+            }
+        }
     }
 
     var watchPolicies: [FolderID: WatchPolicy] = [:]
@@ -432,6 +457,67 @@ struct SettingsExclusionTests {
 
         await viewModel.addIgnoredPath("  Projects  ")
         #expect(viewModel.snapshot.exclusions.ignoredRelativePaths == ["Projects"])
+    }
+}
+
+@MainActor
+@Suite("SettingsViewModel — one settings write at a time")
+struct SettingsWriteOrderTests {
+    @Test("One write finishes before the next begins, so the store cannot reorder them")
+    func writesNeverOverlap() async {
+        let snapshot = Sample.snapshot()
+        let store = SettingsStoreSpy(snapshot: snapshot)
+        store.writeDelay = .milliseconds(20)
+        let viewModel = SettingsViewModel(store: store, snapshot: snapshot)
+
+        // Fired and forgotten, exactly as the SwiftUI bindings do it. Left
+        // unqueued, both are inside the store at once and whichever finishes
+        // last is the value that stays — which need not be the one set last.
+        async let first: Void = viewModel.setIncludesSubfolders(true)
+        async let second: Void = viewModel.setRemovesEmptiedFolders(true)
+        _ = await (first, second)
+
+        #expect(store.savedOptions.count == 2)
+        #expect(store.maximumConcurrentWrites == 1)
+    }
+
+    @Test("Every change made is still the change saved")
+    func nothingIsLostToTheQueue() async {
+        let snapshot = Sample.snapshot()
+        let store = SettingsStoreSpy(snapshot: snapshot)
+        store.writeDelay = .milliseconds(5)
+        let viewModel = SettingsViewModel(store: store, snapshot: snapshot)
+
+        await viewModel.setIncludesSubfolders(true)
+        await viewModel.setRemovesEmptiedFolders(true)
+        await viewModel.setConflictResolution(.skip)
+
+        #expect(store.savedOptions.last?.includesSubfolders == true)
+        #expect(store.savedOptions.last?.removesEmptiedFolders == true)
+        #expect(store.savedOptions.last?.defaultConflictResolution == .skip)
+    }
+
+    @Test("Forgetting the destination folder stops the window naming it")
+    func forgettingTheDestinationRefreshesTheWindow() async {
+        let archive = FolderSummary(
+            id: FolderID(),
+            displayName: "Archive",
+            path: "/Users/tester/Archive",
+            hasLostAccess: false
+        )
+        var snapshot = Sample.snapshot()
+        snapshot.folders = [archive]
+        snapshot.destination = .folder(id: archive.id, isDated: false)
+        snapshot.destinationFolder = archive
+        let store = SettingsStoreSpy(snapshot: snapshot)
+        let viewModel = SettingsViewModel(store: store, snapshot: snapshot)
+
+        await viewModel.forgetFolder(id: archive.id)
+
+        // The store resets the setting when the grant goes; the window used to
+        // go on offering the folder until it was reopened.
+        #expect(viewModel.snapshot.destination.folderID == nil)
+        #expect(viewModel.snapshot.destinationFolder == nil)
     }
 }
 

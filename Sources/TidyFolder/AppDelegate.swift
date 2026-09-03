@@ -176,6 +176,10 @@ final class AppDelegate:
     ) -> NSApplication.TerminateReply {
         guard let composition else { return .terminateNow }
         Task {
+            // Shown, not left to look like a hang. A tidy of a large folder can
+            // take a while, and an accessory app has no Dock tile to spin — so
+            // the window comes forward on the "Tidying…" screen it is finishing.
+            if await composition.isWorkInFlight { self.showMainWindow() }
             await composition.finishWorkBeforeQuitting()
             sender.reply(toApplicationShouldTerminate: true)
         }

@@ -262,10 +262,16 @@ struct AppSettingsStore: SettingsStoring {
         return LoginItemState(isOn: achieved.isOn, remediation: achieved.remediation)
     }
 
+    /// The login item as it actually stands, read off the main actor.
+    ///
+    /// `refresh()` is a synchronous round-trip to launchd — its own doc puts it
+    /// at 50–200 ms — and this runs on every settings open *and* every time the
+    /// app becomes active. `refreshOffMain()` was written for exactly this and
+    /// was never called.
     private static func presentation(of service: LoginItemService) async -> LoginItemState {
-        await MainActor.run {
-            service.refresh()
-            return LoginItemState(
+        await service.refreshOffMain()
+        return await MainActor.run {
+            LoginItemState(
                 isOn: service.status.isOn,
                 remediation: service.status.remediation ?? service.lastError
             )
