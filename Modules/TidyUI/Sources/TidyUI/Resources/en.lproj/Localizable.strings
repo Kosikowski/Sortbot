@@ -159,6 +159,7 @@
 "These files will be moved out to “%@”" = "These files will be moved out to “%@”";
 "This folder can no longer be opened" = "This folder can no longer be opened";
 "This folder has nothing to tidy." = "This folder has nothing to tidy.";
+"This folder holds “%@”. Moving its files may stop it working." = "This folder holds “%@”. Moving its files may stop it working.";
 "Tidy" = "Tidy";
 "TidyFolder can no longer open this folder" = "TidyFolder can no longer open this folder";
 "TidyFolder can't tidy system folders, which macOS needs to stay as they are." = "TidyFolder can't tidy system folders, which macOS needs to stay as they are.";

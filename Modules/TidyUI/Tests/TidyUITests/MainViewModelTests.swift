@@ -153,6 +153,35 @@ struct MainViewModelTests {
         (MainViewModel(workflow: workflow), workflow)
     }
 
+    // MARK: Cautions
+
+    @Test("A project folder's caution reaches the preview")
+    func cautionIsCarriedToThePreview() async {
+        let plan = TidyPlan(cautions: [.holdsAProject(name: "TidyFolder.xcodeproj")])
+        let stub = WorkflowStub(plan: plan)
+        let (viewModel, _) = makeViewModel(stub)
+
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+
+        #expect(viewModel.plan?.cautions == [.holdsAProject(name: "TidyFolder.xcodeproj")])
+        // A caution, never a refusal: the folder is still previewed and still
+        // tidyable, which is the whole difference from a protected location.
+        guard case .preview = viewModel.state else {
+            Issue.record("Expected a preview, not a refusal")
+            return
+        }
+    }
+
+    @Test("An ordinary folder carries no caution")
+    func ordinaryFolderHasNoCaution() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        let (viewModel, _) = makeViewModel(stub)
+
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+
+        #expect(viewModel.plan?.cautions.isEmpty == true)
+    }
+
     // MARK: Never moving a file
 
     @Test("Never moving a file records the exclusion and re-plans without it")

@@ -85,6 +85,26 @@ struct EndToEndTidyTests {
         return directory
     }
 
+    @Test("A folder holding an Xcode project is warned about, and still tidied")
+    func warnsAboutAProjectFolderWithoutRefusingIt() async throws {
+        let directory = try makeMessyFolder()
+        // A real package on disk, the way Xcode leaves one.
+        let project = try directory.makeDirectory("TidyFolder.xcodeproj")
+        try Data("<project>".utf8).write(to: project.appending(path: "project.pbxproj"))
+
+        let coordinator = makeCoordinator(journal: InMemoryJournal())
+        let folder = FolderReference(id: FolderID(), url: directory.url)
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+
+        #expect(plan.cautions == [.holdsAProject(name: "TidyFolder.xcodeproj")])
+
+        // Soft: the tidy still runs, and the project is left where it is.
+        let receipt = try await coordinator.execute(plan: plan, folder: folder)
+        #expect(receipt.movedCount == 7)
+        #expect(directory.exists("TidyFolder.xcodeproj/project.pbxproj"))
+    }
+
     @Test("A messy folder is sorted into the right category folders")
     func tidiesRealFolder() async throws {
         let directory = try makeMessyFolder()

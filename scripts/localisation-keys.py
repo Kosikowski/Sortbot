@@ -51,6 +51,7 @@ CLASSIFIED: dict[tuple[str, str], bool] = {
     ("HistoryViewModel.swift", "FailureMessage.text(for: error)"): TEXT,
     ("MainViewModel.swift", "FailureMessage.text(for: error)"): TEXT,
     ("PreviewView.swift", "elsewhere"): TEXT,
+    ("PreviewView.swift", "name"): TEXT,
     ("SettingsView.swift", "SettingsViewModel.datedFolderExample()"): TEXT,
     ("HistoryViewModel.swift", "failed"): INTEGER,
     ("HistoryViewModel.swift", "files"): TEXT,

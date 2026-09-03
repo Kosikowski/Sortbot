@@ -50,6 +50,19 @@ struct PreviewView: View {
                 .buttonStyle(.plain)
                 .accessibilityHint(Text(module: "Dismisses this message"))
             }
+            ForEach(viewModel.plan?.cautions ?? [], id: \.self) { caution in
+                // A caution, not a refusal: this folder is the user's to tidy,
+                // and the app's job is to make sure they know what it is before
+                // they approve the plan — not to decide for them.
+                Label {
+                    Text(Self.describe(caution))
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle")
+                }
+                .font(.callout)
+                .foregroundStyle(.orange)
+            }
+
             if let sources = viewModel.ruleSourceSummary {
                 Text(sources)
                     .font(.callout)
@@ -225,6 +238,13 @@ struct PreviewView: View {
             Button(module: "Never Move This") {
                 Task { await viewModel.neverMove(entry.candidate) }
             }
+        }
+    }
+
+    static func describe(_ caution: TidyCaution) -> String {
+        switch caution {
+        case let .holdsAProject(name):
+            localised("This folder holds “\(name)”. Moving its files may stop it working.")
         }
     }
 

@@ -9,12 +9,7 @@ Legend: `[ ]` open · `[x]` done · `[?]` needs a decision from Mateusz
 The release policy gates 1.0 on the whole of spec 03 §4 and §5. An audit of the
 spec against the code found five features that were specified and never built —
 this file had claimed the set was complete, which it was not. Four are now done
-(see "Built after the completeness audit" below). One is left:
-
-- [ ] **Xcode-project soft warning** (§4.10) — a folder whose root holds an
-  `.xcodeproj` should draw a soft warning before it is tidied, since it is
-  another app's live data. Nothing in the repository detects it. A warning, not
-  a block, so the shape is a note on the preview rather than a refusal.
+(see "Built after the completeness audit" below). All five are now done.
 
 Everything below needs Mateusz rather than more code:
 
@@ -140,6 +135,16 @@ in the engine, with nothing in the UI ever reaching it.
   than striking the row, for the same reason accepting a remark re-plans. Needed
   a non-fatal message channel on `MainViewModel`: a failure excluding one file
   must not replace the plan with an error screen.
+
+- [x] **Xcode-project soft warning** (§4.10). `ProjectFolderPolicy` notices an
+  `.xcodeproj` or `.xcworkspace` in the folder's root and the plan carries the
+  caution, which the preview shows above the plan. Soft throughout: the folder
+  is still previewed, still tidied, and the project itself is left where it is.
+  Drawn from the scan's candidates rather than the plan's entries — a project is
+  a package, and whether a package is eligible to be *moved* says nothing about
+  whether its presence is worth mentioning. The list of extensions is
+  deliberately short: a warning nobody needs is one everybody learns to click
+  past, which costs the warnings that matter.
 
 - [x] **Eight example rules** (§4.7), shipped switched off and seeded on a first
   run only — not after damage, where handing back examples a user may have

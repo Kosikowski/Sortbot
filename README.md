@@ -4,7 +4,7 @@ A simple, modern macOS app that tidies messy folders — files sorted into clean
 
 > Folder Tidy's simplicity and one-time price, a genuine preview-first trust model, and modern macOS 26 design — no subscription, no cloud, no account.
 
-**Status:** Phase 1 and Phase 2 features are built and tested (767 tests). One specified feature is still outstanding — a soft warning for folders holding an Xcode project — plus signing and a read-through of the Polish UI. See [docs/TODO.md](docs/TODO.md) for what remains.
+**Status:** Every feature in spec 03 §4 and §5 is built and tested (780 tests). What remains before 1.0 needs a person rather than more code: signing, and a read-through of the Polish UI. See [docs/TODO.md](docs/TODO.md).
 
 ## Build
 

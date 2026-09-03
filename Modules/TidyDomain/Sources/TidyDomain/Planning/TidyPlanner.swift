@@ -112,7 +112,12 @@ public struct TidyPlanner: Sendable {
                 orderedRules: Self.sortedByDestination(acceptedRules) + orderedRules
             ),
             unsorted: unsorted,
-            skipped: skipped
+            skipped: skipped,
+            // Worked out from every candidate the scan produced, not from the
+            // plan's own entries: a project is a package, and whether a package
+            // is eligible to be moved says nothing about whether its presence is
+            // worth mentioning.
+            cautions: [ProjectFolderPolicy.caution(for: candidates)].compactMap(\.self)
         )
     }
 

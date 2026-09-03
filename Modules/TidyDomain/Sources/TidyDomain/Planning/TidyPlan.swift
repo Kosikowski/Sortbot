@@ -93,15 +93,23 @@ public struct TidyPlan: Hashable, Sendable, Codable {
     public var groups: [PlanGroup]
     public let unsorted: [FileCandidate]
     public let skipped: [SkippedEntry]
+    /// What the user should know about this folder before approving the plan.
+    ///
+    /// Part of the plan because the preview is where a person decides, and a
+    /// caution that arrived anywhere else would be one they could approve
+    /// without having read.
+    public let cautions: [TidyCaution]
 
     public init(
         groups: [PlanGroup] = [],
         unsorted: [FileCandidate] = [],
-        skipped: [SkippedEntry] = []
+        skipped: [SkippedEntry] = [],
+        cautions: [TidyCaution] = []
     ) {
         self.groups = groups
         self.unsorted = unsorted
         self.skipped = skipped
+        self.cautions = cautions
     }
 
     public var isEmpty: Bool {
