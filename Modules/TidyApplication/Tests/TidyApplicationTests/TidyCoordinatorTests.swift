@@ -69,8 +69,11 @@ struct TidyCoordinatorTests {
             rules: RuleSet()
         )
 
+        // The scan reads the source; the destination is only ever inventoried,
+        // and only once the files are classified — a dated rule's folder
+        // depends on the files themselves, so a scan could not know it.
         #expect(scanner.requests.first?.sourceRoot == source.url)
-        #expect(scanner.requests.first?.destinationRoot == destination.url)
+        #expect(scanner.inventoryRequests.first?.root == destination.url)
     }
 
     // MARK: Execute

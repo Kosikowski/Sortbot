@@ -12,13 +12,7 @@ struct FileSystemScannerTests {
         _ directory: TempDirectory,
         options: TidyOptions = .standard
     ) async throws -> ScanResult {
-        try await scanner.scan(
-            ScanRequest(
-                sourceRoot: directory.url,
-                destinationRoot: directory.url,
-                options: options
-            )
-        )
+        try await scanner.scan(ScanRequest(sourceRoot: directory.url, options: options))
     }
 
     @Test("Files are returned with paths relative to the scanned folder")
@@ -111,18 +105,45 @@ struct FileSystemScannerTests {
         #expect(!candidate.isPackage)
     }
 
+    /// Asked of `inventory(at:directories:)` rather than of the scan, which no
+    /// longer builds one: which directories matter is only known once the files
+    /// have been classified, so a scan that guessed listed the destination for
+    /// an answer nobody read.
     @Test("The inventory sees the destination's existing category folders")
     func inventoryFindsExistingNames() async throws {
         let directory = try TempDirectory()
         try directory.makeFile("Images/photo.png")
         try directory.makeFile("loose.txt")
 
-        let result = try await scan(directory)
+        let result = await scanner.inventory(at: directory.url, directories: ["Images"])
 
         #expect(result.inventory.contains("photo.png", in: "Images"))
         #expect(result.inventory.contains("PHOTO.PNG", in: "Images"))
         #expect(result.inventory.contains("loose.txt", in: ""))
         #expect(!result.inventory.contains("missing.png", in: "Images"))
+        #expect(result.unreadableItems.isEmpty)
+    }
+
+    /// A directory that exists and cannot be listed is said rather than left
+    /// out. An inventory that under-reports is how a file gets planned on top
+    /// of one that was already there, and the move then refuses it — at the
+    /// point where it is too late to have chosen differently.
+    @Test("A destination directory that cannot be read is reported, not skipped")
+    func inventoryReportsWhatItCannotRead() async throws {
+        let directory = try TempDirectory()
+        try directory.makeFile("Locked/secret.pdf")
+        let locked = directory.url.appending(path: "Locked", directoryHint: .isDirectory)
+        try FileManager().setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+        defer {
+            try? FileManager().setAttributes(
+                [.posixPermissions: 0o755],
+                ofItemAtPath: locked.path
+            )
+        }
+
+        let result = await scanner.inventory(at: directory.url, directories: ["Locked"])
+
+        #expect(result.unreadableItems.contains("Locked"))
     }
 
     @Test("An empty folder scans to an empty result rather than failing")
@@ -140,7 +161,7 @@ struct FileSystemScannerTests {
 
         await #expect(throws: ScanError.unreadableFolder(missing)) {
             try await scanner.scan(
-                ScanRequest(sourceRoot: missing, destinationRoot: missing, options: .standard)
+                ScanRequest(sourceRoot: missing, options: .standard)
             )
         }
     }
@@ -152,7 +173,7 @@ struct FileSystemScannerTests {
 
         await #expect(throws: ScanError.unreadableFolder(file)) {
             try await scanner.scan(
-                ScanRequest(sourceRoot: file, destinationRoot: file, options: .standard)
+                ScanRequest(sourceRoot: file, options: .standard)
             )
         }
     }
@@ -179,13 +200,9 @@ struct NestedDestinationInventoryTests {
         try directory.makeFile("Media/Images/photo.png")
         try directory.makeFile("photo.png")
 
-        let result = try await scanner.scan(
-            ScanRequest(
-                sourceRoot: directory.url,
-                destinationRoot: directory.url,
-                options: .standard,
-                destinationDirectories: ["Media/Images"]
-            )
+        let result = await scanner.inventory(
+            at: directory.url,
+            directories: ["Media/Images"]
         )
 
         #expect(result.inventory.contains("photo.png", in: "Media/Images"))
@@ -196,16 +213,15 @@ struct NestedDestinationInventoryTests {
         let directory = try TempDirectory()
         try directory.makeFile("photo.png")
 
-        let result = try await scanner.scan(
-            ScanRequest(
-                sourceRoot: directory.url,
-                destinationRoot: directory.url,
-                options: .standard,
-                destinationDirectories: ["Media/Images"]
-            )
+        let result = await scanner.inventory(
+            at: directory.url,
+            directories: ["Media/Images"]
         )
 
         #expect(!result.inventory.contains("photo.png", in: "Media/Images"))
+        // Not there yet is not a failure: it has nothing to clash with, which
+        // is what an empty set says.
+        #expect(result.unreadableItems.isEmpty)
     }
 }
 
@@ -236,7 +252,6 @@ struct UnreadableScanTests {
         let result = try await scanner.scan(
             ScanRequest(
                 sourceRoot: directory.url,
-                destinationRoot: directory.url,
                 options: TidyOptions(includesSubfolders: true)
             )
         )
@@ -262,11 +277,7 @@ struct UnreadableScanTests {
         try lock(locked)
 
         let result = try await scanner.scan(
-            ScanRequest(
-                sourceRoot: directory.url,
-                destinationRoot: directory.url,
-                options: .standard
-            )
+            ScanRequest(sourceRoot: directory.url, options: .standard)
         )
 
         // Nothing in the plan comes from inside that folder, so nothing about
@@ -286,14 +297,7 @@ struct UnreadableScanTests {
         defer { unlock(images) }
         try lock(images)
 
-        let result = try await scanner.scan(
-            ScanRequest(
-                sourceRoot: directory.url,
-                destinationRoot: directory.url,
-                options: .standard,
-                destinationDirectories: ["Images"]
-            )
-        )
+        let result = await scanner.inventory(at: directory.url, directories: ["Images"])
 
         // An inventory that cannot see "Images" reports no clash, so a second
         // photo.png is planned as though the folder were empty. Nothing is
@@ -356,7 +360,6 @@ struct SymbolicLinkScanTests {
         let result = try await scanner.scan(
             ScanRequest(
                 sourceRoot: directory.url,
-                destinationRoot: directory.url,
                 options: TidyOptions(includesSubfolders: true)
             )
         )
@@ -380,7 +383,6 @@ struct SymbolicLinkScanTests {
         let result = try await scanner.scan(
             ScanRequest(
                 sourceRoot: directory.url,
-                destinationRoot: directory.url,
                 options: .standard
             )
         )
@@ -423,7 +425,6 @@ struct ScannerCancellationTests {
             try await scanner.scan(
                 ScanRequest(
                     sourceRoot: directory.url,
-                    destinationRoot: directory.url,
                     options: .standard
                 )
             )
@@ -449,7 +450,6 @@ struct ScannerCancellationTests {
         let result = try await FileSystemScanner().scan(
             ScanRequest(
                 sourceRoot: directory.url,
-                destinationRoot: directory.url,
                 options: .standard
             )
         )

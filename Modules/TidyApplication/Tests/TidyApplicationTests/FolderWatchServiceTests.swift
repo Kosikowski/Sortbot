@@ -522,7 +522,7 @@ struct WatchConfigurationTests {
         observer.emitChange(at: folder.url.path)
         #expect(await eventually { scanner.requests.count > readsBefore })
 
-        #expect(scanner.requests.last?.destinationDirectories == ["New"])
+        #expect(scanner.inventoryRequests.last?.directories == ["New"])
     }
 
     @Test("A refresh triggered by the folder uses the options the user has now")

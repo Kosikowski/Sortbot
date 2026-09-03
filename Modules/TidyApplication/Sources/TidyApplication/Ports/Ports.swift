@@ -19,32 +19,16 @@ public struct FolderReference: Hashable, Sendable {
 
 public struct ScanRequest: Sendable {
     public let sourceRoot: URL
-    public let destinationRoot: URL
     public let options: TidyOptions
-    /// The directories the active rules can send files to, relative to the
-    /// destination root. Passed in because only the caller knows the rules, and
-    /// a category may target a nested path like "Media/Images" that a shallow
-    /// listing would never see.
-    public let destinationDirectories: [String]
 
-    public init(
-        sourceRoot: URL,
-        destinationRoot: URL,
-        options: TidyOptions,
-        destinationDirectories: [String] = []
-    ) {
+    public init(sourceRoot: URL, options: TidyOptions) {
         self.sourceRoot = sourceRoot
-        self.destinationRoot = destinationRoot
         self.options = options
-        self.destinationDirectories = destinationDirectories
     }
 }
 
 public struct ScanResult: Sendable {
     public let candidates: [FileCandidate]
-    /// Names already present in the destination's category folders, so the
-    /// planner can resolve conflicts before anything moves.
-    public let inventory: DestinationInventory
     /// What the scan could not read, by name.
     ///
     /// Carried rather than thrown. A plan built from a folder only partly seen
@@ -54,12 +38,30 @@ public struct ScanResult: Sendable {
     /// The preview shows this above the plan.
     public let unreadableItems: [String]
 
-    public init(
-        candidates: [FileCandidate],
-        inventory: DestinationInventory,
-        unreadableItems: [String] = []
-    ) {
+    public init(candidates: [FileCandidate], unreadableItems: [String] = []) {
         self.candidates = candidates
+        self.unreadableItems = unreadableItems
+    }
+}
+
+/// The names already present where files are about to land, and anything that
+/// could not be read on the way to finding them.
+///
+/// The two travel together because they come from the same listing. They used
+/// to be split across two calls — the scan built an inventory nobody read, and
+/// reported what it could not read on the way; the real inventory was built by
+/// a second call that reported nothing. So every preview listed the destination
+/// root and each of its subfolders twice.
+public struct InventoryResult: Sendable {
+    public let inventory: DestinationInventory
+    /// Directories that exist and could not be listed, by name.
+    ///
+    /// An inventory that under-reports is how a file gets planned on top of one
+    /// that was already there, so a directory it could not read is said rather
+    /// than left to surface as a failed move.
+    public let unreadableItems: [String]
+
+    public init(inventory: DestinationInventory, unreadableItems: [String] = []) {
         self.inventory = inventory
         self.unreadableItems = unreadableItems
     }
@@ -69,12 +71,14 @@ public struct ScanResult: Sendable {
 /// files while scanning.
 public protocol FolderScanning: Sendable {
     func scan(_ request: ScanRequest) async throws -> ScanResult
-    /// The names already present in specific directories.
+    /// The names already present in specific directories, and what could not be
+    /// read while finding them.
     ///
     /// Separate from `scan` because which directories matter is only known once
     /// the files have been classified: a dated rule's folder depends on the
-    /// files themselves.
-    func inventory(at root: URL, directories: [String]) async -> DestinationInventory
+    /// files themselves. That is also why the scan does not inventory anything —
+    /// it cannot know where the files are going.
+    func inventory(at root: URL, directories: [String]) async -> InventoryResult
 }
 
 public struct CompletedMove: Hashable, Sendable {

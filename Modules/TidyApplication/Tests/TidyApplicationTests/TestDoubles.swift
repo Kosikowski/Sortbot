@@ -28,8 +28,11 @@ final class ScannerStub: FolderScanning, @unchecked Sendable {
         lock.withLock { _requests }
     }
 
+    private let inventoried: DestinationInventory
+
     init(candidates: [FileCandidate] = [], inventory: DestinationInventory = .empty) {
-        self.result = ScanResult(candidates: candidates, inventory: inventory)
+        self.result = ScanResult(candidates: candidates)
+        self.inventoried = inventory
     }
 
     private(set) var inventoryRequests: [(root: URL, directories: [String])] = []
@@ -39,9 +42,9 @@ final class ScannerStub: FolderScanning, @unchecked Sendable {
         return result
     }
 
-    func inventory(at root: URL, directories: [String]) async -> DestinationInventory {
+    func inventory(at root: URL, directories: [String]) async -> InventoryResult {
         lock.withLock { inventoryRequests.append((root, directories)) }
-        return result.inventory
+        return InventoryResult(inventory: inventoried)
     }
 }
 

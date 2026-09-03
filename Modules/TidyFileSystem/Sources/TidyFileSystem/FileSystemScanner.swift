@@ -1,6 +1,6 @@
 public import Foundation
 public import TidyApplication
-public import TidyDomain
+internal import TidyDomain
 internal import UniformTypeIdentifiers
 
 /// Reads a folder with `FileManager`, never Spotlight.
@@ -45,13 +45,13 @@ public struct FileSystemScanner: FolderScanning {
                 unreadable: unreadable,
                 isCancelled: isCancelled
             )
-            let inventory = Self.buildInventory(
-                destinationRoot: request.destinationRoot,
-                directories: request.destinationDirectories,
-                fileManager: fileManager,
-                unreadable: unreadable
-            )
 
+            // Nothing is inventoried here. Which directories matter is only
+            // known once the files have been classified — a dated rule's folder
+            // depends on the files themselves — so a scan that guessed at them
+            // listed the destination once for an answer nobody read, and
+            // `inventory(at:directories:)` listed it again for the one they did.
+            //
             // Everything the scan could not read is handed back together, for
             // the plan to say so above itself. It used to be thrown, which kept
             // a partial account from passing as a whole one — and also left a
@@ -59,27 +59,34 @@ public struct FileSystemScanner: FolderScanning {
             // all, with nothing they could do about it.
             return ScanResult(
                 candidates: candidates,
-                inventory: inventory,
                 unreadableItems: unreadable.entries.map(\.url.lastPathComponent)
             )
         }
     }
 
-    public func inventory(at root: URL, directories: [String]) async -> DestinationInventory {
-        // No issue log: this call answers "what names are already there?" for
-        // directories chosen after classification, and it cannot throw. A
-        // directory it fails to read is left out, and the clash it would have
-        // predicted then surfaces at the move itself, which refuses to write
-        // over a file it was not told about.
-        let inventory = try? await BlockingWork.run {
-            Self.buildInventory(
+    /// The names already present where files are about to land, and the
+    /// directories that would not be listed.
+    ///
+    /// Both, from one listing. A directory that cannot be read is reported
+    /// rather than quietly left out: an inventory that under-reports is how a
+    /// file gets planned on top of one that was already there, and the move
+    /// then refuses it — which tells the user at the point where it is too late
+    /// to have chosen differently.
+    public func inventory(at root: URL, directories: [String]) async -> InventoryResult {
+        let result = try? await BlockingWork.run {
+            let unreadable = UnreadableEntryLog()
+            let inventory = Self.buildInventory(
                 destinationRoot: root,
                 directories: directories,
                 fileManager: FileManager(),
-                unreadable: nil
+                unreadable: unreadable
+            )
+            return InventoryResult(
+                inventory: inventory,
+                unreadableItems: unreadable.entries.map(\.url.lastPathComponent)
             )
         }
-        return inventory ?? .empty
+        return result ?? InventoryResult(inventory: .empty)
     }
 
     private static func enumerateCandidates(

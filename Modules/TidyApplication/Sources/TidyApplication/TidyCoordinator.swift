@@ -282,15 +282,7 @@ public actor TidyCoordinator {
             }
 
             let result = try await scanner.scan(
-                ScanRequest(
-                    sourceRoot: roots.source,
-                    destinationRoot: roots.destination,
-                    options: options,
-                    destinationDirectories: Self.destinationDirectories(
-                        for: rules,
-                        options: options
-                    )
-                )
+                ScanRequest(sourceRoot: roots.source, options: options)
             )
 
             // Classify first, then inventory exactly where the files are headed:
@@ -307,7 +299,7 @@ public actor TidyCoordinator {
                     now: moment
                 )
             }
-            let inventory = await scanner.inventory(
+            let inventoried = await scanner.inventory(
                 at: roots.destination,
                 directories: directories
             )
@@ -318,10 +310,15 @@ public actor TidyCoordinator {
                     rules: rules,
                     exclusions: exclusions,
                     options: options,
-                    inventory: inventory,
+                    inventory: inventoried.inventory,
                     acceptedSuggestions: acceptedSuggestions,
                     destinationIsSourceFolder: destination.id == folder.id,
-                    unreadableItems: result.unreadableItems,
+                    // Both halves: what the folder would not give up, and what
+                    // the destination would not. A name already sitting in a
+                    // directory nobody could list is a clash the plan cannot
+                    // predict, so the caution has to say the directory was not
+                    // read rather than let it surface as a failed move.
+                    unreadableItems: result.unreadableItems + inventoried.unreadableItems,
                     now: moment
                 )
             }
@@ -515,19 +512,6 @@ public actor TidyCoordinator {
             duration: now().timeIntervalSince(startedAt),
             isRecorded: isRecorded
         )
-    }
-
-    /// Every directory the enabled rules can send a file to, so the inventory
-    /// can spot a name clash before anything moves — including nested
-    /// destinations a shallow listing of the root would miss.
-    private static func destinationDirectories(
-        for rules: RuleSet,
-        options: TidyOptions
-    ) -> [String] {
-        let directories = rules.resolutionOrder.map {
-            RelativePath.joining(options.destinationPrefix, $0.destinationSubpath)
-        }
-        return Array(Set(directories)).sorted()
     }
 
     /// What survived preparation, and what did not.
