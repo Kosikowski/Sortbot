@@ -45,6 +45,16 @@ public final class MainViewModel {
     /// tidied. Nil means in place.
     public private(set) var destinationFolderName: String?
 
+    /// Groups the user has folded away.
+    ///
+    /// Held here rather than in the view so a fold survives a re-plan:
+    /// accepting a suggestion or excluding a file rebuilds the plan, and a list
+    /// that sprang back open every time would make folding pointless on exactly
+    /// the folders big enough to need it. Collapsed rather than expanded is
+    /// what is stored, so a group that appears after a re-plan is open — a
+    /// category the user has never seen must not arrive already hidden.
+    public private(set) var collapsedGroupIDs: Set<RuleID> = []
+
     private let workflow: any TidyWorkflowProviding
     private var suggestionTask: Task<Void, Never>?
 
@@ -162,9 +172,12 @@ public final class MainViewModel {
         isReadingFiles = false
         // A notice is about the folder that was on screen. Carrying it into the
         // next one would have it explain something the user is no longer looking
-        // at. The same goes for where that folder was filing.
+        // at. The same goes for where that folder was filing, and for which of
+        // its groups were folded away — this runs when a folder is opened or
+        // left, never on the re-plan that accepting a suggestion causes.
         notice = nil
         destinationFolderName = nil
+        collapsedGroupIDs = []
     }
 
     /// The only way the remarks change, so the list and its index can never
@@ -300,6 +313,20 @@ public final class MainViewModel {
 
     public func setResolution(_ resolution: ConflictResolution, entryID: PlanEntry.ID) {
         mutatePlan { $0.setResolution(resolution, entryID: entryID) }
+    }
+
+    // MARK: Folding groups
+
+    public func isExpanded(groupID: PlanGroup.ID) -> Bool {
+        !collapsedGroupIDs.contains(groupID)
+    }
+
+    public func setExpanded(_ isExpanded: Bool, groupID: PlanGroup.ID) {
+        if isExpanded {
+            collapsedGroupIDs.remove(groupID)
+        } else {
+            collapsedGroupIDs.insert(groupID)
+        }
     }
 
     private func mutatePlan(_ transform: (inout TidyPlan) -> Void) {

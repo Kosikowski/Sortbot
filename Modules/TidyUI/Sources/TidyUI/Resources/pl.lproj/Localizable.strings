@@ -113,6 +113,7 @@
 "General" = "Ogólne";
 "Give each tidy its own dated folder" = "Każde porządkowanie w osobnym folderze z datą";
 "Hidden files" = "Pliki ukryte";
+"Hide the files in %@" = "Ukryj pliki w %@";
 "History" = "Historia";
 "How often" = "Jak często";
 "iCloud" = "iCloud";
@@ -185,6 +186,7 @@
 "Save Changes" = "Zapisz zmiany";
 "Settings" = "Ustawienia";
 "Show in Finder" = "Pokaż w Finderze";
+"Show the files in %@" = "Pokaż pliki w %@";
 "Skip" = "Pomiń";
 "skip" = "pomiń";
 "Skip the file" = "Pomiń plik";

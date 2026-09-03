@@ -88,10 +88,20 @@ struct PreviewView: View {
     private var planList: some View {
         List {
             if let plan = viewModel.plan {
+                // Disclosure rows, as spec 04 §4.2 draws them: a folder of
+                // several hundred files is otherwise several hundred rows with
+                // no way to put a category away once it has been read.
+                //
+                // The chevron is drawn and owned here rather than left to
+                // `Section(isExpanded:)`, whose affordance depends on the list
+                // style — and a fold with no visible control is a feature
+                // nobody finds.
                 ForEach(plan.groups) { group in
                     Section {
-                        ForEach(group.entries) { entry in
-                            entryRow(entry, in: group)
+                        if viewModel.isExpanded(groupID: group.id) {
+                            ForEach(group.entries) { entry in
+                                entryRow(entry, in: group)
+                            }
                         }
                     } header: {
                         groupHeader(group)
@@ -141,6 +151,8 @@ struct PreviewView: View {
 
     private func groupHeader(_ group: PlanGroup) -> some View {
         HStack {
+            disclosureChevron(group)
+
             Toggle(
                 isOn: Binding(
                     get: { group.entries.allSatisfy(\.isSelected) },
@@ -170,6 +182,31 @@ struct PreviewView: View {
                     .monospacedDigit()
             }
         }
+    }
+
+    /// The fold control. A real `Button` rather than a tap gesture on the
+    /// chevron, so it is reachable by keyboard and announces itself — the same
+    /// rule the message bars in this app already follow.
+    private func disclosureChevron(_ group: PlanGroup) -> some View {
+        let isExpanded = viewModel.isExpanded(groupID: group.id)
+        return Button {
+            withAnimation(.snappy(duration: 0.2)) {
+                viewModel.setExpanded(!isExpanded, groupID: group.id)
+            }
+        } label: {
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                .frame(width: 12)
+        }
+        .buttonStyle(.plain)
+        .contentShape(.rect)
+        .accessibilityLabel(
+            isExpanded
+                ? Text(module: "Hide the files in \(group.title)")
+                : Text(module: "Show the files in \(group.title)")
+        )
     }
 
     private func entryRow(_ entry: PlanEntry, in group: PlanGroup) -> some View {

@@ -113,6 +113,7 @@
 "General" = "General";
 "Give each tidy its own dated folder" = "Give each tidy its own dated folder";
 "Hidden files" = "Hidden files";
+"Hide the files in %@" = "Hide the files in %@";
 "History" = "History";
 "How often" = "How often";
 "iCloud" = "iCloud";
@@ -185,6 +186,7 @@
 "Save Changes" = "Save Changes";
 "Settings" = "Settings";
 "Show in Finder" = "Show in Finder";
+"Show the files in %@" = "Show the files in %@";
 "Skip" = "Skip";
 "skip" = "skip";
 "Skip the file" = "Skip the file";
