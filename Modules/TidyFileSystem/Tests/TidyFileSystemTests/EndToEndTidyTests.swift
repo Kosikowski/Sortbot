@@ -200,3 +200,130 @@ struct EndToEndTidyTests {
         }
     }
 }
+
+
+/// The same product, against two real folders on disk: read one, file into the
+/// other, then put everything back.
+@Suite("End-to-end tidy into another folder")
+struct EndToEndAlternateDestinationTests {
+    private func makeCoordinator(journal: InMemoryJournal) -> TidyCoordinator {
+        TidyCoordinator(
+            scanner: FileSystemScanner(),
+            mover: FileSystemMover(),
+            journal: journal,
+            access: DirectFolderAccess(),
+            protectedLocations: ProtectedLocationPolicy(
+                homeDirectoryPath: FileManager.default.homeDirectoryForCurrentUser.path
+            ),
+            appVersion: "1.0"
+        )
+    }
+
+    @Test("Files are filed into the other folder, under this tidy's dated wrapper")
+    func filesIntoADatedWrapper() async throws {
+        let source = try TempDirectory()
+        try source.makeFile("holiday.jpg", contents: "jpeg")
+        try source.makeFile("invoice.pdf", contents: "pdf")
+        let archive = try TempDirectory()
+
+        let wrapper = DestinationSetting.folder(id: FolderID(), isDated: true)
+            .wrapperDirectory(on: Date())
+        var options = TidyOptions.standard
+        options.destinationPrefix = wrapper
+
+        let coordinator = makeCoordinator(journal: InMemoryJournal())
+        let folder = FolderReference(id: FolderID(), url: source.url)
+        let destination = FolderReference(id: FolderID(), url: archive.url)
+
+        let plan = try await coordinator.preview(
+            folder: folder,
+            destination: destination,
+            rules: RuleSet(),
+            options: options
+        )
+        let receipt = try await coordinator.execute(
+            plan: plan,
+            folder: folder,
+            destination: destination,
+            options: options
+        )
+
+        #expect(receipt.movedCount == 2)
+        #expect(!receipt.hasFailures)
+
+        // Landed in the other folder, under the wrapper, in their categories.
+        #expect(archive.exists("\(wrapper)/Images/holiday.jpg"))
+        #expect(archive.exists("\(wrapper)/PDFs/invoice.pdf"))
+        // And genuinely left the folder they came from.
+        #expect(!source.exists("holiday.jpg"))
+        #expect(!source.exists("invoice.pdf"))
+        #expect(!source.exists("Images/holiday.jpg"))
+    }
+
+    @Test("Undoing a cross-folder tidy brings every file back")
+    func undoRestoresAcrossFolders() async throws {
+        let source = try TempDirectory()
+        try source.makeFile("holiday.jpg", contents: "jpeg")
+        try source.makeFile("invoice.pdf", contents: "pdf")
+        let archive = try TempDirectory()
+
+        let journal = InMemoryJournal()
+        let coordinator = makeCoordinator(journal: journal)
+        let folder = FolderReference(id: FolderID(), url: source.url)
+        let destination = FolderReference(id: FolderID(), url: archive.url)
+
+        let plan = try await coordinator.preview(
+            folder: folder,
+            destination: destination,
+            rules: RuleSet()
+        )
+        let receipt = try await coordinator.execute(
+            plan: plan,
+            folder: folder,
+            destination: destination
+        )
+
+        let undo = try await coordinator.undo(
+            recordID: receipt.recordID,
+            folder: folder,
+            destination: destination
+        )
+
+        #expect(undo.state == .fullyUndone)
+        #expect(source.exists("holiday.jpg"))
+        #expect(source.exists("invoice.pdf"))
+        // The folders the tidy created at the destination are cleaned up too.
+        #expect(!archive.exists("Images"))
+        #expect(!archive.exists("PDFs"))
+    }
+
+    @Test("A file already in a matching subfolder is moved, not left behind")
+    func nothingIsMistakenForAlreadyPlaced() async throws {
+        let source = try TempDirectory()
+        _ = try source.makeDirectory("Images")
+        try source.makeFile("Images/holiday.jpg", contents: "jpeg")
+        let archive = try TempDirectory()
+
+        let coordinator = makeCoordinator(journal: InMemoryJournal())
+        let folder = FolderReference(id: FolderID(), url: source.url)
+        let destination = FolderReference(id: FolderID(), url: archive.url)
+        let options = TidyOptions(includesSubfolders: true)
+
+        let plan = try await coordinator.preview(
+            folder: folder,
+            destination: destination,
+            rules: RuleSet(),
+            options: options
+        )
+        let receipt = try await coordinator.execute(
+            plan: plan,
+            folder: folder,
+            destination: destination,
+            options: options
+        )
+
+        #expect(receipt.movedCount == 1)
+        #expect(archive.exists("Images/holiday.jpg"))
+        #expect(!source.exists("Images/holiday.jpg"))
+    }
+}
