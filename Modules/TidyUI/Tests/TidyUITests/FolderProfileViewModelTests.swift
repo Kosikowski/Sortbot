@@ -122,6 +122,34 @@ private final class ProfileStoreSpy: SettingsStoring, @unchecked Sendable {
 
     func setDestinationIsDated(_ isDated: Bool) async throws {}
 
+
+    // MARK: Where one folder files
+    private(set) var folderDestinations: [FolderID: DestinationSetting?] = [:]
+    private(set) var folderDestinationURLs: [FolderID: URL] = [:]
+
+    func folderDestination(for id: FolderID) async -> FolderDestination {
+        lock.withLock {
+            guard let setting = folderDestinations[id] else { return .followingGlobal }
+            return FolderDestination(
+                setting: setting,
+                folderPath: folderDestinationURLs[id]?.path
+            )
+        }
+    }
+
+    func setFolderDestination(_ setting: DestinationSetting?, for id: FolderID) async throws {
+        if failsWrites { throw Failure.scripted }
+        lock.withLock { folderDestinations[id] = .some(setting) }
+    }
+
+    func setFolderDestinationFolder(at url: URL, for id: FolderID) async throws {
+        if failsWrites { throw Failure.scripted }
+        lock.withLock {
+            folderDestinationURLs[id] = url
+            let wasDated = (folderDestinations[id] ?? nil)?.isDated ?? false
+            folderDestinations[id] = .some(.folder(id: FolderID(), isDated: wasDated))
+        }
+    }
 }
 
 private func summary(_ id: FolderID) -> FolderSummary {
@@ -706,5 +734,118 @@ struct LaunchAtLoginOfferTests {
 
         #expect(profile.launchAtLoginOffer == nil)
         #expect(profile.message != nil)
+    }
+}
+
+
+/// Spec 03 §5.3 lets a folder profile change destination mode. The value worth
+/// pinning is the third state: following the global setting is not the same as
+/// filing in place, and the difference is what keeps a profile additive.
+@MainActor
+@Suite("Where one folder files")
+struct FolderDestinationTests {
+    private func model(_ store: ProfileStoreSpy, id: FolderID) -> FolderProfileViewModel {
+        FolderProfileViewModel(folder: summary(id), store: store)
+    }
+
+    @Test("A folder that has never been told otherwise follows the global setting")
+    func startsFollowingGlobal() async {
+        let store = ProfileStoreSpy()
+        let profile = model(store, id: FolderID())
+
+        await profile.load()
+
+        #expect(profile.destination.followsGlobal)
+        #expect(profile.destination.setting == nil)
+    }
+
+    /// The distinction the whole feature turns on: "in this folder" is a
+    /// decision this folder has made, and it stops listening to the global
+    /// setting. Storing it as nil would make the two indistinguishable.
+    @Test("Filing in this folder is a decision, not the absence of one")
+    func inPlaceIsNotTheSameAsFollowing() async {
+        let store = ProfileStoreSpy()
+        let id = FolderID()
+        let profile = model(store, id: id)
+
+        await profile.setDestinationInPlace()
+
+        #expect(!profile.destination.followsGlobal)
+        #expect(profile.destination.setting == .inPlace)
+    }
+
+    @Test("Handing it back to the global setting forgets this folder's answer")
+    func followingGlobalAgainForgetsIt() async {
+        let store = ProfileStoreSpy()
+        let profile = model(store, id: FolderID())
+        await profile.setDestinationInPlace()
+
+        await profile.setDestinationFollowsGlobal()
+
+        #expect(profile.destination.followsGlobal)
+    }
+
+    @Test("Choosing a folder names it, and the path is what is shown")
+    func choosingAFolderNamesIt() async {
+        let store = ProfileStoreSpy()
+        let profile = model(store, id: FolderID())
+
+        await profile.setDestinationFolder(at: URL(fileURLWithPath: "/Users/tester/Archive"))
+
+        #expect(profile.destination.setting?.folderID != nil)
+        #expect(profile.destination.folderPath == "/Users/tester/Archive")
+    }
+
+    /// The dated wrapper is a preference about how tidies are filed, not about
+    /// which folder they go into, so it survives a change of folder.
+    @Test("The dated wrapper survives choosing a different folder")
+    func datedWrapperSurvivesAChangeOfFolder() async {
+        let store = ProfileStoreSpy()
+        let profile = model(store, id: FolderID())
+        await profile.setDestinationFolder(at: URL(fileURLWithPath: "/Users/tester/Archive"))
+        await profile.setDestinationIsDated(true)
+        #expect(profile.destination.setting?.isDated == true)
+
+        await profile.setDestinationFolder(at: URL(fileURLWithPath: "/Users/tester/Other"))
+
+        #expect(profile.destination.setting?.isDated == true)
+    }
+
+    /// A dated folder inside the folder being tidied is the archive sweep,
+    /// which is its own rule — so there is no wrapper to date here.
+    @Test("Filing in place has no wrapper to date")
+    func inPlaceHasNoWrapper() async {
+        let store = ProfileStoreSpy()
+        let profile = model(store, id: FolderID())
+        await profile.setDestinationInPlace()
+
+        await profile.setDestinationIsDated(true)
+
+        #expect(profile.destination.setting == .inPlace)
+    }
+
+    @Test("A change that could not be saved says so and leaves the setting alone")
+    func failedWriteIsReported() async {
+        let store = ProfileStoreSpy()
+        store.failsWrites = true
+        let profile = model(store, id: FolderID())
+
+        await profile.setDestinationInPlace()
+
+        #expect(profile.message != nil)
+        #expect(profile.destination.followsGlobal)
+    }
+
+    @Test("One folder's answer is its own")
+    func foldersDoNotShareAnAnswer() async {
+        let store = ProfileStoreSpy()
+        let downloads = FolderID()
+        let desktop = FolderID()
+
+        await model(store, id: downloads).setDestinationInPlace()
+        let other = model(store, id: desktop)
+        await other.load()
+
+        #expect(other.destination.followsGlobal)
     }
 }

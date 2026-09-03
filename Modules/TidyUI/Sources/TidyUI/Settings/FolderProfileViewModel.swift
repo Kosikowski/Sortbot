@@ -1,4 +1,4 @@
-internal import Foundation
+public import Foundation
 public import TidyApplication
 public import Observation
 public import TidyDomain
@@ -14,6 +14,9 @@ public final class FolderProfileViewModel: Identifiable {
     public private(set) var categories: [FolderCategorySetting] = []
     public private(set) var watchPolicy: WatchPolicy
     public private(set) var schedule: TidySchedule
+    /// Where this folder files what it moves (spec 03 §5.3), which is the
+    /// global setting until this folder says otherwise.
+    public private(set) var destination: FolderDestination = .followingGlobal
     /// Set when reminders cannot actually be delivered, so the switch explains
     /// itself rather than silently doing nothing.
     public private(set) var reminderHint: String?
@@ -88,6 +91,56 @@ public final class FolderProfileViewModel: Identifiable {
         rules = await store.folderRules(for: id)
         categories = await store.folderCategories(for: id)
         reminderHint = await store.reminderHint()
+        destination = await store.folderDestination(for: id)
+    }
+
+    // MARK: Where this folder files
+
+    /// Hands filing back to the global setting, later changes to it included.
+    public func setDestinationFollowsGlobal() async {
+        await applyDestination(nil)
+    }
+
+    /// Files this folder's tidies into itself, whatever every other folder does.
+    public func setDestinationInPlace() async {
+        await applyDestination(.inPlace)
+    }
+
+    public func setDestinationIsDated(_ isDated: Bool) async {
+        // Only a folder that names somewhere to file into has a wrapper to
+        // date; in place, a dated folder inside the folder being tidied is the
+        // archive sweep, which is its own rule.
+        guard let setting = destination.setting, setting.folderID != nil else { return }
+        await applyDestination(setting.settingDated(isDated))
+    }
+
+    /// The open panel is the grant, so the store mints the bookmark; only it
+    /// knows which folder id the grant ended up under, which is why this
+    /// re-reads rather than guessing.
+    public func setDestinationFolder(at url: URL) async {
+        do {
+            try await store.setFolderDestinationFolder(at: url, for: id)
+            message = nil
+        } catch {
+            message = localised(
+                "That folder could not be set as the destination: \(FailureMessage.text(for: error))"
+            )
+        }
+        destination = await store.folderDestination(for: id)
+        await onChange()
+    }
+
+    private func applyDestination(_ setting: DestinationSetting?) async {
+        do {
+            try await store.setFolderDestination(setting, for: id)
+            message = nil
+        } catch {
+            message = localised(
+                "Where this folder files could not be changed: \(FailureMessage.text(for: error))"
+            )
+        }
+        destination = await store.folderDestination(for: id)
+        await onChange()
     }
 
     // MARK: Categories, for this folder only

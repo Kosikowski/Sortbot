@@ -17,10 +17,21 @@ struct Filing {
     /// The options a tidy runs with, including today's wrapper directory.
     let options: TidyOptions
 
-    /// - Parameter now: read for every preview and every tidy rather than
-    ///   captured once — the wrapper folder's name is a date.
-    static func resolve(from state: AppState, now: Date) throws -> Filing {
-        guard let id = state.destination.folderID else {
+    /// - Parameters:
+    ///   - folder: the folder being tidied, whose own destination outranks the
+    ///     global one (spec 03 §5.3). Passing `nil` asks for the global answer,
+    ///     which is what a caller with no folder in hand should get rather than
+    ///     a guess at one.
+    ///   - now: read for every preview and every tidy rather than captured
+    ///     once — the wrapper folder's name is a date.
+    static func resolve(
+        from state: AppState,
+        forFolder folder: FolderID? = nil,
+        now: Date
+    ) throws -> Filing {
+        let setting = state.destination(forFolder: folder)
+
+        guard let id = setting.folderID else {
             // Filing in place: no wrapper either, since a dated folder inside
             // the folder being tidied is the archive sweep, which is its own
             // rule.
@@ -35,7 +46,7 @@ struct Filing {
         }
 
         var options = state.options
-        options.destinationPrefix = state.destination.wrapperDirectory(on: now)
+        options.destinationPrefix = setting.wrapperDirectory(on: now)
         return Filing(
             destination: FolderReference(
                 id: id,

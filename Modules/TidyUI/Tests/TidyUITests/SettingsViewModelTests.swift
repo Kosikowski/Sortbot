@@ -196,6 +196,11 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
         lock.withLock { stored.destination = stored.destination.settingDated(isDated) }
     }
 
+
+    // MARK: Where one folder files
+    func folderDestination(for id: FolderID) async -> FolderDestination { .followingGlobal }
+    func setFolderDestination(_ setting: DestinationSetting?, for id: FolderID) async throws {}
+    func setFolderDestinationFolder(at url: URL, for id: FolderID) async throws {}
 }
 
 private enum Sample {

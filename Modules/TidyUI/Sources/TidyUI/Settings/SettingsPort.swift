@@ -50,6 +50,29 @@ public struct LoginItemState: Hashable, Sendable {
     public static let off = LoginItemState(isOn: false)
 }
 
+/// Where one folder files what it moves, as its profile shows and edits it.
+///
+/// `setting` is `nil` when this folder simply follows the global setting — not
+/// the same thing as filing in place, and the difference is the whole point:
+/// a folder that has never been told otherwise goes on doing whatever every
+/// other folder does, changes to that included.
+public struct FolderDestination: Hashable, Sendable {
+    public let setting: DestinationSetting?
+    /// The chosen folder's path, when this folder names one and the app can
+    /// still find it. Carried beside the setting because the setting holds only
+    /// an id, and a path is what a person recognises.
+    public let folderPath: String?
+
+    public var followsGlobal: Bool { setting == nil }
+
+    public init(setting: DestinationSetting?, folderPath: String? = nil) {
+        self.setting = setting
+        self.folderPath = folderPath
+    }
+
+    public static let followingGlobal = FolderDestination(setting: nil)
+}
+
 /// A remembered folder as the Folders tab shows it, including how much it does
 /// differently from the global rules.
 public struct FolderSummary: Identifiable, Hashable, Sendable {
@@ -167,6 +190,16 @@ public protocol SettingsStoring: Sendable {
     func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws
+    /// Where one folder files what it moves, and whether that is its own answer
+    /// or the global one.
+    func folderDestination(for id: FolderID) async -> FolderDestination
+    /// Changes one folder's filing. `nil` hands it back to the global setting,
+    /// including changes made to that setting later.
+    func setFolderDestination(_ setting: DestinationSetting?, for id: FolderID) async throws
+    /// Files tidies of one folder into this folder. The URL comes from an open
+    /// panel, which is itself the grant, so this is also where the bookmark is
+    /// minted — exactly as choosing the global destination is.
+    func setFolderDestinationFolder(at url: URL, for id: FolderID) async throws
     /// What stands between the user's reminders and the system delivering
     /// them, if anything: permission not given, the system's budget for pending
     /// requests, or a request it refused outright. Nil when they are all in

@@ -44,6 +44,11 @@ private final class RefusingStore: SettingsStoring, @unchecked Sendable {
     func setDestinationInPlace() async throws { throw error }
     func setDestinationFolder(at url: URL) async throws { throw error }
     func setDestinationIsDated(_ isDated: Bool) async throws { throw error }
+
+    // MARK: Where one folder files
+    func folderDestination(for id: FolderID) async -> FolderDestination { .followingGlobal }
+    func setFolderDestination(_ setting: DestinationSetting?, for id: FolderID) async throws {}
+    func setFolderDestinationFolder(at url: URL, for id: FolderID) async throws {}
 }
 
 /// Reads succeed and writes fail, so the history list can be populated before
@@ -398,4 +403,9 @@ private final class PermissiveStore: SettingsStoring, @unchecked Sendable {
     func setDestinationInPlace() async throws {}
     func setDestinationFolder(at url: URL) async throws {}
     func setDestinationIsDated(_ isDated: Bool) async throws {}
+
+    // MARK: Where one folder files
+    func folderDestination(for id: FolderID) async -> FolderDestination { .followingGlobal }
+    func setFolderDestination(_ setting: DestinationSetting?, for id: FolderID) async throws {}
+    func setFolderDestinationFolder(at url: URL, for id: FolderID) async throws {}
 }

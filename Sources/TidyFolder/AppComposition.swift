@@ -144,33 +144,50 @@ final class AppComposition {
     ) async {
         let state = await stateStore.currentState()
 
-        // The same filing the interactive preview would use — the same function,
-        // not a second copy of it. Two copies is how the menu bar came to badge
-        // a folder as ready for a tidy the preview would then refuse.
-        let filing: Filing
-        do {
-            filing = try Filing.resolve(from: state, now: Date())
-        } catch {
-            // A destination the app cannot find means no tidy of any folder can
-            // happen. Counting "N files ready" would be offering a preview that
-            // can only fail, which is what watching exists not to do.
-            AppLog.watching.error("Watching stopped: the destination folder cannot be found")
-            await watchService.setWatchedFolders([])
-            return
+        // The same filing the interactive preview would use — the same
+        // function, not a second copy of it. Two copies is how the menu bar
+        // came to badge a folder as ready for a tidy the preview would then
+        // refuse.
+        //
+        // Resolved per folder rather than once, because a folder can now file
+        // somewhere of its own (spec 03 §5.3). That also narrows what a missing
+        // destination costs: it used to stop watching everything, and now it
+        // stops watching the folders that were actually filing into it.
+        let moment = Date()
+        var watched: [WatchedFolder] = []
+        var unreachable = 0
+
+        for folder in state.watchedFolders {
+            let filing: Filing
+            do {
+                filing = try Filing.resolve(from: state, forFolder: folder.id, now: moment)
+            } catch {
+                // Counting "N files ready" for a folder whose destination has
+                // gone would be offering a preview that can only fail, which is
+                // what watching exists not to do.
+                unreachable += 1
+                continue
+            }
+
+            watched.append(
+                WatchedFolder(
+                    folder: FolderReference(
+                        id: folder.id,
+                        url: URL(fileURLWithPath: folder.lastKnownPath)
+                    ),
+                    policy: folder.profile.watchPolicy,
+                    rules: state.ruleSet(forFolder: folder.id),
+                    exclusions: state.exclusions,
+                    options: filing.options,
+                    destination: filing.destination,
+                    hasDatedDestination: state.destination(forFolder: folder.id).isDated
+                )
+            )
         }
 
-        let watched = state.watchedFolders.map { folder in
-            WatchedFolder(
-                folder: FolderReference(
-                    id: folder.id,
-                    url: URL(fileURLWithPath: folder.lastKnownPath)
-                ),
-                policy: folder.profile.watchPolicy,
-                rules: state.ruleSet(forFolder: folder.id),
-                exclusions: state.exclusions,
-                options: filing.options,
-                destination: filing.destination,
-                hasDatedDestination: state.destination.isDated
+        if unreachable > 0 {
+            AppLog.watching.error(
+                "Stopped watching \(unreachable) folders whose destination cannot be found"
             )
         }
         await watchService.setWatchedFolders(watched)
@@ -349,7 +366,7 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         let state = await stateStore.currentState()
         let folder = FolderReference(id: folderID, url: url)
         let rules = state.ruleSet(forFolder: folderID)
-        let filing = try Filing.resolve(from: state, now: now())
+        let filing = try Filing.resolve(from: state, forFolder: folderID, now: now())
 
         do {
             let plan = try await coordinator.preview(
@@ -375,7 +392,13 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
     }
 
     func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {
-        let filing = try Filing.resolve(from: await stateStore.currentState(), now: now())
+        // The folder's own filing, so a profile that files elsewhere is
+        // honoured by the tidy exactly as it was by the preview.
+        let filing = try Filing.resolve(
+            from: await stateStore.currentState(),
+            forFolder: folder.id,
+            now: now()
+        )
         return try await coordinator.execute(
             plan: plan,
             folder: folder,

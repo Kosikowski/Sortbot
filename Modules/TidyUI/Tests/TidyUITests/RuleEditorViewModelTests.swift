@@ -73,6 +73,11 @@ private final class RuleStoreSpy: SettingsStoring, @unchecked Sendable {
 
     func setDestinationIsDated(_ isDated: Bool) async throws {}
 
+
+    // MARK: Where one folder files
+    func folderDestination(for id: FolderID) async -> FolderDestination { .followingGlobal }
+    func setFolderDestination(_ setting: DestinationSetting?, for id: FolderID) async throws {}
+    func setFolderDestinationFolder(at url: URL, for id: FolderID) async throws {}
 }
 
 @MainActor

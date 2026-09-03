@@ -54,6 +54,11 @@ private final class RoundTripStoreSpy: SettingsStoring, @unchecked Sendable {
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {}
     func reminderHint() async -> String? { nil }
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState { .off }
+
+    // MARK: Where one folder files
+    func folderDestination(for id: FolderID) async -> FolderDestination { .followingGlobal }
+    func setFolderDestination(_ setting: DestinationSetting?, for id: FolderID) async throws {}
+    func setFolderDestinationFolder(at url: URL, for id: FolderID) async throws {}
 }
 
 /// The gate that makes editing a saved rule safe.

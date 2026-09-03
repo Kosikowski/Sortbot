@@ -55,6 +55,7 @@
 "Categories" = "Categories";
 "Categories for this folder only" = "Categories for this folder only";
 "Changing a category here leaves every other folder as it is. Untouched ones follow the global setting, including changes made to it later." = "Changing a category here leaves every other folder as it is. Untouched ones follow the global setting, including changes made to it later.";
+"Changing it in Settings › General changes it here too." = "Changing it in Settings › General changes it here too.";
 "Check this folder" = "Check this folder";
 "Choose a folder to move matching files into." = "Choose a folder to move matching files into.";
 "Choose Another Folder" = "Choose Another Folder";
@@ -122,6 +123,7 @@
 "In another folder" = "In another folder";
 "In the cloud" = "In the cloud";
 "In the folder being tidied" = "In the folder being tidied";
+"In this folder" = "In this folder";
 "Include files inside subfolders" = "Include files inside subfolders";
 "is a" = "is a";
 "Keep an eye on this folder" = "Keep an eye on this folder";
@@ -211,6 +213,7 @@
 "That file could not be added to the ignore list: %@" = "That file could not be added to the ignore list: %@";
 "That file will be left alone. Re-open the folder to see the change." = "That file will be left alone. Re-open the folder to see the change.";
 "That folder can no longer be opened. Open it in TidyFolder once to restore access." = "That folder can no longer be opened. Open it in TidyFolder once to restore access.";
+"That folder could not be set as the destination: %@" = "That folder could not be set as the destination: %@";
 "That item is an app or a library bundle, not a folder to tidy." = "That item is an app or a library bundle, not a folder to tidy.";
 "That tidy can't be undone until TidyFolder can reach both folders again. Open them once to restore access." = "That tidy can't be undone until TidyFolder can reach both folders again. Open them once to restore access.";
 "That tidy could not be undone: %@" = "That tidy could not be undone: %@";
@@ -222,6 +225,7 @@
 "The reminder could not be changed: %@" = "The reminder could not be changed: %@";
 "The rule could not be deleted: %@" = "The rule could not be deleted: %@";
 "The rule could not be saved: %@" = "The rule could not be saved: %@";
+"The same as every other folder" = "The same as every other folder";
 "The tidy history could not be read" = "The tidy history could not be read";
 "Then" = "Then";
 "These files will be moved out to “%@”" = "These files will be moved out to “%@”";
@@ -258,6 +262,8 @@
 "Watching could not be changed: %@" = "Watching could not be changed: %@";
 "What to match" = "What to match";
 "When a file of the same name exists" = "When a file of the same name exists";
+"Where this folder files could not be changed: %@" = "Where this folder files could not be changed: %@";
+"Where this folder's files go" = "Where this folder's files go";
 "Where tidied files go" = "Where tidied files go";
 "Which date" = "Which date";
 "whose name begins with" = "whose name begins with";

@@ -17,6 +17,15 @@ public struct FolderProfile: Codable, Sendable, Hashable {
     public var storedWatchPolicy: WatchPolicy?
     /// Optional for the same reason.
     public var storedSchedule: TidySchedule?
+    /// Where tidies of this folder file, when that differs from the global
+    /// setting (spec 03 §5.3).
+    ///
+    /// `nil` is not "in place" — it is *follow the global setting*, including
+    /// changes made to it later. That is the same rule this folder's rules and
+    /// categories follow, and it is what keeps a profile additive rather than a
+    /// fresh start: a folder that has never been told otherwise goes on doing
+    /// whatever every other folder does.
+    public var destination: DestinationSetting?
 
     public var watchPolicy: WatchPolicy {
         get { storedWatchPolicy ?? .disabled }
@@ -35,18 +44,21 @@ public struct FolderProfile: Codable, Sendable, Hashable {
             && categoryOverrides.isEmpty
             && watchPolicy == .disabled
             && schedule == .disabled
+            && destination == nil
     }
 
     public init(
         customRules: [TidyRule] = [],
         categoryOverrides: [BuiltInCategoryOverride] = [],
         watchPolicy: WatchPolicy = .disabled,
-        schedule: TidySchedule = .disabled
+        schedule: TidySchedule = .disabled,
+        destination: DestinationSetting? = nil
     ) {
         self.customRules = customRules
         self.categoryOverrides = categoryOverrides
         self.storedWatchPolicy = watchPolicy == .disabled ? nil : watchPolicy
         self.storedSchedule = schedule == .disabled ? nil : schedule
+        self.destination = destination
     }
 }
 
@@ -208,6 +220,19 @@ public struct AppState: Codable, Sendable {
             custom: customRules,
             builtIn: effectiveBuiltInRules(folderOverrides: profile.categoryOverrides)
         )
+    }
+
+    /// Where a tidy of one folder files, which is the folder's own setting when
+    /// it has one and the global setting otherwise.
+    ///
+    /// The one place that layering is decided, so the preview, the tidy and the
+    /// watch cannot each answer it differently — which is the mistake `Filing`
+    /// already exists to have stopped once.
+    public func destination(forFolder id: FolderID?) -> DestinationSetting {
+        let own = id.flatMap { folderID in
+            folders.first { $0.id == folderID }?.profile.destination
+        }
+        return own ?? destination
     }
 
     /// Most recently used first.

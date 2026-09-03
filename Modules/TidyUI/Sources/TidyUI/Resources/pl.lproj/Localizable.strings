@@ -55,6 +55,7 @@
 "Categories" = "Kategorie";
 "Categories for this folder only" = "Kategorie tylko dla tego folderu";
 "Changing a category here leaves every other folder as it is. Untouched ones follow the global setting, including changes made to it later." = "Zmiana kategorii tutaj nie rusza żadnego innego folderu. Nietknięte kategorie podążają za ustawieniem globalnym, także za jego późniejszymi zmianami.";
+"Changing it in Settings › General changes it here too." = "Zmiana w Ustawieniach › Ogólne zmienia to również tutaj.";
 "Check this folder" = "Sprawdź ten folder";
 "Choose a folder to move matching files into." = "Wybierz folder, do którego trafią pasujące pliki.";
 "Choose Another Folder" = "Wybierz inny folder";
@@ -122,6 +123,7 @@
 "In another folder" = "W innym folderze";
 "In the cloud" = "W chmurze";
 "In the folder being tidied" = "W porządkowanym folderze";
+"In this folder" = "W tym folderze";
 "Include files inside subfolders" = "Uwzględnij pliki w podfolderach";
 "is a" = "to";
 "Keep an eye on this folder" = "Miej oko na ten folder";
@@ -211,6 +213,7 @@
 "That file could not be added to the ignore list: %@" = "Nie udało się dodać tego pliku do listy pomijanych: %@";
 "That file will be left alone. Re-open the folder to see the change." = "Ten plik zostanie pominięty. Otwórz folder ponownie, aby zobaczyć zmianę.";
 "That folder can no longer be opened. Open it in TidyFolder once to restore access." = "Tego folderu nie można już otworzyć. Otwórz go raz w TidyFolder, aby przywrócić dostęp.";
+"That folder could not be set as the destination: %@" = "Nie udało się ustawić tego folderu jako docelowego: %@";
 "That item is an app or a library bundle, not a folder to tidy." = "To aplikacja lub pakiet biblioteki, a nie folder do uporządkowania.";
 "That tidy can't be undone until TidyFolder can reach both folders again. Open them once to restore access." = "Tego porządkowania nie można cofnąć, dopóki TidyFolder nie odzyska dostępu do obu folderów. Otwórz je raz, aby przywrócić dostęp.";
 "That tidy could not be undone: %@" = "Nie udało się cofnąć tego porządkowania: %@";
@@ -222,6 +225,7 @@
 "The reminder could not be changed: %@" = "Nie udało się zmienić przypomnienia: %@";
 "The rule could not be deleted: %@" = "Nie udało się usunąć reguły: %@";
 "The rule could not be saved: %@" = "Nie udało się zapisać reguły: %@";
+"The same as every other folder" = "Tak samo jak w każdym innym folderze";
 "The tidy history could not be read" = "Nie udało się odczytać historii porządkowania";
 "Then" = "Wtedy";
 "These files will be moved out to “%@”" = "Te pliki zostaną przeniesione do „%@”";
@@ -258,6 +262,8 @@
 "Watching could not be changed: %@" = "Nie udało się zmienić obserwowania: %@";
 "What to match" = "Co dopasować";
 "When a file of the same name exists" = "Gdy istnieje plik o tej samej nazwie";
+"Where this folder files could not be changed: %@" = "Nie udało się zmienić miejsca docelowego dla tego folderu: %@";
+"Where this folder's files go" = "Dokąd trafiają pliki z tego folderu";
 "Where tidied files go" = "Gdzie trafiają uporządkowane pliki";
 "Which date" = "Która data";
 "whose name begins with" = "których nazwa zaczyna się od";

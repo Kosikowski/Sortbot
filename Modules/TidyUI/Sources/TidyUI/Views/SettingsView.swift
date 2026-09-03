@@ -430,6 +430,25 @@ private func gracePeriodLabel(_ seconds: Int) -> String {
     }
 }
 
+/// The three answers to "where does this folder file", as one pickable value.
+///
+/// Following the global setting is a real third choice, not the absence of one:
+/// it is what keeps a profile additive, since a folder that has never been told
+/// otherwise picks up later changes to the global setting.
+private enum FolderFilingChoice: Hashable {
+    case followsGlobal
+    case inPlace
+    case anotherFolder
+
+    init(_ destination: FolderDestination) {
+        switch destination.setting {
+        case .none: self = .followsGlobal
+        case .inPlace: self = .inPlace
+        case .folder: self = .anotherFolder
+        }
+    }
+}
+
 private struct FolderProfileView: View {
     /// An hour as the reader's Mac writes it — "17:00" or "5 PM" — rather than
     /// as a 24-hour clock everyone is assumed to use.
@@ -450,6 +469,7 @@ private struct FolderProfileView: View {
     let dismiss: () -> Void
 
     @State private var editor: RuleEditorViewModel?
+    @State private var isChoosingDestination = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -485,6 +505,62 @@ private struct FolderProfileView: View {
                             }
                             .buttonStyle(.glassProminent)
                         }
+                    }
+                }
+
+                Section(module: "Where this folder's files go") {
+                    Picker(
+                        module: "Put them",
+                        selection: Binding(
+                            get: { FolderFilingChoice(viewModel.destination) },
+                            set: { choice in
+                                Task {
+                                    switch choice {
+                                    case .followsGlobal: await viewModel.setDestinationFollowsGlobal()
+                                    case .inPlace: await viewModel.setDestinationInPlace()
+                                    // No folder is chosen yet, and the panel
+                                    // below is the grant — so this one cannot
+                                    // act on its own.
+                                    case .anotherFolder: isChoosingDestination = true
+                                    }
+                                }
+                            }
+                        )
+                    ) {
+                        Text(module: "The same as every other folder").tag(FolderFilingChoice.followsGlobal)
+                        Text(module: "In this folder").tag(FolderFilingChoice.inPlace)
+                        Text(module: "In another folder").tag(FolderFilingChoice.anotherFolder)
+                    }
+                    .pickerStyle(.inline)
+
+                    if viewModel.destination.setting?.folderID != nil {
+                        HStack {
+                            Text(viewModel.destination.folderPath
+                                ?? localised("This folder can no longer be opened"))
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.head)
+                            Spacer()
+                            Button(module: "Choose…") { isChoosingDestination = true }
+                                .buttonStyle(.borderless)
+                        }
+
+                        Toggle(
+                            module: "Give each tidy its own dated folder",
+                            isOn: Binding(
+                                get: { viewModel.destination.setting?.isDated ?? false },
+                                set: { value in
+                                    Task { await viewModel.setDestinationIsDated(value) }
+                                }
+                            )
+                        )
+                    }
+
+                    if viewModel.destination.followsGlobal {
+                        Text(module: "Changing it in Settings › General changes it here too.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
 
@@ -667,6 +743,15 @@ private struct FolderProfileView: View {
         }
         .frame(width: 520, height: 400)
         .task { await viewModel.load() }
+        .fileImporter(
+            isPresented: $isChoosingDestination,
+            allowedContentTypes: [.folder]
+        ) { result in
+            // The open panel is the grant: picking the folder here is what
+            // gives the app access to write into it.
+            guard case let .success(url) = result else { return }
+            Task { await viewModel.setDestinationFolder(at: url) }
+        }
         .sheet(item: $editor) { editor in
             RuleEditorView(viewModel: editor) { self.editor = nil }
         }

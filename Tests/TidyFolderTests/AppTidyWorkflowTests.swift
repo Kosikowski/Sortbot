@@ -900,3 +900,122 @@ struct AppTidyWorkflowFinderTests {
         }
     }
 }
+
+
+/// Spec 03 §5.3 lets a folder file somewhere of its own. `Filing` is the single
+/// place that answers "where does a tidy file", so the layering is pinned here
+/// rather than at each of the three call sites that ask.
+@Suite("Filing — a folder's own answer outranks the global one")
+struct FolderFilingTests {
+    private let moment = Sample.now
+
+    private func state(
+        global: DestinationSetting,
+        folderDestination: DestinationSetting?,
+        extraFolders: [RememberedFolder] = []
+    ) -> (AppState, FolderID) {
+        var source = Sample.folder(path: "/Users/tester/Downloads")
+        source.profile.destination = folderDestination
+
+        var state = AppState()
+        state.folders = [source] + extraFolders
+        state.destination = global
+        return (state, source.id)
+    }
+
+    @Test("A folder with no answer of its own uses the global one")
+    func silentFolderFollowsGlobal() throws {
+        let archive = Sample.folder(path: "/Users/tester/Archive")
+        let (state, source) = state(
+            global: .folder(id: archive.id, isDated: false),
+            folderDestination: nil,
+            extraFolders: [archive]
+        )
+
+        let filing = try Filing.resolve(from: state, forFolder: source, now: moment)
+
+        #expect(filing.destination?.id == archive.id)
+    }
+
+    /// The case the third state exists for: the app files everything into an
+    /// archive, and this one folder is told to tidy itself in place.
+    @Test("A folder that files in place is not dragged into the global archive")
+    func folderCanOptOutOfTheGlobalArchive() throws {
+        let archive = Sample.folder(path: "/Users/tester/Archive")
+        let (state, source) = state(
+            global: .folder(id: archive.id, isDated: false),
+            folderDestination: .inPlace,
+            extraFolders: [archive]
+        )
+
+        let filing = try Filing.resolve(from: state, forFolder: source, now: moment)
+
+        #expect(filing.destination == nil)
+        #expect(filing.options.destinationPrefix.isEmpty)
+    }
+
+    @Test("A folder that names its own destination uses that one")
+    func folderCanNameItsOwn() throws {
+        let globalArchive = Sample.folder(path: "/Users/tester/Archive")
+        let ownArchive = Sample.folder(path: "/Users/tester/Receipts")
+        let (state, source) = state(
+            global: .folder(id: globalArchive.id, isDated: false),
+            folderDestination: .folder(id: ownArchive.id, isDated: false),
+            extraFolders: [globalArchive, ownArchive]
+        )
+
+        let filing = try Filing.resolve(from: state, forFolder: source, now: moment)
+
+        #expect(filing.destination?.id == ownArchive.id)
+        #expect(filing.destination?.url.path == "/Users/tester/Receipts")
+    }
+
+    @Test("A folder's own dated wrapper is the day it is asked for")
+    func folderWrapperIsPerTidy() throws {
+        let ownArchive = Sample.folder(path: "/Users/tester/Receipts")
+        let (state, source) = state(
+            global: .inPlace,
+            folderDestination: .folder(id: ownArchive.id, isDated: true),
+            extraFolders: [ownArchive]
+        )
+
+        let today = try Filing.resolve(from: state, forFolder: source, now: moment)
+        let tomorrow = try Filing.resolve(
+            from: state,
+            forFolder: source,
+            now: moment.addingTimeInterval(86_400)
+        )
+
+        #expect(today.options.destinationPrefix.hasPrefix("Tidied "))
+        #expect(today.options.destinationPrefix != tomorrow.options.destinationPrefix)
+    }
+
+    /// Refused rather than quietly replaced with the global setting, for the
+    /// same reason the global one is never replaced with the source folder:
+    /// filing somewhere the visible setting denies is worse than not filing.
+    @Test("A folder's own destination that cannot be found is refused")
+    func missingFolderDestinationIsRefused() {
+        let (state, source) = state(
+            global: .inPlace,
+            folderDestination: .folder(id: FolderID(), isDated: false)
+        )
+
+        #expect(throws: (any Error).self) {
+            _ = try Filing.resolve(from: state, forFolder: source, now: moment)
+        }
+    }
+
+    @Test("Asking without a folder gets the global answer, never a guess at one")
+    func noFolderGetsTheGlobalAnswer() throws {
+        let archive = Sample.folder(path: "/Users/tester/Archive")
+        let (state, _) = state(
+            global: .folder(id: archive.id, isDated: false),
+            folderDestination: .inPlace,
+            extraFolders: [archive]
+        )
+
+        let filing = try Filing.resolve(from: state, now: moment)
+
+        #expect(filing.destination?.id == archive.id)
+    }
+}

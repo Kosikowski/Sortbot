@@ -298,6 +298,47 @@ struct AppSettingsStore: SettingsStoring {
         await onSchedulesChanged()
     }
 
+    // MARK: Where one folder files
+
+    func folderDestination(for id: FolderID) async -> FolderDestination {
+        let current = await state.currentState()
+        guard let setting = current.folders.first(where: { $0.id == id })?.profile.destination
+        else {
+            return .followingGlobal
+        }
+        // Resolved here rather than in the view, for the same reason the global
+        // one is: the setting holds an id, and a path is the only part of it a
+        // person recognises.
+        return FolderDestination(
+            setting: setting,
+            folderPath: setting.folderID.flatMap { destinationID in
+                current.folders.first { $0.id == destinationID }?.lastKnownPath
+            }
+        )
+    }
+
+    func setFolderDestination(_ setting: DestinationSetting?, for id: FolderID) async throws {
+        try await changingWhatWatchingReads {
+            try await state.updateProfile(for: id) { $0.destination = setting }
+        }
+    }
+
+    func setFolderDestinationFolder(at url: URL, for id: FolderID) async throws {
+        try await changingWhatWatchingReads {
+            let bookmark = try BookmarkFactory.makeBookmark(for: url)
+            let remembered = try await state.remember(url: url, bookmark: bookmark, now: Date())
+            try await state.updateProfile(for: id) { profile in
+                // The dated wrapper survives a change of folder, exactly as it
+                // does globally: it is a preference about how tidies are filed,
+                // not about which folder they are filed into.
+                profile.destination = .folder(
+                    id: remembered.id,
+                    isDated: profile.destination?.isDated ?? false
+                )
+            }
+        }
+    }
+
     func reminderHint() async -> String? {
         await reminders.refreshAuthorization()
         return await reminders.currentHint()
