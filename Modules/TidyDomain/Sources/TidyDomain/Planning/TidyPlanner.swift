@@ -271,12 +271,7 @@ public struct TidyPlanner: Sendable {
         return orderedRules.compactMap { rule in
             guard let entries = entriesByRule[rule.id], !entries.isEmpty,
                   grouped.insert(rule.id).inserted else { return nil }
-            return PlanGroup(
-                ruleID: rule.id,
-                title: rule.name,
-                destinationDirectory: entries[0].destinationDirectory,
-                entries: entries
-            )
+            return PlanGroup(ruleID: rule.id, title: rule.name, entries: entries)
         }
     }
 }

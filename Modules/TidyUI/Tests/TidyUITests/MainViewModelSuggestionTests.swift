@@ -151,7 +151,6 @@ struct MainViewModelSuggestionTests {
                 PlanGroup(
                     ruleID: RuleID("suggestion.Finance/Receipts"),
                     title: "Finance/Receipts",
-                    destinationDirectory: "Finance/Receipts",
                     entries: [
                         PlanEntry(
                             candidate: FileCandidate(relativePath: "scan.pdf"),

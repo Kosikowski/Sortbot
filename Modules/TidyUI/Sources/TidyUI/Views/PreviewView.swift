@@ -91,7 +91,7 @@ struct PreviewView: View {
                 ForEach(plan.groups) { group in
                     Section {
                         ForEach(group.entries) { entry in
-                            entryRow(entry)
+                            entryRow(entry, in: group)
                         }
                     } header: {
                         groupHeader(group)
@@ -154,20 +154,77 @@ struct PreviewView: View {
 
             Spacer()
 
-            Text(module: "\(group.entries.count) files → \(group.destinationDirectory)/")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
+            // A group is not promised one destination: a dated rule files by
+            // period, so the heading says how many folders instead of naming
+            // the first and being wrong about the rest. Each row then carries
+            // its own.
+            if let directory = group.destinationDirectory {
+                Text(module: "\(group.entries.count) files → \(directory)/")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            } else {
+                Text(module: "\(group.entries.count) files → \(group.destinationDirectories.count) folders")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
         }
     }
 
-    private func entryRow(_ entry: PlanEntry) -> some View {
+    private func entryRow(_ entry: PlanEntry, in group: PlanGroup) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             entryLine(entry)
+            if let destination = Self.destinationToShow(for: entry, in: group) {
+                destinationLine(destination)
+            }
             if let suggestion = viewModel.suggestion(forEntry: entry) {
                 suggestionRow(suggestion)
             }
         }
+    }
+
+    /// Where this file is actually going, when the heading above does not
+    /// already say it.
+    ///
+    /// Spec 03 §4.2 asks a file row for its destination, and the heading
+    /// answers for most of them: an ordinary rule sends every file to one
+    /// folder under the name it already has. It stops answering in two cases,
+    /// and both were silent before — a rule that renames (the resolved name is
+    /// what lands on disk and what undo restores from), and a dated rule, whose
+    /// files are spread across a folder per period.
+    ///
+    /// A file resolved as *skip* is going nowhere, so it is given no
+    /// destination to read.
+    ///
+    /// `nonisolated` because what a row has to say is a fact about the plan,
+    /// not about the main actor — which is what lets it be tested without one.
+    nonisolated static func destinationToShow(
+        for entry: PlanEntry,
+        in group: PlanGroup
+    ) -> String? {
+        guard entry.resolution != .skip else { return nil }
+
+        // Its own folder as well as its own name: the full path is the only
+        // thing that is unambiguous once the heading has stopped naming one.
+        guard group.destinationDirectory != nil else { return entry.destinationRelativePath }
+        return entry.wasRenamed ? entry.resolvedName : nil
+    }
+
+    private func destinationLine(_ destination: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "arrow.turn.down.right")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+            Text(destination)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .padding(.leading, 20)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(module: "Will be filed as \(destination)"))
     }
 
     /// What the app thinks the file might be, offered rather than applied. The

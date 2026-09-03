@@ -138,7 +138,6 @@ private enum Sample {
                 PlanGroup(
                     ruleID: RuleID("builtin.images"),
                     title: "Images",
-                    destinationDirectory: "Images",
                     entries: entries
                 )
             ],

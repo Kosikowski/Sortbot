@@ -68,7 +68,6 @@ public struct SkippedEntry: Hashable, Sendable, Identifiable, Codable {
 public struct PlanGroup: Hashable, Sendable, Identifiable, Codable {
     public let ruleID: RuleID
     public let title: String
-    public let destinationDirectory: String
     public var entries: [PlanEntry]
 
     public var id: RuleID { ruleID }
@@ -77,10 +76,35 @@ public struct PlanGroup: Hashable, Sendable, Identifiable, Codable {
         entries.filter(\.isSelected)
     }
 
-    public init(ruleID: RuleID, title: String, destinationDirectory: String, entries: [PlanEntry]) {
+    /// Every distinct directory this group's entries are headed for, in the
+    /// order they first appear.
+    ///
+    /// One for an ordinary rule. A dated rule spreads its files across a folder
+    /// per period, which is the whole point of the style — so a group is not
+    /// promised to have a single destination, and anything that shows one has
+    /// to ask.
+    public var destinationDirectories: [String] {
+        var seen: Set<String> = []
+        return entries
+            .map(\.destinationDirectory)
+            .filter { seen.insert($0).inserted }
+    }
+
+    /// The one directory every entry shares, or `nil` when they do not share
+    /// one.
+    ///
+    /// Optional rather than "the first entry's", which is what it used to be: a
+    /// heading built from that named one month for a group spanning several,
+    /// and was wrong for every file that did not land in it. Optional makes the
+    /// caller face the question rather than inherit a wrong answer.
+    public var destinationDirectory: String? {
+        let directories = destinationDirectories
+        return directories.count == 1 ? directories[0] : nil
+    }
+
+    public init(ruleID: RuleID, title: String, entries: [PlanEntry]) {
         self.ruleID = ruleID
         self.title = title
-        self.destinationDirectory = destinationDirectory
         self.entries = entries
     }
 }

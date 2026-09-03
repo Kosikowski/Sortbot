@@ -20,7 +20,6 @@ struct SuggestionScopeTests {
         PlanGroup(
             ruleID: ruleID,
             title: ruleID.rawValue,
-            destinationDirectory: "Somewhere",
             entries: candidates.map {
                 PlanEntry(
                     candidate: $0,
