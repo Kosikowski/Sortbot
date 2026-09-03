@@ -148,14 +148,20 @@ final class AppComposition {
         watchService: FolderWatchService
     ) async {
         let state = await stateStore.currentState()
-        // The same filing the interactive preview would use, so the menu bar
-        // counts by the rule it is about to offer rather than by an older one.
-        var options = state.options
-        options.destinationPrefix = state.destination.wrapperDirectory(on: Date())
-        let destination = state.destination.folderID.flatMap { id in
-            state.folders.first { $0.id == id }.map {
-                FolderReference(id: id, url: URL(fileURLWithPath: $0.lastKnownPath))
-            }
+
+        // The same filing the interactive preview would use — the same function,
+        // not a second copy of it. Two copies is how the menu bar came to badge
+        // a folder as ready for a tidy the preview would then refuse.
+        let filing: Filing
+        do {
+            filing = try Filing.resolve(from: state, now: Date())
+        } catch {
+            // A destination the app cannot find means no tidy of any folder can
+            // happen. Counting "N files ready" would be offering a preview that
+            // can only fail, which is what watching exists not to do.
+            AppLog.watching.error("Watching stopped: the destination folder cannot be found")
+            await watchService.setWatchedFolders([])
+            return
         }
 
         let watched = state.watchedFolders.map { folder in
@@ -167,8 +173,9 @@ final class AppComposition {
                 policy: folder.profile.watchPolicy,
                 rules: state.ruleSet(forFolder: folder.id),
                 exclusions: state.exclusions,
-                options: destination == nil ? state.options : options,
-                destination: destination
+                options: filing.options,
+                destination: filing.destination,
+                hasDatedDestination: state.destination.isDated
             )
         }
         await watchService.setWatchedFolders(watched)
@@ -271,35 +278,6 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         self.now = now
     }
 
-    /// Where a tidy files, and how, as the settings currently stand.
-    ///
-    /// Read fresh for every preview and every tidy rather than captured once:
-    /// the wrapper folder's name is a date, and an app left open overnight would
-    /// otherwise go on filing into yesterday.
-    private func filing(from state: AppState) throws -> (
-        destination: FolderReference?,
-        options: TidyOptions
-    ) {
-        guard let id = state.destination.folderID else {
-            // Filing in place: no wrapper either, since a dated folder inside the
-            // folder being tidied is the archive sweep, which is its own rule.
-            return (nil, state.options)
-        }
-        guard let remembered = state.folders.first(where: { $0.id == id }) else {
-            // Refused, not quietly replaced with the source folder. Forgetting a
-            // folder resets this setting, so reaching here means the state names
-            // a destination the app cannot find — and filing in place instead
-            // would move a user's files somewhere the visible setting denies.
-            throw FolderAccessError.notGranted(id)
-        }
-
-        var options = state.options
-        options.destinationPrefix = state.destination.wrapperDirectory(on: now())
-        return (
-            FolderReference(id: id, url: URL(fileURLWithPath: remembered.lastKnownPath)),
-            options
-        )
-    }
 
     func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview {
         // Only a dropped URL arrives with its scope already started; balancing a
@@ -362,7 +340,7 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         let state = await stateStore.currentState()
         let folder = FolderReference(id: folderID, url: url)
         let rules = state.ruleSet(forFolder: folderID)
-        let filing = try filing(from: state)
+        let filing = try Filing.resolve(from: state, now: now())
 
         do {
             let plan = try await coordinator.preview(
@@ -388,7 +366,7 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
     }
 
     func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {
-        let filing = try filing(from: await stateStore.currentState())
+        let filing = try Filing.resolve(from: await stateStore.currentState(), now: now())
         return try await coordinator.execute(
             plan: plan,
             folder: folder,

@@ -53,6 +53,13 @@ public struct WatchedFolder: Hashable, Sendable {
     /// it belongs, so a watch that left it out would count by a different rule
     /// than the preview the user is about to be shown.
     public let destination: FolderReference?
+    /// Whether each tidy into that destination gets a dated folder of its own.
+    ///
+    /// Carried as the *setting* rather than as the folder name it produces. The
+    /// name is a date: a watch handed one at launch would go on counting against
+    /// yesterday's folder for as long as the app stayed open, which is precisely
+    /// the trap the interactive path recomputes its filing to avoid.
+    public let hasDatedDestination: Bool
 
     public init(
         folder: FolderReference,
@@ -60,7 +67,8 @@ public struct WatchedFolder: Hashable, Sendable {
         rules: RuleSet,
         exclusions: ExclusionPolicy = .standard,
         options: TidyOptions = .standard,
-        destination: FolderReference? = nil
+        destination: FolderReference? = nil,
+        hasDatedDestination: Bool = false
     ) {
         self.folder = folder
         self.policy = policy
@@ -68,6 +76,21 @@ public struct WatchedFolder: Hashable, Sendable {
         self.exclusions = exclusions
         self.options = options
         self.destination = destination
+        self.hasDatedDestination = hasDatedDestination
+    }
+
+    /// How this folder is filed today.
+    ///
+    /// Worked out per read rather than stored, so an app left open overnight
+    /// counts against the folder a tidy would write into now.
+    func filingOptions(on date: Date, calendar: Calendar = .current) -> TidyOptions {
+        guard destination != nil, hasDatedDestination else { return options }
+        var options = options
+        options.destinationPrefix = DestinationSetting.datedWrapperDirectory(
+            on: date,
+            calendar: calendar
+        )
+        return options
     }
 }
 
@@ -188,7 +211,14 @@ public actor FolderWatchService {
         }
 
         for watched in wanted where watchTasks[watched.folder.id] == nil {
-            startWatch(for: watched.folder.id, at: watched.folder.url.path)
+            // Watched where the folder actually is, not where it was last seen.
+            // A folder renamed while the app was closed leaves a remembered path
+            // that no longer exists; `FSEventStreamCreate` accepts it happily,
+            // reports nothing ever after, and the rename event that would
+            // rebuild the watch can never arrive because there is no root there
+            // to change.
+            let path = await currentURL(of: watched.folder)?.path ?? watched.folder.url.path
+            startWatch(for: watched.folder.id, at: path)
         }
 
         publish()
@@ -350,6 +380,7 @@ public actor FolderWatchService {
     /// refresh triggered by a file-system event uses the rules the user has now.
     private func refresh(_ id: FolderID) async {
         guard let watched = configurations[id] else { return }
+        let moment = now()
 
         let plan: TidyPlan
         do {
@@ -358,7 +389,7 @@ public actor FolderWatchService {
                 destination: watched.destination,
                 rules: watched.rules,
                 exclusions: watched.exclusions,
-                options: watched.options
+                options: watched.filingOptions(on: moment)
             )
         } catch let error as FolderAccessError {
             // The interactive path records this so the folder's chip can offer
@@ -388,8 +419,13 @@ public actor FolderWatchService {
 
         await reportRescuedFiles(in: plan, watched: watched)
 
+        // Two refreshes of one folder can be in flight at once — a file-system
+        // event and a settings change, say — and they finish in whatever order
+        // the reads happen to take. Without this the older answer can land last
+        // and stand as the current count.
+        if let previous = statuses[id], previous.checkedAt > moment { return }
+
         let candidates = plan.movingEntries.map(\.candidate)
-        let moment = now()
         statuses[id] = WatchStatus(
             folderID: id,
             displayName: watched.folder.displayName,

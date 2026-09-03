@@ -49,6 +49,19 @@ public enum DestinationSetting: Hashable, Sendable, Codable {
     /// app's language cannot scatter a user's files across two sets of folders.
     public func wrapperDirectory(on date: Date, calendar: Calendar = .current) -> String {
         guard isDated else { return "" }
+        return Self.datedWrapperDirectory(on: date, calendar: calendar)
+    }
+
+    /// The wrapper a dated destination uses on a given day.
+    ///
+    /// Separate from the setting because the day is not: anything that holds on
+    /// to a computed wrapper is holding yesterday's the moment midnight passes,
+    /// and it has to be able to work out today's without a `DestinationSetting`
+    /// to hand.
+    public static func datedWrapperDirectory(
+        on date: Date,
+        calendar: Calendar = .current
+    ) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
         guard let year = parts.year, let month = parts.month, let day = parts.day else { return "" }
         return String(format: "Tidied %04d-%02d-%02d", year, month, day)

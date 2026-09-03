@@ -559,6 +559,77 @@ struct AppTidyWorkflowFolderListTests {
     }
 }
 
+/// The interactive preview and the menu bar used to work this out separately.
+/// One recomputed the dated wrapper per preview and refused a destination it
+/// could not find; the other computed the wrapper once at launch and quietly
+/// fell back to filing in place — so the menu bar could badge a folder as ready
+/// for a tidy the preview would then refuse.
+@Suite("Filing — one answer, used by everything that asks")
+struct FilingTests {
+    private let moment = Date(timeIntervalSince1970: 1_756_000_000)
+
+    @Test("Filing in place names no destination and adds no wrapper")
+    func inPlaceIsPlain() throws {
+        let filing = try Filing.resolve(from: AppState(), now: moment)
+
+        #expect(filing.destination == nil)
+        #expect(filing.options.destinationPrefix.isEmpty)
+    }
+
+    @Test("A dated destination's wrapper is the day it is asked for")
+    func theWrapperFollowsTheDay() throws {
+        let archive = Sample.folder(path: "/Users/tester/Archive")
+        var state = AppState()
+        state.folders = [archive]
+        state.destination = .folder(id: archive.id, isDated: true)
+
+        let today = try Filing.resolve(from: state, now: moment)
+        let tomorrow = try Filing.resolve(from: state, now: moment.addingTimeInterval(86_400))
+
+        #expect(today.destination?.id == archive.id)
+        #expect(today.options.destinationPrefix.hasPrefix("Tidied "))
+        // An app left open overnight must not go on filing into yesterday.
+        #expect(today.options.destinationPrefix != tomorrow.options.destinationPrefix)
+    }
+
+    @Test("An undated destination is named without a wrapper")
+    func anUndatedDestinationHasNoWrapper() throws {
+        let archive = Sample.folder(path: "/Users/tester/Archive")
+        var state = AppState()
+        state.folders = [archive]
+        state.destination = .folder(id: archive.id, isDated: false)
+
+        let filing = try Filing.resolve(from: state, now: moment)
+
+        #expect(filing.destination?.id == archive.id)
+        #expect(filing.options.destinationPrefix.isEmpty)
+    }
+
+    @Test("A destination the app cannot find is refused, never replaced with the source")
+    func aMissingDestinationIsRefused() {
+        var state = AppState()
+        state.destination = .folder(id: FolderID(), isDated: false)
+
+        // Filing in place instead would move a user's files somewhere the
+        // visible setting denies.
+        #expect(throws: FolderAccessError.self) {
+            _ = try Filing.resolve(from: state, now: moment)
+        }
+    }
+
+    @Test("The options a tidy runs with are the user's, wrapper aside")
+    func theRestOfTheOptionsSurvive() throws {
+        var state = AppState()
+        state.options.includesSubfolders = true
+        state.options.defaultConflictResolution = .skip
+
+        let filing = try Filing.resolve(from: state, now: moment)
+
+        #expect(filing.options.includesSubfolders)
+        #expect(filing.options.defaultConflictResolution == .skip)
+    }
+}
+
 @Suite("AppTidyWorkflow — a journal it could not read")
 struct AppTidyWorkflowLostHistoryTests {
     @Test("A journal that could not be read is reported, not passed off as an empty one")

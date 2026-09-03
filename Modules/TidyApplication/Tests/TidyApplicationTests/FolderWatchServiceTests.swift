@@ -55,6 +55,26 @@ private final class ObserverStub: FolderChangeObserving, @unchecked Sendable {
     }
 }
 
+/// A clock the test drives, so an out-of-order finish can be staged rather than
+/// raced for.
+private final class SteppingClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var current: Date
+
+    init(start: Date) { current = start }
+
+    func next() -> Date {
+        lock.withLock {
+            defer { current = current.addingTimeInterval(1) }
+            return current
+        }
+    }
+
+    func rewind(by seconds: TimeInterval) {
+        lock.withLock { current = current.addingTimeInterval(-seconds) }
+    }
+}
+
 private func makeCoordinator(
     scanner: ScannerStub,
     access: any FolderAccessing = AccessSpy()
@@ -191,6 +211,53 @@ struct FolderWatchServiceTests {
         observer.emitChange(at: folder.url.path)
 
         #expect(await eventually { await service.status(for: folder.id)?.readyCount == 1 })
+    }
+
+    @Test("A folder is watched where its grant says it is, not where it was last seen")
+    func theWatchFollowsTheGrant() async {
+        let observer = ObserverStub()
+        let folder = TestFixture.folder("/Users/tester/Downloads")
+        let access = AccessSpy()
+        // Renamed while the app was closed: the remembered path is the one thing
+        // known to be wrong, and FSEvents accepts it without complaint — then
+        // reports nothing for the rest of the process, with no rename event
+        // coming to rebuild the watch because there is no root there to change.
+        access.resolvedURLs = [folder.id: URL(filePath: "/Users/tester/Downloads Old")]
+        let service = FolderWatchService(
+            observer: observer,
+            coordinator: makeCoordinator(scanner: ScannerStub(), access: access),
+            access: access,
+            now: { TestFixture.now }
+        )
+
+        await service.setWatchedFolders([watched(folder)])
+
+        #expect(await eventually { observer.watchedPaths == ["/Users/tester/Downloads Old"] })
+    }
+
+    @Test("An older read does not overwrite a newer count")
+    func aStaleRefreshIsIgnored() async {
+        let scanner = ScannerStub(candidates: [file("old.png", addedHoursAgo: 5)])
+        let observer = ObserverStub()
+        let clock = SteppingClock(start: TestFixture.now)
+        let service = FolderWatchService(
+            observer: observer,
+            coordinator: makeCoordinator(scanner: scanner),
+            access: AccessSpy(),
+            now: { clock.next() }
+        )
+        let folder = TestFixture.folder()
+
+        await service.setWatchedFolders([watched(folder)])
+        let first = await service.status(for: folder.id)?.checkedAt
+
+        // Wind the clock backwards, which is what an out-of-order finish looks
+        // like from here: two refreshes of one folder can be in flight at once
+        // and finish in whatever order their reads happen to take.
+        clock.rewind(by: 60)
+        observer.emitChange(at: folder.url.path)
+
+        #expect(await eventually { await service.status(for: folder.id)?.checkedAt == first })
     }
 
     @Test("A folder is only watched while its policy says so")
@@ -754,6 +821,62 @@ struct WatchDisruptionTests {
 
         #expect(await eventually { await service.currentStatuses().isEmpty })
         #expect(await service.status(for: folder.id) == nil)
+    }
+}
+
+@Suite("FolderWatchService — counting by today's filing")
+struct WatchFilingTests {
+    private func destination() -> FolderReference {
+        TestFixture.folder("/Users/tester/Archive")
+    }
+
+    @Test("A dated destination's wrapper is worked out per read, not held from launch")
+    func theDatedWrapperFollowsTheDay() {
+        let watched = WatchedFolder(
+            folder: TestFixture.folder(),
+            policy: WatchPolicy(isEnabled: true),
+            rules: RuleSet(),
+            destination: destination(),
+            hasDatedDestination: true
+        )
+
+        let today = watched.filingOptions(on: TestFixture.now)
+        let tomorrow = watched.filingOptions(
+            on: TestFixture.now.addingTimeInterval(24 * 60 * 60)
+        )
+
+        // An app left open overnight would otherwise go on counting against
+        // yesterday's folder, which is exactly the trap the interactive path
+        // recomputes its filing to avoid.
+        #expect(today.destinationPrefix != tomorrow.destinationPrefix)
+        #expect(today.destinationPrefix.hasPrefix("Tidied "))
+    }
+
+    @Test("An undated destination has no wrapper to go stale")
+    func anUndatedDestinationHasNoWrapper() {
+        let watched = WatchedFolder(
+            folder: TestFixture.folder(),
+            policy: WatchPolicy(isEnabled: true),
+            rules: RuleSet(),
+            destination: destination(),
+            hasDatedDestination: false
+        )
+
+        #expect(watched.filingOptions(on: TestFixture.now).destinationPrefix.isEmpty)
+    }
+
+    @Test("Filing in place has no wrapper either, whatever the flag says")
+    func filingInPlaceHasNoWrapper() {
+        let watched = WatchedFolder(
+            folder: TestFixture.folder(),
+            policy: WatchPolicy(isEnabled: true),
+            rules: RuleSet(),
+            hasDatedDestination: true
+        )
+
+        // A dated folder inside the folder being tidied is the archive sweep,
+        // which is a rule of its own.
+        #expect(watched.filingOptions(on: TestFixture.now).destinationPrefix.isEmpty)
     }
 }
 

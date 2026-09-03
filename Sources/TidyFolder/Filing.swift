@@ -1,0 +1,47 @@
+import Foundation
+import TidyApplication
+import TidyDomain
+import TidyPersistence
+
+/// Where a tidy files, and how, as the settings currently stand.
+///
+/// One function, used by everything that needs the answer. There were two: the
+/// interactive path recomputed the dated wrapper per preview and refused a
+/// destination it could not find, while the watch path computed the wrapper once
+/// at launch and quietly fell back to filing in place. So the menu bar could
+/// badge a folder as ready for a tidy the preview would then refuse, and an app
+/// left open overnight counted against yesterday's folder.
+struct Filing {
+    /// The folder tidies are filed into, or nil when they stay where they are.
+    let destination: FolderReference?
+    /// The options a tidy runs with, including today's wrapper directory.
+    let options: TidyOptions
+
+    /// - Parameter now: read for every preview and every tidy rather than
+    ///   captured once — the wrapper folder's name is a date.
+    static func resolve(from state: AppState, now: Date) throws -> Filing {
+        guard let id = state.destination.folderID else {
+            // Filing in place: no wrapper either, since a dated folder inside
+            // the folder being tidied is the archive sweep, which is its own
+            // rule.
+            return Filing(destination: nil, options: state.options)
+        }
+        guard let remembered = state.folders.first(where: { $0.id == id }) else {
+            // Refused, not quietly replaced with the source folder. Forgetting a
+            // folder resets this setting, so reaching here means the state names
+            // a destination the app cannot find — and filing in place instead
+            // would move a user's files somewhere the visible setting denies.
+            throw FolderAccessError.notGranted(id)
+        }
+
+        var options = state.options
+        options.destinationPrefix = state.destination.wrapperDirectory(on: now)
+        return Filing(
+            destination: FolderReference(
+                id: id,
+                url: URL(fileURLWithPath: remembered.lastKnownPath)
+            ),
+            options: options
+        )
+    }
+}
