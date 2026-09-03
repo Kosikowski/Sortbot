@@ -104,6 +104,24 @@ private final class HistoryWorkflowStub: TidyWorkflowProviding, @unchecked Senda
             records.removeAll()
         }
     }
+
+
+    private(set) var revealedFolders: [FolderID] = []
+
+    var revealSucceeds = true
+
+
+    func showInFinder(folderID: FolderID) async -> Bool {
+
+        lock.withLock { revealedFolders.append(folderID) }
+
+        return revealSucceeds
+
+    }
+
+
+    func neverMove(relativePath: String) async throws {}
+
 }
 
 private enum Sample {
@@ -212,6 +230,45 @@ struct HistoryViewModelTests {
         await viewModel.load()
 
         #expect(viewModel.entries.map(\.folderName) == ["Downloads", "Desktop", "Documents"])
+    }
+
+    @Test("A row opens its folder in the Finder")
+    func showsInFinder() async {
+        let record = Sample.record()
+        let stub = HistoryWorkflowStub(records: [record])
+        let viewModel = HistoryViewModel(workflow: stub)
+        await viewModel.load()
+
+        await viewModel.showInFinder(id: record.id)
+
+        #expect(stub.revealedFolders == [record.sourceFolderID])
+        #expect(viewModel.message == nil)
+    }
+
+    @Test("An interrupted tidy can be opened too — it is the only recourse left")
+    func showsInFinderForAnUnfinishedTidy() async {
+        let intent = Sample.intent()
+        let stub = HistoryWorkflowStub()
+        stub.intents = [intent]
+        let viewModel = HistoryViewModel(workflow: stub)
+        await viewModel.load()
+
+        await viewModel.showInFinder(id: intent.id)
+
+        #expect(stub.revealedFolders == [intent.sourceFolderID])
+    }
+
+    @Test("A folder that can no longer be opened says so rather than doing nothing")
+    func revealFailureIsReported() async {
+        let record = Sample.record()
+        let stub = HistoryWorkflowStub(records: [record])
+        stub.revealSucceeds = false
+        let viewModel = HistoryViewModel(workflow: stub)
+        await viewModel.load()
+
+        await viewModel.showInFinder(id: record.id)
+
+        #expect(viewModel.message != nil)
     }
 
     @Test("Past tidies are listed with their folder and file count")

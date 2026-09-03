@@ -1,3 +1,4 @@
+public import Foundation
 public import TidyDomain
 
 /// A built-in category as the user can edit it: switched off, renamed, reordered
@@ -75,6 +76,11 @@ public struct SettingsSnapshot: Sendable {
     public var customRules: [TidyRule]
     public var folders: [FolderSummary]
     public var loginItem: LoginItemState
+    public var destination: DestinationSetting
+    /// The chosen destination folder, when there is one and the app can still
+    /// name it. Carried beside the setting because the setting holds only an id,
+    /// and a path is what the user recognises.
+    public var destinationFolder: FolderSummary?
 
     public init(
         options: TidyOptions,
@@ -82,7 +88,9 @@ public struct SettingsSnapshot: Sendable {
         categories: [CategorySetting],
         customRules: [TidyRule],
         folders: [FolderSummary],
-        loginItem: LoginItemState
+        loginItem: LoginItemState,
+        destination: DestinationSetting = .inPlace,
+        destinationFolder: FolderSummary? = nil
     ) {
         self.options = options
         self.exclusions = exclusions
@@ -90,6 +98,8 @@ public struct SettingsSnapshot: Sendable {
         self.customRules = customRules
         self.folders = folders
         self.loginItem = loginItem
+        self.destination = destination
+        self.destinationFolder = destinationFolder
     }
 }
 
@@ -102,6 +112,16 @@ public protocol SettingsStoring: Sendable {
     func setCategoryOrder(_ ids: [RuleID]) async throws
     func addCustomRule(_ rule: TidyRule) async throws
     func deleteCustomRule(id: RuleID) async throws
+    /// Switches one of the user's own rules on or off. The example rules ship
+    /// off, so this is how they are taken up.
+    func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws
+    /// Files tidies into the folder being tidied, the default.
+    func setDestinationInPlace() async throws
+    /// Files tidies into this folder instead. The URL comes from an open panel,
+    /// which is itself the grant, so this is also where the bookmark is minted.
+    func setDestinationFolder(at url: URL) async throws
+    /// Whether each tidy into the chosen folder gets a dated folder of its own.
+    func setDestinationIsDated(_ isDated: Bool) async throws
     func forgetFolder(id: FolderID) async throws
     /// The rules that apply to one folder alone.
     func folderRules(for id: FolderID) async -> [TidyRule]

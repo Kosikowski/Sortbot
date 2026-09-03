@@ -37,7 +37,8 @@ public struct HistoryView: View {
                 HistoryRow(
                     entry: entry,
                     isUndoing: viewModel.undoingID == entry.id,
-                    undo: { Task { await viewModel.undo(id: entry.id) } }
+                    undo: { Task { await viewModel.undo(id: entry.id) } },
+                    showInFinder: { Task { await viewModel.showInFinder(id: entry.id) } }
                 )
             }
             .listStyle(.inset)
@@ -93,6 +94,7 @@ private struct HistoryRow: View {
     let entry: HistoryEntry
     let isUndoing: Bool
     let undo: () -> Void
+    let showInFinder: () -> Void
 
     var body: some View {
         HStack(spacing: 10) {
@@ -111,6 +113,16 @@ private struct HistoryRow: View {
             }
 
             Spacer()
+
+            // Offered on every row, undoable or not: checking what a tidy did is
+            // the point of the list, and for one that was interrupted it is the
+            // only thing the app can still help with.
+            Button(action: showInFinder) {
+                Label(module: "Show in Finder", systemImage: "folder")
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .help(Text(module: "Show in Finder"))
 
             if isUndoing {
                 ProgressView().controlSize(.small)

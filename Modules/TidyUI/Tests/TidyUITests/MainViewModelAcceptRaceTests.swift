@@ -75,6 +75,9 @@ private final class RacingWorkflowStub: TidyWorkflowProviding, @unchecked Sendab
     func history() async throws -> [TidyRecord] { [] }
     func unfinishedTidies() async throws -> [TidyIntent] { [] }
     func clearHistory() async throws {}
+
+    func showInFinder(folderID: FolderID) async -> Bool { true }
+    func neverMove(relativePath: String) async throws {}
 }
 
 /// Taking up a suggestion re-plans, and a re-plan takes long enough for the

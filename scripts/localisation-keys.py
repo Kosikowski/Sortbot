@@ -49,6 +49,9 @@ CLASSIFIED: dict[tuple[str, str], bool] = {
     ("LoginItemService.swift", "rawValue"): INTEGER,
     ("ReminderScheduler.swift", "folderName"): TEXT,
     ("HistoryViewModel.swift", "FailureMessage.text(for: error)"): TEXT,
+    ("MainViewModel.swift", "FailureMessage.text(for: error)"): TEXT,
+    ("PreviewView.swift", "elsewhere"): TEXT,
+    ("SettingsView.swift", "SettingsViewModel.datedFolderExample()"): TEXT,
     ("HistoryViewModel.swift", "failed"): INTEGER,
     ("HistoryViewModel.swift", "files"): TEXT,
     ("HistoryViewModel.swift", "receipt.restoredCount"): INTEGER,
@@ -231,7 +234,7 @@ def catalog_keys(resources: pathlib.Path, language: str) -> set[str]:
 # Keys some modules compose at runtime, which no extractor can see. Listed by
 # prefix so they are not reported as unused; they have their own tests, which
 # assert every one of them resolves.
-COMPOSED_PREFIXES = {"TidyDomain": ("category.",)}
+COMPOSED_PREFIXES = {"TidyDomain": ("category.", "example.")}
 
 
 def module_paths(module: str) -> tuple[pathlib.Path, pathlib.Path]:

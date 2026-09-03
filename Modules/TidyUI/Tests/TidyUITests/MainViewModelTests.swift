@@ -32,6 +32,8 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
     private(set) var openOrigins: [FolderOrigin] = []
 
     var folderScopedRuleCount = 0
+    /// Set when the tidy files into a folder other than the one being read.
+    var destinationFolderName: String?
 
     func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview {
         lock.withLock { openOrigins.append(origin) }
@@ -39,7 +41,8 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
         return FolderPreview(
             folder: folder,
             plan: plan,
-            folderScopedRuleCount: folderScopedRuleCount
+            folderScopedRuleCount: folderScopedRuleCount,
+            destinationFolderName: destinationFolderName
         )
     }
 
@@ -69,7 +72,8 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
         return FolderPreview(
             folder: folder,
             plan: replannedPlan ?? plan,
-            folderScopedRuleCount: folderScopedRuleCount
+            folderScopedRuleCount: folderScopedRuleCount,
+            destinationFolderName: destinationFolderName
         )
     }
 
@@ -104,6 +108,16 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
     func history() async throws -> [TidyRecord] { [] }
     func unfinishedTidies() async throws -> [TidyIntent] { [] }
     func clearHistory() async throws {}
+
+    private(set) var neverMoved: [String] = []
+    var neverMoveError: (any Error)?
+
+    func showInFinder(folderID: FolderID) async -> Bool { true }
+
+    func neverMove(relativePath: String) async throws {
+        if let neverMoveError { throw neverMoveError }
+        neverMoved.append(relativePath)
+    }
 }
 
 private enum Sample {
@@ -137,6 +151,85 @@ struct MainViewModelTests {
         _ workflow: WorkflowStub = WorkflowStub()
     ) -> (MainViewModel, WorkflowStub) {
         (MainViewModel(workflow: workflow), workflow)
+    }
+
+    // MARK: Never moving a file
+
+    @Test("Never moving a file records the exclusion and re-plans without it")
+    func neverMoveExcludesAndReplans() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        let candidate = viewModel.plan?.movingEntries.first?.candidate
+
+        await viewModel.neverMove(candidate!)
+
+        #expect(stub.neverMoved == [candidate!.relativePath])
+        // Re-planned rather than struck from the list: a plan edited in place
+        // starts to disagree with the one the engine would produce.
+        #expect(!stub.acceptedByReopen.isEmpty)
+        #expect(viewModel.notice == nil)
+    }
+
+    @Test("A file that could not be excluded says so and leaves the plan alone")
+    func neverMoveFailureIsReported() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        stub.neverMoveError = WorkflowStub.Failure.scripted
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        let candidate = viewModel.plan?.movingEntries.first?.candidate
+
+        await viewModel.neverMove(candidate!)
+
+        #expect(viewModel.notice != nil)
+        // Still previewing: one file failing to be excluded must not take the
+        // whole plan off the screen.
+        guard case .preview = viewModel.state else {
+            Issue.record("Expected the preview to survive")
+            return
+        }
+    }
+
+    @Test("A notice can be dismissed, and does not follow the user to another folder")
+    func noticeIsCleared() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        stub.neverMoveError = WorkflowStub.Failure.scripted
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        await viewModel.neverMove(viewModel.plan!.movingEntries.first!.candidate)
+        #expect(viewModel.notice != nil)
+
+        viewModel.dismissNotice()
+        #expect(viewModel.notice == nil)
+
+        stub.neverMoveError = nil
+        await viewModel.neverMove(viewModel.plan!.movingEntries.first!.candidate)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        #expect(viewModel.notice == nil)
+    }
+
+    @Test("The preview says when files are being filed out to another folder")
+    func destinationElsewhereIsNamed() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        stub.destinationFolderName = "Archive"
+        let (viewModel, _) = makeViewModel(stub)
+
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+
+        #expect(viewModel.destinationFolderName == "Archive")
+    }
+
+    @Test("Filing in place says nothing extra, and leaving the folder clears it")
+    func inPlaceNamesNoDestination() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        stub.destinationFolderName = "Archive"
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+
+        stub.destinationFolderName = nil
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+
+        #expect(viewModel.destinationFolderName == nil)
     }
 
     // MARK: Opening a folder

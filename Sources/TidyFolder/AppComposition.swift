@@ -91,7 +91,8 @@ final class AppComposition {
                 access: SecurityScopedFolderAccess(store: stateStore),
                 extractor: VisionTextExtractor(),
                 categoriser: FoundationModelsFileCategoriser()
-            )
+            ),
+            access: SecurityScopedFolderAccess(store: stateStore)
         )
         mainViewModel = MainViewModel(workflow: workflow)
         historyViewModel = HistoryViewModel(workflow: workflow)
@@ -138,6 +139,16 @@ final class AppComposition {
         watchService: FolderWatchService
     ) async {
         let state = await stateStore.currentState()
+        // The same filing the interactive preview would use, so the menu bar
+        // counts by the rule it is about to offer rather than by an older one.
+        var options = state.options
+        options.destinationPrefix = state.destination.wrapperDirectory(on: Date())
+        let destination = state.destination.folderID.flatMap { id in
+            state.folders.first { $0.id == id }.map {
+                FolderReference(id: id, url: URL(fileURLWithPath: $0.lastKnownPath))
+            }
+        }
+
         let watched = state.watchedFolders.map { folder in
             WatchedFolder(
                 folder: FolderReference(
@@ -147,7 +158,8 @@ final class AppComposition {
                 policy: folder.profile.watchPolicy,
                 rules: state.ruleSet(forFolder: folder.id),
                 exclusions: state.exclusions,
-                options: state.options
+                options: destination == nil ? state.options : options,
+                destination: destination
             )
         }
         await watchService.setWatchedFolders(watched)
@@ -221,20 +233,52 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
     private let stateStore: any FolderStateStoring
     private let suggestionService: any SuggestionProviding
     private let bookmarks: any BookmarkMaking
+    private let access: any FolderAccessing
+    private let finder: any FinderRevealing
     private let now: @Sendable () -> Date
 
     init(
         coordinator: any TidyCoordinating,
         stateStore: any FolderStateStoring,
         suggestionService: any SuggestionProviding,
+        access: any FolderAccessing,
         bookmarks: any BookmarkMaking = SecurityScopedBookmarks(),
+        finder: any FinderRevealing = WorkspaceFinder(),
         now: @escaping @Sendable () -> Date = Date.init
     ) {
         self.coordinator = coordinator
         self.stateStore = stateStore
         self.suggestionService = suggestionService
+        self.access = access
         self.bookmarks = bookmarks
+        self.finder = finder
         self.now = now
+    }
+
+    /// Where a tidy files, and how, as the settings currently stand.
+    ///
+    /// Read fresh for every preview and every tidy rather than captured once:
+    /// the wrapper folder's name is a date, and an app left open overnight would
+    /// otherwise go on filing into yesterday.
+    private func filing(from state: AppState) -> (
+        destination: FolderReference?,
+        options: TidyOptions
+    ) {
+        var options = state.options
+        options.destinationPrefix = state.destination.wrapperDirectory(on: now())
+
+        guard let id = state.destination.folderID,
+              let remembered = state.folders.first(where: { $0.id == id }) else {
+            // A destination whose grant has gone is not silently substituted for
+            // the source folder: `forgetFolder` resets the setting, so reaching
+            // here means the folder is still remembered but unresolvable, and
+            // the tidy should fail saying so rather than quietly file in place.
+            return (nil, state.options)
+        }
+        return (
+            FolderReference(id: id, url: URL(fileURLWithPath: remembered.lastKnownPath)),
+            options
+        )
     }
 
     func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview {
@@ -298,20 +342,22 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         let state = await stateStore.currentState()
         let folder = FolderReference(id: folderID, url: url)
         let rules = state.ruleSet(forFolder: folderID)
+        let filing = filing(from: state)
 
         do {
             let plan = try await coordinator.preview(
                 folder: folder,
-                destination: nil,
+                destination: filing.destination,
                 rules: rules,
                 exclusions: state.exclusions,
-                options: state.options,
+                options: filing.options,
                 acceptedSuggestions: acceptedSuggestions
             )
             return FolderPreview(
                 folder: folder,
                 plan: plan,
-                folderScopedRuleCount: rules.folderScoped.count
+                folderScopedRuleCount: rules.folderScoped.count,
+                destinationFolderName: filing.destination?.displayName
             )
         } catch FolderAccessError.accessLost {
             // Surface it on the chip rather than failing silently: the user can
@@ -322,13 +368,35 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
     }
 
     func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {
-        let options = await stateStore.currentState().options
+        let filing = filing(from: await stateStore.currentState())
         return try await coordinator.execute(
             plan: plan,
             folder: folder,
-            destination: nil,
-            options: options
+            destination: filing.destination,
+            options: filing.options
         )
+    }
+
+    /// Opens a folder in the Finder, following its grant rather than the
+    /// remembered path: a folder that has been renamed still resolves, and
+    /// showing the user the old location would be showing them nothing.
+    func showInFinder(folderID: FolderID) async -> Bool {
+        let state = await stateStore.currentState()
+        guard let remembered = state.folders.first(where: { $0.id == folderID }) else {
+            return false
+        }
+        let folder = FolderReference(
+            id: folderID,
+            url: URL(fileURLWithPath: remembered.lastKnownPath)
+        )
+        let resolved = try? await access.withAccess(to: [folder]) { $0[folderID] }
+        guard let url = resolved ?? nil else { return false }
+        finder.reveal(url)
+        return true
+    }
+
+    func neverMove(relativePath: String) async throws {
+        try await stateStore.addIgnoredPath(relativePath)
     }
 
     func undo(recordID: UUID, folder: FolderReference) async throws -> UndoReceipt {

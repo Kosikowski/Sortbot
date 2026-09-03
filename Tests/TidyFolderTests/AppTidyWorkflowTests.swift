@@ -20,6 +20,7 @@ private final class CoordinatorSpy: TidyCoordinating, @unchecked Sendable {
 
     struct PreviewCall: Sendable {
         let folder: FolderReference
+        let destination: FolderReference?
         let rules: RuleSet
         let exclusions: ExclusionPolicy
         let options: TidyOptions
@@ -29,10 +30,12 @@ private final class CoordinatorSpy: TidyCoordinating, @unchecked Sendable {
     private var _previews: [PreviewCall] = []
     private var _undos: [UndoCall] = []
     private var _executes: [TidyOptions] = []
+    private var _executeDestinations: [FolderReference?] = []
 
     var previews: [PreviewCall] { lock.withLock { _previews } }
     var undos: [UndoCall] { lock.withLock { _undos } }
     var executes: [TidyOptions] { lock.withLock { _executes } }
+    var executeDestinations: [FolderReference?] { lock.withLock { _executeDestinations } }
 
     var previewError: (any Error)?
     var records: [TidyRecord] = []
@@ -50,6 +53,7 @@ private final class CoordinatorSpy: TidyCoordinating, @unchecked Sendable {
             _previews.append(
                 PreviewCall(
                     folder: folder,
+                    destination: destination,
                     rules: rules,
                     exclusions: exclusions,
                     options: options,
@@ -67,7 +71,10 @@ private final class CoordinatorSpy: TidyCoordinating, @unchecked Sendable {
         destination: FolderReference?,
         options: TidyOptions
     ) async throws -> TidyReceipt {
-        lock.withLock { _executes.append(options) }
+        lock.withLock {
+            _executes.append(options)
+            _executeDestinations.append(destination)
+        }
         return TidyReceipt(
             recordID: UUID(),
             movedCount: 0,
@@ -139,6 +146,39 @@ private final class StateStoreSpy: FolderStateStoring, @unchecked Sendable {
         lock.withLock { _accessLost.append(id) }
         if let markAccessLostError { throw markAccessLostError }
     }
+
+    private var _ignored: [String] = []
+    var ignored: [String] { lock.withLock { _ignored } }
+    var addIgnoredPathError: (any Error)?
+
+    func addIgnoredPath(_ relativePath: String) async throws {
+        if let addIgnoredPathError { throw addIgnoredPathError }
+        lock.withLock { _ignored.append(relativePath) }
+    }
+}
+
+/// Resolves every folder to its own URL, standing in for a live grant.
+private struct GrantingAccess: FolderAccessing {
+    var refuses = false
+
+    func withAccess<T: Sendable>(
+        to folders: [FolderReference],
+        perform: sending ([FolderID: URL]) async throws -> T
+    ) async throws -> T {
+        if refuses { throw FolderAccessError.accessLost(folders[0].id) }
+        return try await perform(Dictionary(uniqueKeysWithValues: folders.map { ($0.id, $0.url) }))
+    }
+}
+
+/// Records what the app asked the Finder to show, instead of showing it.
+private final class FinderSpy: FinderRevealing, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _revealed: [URL] = []
+    var revealed: [URL] { lock.withLock { _revealed } }
+
+    func reveal(_ url: URL) {
+        lock.withLock { _revealed.append(url) }
+    }
 }
 
 private struct NoSuggestions: SuggestionProviding {
@@ -207,13 +247,17 @@ private enum Sample {
     static func makeWorkflow(
         coordinator: CoordinatorSpy,
         stateStore: StateStoreSpy,
-        bookmarks: BookmarkSpy = BookmarkSpy()
+        bookmarks: BookmarkSpy = BookmarkSpy(),
+        access: GrantingAccess = GrantingAccess(),
+        finder: FinderSpy = FinderSpy()
     ) -> AppTidyWorkflow {
         AppTidyWorkflow(
             coordinator: coordinator,
             stateStore: stateStore,
             suggestionService: NoSuggestions(),
+            access: access,
             bookmarks: bookmarks,
+            finder: finder,
             now: { now }
         )
     }
@@ -455,3 +499,195 @@ struct AppTidyWorkflowHistoryTests {
 }
 
 enum TestFailure: Error { case scripted }
+
+
+@Suite("AppTidyWorkflow — where tidies file")
+struct AppTidyWorkflowDestinationTests {
+    private func state(destination: DestinationSetting, folders: [RememberedFolder]) -> AppState {
+        var state = AppState()
+        state.folders = folders
+        state.destination = destination
+        return state
+    }
+
+    @Test("Filing in place names no destination and adds no wrapper")
+    func inPlaceFilesInPlace() async throws {
+        let coordinator = CoordinatorSpy()
+        let workflow = Sample.makeWorkflow(
+            coordinator: coordinator,
+            stateStore: StateStoreSpy(state: state(destination: .inPlace, folders: []))
+        )
+
+        _ = try await workflow.openFolder(at: Sample.url, origin: .openPanel)
+
+        #expect(coordinator.previews.first?.destination == nil)
+        #expect(coordinator.previews.first?.options.destinationPrefix == "")
+    }
+
+    @Test("A chosen folder is passed as the destination, and named in the preview")
+    func filesIntoAnotherFolder() async throws {
+        let archive = Sample.folder(path: "/Users/tester/Archive")
+        let coordinator = CoordinatorSpy()
+        let workflow = Sample.makeWorkflow(
+            coordinator: coordinator,
+            stateStore: StateStoreSpy(
+                state: state(
+                    destination: .folder(id: archive.id, isDated: false),
+                    folders: [archive]
+                )
+            )
+        )
+
+        let preview = try await workflow.openFolder(at: Sample.url, origin: .openPanel)
+
+        #expect(coordinator.previews.first?.destination?.id == archive.id)
+        #expect(coordinator.previews.first?.destination?.url.path == "/Users/tester/Archive")
+        // The preview says so: "tidy this folder" and "move everything out of
+        // this folder" are too different to leave the user inferring which.
+        #expect(preview.destinationFolderName == "Archive")
+    }
+
+    @Test("The dated wrapper is this tidy's date, not one written down earlier")
+    func datedWrapperIsComputedPerTidy() async throws {
+        let archive = Sample.folder(path: "/Users/tester/Archive")
+        let coordinator = CoordinatorSpy()
+        let workflow = Sample.makeWorkflow(
+            coordinator: coordinator,
+            stateStore: StateStoreSpy(
+                state: state(
+                    destination: .folder(id: archive.id, isDated: true),
+                    folders: [archive]
+                )
+            )
+        )
+
+        _ = try await workflow.openFolder(at: Sample.url, origin: .openPanel)
+
+        let expected = DestinationSetting.folder(id: archive.id, isDated: true)
+            .wrapperDirectory(on: Sample.now)
+        #expect(coordinator.previews.first?.options.destinationPrefix == expected)
+        // Never persisted: a prefix saved with the settings would have an app
+        // left open overnight go on filing into yesterday.
+        #expect(!expected.isEmpty)
+    }
+
+    @Test("A tidy runs against the same destination the preview used")
+    func executeFilesWhereThePreviewSaid() async throws {
+        let archive = Sample.folder(path: "/Users/tester/Archive")
+        let coordinator = CoordinatorSpy()
+        let workflow = Sample.makeWorkflow(
+            coordinator: coordinator,
+            stateStore: StateStoreSpy(
+                state: state(
+                    destination: .folder(id: archive.id, isDated: true),
+                    folders: [archive]
+                )
+            )
+        )
+
+        _ = try await workflow.execute(
+            plan: TidyPlan(),
+            folder: FolderReference(id: FolderID(), url: Sample.url)
+        )
+
+        #expect(coordinator.executeDestinations.first??.id == archive.id)
+    }
+
+    @Test("A destination folder that is no longer remembered files nowhere, not in place")
+    func anUnknownDestinationIsNotSubstituted() async throws {
+        let coordinator = CoordinatorSpy()
+        let workflow = Sample.makeWorkflow(
+            coordinator: coordinator,
+            stateStore: StateStoreSpy(
+                state: state(destination: .folder(id: FolderID(), isDated: true), folders: [])
+            )
+        )
+
+        _ = try await workflow.openFolder(at: Sample.url, origin: .openPanel)
+
+        // Quietly filing in place would move a user's files somewhere they did
+        // not ask for, using a setting they can see says otherwise.
+        #expect(coordinator.previews.first?.destination == nil)
+        #expect(coordinator.previews.first?.options.destinationPrefix == "")
+    }
+}
+
+@Suite("AppTidyWorkflow — showing a folder and leaving a file alone")
+struct AppTidyWorkflowFinderTests {
+    @Test("A folder is shown at where its grant resolves, not its remembered path")
+    func revealsThroughTheGrant() async {
+        let folder = Sample.folder()
+        var state = AppState()
+        state.folders = [folder]
+        let finder = FinderSpy()
+        let workflow = Sample.makeWorkflow(
+            coordinator: CoordinatorSpy(),
+            stateStore: StateStoreSpy(state: state),
+            finder: finder
+        )
+
+        let shown = await workflow.showInFinder(folderID: folder.id)
+
+        #expect(shown)
+        #expect(finder.revealed.map(\.path) == [folder.lastKnownPath])
+    }
+
+    @Test("A folder the app has no grant for is refused rather than silently ignored")
+    func refusesAnUnreachableFolder() async {
+        let folder = Sample.folder()
+        var state = AppState()
+        state.folders = [folder]
+        let finder = FinderSpy()
+        let workflow = Sample.makeWorkflow(
+            coordinator: CoordinatorSpy(),
+            stateStore: StateStoreSpy(state: state),
+            access: GrantingAccess(refuses: true),
+            finder: finder
+        )
+
+        let shown = await workflow.showInFinder(folderID: folder.id)
+
+        #expect(!shown)
+        #expect(finder.revealed.isEmpty)
+    }
+
+    @Test("A folder the app never knew is refused before any grant is asked for")
+    func refusesAnUnknownFolder() async {
+        let finder = FinderSpy()
+        let workflow = Sample.makeWorkflow(
+            coordinator: CoordinatorSpy(),
+            stateStore: StateStoreSpy(),
+            finder: finder
+        )
+
+        #expect(!(await workflow.showInFinder(folderID: FolderID())))
+        #expect(finder.revealed.isEmpty)
+    }
+
+    @Test("Never moving a file writes it to the ignore list")
+    func neverMoveIsRecorded() async throws {
+        let stateStore = StateStoreSpy()
+        let workflow = Sample.makeWorkflow(
+            coordinator: CoordinatorSpy(),
+            stateStore: stateStore
+        )
+
+        try await workflow.neverMove(relativePath: "Screenshots/a.png")
+
+        #expect(stateStore.ignored == ["Screenshots/a.png"])
+    }
+
+    @Test("A failure to write the ignore list is passed on, not swallowed")
+    func neverMoveFailurePropagates() async {
+        let stateStore = StateStoreSpy()
+        stateStore.addIgnoredPathError = TestFailure.scripted
+        let workflow = Sample.makeWorkflow(
+            coordinator: CoordinatorSpy(),
+            stateStore: stateStore
+        )
+
+        await #expect(throws: TestFailure.self) {
+            try await workflow.neverMove(relativePath: "a.png")
+        }
+    }
+}

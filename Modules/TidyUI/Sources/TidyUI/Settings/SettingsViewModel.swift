@@ -143,6 +143,48 @@ public final class SettingsViewModel {
         await perform { try await self.store.deleteCustomRule(id: id) }
     }
 
+    /// Switches one of the user's own rules on or off — how an example rule is
+    /// taken up, since they all ship off.
+    public func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async {
+        guard let index = snapshot.customRules.firstIndex(where: { $0.id == id }) else { return }
+        snapshot.customRules[index].isEnabled = isEnabled
+        await perform { try await self.store.setCustomRuleEnabled(isEnabled, id: id) }
+    }
+
+    // MARK: Where tidied files go
+
+    /// The wrapper folder today's tidy would use, asked of the setting itself.
+    ///
+    /// Computed for the same reason the archive sweep's example is: a date
+    /// spelled out in the catalog is right for one day and quietly wrong for
+    /// every one after it.
+    public static func datedFolderExample(
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> String {
+        DestinationSetting.folder(id: FolderID(), isDated: true)
+            .wrapperDirectory(on: now, calendar: calendar)
+    }
+
+    public func setDestinationInPlace() async {
+        snapshot.destination = .inPlace
+        snapshot.destinationFolder = nil
+        await perform { try await self.store.setDestinationInPlace() }
+        // Reloaded rather than guessed at: the store is the one that knows which
+        // folder id the grant ended up under.
+        await reload()
+    }
+
+    public func setDestinationFolder(at url: URL) async {
+        await perform { try await self.store.setDestinationFolder(at: url) }
+        await reload()
+    }
+
+    public func setDestinationIsDated(_ isDated: Bool) async {
+        snapshot.destination = snapshot.destination.settingDated(isDated)
+        await perform { try await self.store.setDestinationIsDated(isDated) }
+    }
+
     // MARK: Exclusions
 
     public func setSkipsHiddenFiles(_ value: Bool) async {

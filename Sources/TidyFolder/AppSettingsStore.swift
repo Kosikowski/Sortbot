@@ -1,5 +1,6 @@
 import Foundation
 import TidyDomain
+import TidyFileSystem
 import TidyLoginItem
 import TidyNotifications
 import TidyPersistence
@@ -69,7 +70,20 @@ struct AppSettingsStore: SettingsStoring {
             },
             // The system's answer, not a remembered preference: the user can
             // revoke the login item in System Settings without telling the app.
-            loginItem: await Self.presentation(of: loginItem)
+            loginItem: await Self.presentation(of: loginItem),
+            destination: current.destination,
+            // Resolved here rather than in the view: the setting holds an id,
+            // and a path is the only part of it a person recognises.
+            destinationFolder: current.destination.folderID.flatMap { id in
+                current.folders.first { $0.id == id }.map {
+                    FolderSummary(
+                        id: $0.id,
+                        displayName: $0.displayName,
+                        path: $0.lastKnownPath,
+                        hasLostAccess: $0.hasLostAccess
+                    )
+                }
+            }
         )
     }
 
@@ -115,6 +129,46 @@ struct AppSettingsStore: SettingsStoring {
     func deleteCustomRule(id: RuleID) async throws {
         try await changingWhatWatchingReads {
             try await state.update { $0.customRules.removeAll { $0.id == id } }
+        }
+    }
+
+    func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws {
+        try await changingWhatWatchingReads {
+            try await state.update { state in
+                guard let index = state.customRules.firstIndex(where: { $0.id == id }) else {
+                    return
+                }
+                state.customRules[index].isEnabled = isEnabled
+            }
+        }
+    }
+
+    func setDestinationInPlace() async throws {
+        try await changingWhatWatchingReads {
+            try await state.update { $0.destination = .inPlace }
+        }
+    }
+
+    /// The URL comes from an open panel, which is the grant itself — so this is
+    /// where the bookmark is minted, exactly as opening a folder to tidy is.
+    func setDestinationFolder(at url: URL) async throws {
+        try await changingWhatWatchingReads {
+            let bookmark = try BookmarkFactory.makeBookmark(for: url)
+            let remembered = try await state.remember(url: url, bookmark: bookmark, now: Date())
+            try await state.update { current in
+                // The dated wrapper is kept across a change of folder: it is a
+                // preference about how tidies are filed, not about which folder.
+                current.destination = .folder(
+                    id: remembered.id,
+                    isDated: current.destination.isDated
+                )
+            }
+        }
+    }
+
+    func setDestinationIsDated(_ isDated: Bool) async throws {
+        try await changingWhatWatchingReads {
+            try await state.update { $0.destination = $0.destination.settingDated(isDated) }
         }
     }
 

@@ -45,6 +45,7 @@
 "Choose Another Folder" = "Choose Another Folder";
 "Choose Folder…" = "Choose Folder…";
 "Choose a folder to move matching files into." = "Choose a folder to move matching files into.";
+"Choose…" = "Choose…";
 "Clear History" = "Clear History";
 "Clear History…" = "Clear History…";
 "Clear the tidy history?" = "Clear the tidy history?";
@@ -61,6 +62,7 @@
 "Every day" = "Every day";
 "Exclusions" = "Exclusions";
 "Files are sorted into neat subfolders.\nNothing moves until you approve it." = "Files are sorted into neat subfolders.\nNothing moves until you approve it.";
+"Files go into “%@”, then their category folders." = "Files go into “%@”, then their category folders.";
 "Files go to “%@” by the month they were last changed, instead of being sorted by kind." = "Files go to “%@” by the month they were last changed, instead of being sorted by kind.";
 "Files not downloaded from iCloud" = "Files not downloaded from iCloud";
 "Files with this Finder tag are never moved." = "Files with this Finder tag are never moved.";
@@ -76,9 +78,12 @@
 "Folders you tidy appear here, so you can open them again in one click." = "Folders you tidy appear here, so you can open them again in one click.";
 "Forget" = "Forget";
 "General" = "General";
+"Give each tidy its own dated folder" = "Give each tidy its own dated folder";
 "Hidden files" = "Hidden files";
 "History" = "History";
 "How often" = "How often";
+"In another folder" = "In another folder";
+"In the folder being tidied" = "In the folder being tidied";
 "Include files inside subfolders" = "Include files inside subfolders";
 "Keep Both" = "Keep Both";
 "Keep TidyFolder in the menu bar after logging in" = "Keep TidyFolder in the menu bar after logging in";
@@ -95,6 +100,7 @@
 "Name" = "Name";
 "Name patterns" = "Name patterns";
 "Names" = "Names";
+"Never Move This" = "Never Move This";
 "New Tidy" = "New Tidy";
 "No Thanks" = "No Thanks";
 "No reminder set" = "No reminder set";
@@ -110,6 +116,7 @@
 "Past tidies can no longer be undone. Your files are not changed." = "Past tidies can no longer be undone. Your files are not changed.";
 "Pattern, e.g. *.tmp" = "Pattern, e.g. *.tmp";
 "Pinned tag" = "Pinned tag";
+"Put them" = "Put them";
 "Reading %@…" = "Reading %@…";
 "Recent" = "Recent";
 "Remind me" = "Remind me";
@@ -126,6 +133,7 @@
 "Rules for this folder only" = "Rules for this folder only";
 "Rules…" = "Rules…";
 "Settings" = "Settings";
+"Show in Finder" = "Show in Finder";
 "Skip" = "Skip";
 "Skip the file" = "Skip the file";
 "Skipped" = "Skipped";
@@ -135,6 +143,9 @@
 "That change could not be saved: %@" = "That change could not be saved: %@";
 "That day" = "That day";
 "That didn't come through. Try naming what to move and where." = "That didn't come through. Try naming what to move and where.";
+"That file could not be added to the ignore list: %@" = "That file could not be added to the ignore list: %@";
+"That file will be left alone. Re-open the folder to see the change." = "That file will be left alone. Re-open the folder to see the change.";
+"That folder can no longer be opened. Open it in TidyFolder once to restore access." = "That folder can no longer be opened. Open it in TidyFolder once to restore access.";
 "That item is an app or a library bundle, not a folder to tidy." = "That item is an app or a library bundle, not a folder to tidy.";
 "That tidy could not be undone: %@" = "That tidy could not be undone: %@";
 "That tidy is no longer in the history, so it can't be undone." = "That tidy is no longer in the history, so it can't be undone.";
@@ -145,6 +156,8 @@
 "The rule could not be deleted: %@" = "The rule could not be deleted: %@";
 "The rule could not be saved: %@" = "The rule could not be saved: %@";
 "Then" = "Then";
+"These files will be moved out to “%@”" = "These files will be moved out to “%@”";
+"This folder can no longer be opened" = "This folder can no longer be opened";
 "This folder has nothing to tidy." = "This folder has nothing to tidy.";
 "Tidy" = "Tidy";
 "TidyFolder can no longer open this folder" = "TidyFolder can no longer open this folder";
@@ -163,6 +176,7 @@
 "Watching could not be changed: %@" = "Watching could not be changed: %@";
 "What to match" = "What to match";
 "When a file of the same name exists" = "When a file of the same name exists";
+"Where tidied files go" = "Where tidied files go";
 "You can also turn this off in System Settings › General › Login Items." = "You can also turn this off in System Settings › General › Login Items.";
 "Your own rules take priority over the categories above." = "Your own rules take priority over the categories above.";
 "Your rules" = "Your rules";

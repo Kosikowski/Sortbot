@@ -55,6 +55,16 @@ private final class RuleStoreSpy: SettingsStoring, @unchecked Sendable {
         lock.withLock { folderRules[id]?.removeAll { $0.id == ruleID } }
     }
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState { .off }
+
+
+    func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws {}
+
+    func setDestinationInPlace() async throws {}
+
+    func setDestinationFolder(at url: URL) async throws {}
+
+    func setDestinationIsDated(_ isDated: Bool) async throws {}
+
 }
 
 @MainActor

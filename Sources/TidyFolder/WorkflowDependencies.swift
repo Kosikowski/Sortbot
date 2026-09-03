@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import TidyApplication
 import TidyDomain
@@ -50,9 +51,31 @@ protocol FolderStateStoring: Sendable {
     func currentState() async -> AppState
     func remember(url: URL, bookmark: Data, now: Date) async throws -> RememberedFolder
     func markAccessLost(id: FolderID) async throws
+    /// Adds one file to the ignore list, so no tidy proposes moving it again.
+    func addIgnoredPath(_ relativePath: String) async throws
 }
 
-extension AppStateStore: FolderStateStoring {}
+extension AppStateStore: FolderStateStoring {
+    /// Spelled out here rather than left to the generic `update`, so the seam
+    /// exposes the one change the workflow makes and not the whole state.
+    public func addIgnoredPath(_ relativePath: String) throws {
+        try update { $0.exclusions.ignoredRelativePaths.insert(relativePath) }
+    }
+}
+
+/// Shows a folder to the user in the Finder.
+///
+/// A seam because it is a system side effect: a test asserting the history
+/// offers to open a folder must not open one.
+protocol FinderRevealing: Sendable {
+    func reveal(_ url: URL)
+}
+
+struct WorkspaceFinder: FinderRevealing {
+    func reveal(_ url: URL) {
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+}
 
 /// What the app has to say about the files in a plan, if anything.
 protocol SuggestionProviding: Sendable {

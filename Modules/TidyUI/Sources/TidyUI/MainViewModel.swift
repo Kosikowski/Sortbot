@@ -36,6 +36,15 @@ public final class MainViewModel {
     /// The suggestions the user has taken up, by file. Kept so a re-plan can be
     /// asked for with all of them, and so an accepted one stops being offered.
     public private(set) var acceptedSuggestions: [String: String] = [:]
+    /// Something worth saying that is not worth throwing the plan away for.
+    ///
+    /// Separate from `.failure`: excluding one file going wrong should leave the
+    /// user looking at the plan they were reading, not at an error screen where
+    /// their preview used to be.
+    public private(set) var notice: String?
+    /// The folder the previewed plan files into, when it is not the one being
+    /// tidied. Nil means in place.
+    public private(set) var destinationFolderName: String?
 
     private let workflow: any TidyWorkflowProviding
     private var suggestionTask: Task<Void, Never>?
@@ -108,11 +117,7 @@ public final class MainViewModel {
         clearSuggestions()
         do {
             let preview = try await operation()
-            state = .preview(
-                folder: preview.folder,
-                plan: preview.plan,
-                folderScopedRuleCount: preview.folderScopedRuleCount
-            )
+            show(preview)
             startReadingFiles(plan: preview.plan, folder: preview.folder)
         } catch {
             state = .failure(message: FailureMessage.text(for: error))
@@ -147,6 +152,11 @@ public final class MainViewModel {
         setSuggestions([])
         acceptedSuggestions = [:]
         isReadingFiles = false
+        // A notice is about the folder that was on screen. Carrying it into the
+        // next one would have it explain something the user is no longer looking
+        // at. The same goes for where that folder was filing.
+        notice = nil
+        destinationFolderName = nil
     }
 
     /// The only way the remarks change, so the list and its index can never
@@ -158,6 +168,21 @@ public final class MainViewModel {
         suggestionsByPath = Dictionary(
             updated.map { ($0.relativePath, $0) },
             uniquingKeysWith: { first, _ in first }
+        )
+    }
+
+    /// The one place a preview from the workflow becomes what is on screen.
+    ///
+    /// A funnel rather than three assignments, so the destination shown beside
+    /// the plan cannot drift out of step with the plan itself — a label claiming
+    /// files stay put while they are filed elsewhere is the worst lie this
+    /// screen could tell.
+    private func show(_ preview: FolderPreview) {
+        destinationFolderName = preview.destinationFolderName
+        state = .preview(
+            folder: preview.folder,
+            plan: preview.plan,
+            folderScopedRuleCount: preview.folderScopedRuleCount
         )
     }
 
@@ -196,15 +221,54 @@ public final class MainViewModel {
         // leaves that folder previewing; reviving this one over either would
         // undo a decision the user has already made.
         guard isStillPreviewing(folder) else { return }
-        state = .preview(
-            folder: preview.folder,
-            plan: preview.plan,
-            folderScopedRuleCount: preview.folderScopedRuleCount
-        )
+        show(preview)
+    }
+
+    public func dismissNotice() {
+        notice = nil
     }
 
     public func dismiss(_ suggestion: CategorySuggestion) {
         setSuggestions(suggestions.filter { $0.relativePath != suggestion.relativePath })
+    }
+
+    /// Adds a file to the ignore list and re-plans without it.
+    ///
+    /// Re-planned rather than struck from the list in place, for the same reason
+    /// accepting a remark re-plans: a file leaving a group changes what that
+    /// group says, and a plan edited in place would start to disagree with the
+    /// one the engine would produce.
+    public func neverMove(_ candidate: FileCandidate) async {
+        guard case let .preview(folder, _, _) = state else { return }
+        notice = nil
+
+        do {
+            try await workflow.neverMove(relativePath: candidate.relativePath)
+        } catch {
+            guard isStillPreviewing(folder) else { return }
+            notice = localised(
+                "That file could not be added to the ignore list: \(FailureMessage.text(for: error))"
+            )
+            return
+        }
+
+        let accepted = acceptedSuggestions
+        guard let preview = try? await workflow.reopenFolder(
+            id: folder.id,
+            acceptingSuggestions: accepted
+        ) else {
+            // The exclusion is saved either way; only the re-read failed. Saying
+            // nothing here would leave the file still listed with no sign that
+            // it will not move.
+            guard isStillPreviewing(folder) else { return }
+            notice = localised("That file will be left alone. Re-open the folder to see the change.")
+            return
+        }
+
+        // Same rule as everywhere else: nothing that comes back for a folder the
+        // user has left may touch what they are looking at now.
+        guard isStillPreviewing(folder) else { return }
+        show(preview)
     }
 
     /// The remark for one file, for the preview to show beside it.

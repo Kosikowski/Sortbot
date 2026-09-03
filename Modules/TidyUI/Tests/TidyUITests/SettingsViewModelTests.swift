@@ -98,6 +98,49 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
         lock.withLock { stored.loginItem = result }
         return result
     }
+
+
+    private(set) var enabledRules: [(id: RuleID, isEnabled: Bool)] = []
+    private(set) var chosenDestinations: [URL] = []
+
+    func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws {
+        if failsWrites { throw Failure.scripted }
+        lock.withLock {
+            enabledRules.append((id, isEnabled))
+            if let index = stored.customRules.firstIndex(where: { $0.id == id }) {
+                stored.customRules[index].isEnabled = isEnabled
+            }
+        }
+    }
+
+    func setDestinationInPlace() async throws {
+        if failsWrites { throw Failure.scripted }
+        lock.withLock {
+            stored.destination = .inPlace
+            stored.destinationFolder = nil
+        }
+    }
+
+    func setDestinationFolder(at url: URL) async throws {
+        if failsWrites { throw Failure.scripted }
+        let id = FolderID()
+        lock.withLock {
+            chosenDestinations.append(url)
+            stored.destination = .folder(id: id, isDated: stored.destination.isDated)
+            stored.destinationFolder = FolderSummary(
+                id: id,
+                displayName: url.lastPathComponent,
+                path: url.path,
+                hasLostAccess: false
+            )
+        }
+    }
+
+    func setDestinationIsDated(_ isDated: Bool) async throws {
+        if failsWrites { throw Failure.scripted }
+        lock.withLock { stored.destination = stored.destination.settingDated(isDated) }
+    }
+
 }
 
 private enum Sample {
@@ -442,5 +485,117 @@ struct CategoryDestinationTruthTests {
         let (viewModel, _) = makeViewModel()
 
         #expect(viewModel.destination(forCategory: RuleID("builtin.nothing")) == nil)
+    }
+}
+
+
+@MainActor
+@Suite("SettingsViewModel — where tidied files go")
+struct SettingsDestinationTests {
+    private func makeViewModel(
+        rules: [TidyRule] = []
+    ) -> (SettingsViewModel, SettingsStoreSpy) {
+        let snapshot = SettingsSnapshot(
+            options: .standard,
+            exclusions: .standard,
+            categories: [],
+            customRules: rules,
+            folders: [],
+            loginItem: .off
+        )
+        let spy = SettingsStoreSpy(snapshot: snapshot)
+        return (SettingsViewModel(store: spy, snapshot: snapshot), spy)
+    }
+
+    @Test("Filing in place is the default")
+    func defaultsToInPlace() {
+        let (viewModel, _) = makeViewModel()
+
+        #expect(viewModel.snapshot.destination == .inPlace)
+        #expect(viewModel.snapshot.destinationFolder == nil)
+    }
+
+    @Test("Choosing a folder files into it, and names it for the reader")
+    func choosingAFolder() async {
+        let (viewModel, spy) = makeViewModel()
+        let url = URL(fileURLWithPath: "/Users/tester/Archive", isDirectory: true)
+
+        await viewModel.setDestinationFolder(at: url)
+
+        #expect(spy.chosenDestinations == [url])
+        #expect(viewModel.snapshot.destination.folderID != nil)
+        // The setting holds an id; a path is what a person recognises.
+        #expect(viewModel.snapshot.destinationFolder?.path == url.path)
+    }
+
+    @Test("Going back to in place drops the folder with it")
+    func backToInPlace() async {
+        let (viewModel, _) = makeViewModel()
+        await viewModel.setDestinationFolder(at: URL(fileURLWithPath: "/Users/tester/Archive"))
+
+        await viewModel.setDestinationInPlace()
+
+        #expect(viewModel.snapshot.destination == .inPlace)
+        #expect(viewModel.snapshot.destinationFolder == nil)
+    }
+
+    @Test("The dated wrapper is kept when the folder is changed")
+    func datedSurvivesAChangeOfFolder() async {
+        let (viewModel, _) = makeViewModel()
+        await viewModel.setDestinationFolder(at: URL(fileURLWithPath: "/Users/tester/Archive"))
+        await viewModel.setDestinationIsDated(true)
+
+        await viewModel.setDestinationFolder(at: URL(fileURLWithPath: "/Users/tester/Other"))
+
+        // It is a preference about how tidies are filed, not about which folder.
+        #expect(viewModel.snapshot.destination.isDated)
+    }
+
+    @Test("Filing in place has no dated wrapper to turn on")
+    func inPlaceIsNeverDated() async {
+        let (viewModel, _) = makeViewModel()
+
+        await viewModel.setDestinationIsDated(true)
+
+        // A dated folder inside the folder being tidied is the archive sweep,
+        // which is its own rule.
+        #expect(!viewModel.snapshot.destination.isDated)
+    }
+
+    @Test("The dated folder example is this tidy's, not a date written into the copy")
+    func datedExampleIsComputed() {
+        let day = Date(timeIntervalSince1970: 1_800_000_000)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try! #require(TimeZone(identifier: "UTC"))
+
+        let example = SettingsViewModel.datedFolderExample(now: day, calendar: calendar)
+
+        #expect(example == "Tidied 2027-01-15")
+    }
+
+    @Test("An example rule is taken up by switching it on")
+    func enablingACustomRule() async {
+        let rule = ExampleRules.invoices
+        let (viewModel, spy) = makeViewModel(rules: [rule])
+
+        await viewModel.setCustomRuleEnabled(true, id: rule.id)
+
+        #expect(spy.enabledRules.map(\.id) == [rule.id])
+        #expect(spy.enabledRules.map(\.isEnabled) == [true])
+        #expect(viewModel.snapshot.customRules.first?.isEnabled == true)
+    }
+
+    @Test("A rule that could not be switched on says so and shows what is stored")
+    func enablingAFailedRuleResyncs() async {
+        let rule = ExampleRules.invoices
+        let (viewModel, spy) = makeViewModel(rules: [rule])
+        spy.failsWrites = true
+
+        await viewModel.setCustomRuleEnabled(true, id: rule.id)
+
+        #expect(viewModel.warning != nil)
+        // Reloaded from the store, so the row cannot go on showing a change
+        // that was refused.
+        #expect(viewModel.snapshot.customRules.first?.isEnabled == false)
     }
 }

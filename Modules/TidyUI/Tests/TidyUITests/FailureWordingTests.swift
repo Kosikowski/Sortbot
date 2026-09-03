@@ -32,6 +32,11 @@ private final class RefusingStore: SettingsStoring, @unchecked Sendable {
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws { throw error }
     func reminderAuthorizationHint() async -> String? { nil }
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState { throw error }
+
+    func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws { throw error }
+    func setDestinationInPlace() async throws { throw error }
+    func setDestinationFolder(at url: URL) async throws { throw error }
+    func setDestinationIsDated(_ isDated: Bool) async throws { throw error }
 }
 
 /// Reads succeed and writes fail, so the history list can be populated before
@@ -65,6 +70,9 @@ private final class RefusingWorkflow: TidyWorkflowProviding, @unchecked Sendable
         return []
     }
     func clearHistory() async throws { throw error }
+
+    func showInFinder(folderID: FolderID) async -> Bool { false }
+    func neverMove(relativePath: String) async throws { throw error }
 }
 
 private enum Sample {
@@ -332,4 +340,9 @@ private final class PermissiveStore: SettingsStoring, @unchecked Sendable {
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {}
     func reminderAuthorizationHint() async -> String? { nil }
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState { achieved }
+
+    func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws {}
+    func setDestinationInPlace() async throws {}
+    func setDestinationFolder(at url: URL) async throws {}
+    func setDestinationIsDated(_ isDated: Bool) async throws {}
 }

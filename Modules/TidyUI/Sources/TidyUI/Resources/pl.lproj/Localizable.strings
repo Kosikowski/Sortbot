@@ -45,6 +45,7 @@
 "Choose Another Folder" = "Wybierz inny folder";
 "Choose Folder…" = "Wybierz folder…";
 "Choose a folder to move matching files into." = "Wybierz folder, do którego trafią pasujące pliki.";
+"Choose…" = "Wybierz…";
 "Clear History" = "Wyczyść historię";
 "Clear History…" = "Wyczyść historię…";
 "Clear the tidy history?" = "Wyczyścić historię porządkowania?";
@@ -61,6 +62,7 @@
 "Every day" = "Codziennie";
 "Exclusions" = "Wykluczenia";
 "Files are sorted into neat subfolders.\nNothing moves until you approve it." = "Pliki trafiają do uporządkowanych podfolderów.\nNic się nie przeniesie, dopóki tego nie zatwierdzisz.";
+"Files go into “%@”, then their category folders." = "Pliki trafiają do „%@”, a potem do folderów kategorii.";
 "Files go to “%@” by the month they were last changed, instead of being sorted by kind." = "Pliki trafiają do „%@” według miesiąca ostatniej zmiany, zamiast być sortowane według rodzaju.";
 "Files not downloaded from iCloud" = "Pliki niepobrane z iCloud";
 "Files with this Finder tag are never moved." = "Pliki z tą etykietą Findera nigdy nie są przenoszone.";
@@ -76,9 +78,12 @@
 "Folders you tidy appear here, so you can open them again in one click." = "Uporządkowane foldery pojawią się tutaj, aby otworzyć je jednym kliknięciem.";
 "Forget" = "Zapomnij";
 "General" = "Ogólne";
+"Give each tidy its own dated folder" = "Każde porządkowanie w osobnym folderze z datą";
 "Hidden files" = "Pliki ukryte";
 "History" = "Historia";
 "How often" = "Jak często";
+"In another folder" = "W innym folderze";
+"In the folder being tidied" = "W porządkowanym folderze";
 "Include files inside subfolders" = "Uwzględnij pliki w podfolderach";
 "Keep Both" = "Zachowaj oba";
 "Keep TidyFolder in the menu bar after logging in" = "Zostaw TidyFolder na pasku menu po zalogowaniu";
@@ -95,6 +100,7 @@
 "Name" = "Nazwa";
 "Name patterns" = "Wzorce nazw";
 "Names" = "Nazwy";
+"Never Move This" = "Nigdy nie przenoś";
 "New Tidy" = "Nowe porządkowanie";
 "No Thanks" = "Nie, dziękuję";
 "No reminder set" = "Nie ustawiono przypomnienia";
@@ -110,6 +116,7 @@
 "Past tidies can no longer be undone. Your files are not changed." = "Poprzednich porządkowań nie będzie już można cofnąć. Twoje pliki nie zostaną zmienione.";
 "Pattern, e.g. *.tmp" = "Wzorzec, np. *.tmp";
 "Pinned tag" = "Etykieta przypięcia";
+"Put them" = "Umieść je";
 "Reading %@…" = "Odczytywanie %@…";
 "Recent" = "Ostatnie";
 "Remind me" = "Przypominaj mi";
@@ -126,6 +133,7 @@
 "Rules for this folder only" = "Reguły tylko dla tego folderu";
 "Rules…" = "Reguły…";
 "Settings" = "Ustawienia";
+"Show in Finder" = "Pokaż w Finderze";
 "Skip" = "Pomiń";
 "Skip the file" = "Pomiń plik";
 "Skipped" = "Pominięte";
@@ -135,6 +143,9 @@
 "That change could not be saved: %@" = "Nie udało się zapisać tej zmiany: %@";
 "That day" = "Tego dnia";
 "That didn't come through. Try naming what to move and where." = "Nie udało się tego odczytać. Spróbuj nazwać, co przenieść i dokąd.";
+"That file could not be added to the ignore list: %@" = "Nie udało się dodać tego pliku do listy pomijanych: %@";
+"That file will be left alone. Re-open the folder to see the change." = "Ten plik zostanie pominięty. Otwórz folder ponownie, aby zobaczyć zmianę.";
+"That folder can no longer be opened. Open it in TidyFolder once to restore access." = "Tego folderu nie można już otworzyć. Otwórz go raz w TidyFolder, aby przywrócić dostęp.";
 "That item is an app or a library bundle, not a folder to tidy." = "To aplikacja lub pakiet biblioteki, a nie folder do uporządkowania.";
 "That tidy could not be undone: %@" = "Nie udało się cofnąć tego porządkowania: %@";
 "That tidy is no longer in the history, so it can't be undone." = "Tego porządkowania nie ma już w historii, więc nie można go cofnąć.";
@@ -145,6 +156,8 @@
 "The rule could not be deleted: %@" = "Nie udało się usunąć reguły: %@";
 "The rule could not be saved: %@" = "Nie udało się zapisać reguły: %@";
 "Then" = "Wtedy";
+"These files will be moved out to “%@”" = "Te pliki zostaną przeniesione do „%@”";
+"This folder can no longer be opened" = "Tego folderu nie można już otworzyć";
 "This folder has nothing to tidy." = "W tym folderze nie ma czego porządkować.";
 "Tidy" = "Uporządkuj";
 "TidyFolder can no longer open this folder" = "TidyFolder nie może już otworzyć tego folderu";
@@ -163,6 +176,7 @@
 "Watching could not be changed: %@" = "Nie udało się zmienić obserwowania: %@";
 "What to match" = "Co dopasować";
 "When a file of the same name exists" = "Gdy istnieje plik o tej samej nazwie";
+"Where tidied files go" = "Gdzie trafiają uporządkowane pliki";
 "You can also turn this off in System Settings › General › Login Items." = "Możesz to też wyłączyć w Ustawieniach systemowych › Ogólne › Elementy logowania.";
 "Your own rules take priority over the categories above." = "Twoje własne reguły mają pierwszeństwo przed powyższymi kategoriami.";
 "Your rules" = "Twoje reguły";

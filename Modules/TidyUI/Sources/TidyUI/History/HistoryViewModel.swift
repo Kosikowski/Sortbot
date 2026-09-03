@@ -17,6 +17,8 @@ public struct HistoryEntry: Identifiable, Sendable, Hashable {
     /// on disk says which — so it cannot be undone, and the row says what
     /// happened rather than quietly leaving the tidy out of the list.
     public let isUnfinished: Bool
+    /// The folder the tidy read, so a row can offer to open it.
+    public let folderID: FolderID
 
     public init(record: TidyRecord) {
         self.id = record.id
@@ -26,6 +28,7 @@ public struct HistoryEntry: Identifiable, Sendable, Hashable {
         self.undoState = record.undoState
         self.isUndoable = record.isUndoable
         self.isUnfinished = false
+        self.folderID = record.sourceFolderID
     }
 
     /// A tidy that wrote down what it was about to do and never came back to
@@ -39,6 +42,7 @@ public struct HistoryEntry: Identifiable, Sendable, Hashable {
         self.undoState = .notUndone
         self.isUndoable = false
         self.isUnfinished = true
+        self.folderID = intent.sourceFolderID
     }
 }
 
@@ -101,6 +105,20 @@ public final class HistoryViewModel {
             )
         }
         await load()
+    }
+
+    /// Opens the folder in the Finder, which is how a person checks what a tidy
+    /// actually did — and the only recourse for one that was interrupted.
+    public func showInFinder(id: UUID) async {
+        guard let entry = entries.first(where: { $0.id == id }) else { return }
+        message = nil
+
+        guard await workflow.showInFinder(folderID: entry.folderID) else {
+            message = localised(
+                "That folder can no longer be opened. Open it in TidyFolder once to restore access."
+            )
+            return
+        }
     }
 
     public func clearHistory() async {

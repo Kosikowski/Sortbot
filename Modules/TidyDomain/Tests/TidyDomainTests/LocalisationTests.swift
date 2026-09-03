@@ -75,6 +75,47 @@ struct ScreenshotPatternTests {
     }
 }
 
+@Suite("Example rule names come from the catalog")
+struct ExampleRuleLocalisationTests {
+    @Test("Every example resolves to a real name, never to its key")
+    func namesResolve() {
+        for rule in ExampleRules.all {
+            #expect(!rule.name.isEmpty)
+            #expect(!rule.name.hasPrefix("example."), "unresolved key for \(rule.id.rawValue)")
+        }
+    }
+
+    @Test("Polish is actually translated, not just declared")
+    func polishResolves() throws {
+        let polish = try #require(CategoryNameLocalisationTests.bundle(for: "pl"))
+        let english = try #require(CategoryNameLocalisationTests.bundle(for: "en"))
+
+        for rule in ExampleRules.all {
+            // The key is the id with the prefix the rule builder gave it.
+            let key = "\(rule.id.rawValue).name"
+            let translated = polish.localizedString(forKey: key, value: key, table: nil)
+            #expect(translated != key, "no Polish for \(key)")
+            #expect(!translated.isEmpty)
+            let source = english.localizedString(forKey: key, value: key, table: nil)
+            #expect(translated != source, "\(key) looks untranslated")
+        }
+    }
+
+    @Test("Every example ships switched off")
+    func examplesAreOff() {
+        // The catalog test is the natural place to notice this too: a name that
+        // resolves on a rule that is already doing something would be the app
+        // filing files by a rule nobody wrote.
+        #expect(ExampleRules.all.allSatisfy { !$0.isEnabled })
+        #expect(ExampleRules.all.allSatisfy { !$0.isBuiltIn })
+    }
+
+    @Test("Ids are unique, so two examples cannot claim the same rule")
+    func idsAreUnique() {
+        #expect(Set(ExampleRules.all.map(\.id)).count == ExampleRules.all.count)
+    }
+}
+
 @Suite("Built-in category names come from the catalog")
 struct CategoryNameLocalisationTests {
     @Test("Every category resolves to a real name, never to its key")

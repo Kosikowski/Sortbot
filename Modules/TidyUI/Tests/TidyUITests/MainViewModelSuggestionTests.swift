@@ -68,6 +68,9 @@ private final class SuggestingWorkflowStub: TidyWorkflowProviding, @unchecked Se
     func history() async throws -> [TidyRecord] { [] }
     func unfinishedTidies() async throws -> [TidyIntent] { [] }
     func clearHistory() async throws {}
+
+    func showInFinder(folderID: FolderID) async -> Bool { true }
+    func neverMove(relativePath: String) async throws {}
 }
 
 private func suggestion(
@@ -301,6 +304,9 @@ struct FailureMessageTests {
         func history() async throws -> [TidyRecord] { [] }
         func unfinishedTidies() async throws -> [TidyIntent] { [] }
         func clearHistory() async throws {}
+    
+        func showInFinder(folderID: FolderID) async -> Bool { true }
+        func neverMove(relativePath: String) async throws {}
     }
 
     private func message(for error: any Error) async -> String {

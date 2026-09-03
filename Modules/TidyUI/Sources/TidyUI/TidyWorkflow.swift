@@ -61,6 +61,12 @@ public protocol TidyWorkflowProviding: Sendable {
     /// instead of leaving a gap the user has to notice for themselves.
     func unfinishedTidies() async throws -> [TidyIntent]
     func clearHistory() async throws
+    /// Opens a Finder window on a folder the app has a grant for. Returns false
+    /// when it can no longer be reached, so the caller can say so rather than
+    /// leaving a button that silently does nothing.
+    func showInFinder(folderID: FolderID) async -> Bool
+    /// Adds a file to the ignore list, so no tidy proposes moving it again.
+    func neverMove(relativePath: String) async throws
 }
 
 public struct FolderPreview: Sendable {
@@ -70,10 +76,23 @@ public struct FolderPreview: Sendable {
     /// a folder quietly behaving differently from the rest is exactly the kind
     /// of surprise this app is built to avoid.
     public let folderScopedRuleCount: Int
+    /// The folder these files are filed into, when it is not the folder being
+    /// tidied. Nil is the default and means in place.
+    ///
+    /// The preview says which, because "tidy this folder" and "move everything
+    /// out of this folder" are different enough that the user must not have to
+    /// infer the difference from the plan's paths.
+    public let destinationFolderName: String?
 
-    public init(folder: FolderReference, plan: TidyPlan, folderScopedRuleCount: Int = 0) {
+    public init(
+        folder: FolderReference,
+        plan: TidyPlan,
+        folderScopedRuleCount: Int = 0,
+        destinationFolderName: String? = nil
+    ) {
         self.folder = folder
         self.plan = plan
         self.folderScopedRuleCount = folderScopedRuleCount
+        self.destinationFolderName = destinationFolderName
     }
 }

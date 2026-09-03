@@ -23,10 +23,32 @@ struct PreviewView: View {
                     .font(.title3.weight(.semibold))
                     .monospacedDigit()
             }
-            if case let .preview(folder, _, _) = viewModel.state {
+            if let elsewhere = viewModel.destinationFolderName {
+                // Named, and named differently: filing into another folder is
+                // not what "tidy this folder" leads anyone to expect, so the
+                // sentence has to say so rather than quietly change one word.
+                Text(module: "These files will be moved out to “\(elsewhere)”")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else if case let .preview(folder, _, _) = viewModel.state {
                 Text(module: "Destination: inside “\(folder.displayName)”")
                     .font(.callout)
                     .foregroundStyle(.secondary)
+            }
+
+            if let notice = viewModel.notice {
+                // A real button, like the other message bars: the one thing a
+                // person reading this with VoiceOver needs is to be able to
+                // reach it and clear it.
+                Button { viewModel.dismissNotice() } label: {
+                    Text(notice)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(Text(module: "Dismisses this message"))
             }
             if let sources = viewModel.ruleSourceSummary {
                 Text(sources)
@@ -195,6 +217,14 @@ struct PreviewView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
+        }
+        .contextMenu {
+            // Deselecting a file keeps it out of this tidy; this keeps it out of
+            // every tidy. Offered here because the preview is where a person
+            // actually notices the file they never want moved.
+            Button(module: "Never Move This") {
+                Task { await viewModel.neverMove(entry.candidate) }
+            }
         }
     }
 

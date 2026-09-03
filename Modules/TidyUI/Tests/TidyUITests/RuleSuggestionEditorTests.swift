@@ -228,4 +228,14 @@ private final class SuggestionStoreSpy: SettingsStoring, @unchecked Sendable {
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {}
     func reminderAuthorizationHint() async -> String? { nil }
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState { .off }
+
+
+    func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws {}
+
+    func setDestinationInPlace() async throws {}
+
+    func setDestinationFolder(at url: URL) async throws {}
+
+    func setDestinationIsDated(_ isDated: Bool) async throws {}
+
 }

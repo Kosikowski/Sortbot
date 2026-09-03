@@ -62,6 +62,7 @@ public struct SettingsView: View {
 
 private struct GeneralSettingsTab: View {
     @Bindable var viewModel: SettingsViewModel
+    @State private var isChoosingDestination = false
 
     var body: some View {
         Form {
@@ -74,6 +75,56 @@ private struct GeneralSettingsTab: View {
                     module: "Remove folders left empty",
                     isOn: binding(\.snapshot.options.removesEmptiedFolders, viewModel.setRemovesEmptiedFolders)
                 )
+            }
+
+            Section(module: "Where tidied files go") {
+                Picker(
+                    module: "Put them",
+                    selection: Binding(
+                        get: { viewModel.snapshot.destination.folderID != nil },
+                        set: { intoAnotherFolder in
+                            // Choosing "another folder" cannot act on its own —
+                            // there is no folder yet, and the panel below is the
+                            // grant. Going back to in place is immediate.
+                            guard !intoAnotherFolder else {
+                                isChoosingDestination = true
+                                return
+                            }
+                            Task { await viewModel.setDestinationInPlace() }
+                        }
+                    )
+                ) {
+                    Text(module: "In the folder being tidied").tag(false)
+                    Text(module: "In another folder").tag(true)
+                }
+                .pickerStyle(.inline)
+
+                if viewModel.snapshot.destination.folderID != nil {
+                    HStack {
+                        Text(viewModel.snapshot.destinationFolder?.path
+                            ?? localised("This folder can no longer be opened"))
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                        Spacer()
+                        Button(module: "Choose…") { isChoosingDestination = true }
+                            .buttonStyle(.borderless)
+                    }
+
+                    Toggle(
+                        module: "Give each tidy its own dated folder",
+                        isOn: Binding(
+                            get: { viewModel.snapshot.destination.isDated },
+                            set: { value in
+                                Task { await viewModel.setDestinationIsDated(value) }
+                            }
+                        )
+                    )
+                    Text(module: "Files go into “\(SettingsViewModel.datedFolderExample())”, then their category folders.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             Section(module: "When a file of the same name exists") {
@@ -115,6 +166,15 @@ private struct GeneralSettingsTab: View {
             }
         }
         .formStyle(.grouped)
+        .fileImporter(
+            isPresented: $isChoosingDestination,
+            allowedContentTypes: [.folder]
+        ) { result in
+            // The open panel is the grant: picking the folder here is what gives
+            // the app access to write into it.
+            guard case let .success(url) = result else { return }
+            Task { await viewModel.setDestinationFolder(at: url) }
+        }
     }
 
     private func binding<Value: Sendable>(
@@ -158,7 +218,20 @@ private struct RulesSettingsTab: View {
                 } else {
                     ForEach(viewModel.snapshot.customRules) { rule in
                         HStack {
-                            Text(rule.name)
+                            // The example rules ship off, so a rule needs a way
+                            // to be switched on that is not "delete and rewrite".
+                            Toggle(
+                                rule.name,
+                                isOn: Binding(
+                                    get: { rule.isEnabled },
+                                    set: { value in
+                                        Task {
+                                            await viewModel.setCustomRuleEnabled(value, id: rule.id)
+                                        }
+                                    }
+                                )
+                            )
+                            .toggleStyle(.checkbox)
                             Spacer()
                             Text(rule.destinationSubpath)
                                 .foregroundStyle(.secondary)
