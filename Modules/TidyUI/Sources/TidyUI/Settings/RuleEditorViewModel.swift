@@ -206,12 +206,25 @@ public final class RuleEditorViewModel: Identifiable {
     /// feature is not on offer here.
     public private(set) var suggestionMessage: String?
 
+    /// Whether this rule applies to the folder it is being written in, or to
+    /// every folder the user tidies (spec 03 §5.3).
+    ///
+    /// Offered only where there is a folder to narrow to — a rule written from
+    /// a folder's profile. The global Rules tab has no folder in hand, so there
+    /// would be nothing for "only Downloads" to mean there.
+    public var appliesToFolderOnly: Bool
+
+    /// Whether the choice is on offer at all.
+    public var canChooseScope: Bool { folderID != nil }
+
     private let store: any SettingsStoring
     private let suggester: (any RuleSuggesting)?
     private let onSaved: @MainActor () async -> Void
-    /// When set, the rule applies to that folder alone rather than everywhere.
+    /// The folder this editor was opened in, when it was opened in one. Where
+    /// the rule ends up is `appliesToFolderOnly`'s business, not this one's.
     private let folderID: FolderID?
-    private let folderName: String?
+    /// The folder's name, for the picker to offer and the sentence to state.
+    public let folderName: String?
     /// The rule this editor was opened on, when it was opened on one.
     ///
     /// Kept whole rather than as its id: saving has to put back everything the
@@ -232,6 +245,9 @@ public final class RuleEditorViewModel: Identifiable {
         self.folderName = folderName
         self.onSaved = onSaved
         self.editing = nil
+        // Opened from a folder, so a new rule starts scoped to it — which is
+        // what the person asked for by opening it there.
+        self.appliesToFolderOnly = folderID != nil
     }
 
     /// Opens the editor on a rule that already exists.
@@ -256,6 +272,7 @@ public final class RuleEditorViewModel: Identifiable {
         self.folderName = folderName
         self.onSaved = onSaved
         self.editing = rule
+        self.appliesToFolderOnly = folderID != nil
 
         self.conditions = drafts
         self.destination = rule.destinationSubpath
@@ -334,7 +351,9 @@ public final class RuleEditorViewModel: Identifiable {
     /// Says plainly how far the rule reaches, so a folder-only rule is never
     /// mistaken for a global one.
     public var scopeDescription: String {
-        guard let folderName else { return localised("Applies to every folder you tidy.") }
+        guard let folderName, appliesToFolderOnly else {
+            return localised("Applies to every folder you tidy.")
+        }
         return localised("Applies to \(folderName) only.")
     }
 
@@ -420,16 +439,47 @@ public final class RuleEditorViewModel: Identifiable {
         }
     }
 
+    /// Writes the rule where its scope says it belongs, moving it when the
+    /// scope is what changed.
+    ///
+    /// A move is written to its new home *before* it is removed from the old
+    /// one. The other order loses the rule outright if the second write fails;
+    /// this one can at worst leave it in both places, which the user can see
+    /// and undo.
     private func write(_ rule: TidyRule) async throws {
-        switch (editing, folderID) {
-        case let (.some, .some(folderID)):
-            try await store.updateFolderRule(rule, in: folderID)
-        case (.some, .none):
-            try await store.updateCustomRule(rule)
-        case let (.none, .some(folderID)):
-            try await store.addFolderRule(rule, to: folderID)
+        // Where it lives, and where the user has now said it should live. They
+        // differ only when the scope picker was used on a rule that exists.
+        let origin = folderID
+        let target = appliesToFolderOnly ? folderID : nil
+
+        guard editing != nil else {
+            if let target {
+                try await store.addFolderRule(rule, to: target)
+            } else {
+                try await store.addCustomRule(rule)
+            }
+            return
+        }
+
+        switch (origin, target) {
+        case let (.some(from), .some(to)) where from == to:
+            try await store.updateFolderRule(rule, in: to)
         case (.none, .none):
+            try await store.updateCustomRule(rule)
+        case let (.some(from), .none):
+            // Widened to every folder.
             try await store.addCustomRule(rule)
+            try await store.deleteFolderRule(rule.id, from: from)
+        case let (.none, .some(to)):
+            // Narrowed to one folder. Not reachable from the screens as they
+            // stand — the global Rules tab has no folder in hand — but the
+            // scope is a value, and routing it should not depend on which
+            // screens happen to exist.
+            try await store.addFolderRule(rule, to: to)
+            try await store.deleteCustomRule(id: rule.id)
+        case let (.some(from), .some(to)):
+            try await store.addFolderRule(rule, to: to)
+            try await store.deleteFolderRule(rule.id, from: from)
         }
     }
 

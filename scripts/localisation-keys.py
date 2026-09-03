@@ -60,6 +60,7 @@ CLASSIFIED: dict[tuple[str, str], bool] = {
     ("PreviewView.swift", "rest"): TEXT,
     ("PreviewView.swift", "names.count - namedUnreadableLimit"): INTEGER,
     ("PreviewView.swift", "name"): TEXT,
+    ("RuleEditorView.swift", "folderName"): TEXT,
     ("SettingsView.swift", "SettingsViewModel.datedFolderExample()"): TEXT,
     ("HistoryViewModel.swift", "failed"): INTEGER,
     ("HistoryViewModel.swift", "files"): TEXT,

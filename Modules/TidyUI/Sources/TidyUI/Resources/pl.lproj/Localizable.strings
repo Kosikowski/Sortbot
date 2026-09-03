@@ -9,6 +9,7 @@
 "%@ changes %@ for itself." = "%@ zmienia dla siebie %@.";
 "%@ is back to how it was." = "%@ wrócił do poprzedniego stanu.";
 "%@ is tidy" = "%@ jest uporządkowany";
+"%@ only" = "Tylko %@";
 "%@ ready in %@" = "%@ gotowych w %@";
 "%@ sorted into %@ in %@s" = "%@ posortowano do %@ w %@ s";
 "%@ uses the global rules." = "%@ używa reguł globalnych.";
@@ -41,6 +42,7 @@
 "Already in the folder this rule would file it into, under the name the rule would give it." = "Już jest w folderze, do którego trafiłby wedle tej reguły, i pod nazwą, którą by otrzymał.";
 "Always leave alone" = "Zawsze pomijaj";
 "Amount" = "Liczba";
+"Applies to" = "Dotyczy";
 "Applies to %@ only." = "Dotyczy tylko %@.";
 "Applies to every folder you tidy." = "Dotyczy każdego porządkowanego folderu.";
 "Apps and other bundles are always treated as single items, never opened up." = "Aplikacje i inne pakiety są zawsze traktowane jako pojedyncze elementy i nigdy nie są otwierane.";
@@ -84,6 +86,7 @@
 "Every %@ at %@" = "W każdy %@ o %@";
 "Every day" = "Codziennie";
 "Every day at %@" = "Codziennie o %@";
+"Every folder you tidy" = "Każdego porządkowanego folderu";
 "Exclusions" = "Wykluczenia";
 "files" = "pliki";
 "files %@ in the last %lld days" = "pliki %@ w ciągu ostatnich %lld dni";

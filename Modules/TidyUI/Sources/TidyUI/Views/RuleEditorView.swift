@@ -99,6 +99,26 @@ struct RuleEditorView: View {
                 } header: {
                     Text(module: "Name")
                 }
+
+                // Offered only where there is a folder to narrow to. A rule
+                // written from the global Rules tab has none, and a picker
+                // whose second choice names nothing would be a control that
+                // cannot be used.
+                if viewModel.canChooseScope, let folderName = viewModel.folderName {
+                    Section {
+                        Picker(
+                            module: "Applies to",
+                            selection: $viewModel.appliesToFolderOnly
+                        ) {
+                            Text(module: "Every folder you tidy").tag(false)
+                            Text(module: "\(folderName) only").tag(true)
+                        }
+                        .pickerStyle(.inline)
+                        .labelsHidden()
+                    } header: {
+                        Text(module: "Applies to")
+                    }
+                }
             }
             .formStyle(.grouped)
 

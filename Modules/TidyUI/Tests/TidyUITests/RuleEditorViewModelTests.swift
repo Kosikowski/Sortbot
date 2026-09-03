@@ -45,9 +45,25 @@ private final class RuleStoreSpy: SettingsStoring, @unchecked Sendable {
     func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
     func setCategory(_ setting: CategorySetting) async throws {}
     func setCategoryOrder(_ ids: [RuleID]) async throws {}
-    func deleteCustomRule(id: RuleID) async throws {}
-    func updateCustomRule(_ rule: TidyRule) async throws {}
-    func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {}
+    private(set) var deletedCustomRules: [RuleID] = []
+    func deleteCustomRule(id: RuleID) async throws {
+        lock.withLock {
+            deletedCustomRules.append(id)
+            addedRules.removeAll { $0.id == id }
+        }
+    }
+
+    private(set) var updatedCustomRules: [TidyRule] = []
+    func updateCustomRule(_ rule: TidyRule) async throws {
+        if failsAdd { throw Failure.scripted }
+        lock.withLock { updatedCustomRules.append(rule) }
+    }
+
+    private(set) var updatedFolderRules: [TidyRule] = []
+    func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {
+        if failsAdd { throw Failure.scripted }
+        lock.withLock { updatedFolderRules.append(rule) }
+    }
     func forgetFolder(id: FolderID) async throws {}
     private(set) var folderRules: [FolderID: [TidyRule]] = [:]
     func folderRules(for id: FolderID) async -> [TidyRule] { folderRules[id] ?? [] }
@@ -545,5 +561,152 @@ struct RuleEditorClauseCoverageTests {
         let rule = store.addedRules.last
         #expect(rule?.matches(FileCandidate(relativePath: "invoice-2025.pdf"), now: .now) == true)
         #expect(rule?.matches(FileCandidate(relativePath: "2025-invoice.pdf"), now: .now) == false)
+    }
+}
+
+
+/// Spec 03 §5.3: a custom rule gains an "applies to [All folders / only
+/// Downloads]" selector. What is worth pinning is where the rule ends up when
+/// that selector is what changed — a move is two writes, and the wrong order
+/// loses the rule.
+@MainActor
+@Suite("How far a rule reaches")
+struct RuleScopeTests {
+    private let downloads = FolderID()
+
+    private func rule(_ name: String = "invoices") -> TidyRule {
+        TidyRule(
+            id: RuleID("custom.\(name)"),
+            name: name,
+            destinationSubpath: "Finance",
+            condition: .pathExtensionIn(["pdf"])
+        )
+    }
+
+    private func folderEditor(_ store: RuleStoreSpy, editing: TidyRule? = nil)
+        -> RuleEditorViewModel? {
+        if let editing {
+            return RuleEditorViewModel(
+                editing: editing,
+                store: store,
+                folderID: downloads,
+                folderName: "Downloads"
+            )
+        }
+        return RuleEditorViewModel(store: store, folderID: downloads, folderName: "Downloads")
+    }
+
+    @Test("The choice is offered only where there is a folder to narrow to")
+    func offeredOnlyInAFolder() throws {
+        let store = RuleStoreSpy()
+
+        #expect(try #require(folderEditor(store)).canChooseScope)
+        #expect(!RuleEditorViewModel(store: store).canChooseScope)
+    }
+
+    @Test("A rule written in a folder starts scoped to it")
+    func startsScopedToTheFolder() throws {
+        let editor = try #require(folderEditor(RuleStoreSpy()))
+
+        #expect(editor.appliesToFolderOnly)
+        #expect(editor.scopeDescription.contains("Downloads"))
+    }
+
+    /// The sentence follows the choice, not the screen it was opened from —
+    /// otherwise it would go on claiming a scope the user has just changed.
+    @Test("Widening the choice changes what the sentence claims")
+    func sentenceFollowsTheChoice() throws {
+        let editor = try #require(folderEditor(RuleStoreSpy()))
+
+        editor.appliesToFolderOnly = false
+
+        #expect(!editor.scopeDescription.contains("Downloads"))
+    }
+
+    @Test("A new rule left scoped is written to the folder")
+    func newScopedRuleGoesToTheFolder() async throws {
+        let store = RuleStoreSpy()
+        let editor = try #require(folderEditor(store))
+        editor.destination = "Finance"
+
+        #expect(await editor.save())
+
+        #expect(await store.folderRules(for: downloads).count == 1)
+        #expect(store.addedRules.isEmpty)
+    }
+
+    @Test("A new rule widened is written globally instead")
+    func newWidenedRuleGoesGlobal() async throws {
+        let store = RuleStoreSpy()
+        let editor = try #require(folderEditor(store))
+        editor.destination = "Finance"
+        editor.appliesToFolderOnly = false
+
+        #expect(await editor.save())
+
+        #expect(store.addedRules.count == 1)
+        #expect(await store.folderRules(for: downloads).isEmpty)
+    }
+
+    @Test("An edited rule left where it is is updated in place, never moved")
+    func unchangedScopeUpdatesInPlace() async throws {
+        let store = RuleStoreSpy()
+        let existing = rule()
+        try await store.addFolderRule(existing, to: downloads)
+        let editor = try #require(folderEditor(store, editing: existing))
+
+        #expect(await editor.save())
+
+        #expect(store.updatedFolderRules.count == 1)
+        #expect(store.addedRules.isEmpty)
+        #expect(await store.folderRules(for: downloads).count == 1)
+    }
+
+    /// The move. Both halves have to happen, or the rule is either lost or
+    /// left in two places claiming files twice.
+    @Test("Widening an existing rule moves it out of the folder and into the global list")
+    func wideningMovesTheRule() async throws {
+        let store = RuleStoreSpy()
+        let existing = rule()
+        try await store.addFolderRule(existing, to: downloads)
+        let editor = try #require(folderEditor(store, editing: existing))
+
+        editor.appliesToFolderOnly = false
+        #expect(await editor.save())
+
+        #expect(store.addedRules.map(\.id) == [existing.id])
+        #expect(await store.folderRules(for: downloads).isEmpty)
+    }
+
+    /// An edit keeps the rule's identity wherever it lands: order is priority,
+    /// and a fresh id would quietly change which of two rules claims a file.
+    @Test("A moved rule keeps its identity")
+    func movedRuleKeepsItsIdentity() async throws {
+        let store = RuleStoreSpy()
+        let existing = rule()
+        try await store.addFolderRule(existing, to: downloads)
+        let editor = try #require(folderEditor(store, editing: existing))
+
+        editor.appliesToFolderOnly = false
+        #expect(await editor.save())
+
+        #expect(store.addedRules.first?.id == existing.id)
+    }
+
+    /// Written to its new home first: a delete that landed and an add that did
+    /// not would lose the rule outright.
+    @Test("A move that cannot be written leaves the rule where it was")
+    func failedMoveLeavesTheRuleAlone() async throws {
+        let store = RuleStoreSpy()
+        let existing = rule()
+        try await store.addFolderRule(existing, to: downloads)
+        let editor = try #require(folderEditor(store, editing: existing))
+        store.failsAdd = true
+
+        editor.appliesToFolderOnly = false
+        #expect(!(await editor.save()))
+
+        #expect(await store.folderRules(for: downloads).count == 1)
+        #expect(store.addedRules.isEmpty)
     }
 }

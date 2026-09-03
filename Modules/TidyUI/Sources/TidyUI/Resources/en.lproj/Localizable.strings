@@ -9,6 +9,7 @@
 "%@ changes %@ for itself." = "%@ changes %@ for itself.";
 "%@ is back to how it was." = "%@ is back to how it was.";
 "%@ is tidy" = "%@ is tidy";
+"%@ only" = "%@ only";
 "%@ ready in %@" = "%@ ready in %@";
 "%@ sorted into %@ in %@s" = "%@ sorted into %@ in %@s";
 "%@ uses the global rules." = "%@ uses the global rules.";
@@ -41,6 +42,7 @@
 "Already in the folder this rule would file it into, under the name the rule would give it." = "Already in the folder this rule would file it into, under the name the rule would give it.";
 "Always leave alone" = "Always leave alone";
 "Amount" = "Amount";
+"Applies to" = "Applies to";
 "Applies to %@ only." = "Applies to %@ only.";
 "Applies to every folder you tidy." = "Applies to every folder you tidy.";
 "Apps and other bundles are always treated as single items, never opened up." = "Apps and other bundles are always treated as single items, never opened up.";
@@ -84,6 +86,7 @@
 "Every %@ at %@" = "Every %@ at %@";
 "Every day" = "Every day";
 "Every day at %@" = "Every day at %@";
+"Every folder you tidy" = "Every folder you tidy";
 "Exclusions" = "Exclusions";
 "files" = "files";
 "files %@ in the last %lld days" = "files %@ in the last %lld days";
