@@ -64,8 +64,11 @@ final class AppDelegate:
         }
 
         // Tapping a reminder has to reach the app, so the delegate is installed
-        // before any reminder can be delivered.
+        // before any reminder can be delivered — and the Preview button with
+        // it, since a category registered later is a category the reminder
+        // already on screen was not filed under.
         UNUserNotificationCenter.current().delegate = self
+        UserNotificationBackend.registerActions()
         composition?.startWatching()
 
         // A login launch stays hidden in the menu bar; a launch the user asked

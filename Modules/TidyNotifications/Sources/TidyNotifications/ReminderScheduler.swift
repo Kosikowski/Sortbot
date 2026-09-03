@@ -18,6 +18,23 @@ public enum ReminderAuthorization: Hashable, Sendable {
             nil
         }
     }
+
+    /// What to say *before* macOS asks.
+    ///
+    /// Spec 03 §5.1 asks for a one-line explanation in front of the permission
+    /// prompt. It belongs under the switch rather than in a dialog of the app's
+    /// own: someone reads it while deciding whether to flip the switch, which
+    /// is before the system asks — whereas an app that puts up its own dialog
+    /// first has not explained the prompt, it has added a second one.
+    ///
+    /// Separate from `remediation`, which is for things the user must *do*.
+    /// Nothing is required here; the sentence exists so the system's prompt
+    /// arrives expected rather than out of nowhere.
+    public var prePrompt: String? {
+        self == .notDetermined
+            ? localised("macOS will ask permission to notify you the first time you set a reminder.")
+            : nil
+    }
 }
 
 /// One folder's reminder.
@@ -170,13 +187,17 @@ public actor ReminderScheduler {
         authorization
     }
 
-    /// What is wrong with the reminders as they currently stand, if anything.
+    /// The one thing worth saying about the reminders as they currently stand.
     ///
     /// Permission first: without it nothing is registered at all, and every
-    /// other complaint is downstream of that one. Otherwise the first reminder
-    /// that is not in place says why.
-    public func currentProblem() -> String? {
+    /// other complaint is downstream of that one. Then the prompt that has not
+    /// happened yet, which is the only note here that is not a complaint — it
+    /// is the pre-prompt spec 03 §5.1 asks for, and it stops being said the
+    /// moment permission has been decided either way. Otherwise the first
+    /// reminder that is not in place says why.
+    public func currentHint() -> String? {
         if let remediation = authorization.remediation { return remediation }
+        if let prePrompt = authorization.prePrompt { return prePrompt }
         return lastOutcome.unscheduled.compactMap(\.reason.explanation).first
     }
 

@@ -300,7 +300,7 @@ struct AppSettingsStore: SettingsStoring {
 
     func reminderHint() async -> String? {
         await reminders.refreshAuthorization()
-        return await reminders.currentProblem()
+        return await reminders.currentHint()
     }
 
     /// Asks the system, and reports what it actually did.

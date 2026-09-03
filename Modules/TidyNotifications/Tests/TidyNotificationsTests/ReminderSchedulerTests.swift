@@ -190,7 +190,7 @@ struct ReminderSchedulerTests {
 
         await scheduler.apply([reminder("Downloads")])
 
-        #expect(await scheduler.currentProblem() == nil)
+        #expect(await scheduler.currentHint() == nil)
     }
 
     @Test("A reminder the system refused is explained, not left to look unwanted")
@@ -204,7 +204,7 @@ struct ReminderSchedulerTests {
         // The outcome used to be handed back and dropped on the floor, so a
         // reminder the centre refused was silent in exactly the way one nobody
         // asked for is.
-        let problem = await scheduler.currentProblem()
+        let problem = await scheduler.currentHint()
         #expect(problem != nil)
         #expect(problem?.isEmpty == false)
     }
@@ -217,7 +217,7 @@ struct ReminderSchedulerTests {
 
         await scheduler.apply(wanted)
 
-        #expect(await scheduler.currentProblem() != nil)
+        #expect(await scheduler.currentHint() != nil)
     }
 
     @Test("Missing permission outranks every other complaint, because it causes them")
@@ -227,7 +227,7 @@ struct ReminderSchedulerTests {
 
         await scheduler.apply([reminder("Downloads")])
 
-        #expect(await scheduler.currentProblem() == ReminderAuthorization.denied.remediation)
+        #expect(await scheduler.currentHint() == ReminderAuthorization.denied.remediation)
     }
 
     @Test("Turning the last reminder off clears the complaint with it")
@@ -236,11 +236,11 @@ struct ReminderSchedulerTests {
         await backend.setRefusedFolders(["Downloads"])
         let scheduler = ReminderScheduler(backend: backend)
         await scheduler.apply([reminder("Downloads")])
-        #expect(await scheduler.currentProblem() != nil)
+        #expect(await scheduler.currentHint() != nil)
 
         await scheduler.apply([])
 
-        #expect(await scheduler.currentProblem() == nil)
+        #expect(await scheduler.currentHint() == nil)
     }
 
     @Test("Every reason a reminder is not registered has something to say")
@@ -360,6 +360,16 @@ struct UserNotificationBackendTests {
         )
     }
 
+    /// Spec 03 §5.1 asks for a notification carrying `[Preview]`. Without the
+    /// category on the content, the request is delivered as a plain banner and
+    /// the button the spec names never appears.
+    @Test("The reminder is filed under the category that gives it a Preview button")
+    func requestCarriesTheCategory() {
+        let request = UserNotificationBackend.request(for: reminder("Downloads"))
+
+        #expect(request.content.categoryIdentifier == UserNotificationBackend.categoryIdentifier)
+    }
+
     @Test("The reminder makes a sound, since a silent reminder reminds nobody")
     func requestMakesASound() {
         // The authorisation request asks for sound; a notification that never
@@ -383,5 +393,58 @@ struct UserNotificationBackendTests {
         #expect(trigger.repeats)
         #expect(trigger.dateComponents.hour == 9)
         #expect(trigger.dateComponents.minute == 30)
+    }
+}
+
+
+/// The pre-prompt spec 03 §5.1 asks for: a one-line explanation in front of the
+/// system's permission prompt, said while the user is deciding to flip the
+/// switch rather than in a dialog of the app's own.
+@Suite("Saying what macOS is about to ask")
+struct ReminderPrePromptTests {
+    @Test("Permission not yet asked for is explained before it is asked for")
+    func undecidedPermissionIsExplained() {
+        let sentence = ReminderAuthorization.notDetermined.prePrompt
+        #expect(sentence != nil)
+        // It describes what is coming, not something to go and do — that is
+        // what `remediation` is for, and it is deliberately silent here.
+        #expect(ReminderAuthorization.notDetermined.remediation == nil)
+    }
+
+    @Test("A decided permission has nothing to forewarn about")
+    func decidedPermissionSaysNothing() {
+        #expect(ReminderAuthorization.allowed.prePrompt == nil)
+        #expect(ReminderAuthorization.denied.prePrompt == nil)
+    }
+
+    @Test("The hint carries the pre-prompt until permission has been decided")
+    func hintCarriesThePrePrompt() async {
+        let backend = BackendSpy(authorization: .notDetermined)
+        let scheduler = ReminderScheduler(backend: backend)
+        await scheduler.refreshAuthorization()
+
+        #expect(await scheduler.currentHint() == ReminderAuthorization.notDetermined.prePrompt)
+    }
+
+    /// Once permission is granted the sentence has done its job and stops being
+    /// said — a standing note about a prompt that already happened is noise.
+    @Test("A granted permission leaves nothing to say")
+    func grantedPermissionSaysNothing() async {
+        let backend = BackendSpy(authorization: .allowed)
+        let scheduler = ReminderScheduler(backend: backend)
+        await scheduler.refreshAuthorization()
+
+        #expect(await scheduler.currentHint() == nil)
+    }
+
+    /// A refusal outranks it: there is no prompt coming, there is something to
+    /// go and do.
+    @Test("A refusal is said instead, not as well")
+    func refusalOutranksThePrePrompt() async {
+        let backend = BackendSpy(authorization: .denied)
+        let scheduler = ReminderScheduler(backend: backend)
+        await scheduler.refreshAuthorization()
+
+        #expect(await scheduler.currentHint() == ReminderAuthorization.denied.remediation)
     }
 }

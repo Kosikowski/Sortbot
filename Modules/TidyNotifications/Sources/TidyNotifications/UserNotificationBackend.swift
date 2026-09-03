@@ -20,7 +20,39 @@ public struct UserNotificationBackend: ReminderBackend {
     /// Lets the notification carry the folder, so tapping it opens the right one.
     public static let folderIdentifierKey = "folderID"
 
+    /// The category every reminder is filed under, which is what gives it the
+    /// Preview button.
+    public static let categoryIdentifier = "tidyfolder.reminder"
+    /// The button spec 03 §5.1 asks for by name.
+    public static let previewActionIdentifier = "tidyfolder.reminder.preview"
+
     public init() {}
+
+    /// Registers the reminder's one action with the system.
+    ///
+    /// Called once at launch rather than beside each request: categories are a
+    /// property of the process, and a notification delivered before they are
+    /// registered shows no buttons at all — including one that was scheduled by
+    /// a previous run of the app, which is the ordinary case for a reminder.
+    ///
+    /// The action opens the app deliberately. A reminder is an offer to look at
+    /// a plan, so there is nothing it could usefully do in the background, and
+    /// `.foreground` is what says that to the system.
+    public static func registerActions() {
+        let preview = UNNotificationAction(
+            identifier: previewActionIdentifier,
+            title: localised("Preview"),
+            options: [.foreground]
+        )
+        UNUserNotificationCenter.current().setNotificationCategories([
+            UNNotificationCategory(
+                identifier: categoryIdentifier,
+                actions: [preview],
+                intentIdentifiers: [],
+                options: []
+            )
+        ])
+    }
 
     public func currentAuthorization() async -> ReminderAuthorization {
         let settings = await UNUserNotificationCenter.current().notificationSettings()
@@ -104,6 +136,10 @@ public struct UserNotificationBackend: ReminderBackend {
         // A reminder nobody hears is not a reminder, and the sound is half of
         // what the authorisation above asks the user for.
         content.sound = .default
+        // What gives the reminder its Preview button. A request filed without
+        // it is delivered as a plain banner, which is still tappable — so the
+        // button is an affordance, never the only way through.
+        content.categoryIdentifier = Self.categoryIdentifier
         content.userInfo = [
             Self.folderIdentifierKey: reminder.folderID.rawValue.uuidString
         ]
