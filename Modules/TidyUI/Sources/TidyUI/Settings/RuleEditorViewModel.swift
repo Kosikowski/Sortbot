@@ -422,8 +422,17 @@ public final class RuleEditorViewModel: Identifiable {
             // switched itself on because it was edited would be the app making
             // a decision nobody asked for.
             isEnabled: editing?.isEnabled ?? true,
+            // Never true in practice — `editableDrafts` refuses a built-in, so
+            // no editor is ever opened on one — but named rather than assumed,
+            // because the initialiser takes it and a rule is not the union of
+            // the fields this screen happens to draw.
             isBuiltIn: editing?.isBuiltIn ?? false,
-            renameStyle: renameStyle
+            renameStyle: renameStyle,
+            // Carried explicitly. It has no control here, and the default is
+            // `.fixed` — so leaving it out flattened a dated destination the
+            // moment anyone relaxed the round-trip check that currently
+            // refuses to open such a rule at all.
+            destinationStyle: editing?.destinationStyle ?? .fixed
         )
 
         do {

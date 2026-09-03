@@ -76,6 +76,15 @@ public struct PlanGroup: Hashable, Sendable, Identifiable, Codable {
         entries.filter(\.isSelected)
     }
 
+    /// The entries in this group that will actually move.
+    ///
+    /// The same rule `TidyPlan.movingEntries` applies, for the same reason: an
+    /// entry resolved as *skip* stays ticked so the user can see it was
+    /// considered, and it is going nowhere.
+    public var movingEntries: [PlanEntry] {
+        entries.filter { $0.isSelected && $0.resolution != .skip }
+    }
+
     /// Every distinct directory this group's entries are headed for, in the
     /// order they first appear.
     ///

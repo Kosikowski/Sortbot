@@ -28,9 +28,16 @@ public struct ProtectedLocationPolicy: Sendable {
         "/opt",
         "/cores",
         "/Network",
-        "/Applications",
-        "/Volumes/com.apple"
+        "/Applications"
     ]
+
+    /// Volume names macOS synthesises for its own use, matched by prefix.
+    ///
+    /// A prefix and not a path component: the volumes this is aimed at are
+    /// named `com.apple.TimeMachine.localsnapshots` and friends, so the
+    /// descendant test the list above uses — which wants `/Volumes/com.apple/`
+    /// — matched none of them, at any depth.
+    private static let protectedVolumeNamePrefixes = ["com.apple"]
 
     private static let packageExtensions: Set<String> = [
         "app", "bundle", "framework", "photoslibrary", "photolibrary", "musiclibrary",
@@ -52,8 +59,14 @@ public struct ProtectedLocationPolicy: Sendable {
 
         // A bare "/Volumes/Disk" is a volume root; anything deeper is fair game.
         let components = RelativePath.components(of: path)
-        if components.count == 2, components[0] == Self.comparable("Volumes") {
-            return .volumeRoot
+        if components.count >= 2, components[0] == Self.comparable("Volumes") {
+            if components.count == 2 { return .volumeRoot }
+            // Deeper than the root, but on a volume macOS keeps for itself.
+            if Self.protectedVolumeNamePrefixes.contains(where: {
+                components[1].hasPrefix(Self.comparable($0))
+            }) {
+                return .systemLocation
+            }
         }
 
         if let prefix = Self.protectedPrefixes.first(where: {

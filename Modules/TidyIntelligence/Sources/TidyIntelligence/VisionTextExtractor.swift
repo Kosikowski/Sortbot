@@ -98,9 +98,47 @@ public struct VisionTextExtractor: DocumentTextExtracting {
         // Read a bounded number of bytes rather than the file: a stray multi-
         // gigabyte log should not be pulled into memory to be told it is a log.
         guard let data = try? handle.read(upToCount: limit * 4), !data.isEmpty else { return nil }
-        let text = String(decoding: data, as: UTF8.self)
+
+        // A byte count lands mid-sequence on any non-ASCII text, and
+        // `String(decoding:)` never fails — it substitutes, so the tail would
+        // carry a replacement character with nothing to say it had. Dropping
+        // back to the last whole scalar costs at most three bytes of a limit
+        // measured in hundreds.
+        let text = String(decoding: Self.wholeScalars(of: data), as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         return text.isEmpty ? nil : String(text.prefix(limit))
+    }
+
+    /// `data` without a UTF-8 sequence the read cut in half.
+    ///
+    /// Continuation bytes are `10xxxxxx`; a sequence never runs past four, so
+    /// walking back over at most three of them reaches either a lead byte or
+    /// the start, and there is nothing to trim in the ASCII case.
+    static func wholeScalars(of data: Data) -> Data {
+        var end = data.endIndex
+        var walked = 0
+        while end > data.startIndex, walked < 4 {
+            let byte = data[data.index(before: end)]
+            // A lead byte or a lone ASCII byte ends the walk: either the last
+            // sequence is whole, or this byte begins the one that is not.
+            if byte & 0b1100_0000 != 0b1000_0000 {
+                let expected = Self.sequenceLength(leadByte: byte)
+                return expected == walked + 1 ? data : data[data.startIndex ..< data.index(before: end)]
+            }
+            end = data.index(before: end)
+            walked += 1
+        }
+        return data
+    }
+
+    private static func sequenceLength(leadByte: UInt8) -> Int {
+        switch leadByte {
+        case 0x00 ... 0x7F: 1
+        case 0xC0 ... 0xDF: 2
+        case 0xE0 ... 0xEF: 3
+        case 0xF0 ... 0xF7: 4
+        default: 1
+        }
     }
 }

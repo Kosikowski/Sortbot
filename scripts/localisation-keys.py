@@ -12,6 +12,7 @@ exit non-zero when extraction is incomplete or the catalogs disagree.
 
 from __future__ import annotations
 
+import json
 import pathlib
 import plistlib
 import re
@@ -28,6 +29,17 @@ CALL_SITES = re.compile(
     r'\s*"'
 )
 
+# The app target's own call sites. It is the one place a bare SwiftUI
+# initialiser is correct — `Bundle.main` is its catalog — so it needs a
+# different set from the packages, where a bare one silently reads the app's
+# bundle and renders the key.
+APP_CALL_SITES = re.compile(
+    r'\b(?:String\(\s*localized:|'
+    r'(?:Text|Button|Label|Toggle|Section|Picker|TextField|DisclosureGroup)'
+    r'\()'
+    r'\s*"'
+)
+
 INTEGER, TEXT = True, False
 
 # Whether an interpolation formats as a number or as text decides the key —
@@ -40,6 +52,7 @@ INTEGER, TEXT = True, False
 # An expression not listed for its file (and not covered by the `.count`
 # rule) is reported rather than guessed, and no key is emitted for it.
 CLASSIFIED: dict[tuple[str, str], bool] = {
+    ("AppDelegate.swift", "file.lastPathComponent"): TEXT,
     ("FileSystemMover.swift", "url.lastPathComponent"): TEXT,
     ("FileSystemScanner.swift", "Self.listing(entries)"): TEXT,
     ("FileSystemScanner.swift", "url.lastPathComponent"): TEXT,
@@ -52,6 +65,7 @@ CLASSIFIED: dict[tuple[str, str], bool] = {
     ("HistoryViewModel.swift", "FailureMessage.text(for: error)"): TEXT,
     ("MainViewModel.swift", "FailureMessage.text(for: error)"): TEXT,
     ("PreviewView.swift", "destination"): TEXT,
+    ("PreviewView.swift", "moving"): INTEGER,
     ("PreviewView.swift", "folders"): INTEGER,
     ("PreviewView.swift", "group.title"): TEXT,
     ("PreviewView.swift", "directory"): TEXT,
@@ -136,6 +150,12 @@ def classify(file_name: str, expression: str) -> bool | None:
     return None
 
 
+# `"\u{2019}"` is the character, not the spelling of it: a key extracted with
+# the escape left in matches no catalog entry, and the mismatch reads as a
+# missing translation for a string that is perfectly well translated.
+UNICODE_ESCAPE = re.compile(r"\\u\{([0-9A-Fa-f]+)\}")
+
+
 def parse_literal(text: str, opening: int) -> tuple[list[tuple[str, str]], int]:
     """Parse the single-line string literal whose opening quote is at `opening`.
 
@@ -160,6 +180,11 @@ def parse_literal(text: str, opening: int) -> tuple[list[tuple[str, str]], int]:
                     piece = []
                 expression, index = parse_interpolation(text, index + 2)
                 parts.append(("interpolation", expression))
+                continue
+            unicode = UNICODE_ESCAPE.match(text, index)
+            if unicode:
+                piece.append(chr(int(unicode.group(1), 16)))
+                index = unicode.end()
                 continue
             piece.append(text[index : index + 2])
             index += 2
@@ -211,13 +236,21 @@ def key_for(file_name: str, parts: list[tuple[str, str]]) -> tuple[str, list[str
     return "".join(out), unclassified
 
 
-def keys_in(sources: pathlib.Path) -> tuple[set[str], list[str]]:
+def call_sites_for(module: str) -> re.Pattern[str]:
+    """Which call sites say a localised string in this module."""
+    return APP_CALL_SITES if module == "TidyFolder" else CALL_SITES
+
+
+def keys_in(
+    sources: pathlib.Path,
+    calls: re.Pattern[str] = CALL_SITES
+) -> tuple[set[str], list[str]]:
     """Extract the keys used under `sources`, plus any extraction problems."""
     found: set[str] = set()
     problems: list[str] = []
     for path in sorted(sources.rglob("*.swift")):
         text = path.read_text(encoding="utf-8")
-        for match in CALL_SITES.finditer(text):
+        for match in calls.finditer(text):
             try:
                 parts, _ = parse_literal(text, match.end() - 1)
             except UnterminatedLiteral as error:
@@ -237,6 +270,17 @@ def keys_in(sources: pathlib.Path) -> tuple[set[str], list[str]]:
 
 def catalog_keys(resources: pathlib.Path, language: str) -> set[str]:
     keys: set[str] = set()
+    # A String Catalog, which is what the app target carries. A key counts only
+    # where it has that language: an entry listing "en" alone is exactly the
+    # gap this gate exists to find.
+    catalog = resources / "Localizable.xcstrings"
+    if catalog.exists():
+        strings_json = json.loads(catalog.read_text(encoding="utf-8"))
+        keys |= {
+            key.replace("\\", "\\\\").replace('"', '\\"')
+            for key, entry in strings_json.get("strings", {}).items()
+            if language in (entry.get("localizations") or {})
+        }
     strings = resources / f"{language}.lproj" / "Localizable.strings"
     if strings.exists():
         keys |= set(re.findall(r'^"((?:[^"\\]|\\.)*)"\s*=', strings.read_text(encoding="utf-8"), re.M))
@@ -251,8 +295,28 @@ def catalog_keys(resources: pathlib.Path, language: str) -> set[str]:
 # assert every one of them resolves.
 COMPOSED_PREFIXES = {"TidyDomain": ("category.", "example.")}
 
+# Strings declared to App Intents rather than said by code: intent and entity
+# titles, the description, the parameter, and the spoken phrases. They are
+# `LocalizedStringResource` literals in property declarations and enum cases,
+# which the call-site extractor above cannot see — so they are named here
+# instead of being reported as catalog entries nobody uses.
+DECLARED_KEYS = {
+    "TidyFolder": {
+        "Folder",
+        "Tidy Folder",
+        "Tidy Folder (with confirmation)",
+        "Opens TidyFolder showing exactly what would move. Nothing is moved until you approve the plan.",
+        "Tidy a folder with %@",
+        "Tidy %@ with %@",
+        "TidyFolder no longer has access to “%@”. Open it in TidyFolder once to restore access.",
+    }
+}
+
 
 def module_paths(module: str) -> tuple[pathlib.Path, pathlib.Path]:
+    # The app target is not under Modules/ and keeps the .xcstrings it had.
+    if module == "TidyFolder":
+        return pathlib.Path("Sources/TidyFolder"), pathlib.Path("Resources")
     root = pathlib.Path("Modules") / module / "Sources" / module
     return root, root / "Resources"
 
@@ -266,7 +330,8 @@ def main() -> int:
 
     for module in modules:
         sources, resources = module_paths(module)
-        used, problems = keys_in(sources)
+        used, problems = keys_in(sources, calls=call_sites_for(module))
+        used |= DECLARED_KEYS.get(module, set())
 
         for problem in problems:
             print(f"{module} {problem}", file=sys.stderr)

@@ -1,6 +1,7 @@
 public import Foundation
 public import TidyApplication
 internal import CoreServices
+internal import Synchronization
 
 extension Set where Element == FolderWatchDisruption {
     /// Reads one FSEvents event's flags.
@@ -48,6 +49,16 @@ public struct FSEventsFolderObserver: FolderChangeObserving {
     ) {
         self.latency = latency
         self.now = now
+    }
+
+    /// A number per stream, so a queue label never carries a path.
+    private static let streamCount = Mutex(0)
+
+    private static func nextStreamNumber() -> Int {
+        streamCount.withLock { count in
+            count += 1
+            return count
+        }
     }
 
     /// Every change, and the conditions under which the watch has stopped being
@@ -138,7 +149,14 @@ public struct FSEventsFolderObserver: FolderChangeObserving {
                 return
             }
 
-            let queue = DispatchQueue(label: "com.mateuszkosikowski.TidyFolder.watch.\(path)")
+            // Numbered, not named. A queue label reaches crash reports,
+            // spindumps and Instruments traces, and this app's rule is that
+            // none of those carry a path, a file name, or anything read out of
+            // a folder — the loggers all keep it, and this was the one place a
+            // user's path escaped anyway.
+            let queue = DispatchQueue(
+                label: "com.mateuszkosikowski.TidyFolder.watch.\(Self.nextStreamNumber())"
+            )
             FSEventStreamSetDispatchQueue(stream, queue)
             FSEventStreamStart(stream)
 

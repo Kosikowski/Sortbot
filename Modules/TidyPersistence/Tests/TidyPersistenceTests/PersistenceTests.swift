@@ -1052,3 +1052,53 @@ struct SchemaMigrationTests {
         #expect(await store.currentState().schemaVersion == AppState.currentSchemaVersion)
     }
 }
+
+
+/// The default macOS volume format is case-insensitive, and the store compared
+/// remembered paths byte for byte — so one directory could become two remembered
+/// folders, each with its own id, profile and watch.
+@Suite("AppStateStore — one folder, however it is spelled")
+struct FolderIdentityTests {
+    @Test("Opening the same folder under a different case updates it, not duplicates it")
+    func caseDoesNotMakeASecondFolder() async throws {
+        let directory = try TempDirectory()
+        let store = try AppStateStore(directory: directory.url)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+        let first = try await store.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Downloads"),
+            bookmark: Data("one".utf8),
+            now: now
+        )
+        let second = try await store.remember(
+            url: URL(fileURLWithPath: "/Users/tester/downloads"),
+            bookmark: Data("two".utf8),
+            now: now.addingTimeInterval(60)
+        )
+
+        #expect(first.id == second.id)
+        #expect(await store.currentState().folders.count == 1)
+        // And it is the newer grant that is kept.
+        #expect(await store.bookmark(for: first.id) == Data("two".utf8))
+    }
+
+    @Test("Two genuinely different folders are still two")
+    func differentFoldersStayApart() async throws {
+        let directory = try TempDirectory()
+        let store = try AppStateStore(directory: directory.url)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+        _ = try await store.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Downloads"),
+            bookmark: Data("one".utf8),
+            now: now
+        )
+        _ = try await store.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Desktop"),
+            bookmark: Data("two".utf8),
+            now: now
+        )
+
+        #expect(await store.currentState().folders.count == 2)
+    }
+}

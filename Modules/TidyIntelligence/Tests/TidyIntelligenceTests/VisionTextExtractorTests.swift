@@ -104,3 +104,61 @@ struct VisionTextExtractorTests {
         try (data as Data).write(to: url)
     }
 }
+
+
+/// A bounded read lands wherever the byte count falls, which on any non-ASCII
+/// text is mid-sequence. `String(decoding:)` never fails — it substitutes — so
+/// the damage arrives as a replacement character with nothing to say it had.
+@Suite("Reading a bounded number of bytes")
+struct WholeScalarsTests {
+    @Test("ASCII is never trimmed, since nothing can be cut in half")
+    func asciiIsUntouched() {
+        let data = Data("hello".utf8)
+        #expect(VisionTextExtractor.wholeScalars(of: data) == data)
+    }
+
+    @Test("A sequence cut in half is dropped rather than decoded as a substitute")
+    func halfASequenceIsDropped() {
+        // "zażółć" — the accented letters are two bytes each.
+        let whole = Data("zażółć".utf8)
+        let cut = whole.dropLast(1)
+
+        let trimmed = VisionTextExtractor.wholeScalars(of: Data(cut))
+        let text = String(decoding: trimmed, as: UTF8.self)
+
+        #expect(!text.contains("\u{FFFD}"))
+        #expect("zażółć".hasPrefix(text))
+    }
+
+    @Test("A sequence that happens to end whole is kept whole")
+    func wholeSequenceIsKept() {
+        let data = Data("zażółć".utf8)
+        #expect(VisionTextExtractor.wholeScalars(of: data) == data)
+    }
+
+    @Test("Every cut of a multi-byte string decodes without a substitute")
+    func everyCutIsClean() {
+        let whole = Data("zażółć — ünïcödé 🌍".utf8)
+        for length in 0 ... whole.count {
+            let text = String(
+                decoding: VisionTextExtractor.wholeScalars(of: whole.prefix(length)),
+                as: UTF8.self
+            )
+            #expect(!text.contains("\u{FFFD}"), "cut at \(length) left a replacement character")
+        }
+    }
+
+    /// A four-byte scalar walks back the furthest, which is the case the
+    /// three-continuation-byte bound has to cover.
+    @Test("An emoji cut at any point leaves the text before it intact")
+    func emojiCutsAreClean() {
+        let whole = Data("ab🌍".utf8)
+        for length in 0 ... whole.count {
+            let text = String(
+                decoding: VisionTextExtractor.wholeScalars(of: whole.prefix(length)),
+                as: UTF8.self
+            )
+            #expect("ab🌍".hasPrefix(text))
+        }
+    }
+}

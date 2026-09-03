@@ -1,6 +1,5 @@
 {
   "sourceLanguage": "en",
-  "version": "1.0",
   "strings": {
     "Drop a folder in the window to tidy it.": {
       "extractionState": "manual",
@@ -121,6 +120,23 @@
         }
       }
     },
+    "Tidy %@ with %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidy %1$@ with %2$@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uporządkuj %1$@ w %2$@"
+          }
+        }
+      }
+    },
     "Tidy Folder": {
       "extractionState": "manual",
       "localizations": {
@@ -134,6 +150,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Uporządkuj folder"
+          }
+        }
+      }
+    },
+    "Tidy Folder (with confirmation)": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidy Folder (with confirmation)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uporządkuj folder (z potwierdzeniem)"
           }
         }
       }
@@ -223,5 +256,6 @@
         }
       }
     }
-  }
+  },
+  "version": "1.0"
 }

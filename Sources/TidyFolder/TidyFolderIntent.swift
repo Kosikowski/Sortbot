@@ -30,12 +30,17 @@ struct RememberedFolderQuery: EntityQuery {
     }
 }
 
-/// "Tidy Folder" — deliberately a *preview*, never an unattended move.
+/// "Tidy Folder (with confirmation)" — deliberately a *preview*, never an
+/// unattended move.
+///
+/// The confirmation is in the name because it is the whole contract: automation
+/// is welcome to decide *when* to tidy, and only the person decides whether the
+/// plan is right.
 ///
 /// Automation is welcome to decide *when* to tidy; only the person decides
 /// whether the plan is right.
 struct TidyFolderIntent: AppIntent {
-    static let title: LocalizedStringResource = "Tidy Folder"
+    static let title: LocalizedStringResource = "Tidy Folder (with confirmation)"
 
     static let description = IntentDescription(
         """

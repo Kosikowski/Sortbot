@@ -86,4 +86,27 @@ struct ProtectedLocationPolicyTests {
         #expect(policy.allows(path: "/Users/tester/LibraryNotes"))
         #expect(policy.allows(path: "/Users/tester2"))
     }
+
+    /// The entry was "/Volumes/com.apple", matched as a path ancestor — which
+    /// wants "/Volumes/com.apple/" and so matched none of the volumes it names.
+    /// They are called `com.apple.TimeMachine.localsnapshots` and friends.
+    @Test(
+        "A volume macOS keeps for itself is refused at any depth",
+        arguments: [
+            "/Volumes/com.apple.TimeMachine.localsnapshots",
+            "/Volumes/com.apple.TimeMachine.localsnapshots/Backups.backupdb",
+            "/Volumes/com.apple.TimeMachine.localsnapshots/Data/Users/tester/Downloads"
+        ]
+    )
+    func appleVolumesAreRefused(path: String) {
+        #expect(policy.rejectionReason(forPath: path) != nil)
+    }
+
+    @Test("An ordinary external volume is still the user's to tidy below its root")
+    func ordinaryVolumesAreAllowed() {
+        #expect(policy.allows(path: "/Volumes/Backup Disk/Downloads"))
+        // The root itself stays refused: a bulk move there is the thing this
+        // policy exists to stop.
+        #expect(!policy.allows(path: "/Volumes/Backup Disk"))
+    }
 }

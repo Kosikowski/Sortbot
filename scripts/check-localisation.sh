@@ -15,4 +15,5 @@ exec python3 scripts/localisation-keys.py check \
     TidyFileSystem \
     TidyLoginItem \
     TidyNotifications \
-    TidyUI
+    TidyUI \
+    TidyFolder

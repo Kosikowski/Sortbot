@@ -370,7 +370,11 @@ public actor AppStateStore: BookmarkStoring {
         let path = url.standardizedFileURL.path
         let folder: RememberedFolder
 
-        if var existing = state.folders.first(where: { $0.lastKnownPath == path }) {
+        // Matched the way the volume matches. The default macOS format is
+        // case-insensitive, so opening "~/downloads" after "~/Downloads" made a
+        // second remembered folder for one directory — its own id, its own
+        // profile, its own watch, and two rows in the Folders tab.
+        if var existing = state.folders.first(where: { Self.isSameFolder($0.lastKnownPath, path) }) {
             existing.bookmark = bookmark
             existing.lastUsedAt = now
             existing.hasLostAccess = false
@@ -385,11 +389,20 @@ public actor AppStateStore: BookmarkStoring {
         }
 
         try update { state in
-            state.folders.removeAll { $0.id == folder.id || $0.lastKnownPath == path }
+            state.folders.removeAll {
+                $0.id == folder.id || Self.isSameFolder($0.lastKnownPath, path)
+            }
             state.folders.append(folder)
-
         }
         return folder
+    }
+
+    /// Whether two remembered paths name the same directory.
+    ///
+    /// Case-insensitive, like the volume. `ProtectedLocationPolicy` and
+    /// `DestinationInventory` both fold case for the same reason and say so.
+    private static func isSameFolder(_ one: String, _ other: String) -> Bool {
+        one.compare(other, options: .caseInsensitive) == .orderedSame
     }
 
     // MARK: Profiles

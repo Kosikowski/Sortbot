@@ -182,14 +182,19 @@ struct PreviewView: View {
             // period, so the heading says how many folders instead of naming
             // the first and being wrong about the rest. Each row then carries
             // its own.
+            // The count follows the checkbox beside it. It used to be every
+            // entry in the group, so unticking three files changed the header's
+            // tick and the sentence at the top of the screen and left the
+            // number in the middle saying twelve.
+            let moving = group.movingEntries.count
             if let directory = group.destinationDirectory {
-                Text(module: "\(group.entries.count) files → \(directory)/")
+                Text(module: "\(moving) files → \(directory)/")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             } else {
                 let folders = group.destinationDirectories.count
-                Text(module: "\(group.entries.count) files → \(folders) folders")
+                Text(module: "\(moving) files → \(folders) folders")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
