@@ -4,7 +4,7 @@ A simple, modern macOS app that tidies messy folders — files sorted into clean
 
 > Folder Tidy's simplicity and one-time price, a genuine preview-first trust model, and modern macOS 26 design — no subscription, no cloud, no account.
 
-**Status:** The Drop → Preview → Done flow with undo works end to end on real files, and 897 tests pass. Not yet 1.0: six features in spec 03 §4/§5 were specified and never built, and a code review ([docs/06](docs/06-code-review-2026-09-03.md)) is open with two Criticals. Both sets converge on the same screen — the preview does not say, per file, where a file is going or what it will be called. [docs/TODO.md](docs/TODO.md) is the feature-by-feature ledger.
+**Status:** Every feature in spec 03 §4 and §5 is built and tested — 953 tests, both gate scripts clean, every package clean under the Thread and Undefined Behaviour sanitizers, and a clean cold launch in English and Polish. What remains before 1.0: one Critical and three Majors in the open code review ([docs/06](docs/06-code-review-2026-09-03.md)), and four things that need a person rather than more code — signing, the accent colour, and a read-through of the Polish UI. [docs/TODO.md](docs/TODO.md) is the feature-by-feature ledger.
 
 ## Build
 
@@ -54,7 +54,7 @@ Read in order:
 | [docs/03-product-spec.md](docs/03-product-spec.md) | Vision, pillars, personas, release policy, the Drop → Preview → Done flow, full feature spec (Phase 1 core + Phase 2 extended — both gate 1.0), pricing |
 | [docs/04-design-spec.md](docs/04-design-spec.md) | Visual design: window anatomy, wireframes for every state, typography, color, motion, app icon, accessibility, API mapping |
 | [docs/05-technical-foundations.md](docs/05-technical-foundations.md) | Sandbox/file-access model, residency & watching architecture, scanning engine, undo journal, on-device AI, testing focus, privacy posture |
-| [docs/06-code-review-2026-09-03.md](docs/06-code-review-2026-09-03.md) | The open code review — the preview's fidelity: the destination it promises, and the names it never shows. Two earlier reviews were closed and their documents removed. |
+| [docs/06-code-review-2026-09-03.md](docs/06-code-review-2026-09-03.md) | The open code review — the preview's fidelity, concurrency, layering and dead API. Partly closed; two earlier reviews were closed and their documents removed. |
 | [docs/TODO.md](docs/TODO.md) | The ledger: every feature in spec 03 §4/§5 audited against the code — what is delivered, what is not, and the traps worth remembering |
 
 ## The product in one diagram

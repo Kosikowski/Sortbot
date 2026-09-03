@@ -8,81 +8,95 @@ where it belongs.
 
 Legend: `[x]` delivered · `[ ]` not delivered · `[~]` partly delivered · `[?]` needs a decision from Mateusz
 
-**Status at a glance:** 897 tests pass, both gate scripts are clean, and the
-Drop → Preview → Done flow with undo works end to end on real files. Eleven
-things below are not delivered. Six of them are gaps against spec §4/§5 that
-have never been built; the other five are open findings from
-[docs/06](06-code-review-2026-09-03.md), two of which are Critical.
+**Status at a glance:** every feature in spec 03 §4 and §5 is now built. 953
+tests pass, both gate scripts are clean, every package is clean under the Thread
+and Undefined Behaviour sanitizers, and the app cold-launches cleanly in English
+and Polish. What is left is the open code review
+([docs/06](06-code-review-2026-09-03.md)) — the preview work below closed one of
+its two Criticals and one Major; one Critical, three Majors and the smaller
+findings remain — plus four things that need Mateusz rather than more code.
 
 ---
 
-## 1. Not delivered — gaps against the spec
+## 1. Delivered since the audit — the six that were never built
 
-These were specified and never built. None is large; they are listed in the
-order they would hurt a user.
+An audit of spec 03 §4/§5 against the code on 2026-09-03 found six features
+specified and never built. All six are now done, with tests.
 
-- [ ] **The preview does not show where a file is going, per file** (§4.2:
-  *"expandable to per-file rows with name, size, and destination"*). Rows show
-  name and size. The only statement of destination is the group header, which
-  is also wrong for dated rules — see docs/06 §1.2 and §2.1. This is the
-  Critical, and it is a spec gap as well as a review finding.
+- [x] **The preview says where each file is going** (§4.2). Rows carried name
+  and size; the heading answered for the destination, and stopped answering in
+  two cases that were both silent — a rule that renames, and a dated rule whose
+  files spread across a folder per period. `PlanGroup.destinationDirectory` was
+  the first entry's, which is a wrong answer rather than a missing one, and is
+  optional now so a caller showing one folder has to ask whether there is one.
+  This also closed both Criticals in docs/06 §1.2 and the Major in §2.1.
 
-- [ ] **The preview's groups do not collapse** (§4.2: *"Grouped, expandable
-  plan"*). `PreviewView` renders every entry of every group in one flat `List`
-  with non-collapsible `Section`s. A folder of 500 files is 500 rows with no way
-  to fold a category away.
+- [x] **A category folds away** (§4.2, and 04 §4.2's disclosure rows). The
+  chevron is drawn here rather than left to `Section(isExpanded:)`, whose
+  affordance depends on the list style. What is stored is which groups are
+  collapsed, so a category appearing after a re-plan arrives open — and a fold
+  survives the re-plan that accepting a suggestion causes, which is the only
+  thing that makes folding worth doing on a folder big enough to need it.
 
-- [ ] **The iCloud badge does not say what will happen to the file** (§4.2:
-  *"badged `☁︎ will download` or `☁︎ skipped`, per setting"*). One icon is shown
-  for any dataless file, whatever `datalessPolicy` is set to — so the badge
-  says the file is in the cloud and not whether this tidy will bring it down or
-  leave it.
+- [x] **The cloud badge says what will happen** (§4.2). Reaching a group means
+  the policy is "download, then move", since the planner skips these outright
+  under the other one — so the badge states the outcome instead of the fact that
+  a file is in iCloud. Skipped rows carry the same symbol and name the setting
+  that decided it. A download still in flight is badged too; it was equally not
+  there yet and equally unmarked.
 
-- [ ] **Turning on watch mode or a schedule does not offer launch-at-login**
-  (§4.8: *"Enabling watch mode or a schedule offers to turn it on with a
-  one-line explanation"*). Both switches apply silently. A user who turns on
-  watching and quits gets nothing watched and no hint why — the one place the
-  offer would have earned its keep.
+- [x] **Turning on watching or a reminder offers launch-at-login** (§4.8). An
+  offer, never an action: the sentence and two buttons appear above the switch
+  that raised them, declining is an answer the sheet does not re-ask, and the
+  login item is read from the system rather than remembered, since it can be
+  revoked in System Settings without telling the app.
 
-- [ ] **A reminder has no `[Preview]` action, and no pre-prompt before the
-  permission request** (§5.1). Tapping the notification body does open the
-  folder's preview, so the behaviour is reachable; there is no
-  `UNNotificationAction`, and `requestAuthorizationIfNeeded` fires the system
-  TCC prompt with no app-side sentence in front of it, which the spec asks for
-  by name.
+- [x] **A reminder carries `[Preview]`, and the permission prompt is
+  forewarned** (§5.1). The category is registered at launch rather than beside
+  each request: categories belong to the process, and a reminder scheduled by a
+  previous run — the ordinary case — would otherwise arrive with no buttons. The
+  pre-prompt sits under the switch, read while deciding to flip it; an app that
+  puts up its own dialog first has not explained the prompt, it has added a
+  second one.
 
-- [ ] **A folder profile cannot change destination mode, and a rule's scope
-  cannot be changed after it is written** (§5.3). `FolderProfile` carries custom
-  rules, category overrides, a watch policy and a schedule — no destination. And
-  the rule editor states its scope (*"Applies to Downloads only."*) without
-  offering the *applies to* selector the spec describes, so a global rule cannot
-  be narrowed to a folder, or the reverse, without deleting and rewriting it.
+- [x] **A folder files where it chooses, and a rule says how far it reaches**
+  (§5.3). Three destination states, not two: following the global setting is not
+  filing in place, and a folder that has never been told otherwise picks up later
+  changes to the global setting — the rule its rules and categories already
+  follow. `Filing` stays the single place that answers where a tidy files and now
+  takes the folder, so watching resolves per folder, which also narrows what a
+  missing destination costs. A rule's scope is offered where there is a folder to
+  narrow to; changing it on a saved rule moves it, new home written first so a
+  failed second write cannot lose it.
 
 ## 2. Not delivered — open review findings
 
 Full detail, with the two proof tests, in
 [docs/06-code-review-2026-09-03.md](06-code-review-2026-09-03.md). Counts:
-2 Critical · 4 Major · 10 Minor · 7 Nit.
+was 2 Critical · 4 Major · 10 Minor · 7 Nit; one Critical and one
+Major are closed by §1, leaving 1 Critical · 3 Major · 10 Minor · 7 Nit.
+
+- [x] **Critical — the preview shows the name a file *has*, never the name it
+  will *get*.** Closed by §1: the row now says the resolved name whenever it
+  differs, which is every renaming rule and every keep-both conflict.
+
+- [x] **Major — a dated rule's group header names one folder for a group
+  spanning several.** Closed by §1, and pinned by the tests that replaced the
+  proof.
 
 - [ ] **Critical — the tidy files into whatever destination is set when Tidy is
   pressed**, not the one the preview promised. Change the destination in
   Settings while a preview is on screen and the files leave the folder the
   approved plan said they would stay in. `execute` also never re-applies the
   protected-location guard, so the same interleaving can file into `~/Library`.
-  Proven by test.
+  Proven by test. **Still open** — and per-folder destinations (§1) give it one
+  more way to happen, since a folder's own setting can now change under a
+  preview too.
 
-- [ ] **Critical — the preview shows the name a file *has*, never the name it
-  will *get*.** `PlanEntry.resolvedName` is computed, journalled and written to
-  disk; no screen reads it. A renaming rule renames silently, and every
-  keep-both conflict (the default resolution) never says the file becomes
-  `report 2.pdf`.
-
-- [ ] **Major ×4** — a dated rule's group header names one folder for a group
-  spanning several (proven by test); every settings write waits on a full
-  re-scan of every watched folder, and queued writes die at quit;
-  `ScanResult.inventory` is built on every preview and discarded, listing the
-  destination twice; a protected folder can be chosen as the destination with
-  nothing checking it.
+- [ ] **Major ×3** — every settings write waits on a full re-scan of every
+  watched folder, and queued writes die at quit; `ScanResult.inventory` is built
+  on every preview and discarded, listing the destination twice; a protected
+  folder can be chosen as the destination with nothing checking it.
 
 - [ ] **Minor ×10 · Nit ×7** — including the FSEvents dispatch-queue label
   carrying the user's folder path into crash reports (the one place a path
@@ -147,7 +161,7 @@ Everything below is built, tested, and verified in the running app.
   deletable. Recursion and loose-folder sorting are both options.
 - [x] **§4.2 Preview** — grouped plan, per-category and per-file checkboxes, the
   Unsorted group always visible, conflict resolution offered per file, a Skipped
-  section with reasons, and the summary bar. *(Three gaps: §1 above.)*
+  section with reasons, and the summary bar. 
 - [x] **§4.3 Destination** — in place by default; an alternate folder chosen
   through an open panel that is itself the grant, with an optional dated wrapper
   computed per tidy rather than persisted.
@@ -191,13 +205,13 @@ Everything below is built, tested, and verified in the running app.
 - [x] **§5.1 Scheduled re-tidy** — per-folder reminders, permission asked for
   only when a reminder is first set, a refusal explained in Settings, and
   tapping the reminder opening the preview. Nothing is ever moved unattended.
-  *(Two gaps: §1 above.)*
+  
 - [x] **§5.2 Gentle watch mode** — FSEvents watching, a grace period, learned
   exceptions from dragging a file back, per-folder settings, and menu-bar
   status. It counts; it never moves.
 - [x] **§5.3 Folder profiles** — per-folder rules and category overrides layered
   over the global set, keyed by a stable folder UUID, with the preview naming
-  its rule sources. *(One gap: §1 above.)*
+  its rule sources. 
 - [x] **§5.4 On-device smart categorization** — filename plus Vision OCR plus
   the on-device model, proposing a category beside a file in the preview,
   accepted one at a time. A closed list of readings rather than a folder name in
@@ -209,8 +223,7 @@ Everything below is built, tested, and verified in the running app.
   English only; Polish is unsupported and says so. Grounded against the request,
   because a model asked to fill in a form fills in the whole form.
 - [x] **§5.6 Smart renaming per rule** — opt-in date prefixes and a sortable
-  rewrite; conflict numbering applies to the new name. *(The preview does not
-  show the new name — §1 above.)*
+  rewrite; conflict numbering applies to the new name. The preview names the file it will produce (§1).
 - [x] **§5.7 Desktop archive sweep** — an opt-in per-folder rule sweeping
   everything into dated folders instead of sorting by kind.
 
@@ -228,7 +241,7 @@ Everything below is built, tested, and verified in the running app.
 - [x] `scripts/smoke-test.sh` — a cold launch against a throwaway `HOME`, run
   twice, once in each language, because a localised app can die on launch in one
   language only.
-- [x] 897 tests: 858 across the nine packages, 39 in the app target.
+- [x] 953 tests: 908 across the nine packages, 45 in the app target.
 
 ---
 
