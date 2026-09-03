@@ -38,6 +38,7 @@
 "Add…" = "Add…";
 "Aliases and symbolic links" = "Aliases and symbolic links";
 "already in place" = "already in place";
+"Already in the folder this rule would file it into, under the name the rule would give it." = "Already in the folder this rule would file it into, under the name the rule would give it.";
 "Always leave alone" = "Always leave alone";
 "Amount" = "Amount";
 "Applies to %@ only." = "Applies to %@ only.";
@@ -116,10 +117,10 @@
 "Hide the files in %@" = "Hide the files in %@";
 "History" = "History";
 "How often" = "How often";
-"iCloud" = "iCloud";
 "image" = "image";
 "images" = "images";
 "In another folder" = "In another folder";
+"In the cloud" = "In the cloud";
 "In the folder being tidied" = "In the folder being tidied";
 "Include files inside subfolders" = "Include files inside subfolders";
 "is a" = "is a";
@@ -132,6 +133,8 @@
 "larger than" = "larger than";
 "Leave new files alone for" = "Leave new files alone for";
 "Leave them where they are" = "Leave them where they are";
+"Left alone because it is on the ignore list. Remove it in Settings › Exclusions." = "Left alone because it is on the ignore list. Remove it in Settings › Exclusions.";
+"Left where it is because its contents are not on this Mac. Choose “Download, then move” in Settings › General to fetch it first." = "Left where it is because its contents are not on this Mac. Choose “Download, then move” in Settings › General to fetch it first.";
 "Let TidyFolder move this again" = "Let TidyFolder move this again";
 "Looking for anything worth suggesting…" = "Looking for anything worth suggesting…";
 "macOS did not apply that change." = "macOS did not apply that change.";
@@ -257,6 +260,8 @@
 "whose name begins with" = "whose name begins with";
 "whose name contains" = "whose name contains";
 "whose name ends with" = "whose name ends with";
+"Will be downloaded" = "Will be downloaded";
+"Will be downloaded before it moves" = "Will be downloaded before it moves";
 "Will be filed as %@" = "Will be filed as %@";
 "with extension" = "with extension";
 "with the date in front" = "with the date in front";

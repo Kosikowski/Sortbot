@@ -134,10 +134,22 @@ struct PreviewView: View {
                             HStack {
                                 Text(skipped.candidate.name)
                                 Spacer()
+                                // The other half of the cloud badge above. A
+                                // file left behind because it is not on disk
+                                // wears the same symbol as one about to be
+                                // fetched, so the two states read as one
+                                // choice — which is what the setting is.
+                                if skipped.reason == .dataless {
+                                    Label(module: "In the cloud", systemImage: "icloud")
+                                        .labelStyle(.iconOnly)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
                                 Text(Self.describe(skipped.reason))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
+                            .help(Self.explain(skipped.reason))
                         }
                     } header: {
                         Text(module: "Skipped")
@@ -314,10 +326,20 @@ struct PreviewView: View {
                 conflictMenu(entry)
             }
 
-            if entry.candidate.cloudStatus == .dataless {
-                Label(module: "iCloud", systemImage: "icloud.and.arrow.down")
+            // Any file whose contents are not on disk, not only a fully
+            // dataless one: a download still in flight is equally not there
+            // yet, and the tidy will wait for it just the same.
+            //
+            // Reaching a group at all means the policy is "download, then
+            // move" — the planner skips these outright under the other one —
+            // so the badge can say what will happen rather than only that the
+            // file is in the cloud.
+            if entry.candidate.cloudStatus != .local {
+                Label(module: "Will be downloaded", systemImage: "icloud.and.arrow.down")
                     .labelStyle(.iconOnly)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
+                    .help(Text(module: "Will be downloaded before it moves"))
             }
 
             Text(Self.formatBytes(entry.candidate.byteSize))
@@ -401,6 +423,22 @@ struct PreviewView: View {
         case .excluded: localised("on the ignore list")
         case .dataless: localised("not downloaded")
         case .alreadyInPlace: localised("already in place")
+        }
+    }
+
+    /// What the user could do about it, for the ones where there is something.
+    ///
+    /// The cloud case earns this: "not downloaded" is a fact about the file and
+    /// says nothing about the setting that decided to leave it, which is the
+    /// part the person can change.
+    private static func explain(_ reason: SkipReason) -> String {
+        switch reason {
+        case .excluded:
+            localised("Left alone because it is on the ignore list. Remove it in Settings › Exclusions.")
+        case .dataless:
+            localised("Left where it is because its contents are not on this Mac. Choose “Download, then move” in Settings › General to fetch it first.")
+        case .alreadyInPlace:
+            localised("Already in the folder this rule would file it into, under the name the rule would give it.")
         }
     }
 

@@ -38,6 +38,7 @@
 "Add…" = "Dodaj…";
 "Aliases and symbolic links" = "Aliasy i dowiązania symboliczne";
 "already in place" = "już na miejscu";
+"Already in the folder this rule would file it into, under the name the rule would give it." = "Już jest w folderze, do którego trafiłby wedle tej reguły, i pod nazwą, którą by otrzymał.";
 "Always leave alone" = "Zawsze pomijaj";
 "Amount" = "Liczba";
 "Applies to %@ only." = "Dotyczy tylko %@.";
@@ -116,10 +117,10 @@
 "Hide the files in %@" = "Ukryj pliki w %@";
 "History" = "Historia";
 "How often" = "Jak często";
-"iCloud" = "iCloud";
 "image" = "obraz";
 "images" = "obrazy";
 "In another folder" = "W innym folderze";
+"In the cloud" = "W chmurze";
 "In the folder being tidied" = "W porządkowanym folderze";
 "Include files inside subfolders" = "Uwzględnij pliki w podfolderach";
 "is a" = "to";
@@ -132,6 +133,8 @@
 "larger than" = "większe niż";
 "Leave new files alone for" = "Zostaw nowe pliki w spokoju przez";
 "Leave them where they are" = "Zostaw je na miejscu";
+"Left alone because it is on the ignore list. Remove it in Settings › Exclusions." = "Pominięty, bo jest na liście wykluczeń. Usuń go w Ustawieniach › Wykluczenia.";
+"Left where it is because its contents are not on this Mac. Choose “Download, then move” in Settings › General to fetch it first." = "Pozostaje na miejscu, bo jego zawartości nie ma na tym Macu. Wybierz „Pobierz, potem przenieś” w Ustawieniach › Ogólne, aby najpierw go pobrać.";
 "Let TidyFolder move this again" = "Pozwól TidyFolder znów to przenosić";
 "Looking for anything worth suggesting…" = "Szukam czegoś, co warto zasugerować…";
 "macOS did not apply that change." = "macOS nie zastosował tej zmiany.";
@@ -257,6 +260,8 @@
 "whose name begins with" = "których nazwa zaczyna się od";
 "whose name contains" = "których nazwa zawiera";
 "whose name ends with" = "których nazwa kończy się na";
+"Will be downloaded" = "Zostanie pobrany";
+"Will be downloaded before it moves" = "Zostanie pobrany, zanim zostanie przeniesiony";
 "Will be filed as %@" = "Zostanie zapisany jako %@";
 "with extension" = "z rozszerzeniem";
 "with the date in front" = "z datą z przodu";
