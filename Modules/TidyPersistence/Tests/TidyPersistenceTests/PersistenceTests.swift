@@ -142,10 +142,99 @@ struct AppStateStoreTests {
         let state = await (try makeStore(directory)).currentState()
 
         #expect(state.schemaVersion == AppState.currentSchemaVersion)
-        #expect(state.customRules.isEmpty)
         #expect(state.folders.isEmpty)
         #expect(!state.launchAtLoginEnabled)
         #expect(state.options == .standard)
+        #expect(state.destination == .inPlace)
+    }
+
+    @Test("A first run arrives with the example rules, every one of them off")
+    func firstRunSeedsExamples() async throws {
+        let directory = try TempDirectory()
+        let state = await (try makeStore(directory)).currentState()
+
+        #expect(state.customRules.map(\.id) == ExampleRules.all.map(\.id))
+        // Off is the whole point: an example that did something would be the app
+        // filing a user's files by a rule they never wrote.
+        #expect(state.customRules.allSatisfy { !$0.isEnabled })
+    }
+
+    @Test("Examples are seeded once, not put back after the user deletes them")
+    func examplesAreNotReseeded() async throws {
+        let directory = try TempDirectory()
+        let store = try makeStore(directory)
+        for rule in ExampleRules.all {
+            try await store.update { $0.customRules.removeAll { $0.id == rule.id } }
+        }
+
+        let relaunched = try makeStore(directory)
+
+        #expect(await relaunched.currentState().customRules.isEmpty)
+    }
+
+    @Test("Starting fresh after damage does not put the examples back")
+    func damageDoesNotReseedExamples() async throws {
+        let directory = try TempDirectory()
+        try Data("not json".utf8).write(to: directory.url.appending(path: "state.json"))
+
+        let store = try makeStore(directory)
+
+        // The user has just lost every rule they wrote. Handing them back a set
+        // of examples they may have deleted years ago would be the app claiming
+        // to have restored something.
+        #expect(await store.recoveredFromDamagedState)
+        #expect(await store.currentState().customRules.isEmpty)
+    }
+
+    @Test("A chosen destination folder survives a relaunch")
+    func destinationPersists() async throws {
+        let directory = try TempDirectory()
+        let store = try makeStore(directory)
+        let folder = FolderID()
+        try await store.update { $0.destination = .folder(id: folder, isDated: true) }
+
+        let relaunched = try makeStore(directory)
+
+        #expect(await relaunched.currentState().destination == .folder(id: folder, isDated: true))
+    }
+
+    @Test("State written before destinations existed still loads, filing in place")
+    func olderStateHasNoDestination() async throws {
+        let directory = try TempDirectory()
+        let stateURL = directory.url.appending(path: "state.json")
+        // Exactly what the previous version wrote: no destination key at all.
+        try Data("""
+        {"schemaVersion": 1, "options": {"includesSubfolders": false, \
+        "movesFolders": false, "removesEmptiedFolders": false, \
+        "defaultConflictResolution": "keepBoth", "datalessPolicy": "skip", \
+        "destinationPrefix": ""}, "exclusions": {"ignoredRelativePaths": [], \
+        "ignoredNameGlobs": [], "skipsHiddenFiles": true, "skipsSymbolicLinks": true}, \
+        "customRules": [], "categoryOverrides": [], "categoryOrder": [], \
+        "folders": [], "launchAtLoginEnabled": false}
+        """.utf8).write(to: stateURL)
+
+        let store = try makeStore(directory)
+
+        #expect(!(await store.recoveredFromDamagedState))
+        #expect(await store.currentState().destination == .inPlace)
+    }
+
+    @Test("Forgetting the folder tidies filed into stops filing into it")
+    func forgettingTheDestinationResetsIt() async throws {
+        let directory = try TempDirectory()
+        let store = try makeStore(directory)
+        let folder = try await store.remember(
+            url: URL(fileURLWithPath: "/tmp/archive"),
+            bookmark: Data("bookmark".utf8),
+            now: Date()
+        )
+        try await store.update { $0.destination = .folder(id: folder.id, isDated: false) }
+
+        try await store.forgetFolder(id: folder.id)
+
+        // Left set, every later tidy would fail to resolve a grant the user
+        // deliberately gave up, and be reported as an unreachable folder.
+        #expect(await store.currentState().destination == .inPlace)
     }
 
     @Test("Settings survive a relaunch")

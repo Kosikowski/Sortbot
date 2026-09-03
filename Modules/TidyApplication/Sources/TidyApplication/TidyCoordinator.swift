@@ -260,6 +260,14 @@ public actor TidyCoordinator {
             if let reason = protectedLocations.rejectionReason(forPath: roots.source.path) {
                 throw TidyError.folderRefused(reason)
             }
+            // The folder being filed *into* is judged by the same rule. Filing
+            // into the home folder or a Library scatters files exactly as
+            // tidying one would, and the guard would have missed it entirely
+            // because nothing was being read from there.
+            if destination.id != folder.id,
+               let reason = protectedLocations.rejectionReason(forPath: roots.destination.path) {
+                throw TidyError.folderRefused(reason)
+            }
 
             let result = try await scanner.scan(
                 ScanRequest(
@@ -296,6 +304,7 @@ public actor TidyCoordinator {
                 options: options,
                 inventory: inventory,
                 acceptedSuggestions: acceptedSuggestions,
+                destinationIsSourceFolder: destination.id == folder.id,
                 now: moment
             )
         }

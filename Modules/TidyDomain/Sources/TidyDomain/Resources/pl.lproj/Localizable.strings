@@ -21,3 +21,17 @@
 "category.documents.name" = "Dokumenty";
 "category.archives.name" = "Archiwa";
 "category.desktoparchive.name" = "Archiwum według daty";
+
+/* Names of the example rules shipped switched off. Their destinations stay
+   English for the same reason the categories' do — see above. A name here is
+   written into the user's own rules the first time the app runs, so it is
+   localised at that moment rather than on every read. */
+
+"example.invoices.name" = "Faktury";
+"example.receipts.name" = "Paragony";
+"example.contracts.name" = "Umowy";
+"example.camera-imports.name" = "Zdjęcia z aparatu";
+"example.tagged-for-review.name" = "Oznaczone do przeglądu";
+"example.large-files.name" = "Duże pliki";
+"example.old-installers.name" = "Stare instalatory";
+"example.dated-screenshots.name" = "Zrzuty ekranu według miesiąca";

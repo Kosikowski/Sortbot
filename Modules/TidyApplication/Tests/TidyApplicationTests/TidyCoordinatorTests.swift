@@ -568,6 +568,81 @@ struct TidyCoordinatorGrantTests {
     }
 }
 
+@Suite("TidyCoordinator — filing into another folder")
+struct AlternateDestinationTests {
+    private func makeCoordinator(
+        scanner: ScannerStub,
+        mover: MoverSpy = MoverSpy()
+    ) -> TidyCoordinator {
+        TidyCoordinator(
+            scanner: scanner,
+            mover: mover,
+            journal: JournalSpy(),
+            access: AccessSpy(),
+            protectedLocations: ProtectedLocationPolicy(homeDirectoryPath: "/Users/tester"),
+            appVersion: "1.0",
+            now: { TestFixture.now }
+        )
+    }
+
+    @Test("A file already in a matching subfolder still moves when the destination is elsewhere")
+    func alreadyInPlaceDoesNotApplyAcrossFolders() async throws {
+        // "Images/a.png" under the source names a different folder from
+        // "Images/" under the destination. Reading them as the same place left
+        // the file behind while the rest of its category moved.
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("Images/a.png", type: TestFixture.png)
+        ])
+        let coordinator = makeCoordinator(scanner: scanner)
+        let source = TestFixture.folder("/Users/tester/Downloads")
+        let destination = TestFixture.folder("/Users/tester/Archive")
+
+        let plan = try await coordinator.preview(
+            folder: source,
+            destination: destination,
+            rules: RuleSet(),
+            options: TidyOptions(includesSubfolders: true)
+        )
+
+        #expect(plan.movingEntries.count == 1)
+        #expect(plan.skipped.isEmpty)
+    }
+
+    @Test("The same file is left alone when the tidy files into its own folder")
+    func alreadyInPlaceStillAppliesInPlace() async throws {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("Images/a.png", type: TestFixture.png)
+        ])
+        let coordinator = makeCoordinator(scanner: scanner)
+        let folder = TestFixture.folder("/Users/tester/Downloads")
+
+        let plan = try await coordinator.preview(
+            folder: folder,
+            rules: RuleSet(),
+            options: TidyOptions(includesSubfolders: true)
+        )
+
+        #expect(plan.movingEntries.isEmpty)
+        #expect(plan.skipped.map(\.reason) == [.alreadyInPlace])
+    }
+
+    @Test("A protected folder is refused as a destination, not only as a source")
+    func protectedDestinationIsRefused() async {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("a.png", type: TestFixture.png)
+        ])
+        let coordinator = makeCoordinator(scanner: scanner)
+
+        await #expect(throws: TidyError.self) {
+            _ = try await coordinator.preview(
+                folder: TestFixture.folder("/Users/tester/Downloads"),
+                destination: TestFixture.folder("/Users/tester"),
+                rules: RuleSet()
+            )
+        }
+    }
+}
+
 @Suite("TidyCoordinator — shared destinations")
 struct SharedDestinationTests {
     @Test("Two folders tidied into one destination do not write it at once")

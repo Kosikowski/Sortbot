@@ -46,19 +46,28 @@ public struct WatchedFolder: Hashable, Sendable {
     public let rules: RuleSet
     public let exclusions: ExclusionPolicy
     public let options: TidyOptions
+    /// The folder a tidy of this one would file into, when that is not this
+    /// folder itself.
+    ///
+    /// Counted with, not ignored: the destination decides what is already where
+    /// it belongs, so a watch that left it out would count by a different rule
+    /// than the preview the user is about to be shown.
+    public let destination: FolderReference?
 
     public init(
         folder: FolderReference,
         policy: WatchPolicy,
         rules: RuleSet,
         exclusions: ExclusionPolicy = .standard,
-        options: TidyOptions = .standard
+        options: TidyOptions = .standard,
+        destination: FolderReference? = nil
     ) {
         self.folder = folder
         self.policy = policy
         self.rules = rules
         self.exclusions = exclusions
         self.options = options
+        self.destination = destination
     }
 }
 
@@ -261,6 +270,7 @@ public actor FolderWatchService {
         do {
             plan = try await coordinator.preview(
                 folder: watched.folder,
+                destination: watched.destination,
                 rules: watched.rules,
                 exclusions: watched.exclusions,
                 options: watched.options

@@ -16,6 +16,14 @@ public struct TidyPlanner: Sendable {
         options: TidyOptions = .standard,
         inventory: DestinationInventory = .empty,
         acceptedSuggestions: [String: String] = [:],
+        /// Whether the plan's destination root is the folder being tidied.
+        ///
+        /// Only then does a file's relative path name the same place a rule's
+        /// destination names. Filing into another folder, "Images/a.png" in the
+        /// source and "Images/" at the destination are two different folders,
+        /// and treating the file as already where it belongs would leave it
+        /// behind while the rest of its category moved.
+        destinationIsSourceFolder: Bool = true,
         now: Date,
         calendar: Calendar = .current
     ) -> TidyPlan {
@@ -77,7 +85,8 @@ public struct TidyPlanner: Sendable {
             // to its own location. A rule that renames it where it stands still
             // has work to do, and saying otherwise would make "rename in place"
             // quietly do nothing.
-            if RelativePath.parent(of: candidate.relativePath) == directory,
+            if destinationIsSourceFolder,
+               RelativePath.parent(of: candidate.relativePath) == directory,
                intendedName == candidate.name {
                 skipped.append(SkippedEntry(candidate: candidate, reason: .alreadyInPlace))
                 continue

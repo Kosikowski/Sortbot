@@ -21,3 +21,17 @@
 "category.documents.name" = "Documents";
 "category.archives.name" = "Archives";
 "category.desktoparchive.name" = "Archive by date";
+
+/* Names of the example rules shipped switched off. Their destinations stay
+   English for the same reason the categories' do — see above. A name here is
+   written into the user's own rules the first time the app runs, so it is
+   localised at that moment rather than on every read. */
+
+"example.invoices.name" = "Invoices";
+"example.receipts.name" = "Receipts";
+"example.contracts.name" = "Contracts";
+"example.camera-imports.name" = "Camera imports";
+"example.tagged-for-review.name" = "Tagged for review";
+"example.large-files.name" = "Large files";
+"example.old-installers.name" = "Old installers";
+"example.dated-screenshots.name" = "Screenshots by month";

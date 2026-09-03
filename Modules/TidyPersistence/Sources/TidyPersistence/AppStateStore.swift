@@ -115,8 +115,27 @@ public struct AppState: Codable, Sendable {
     public var categoryOrder: [RuleID]
     public var folders: [RememberedFolder]
     public var launchAtLoginEnabled: Bool
+    /// Optional so state written before an alternate destination existed still
+    /// decodes. A missing key is the default, which is filing in place.
+    public var storedDestination: DestinationSetting?
+
+    /// Where tidies file what they move.
+    public var destination: DestinationSetting {
+        get { storedDestination ?? .inPlace }
+        set { storedDestination = newValue == .inPlace ? nil : newValue }
+    }
 
     public static let currentSchemaVersion = 1
+
+    /// The state a machine that has never run this app starts from.
+    ///
+    /// The only difference from an empty one is the example rules, which arrive
+    /// switched off. A blank rule list asks the user to invent a rule before
+    /// they have seen one; a list of rules that already do something would be
+    /// the app making decisions nobody asked for. Disabled examples are neither.
+    public static var firstRun: AppState {
+        AppState(customRules: ExampleRules.all)
+    }
 
     public init(
         schemaVersion: Int = AppState.currentSchemaVersion,
@@ -126,7 +145,8 @@ public struct AppState: Codable, Sendable {
         categoryOverrides: [BuiltInCategoryOverride] = [],
         categoryOrder: [RuleID] = [],
         folders: [RememberedFolder] = [],
-        launchAtLoginEnabled: Bool = false
+        launchAtLoginEnabled: Bool = false,
+        destination: DestinationSetting = .inPlace
     ) {
         self.schemaVersion = schemaVersion
         self.options = options
@@ -136,6 +156,7 @@ public struct AppState: Codable, Sendable {
         self.categoryOrder = categoryOrder
         self.folders = folders
         self.launchAtLoginEnabled = launchAtLoginEnabled
+        self.storedDestination = destination == .inPlace ? nil : destination
     }
 
     /// The built-in categories with the user's overrides and ordering applied,
@@ -242,7 +263,11 @@ public actor AppStateStore: BookmarkStoring {
         self.store = store
 
         do {
-            state = try store.load() ?? AppState()
+            // No file at all is a first run, not a loss: that is the one moment
+            // the example rules are seeded. The damaged path below deliberately
+            // does not seed them — a user whose rules were destroyed should not
+            // also find examples they may have deleted long ago put back.
+            state = try store.load() ?? AppState.firstRun
         } catch {
             // Starting fresh is the only way forward, but the previous file is
             // kept: it holds every folder grant and rule, and overwriting it
@@ -344,7 +369,16 @@ public actor AppStateStore: BookmarkStoring {
     }
 
     public func forgetFolder(id: FolderID) throws {
-        try update { $0.folders.removeAll { $0.id == id } }
+        try update { state in
+            state.folders.removeAll { $0.id == id }
+            // A destination the app no longer has a grant for is not a
+            // destination. Left set, every later tidy would fail to resolve it
+            // and the user would be told their folder is unreachable rather than
+            // that they forgot the folder they were filing into.
+            if state.destination.folderID == id {
+                state.destination = .inPlace
+            }
+        }
     }
 
     /// Records that a grant no longer resolves, so the UI can offer to re-open
