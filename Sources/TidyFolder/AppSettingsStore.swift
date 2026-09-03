@@ -1,4 +1,5 @@
 import Foundation
+import TidyApplication
 import TidyDomain
 import TidyFileSystem
 import TidyLoginItem
@@ -12,6 +13,13 @@ struct AppSettingsStore: SettingsStoring {
     private let state: AppStateStore
     private let loginItem: LoginItemService
     private let reminders: ReminderScheduler
+    /// The same policy the coordinator refuses folders with.
+    ///
+    /// Applied when a destination is *chosen* as well as when one is used: the
+    /// preview refuses a protected destination, but it refuses it as though the
+    /// folder being tidied were the problem, two tabs away from the setting
+    /// that actually is. Refusing at the panel says which.
+    private let protectedLocations: ProtectedLocationPolicy
     private let onSchedulesChanged: @Sendable () async -> Void
     private let onWatchedConfigurationChanged: @Sendable () async -> Void
 
@@ -19,12 +27,14 @@ struct AppSettingsStore: SettingsStoring {
         state: AppStateStore,
         loginItem: LoginItemService,
         reminders: ReminderScheduler,
+        protectedLocations: ProtectedLocationPolicy,
         onSchedulesChanged: @escaping @Sendable () async -> Void = {},
         onWatchedConfigurationChanged: @escaping @Sendable () async -> Void = {}
     ) {
         self.state = state
         self.loginItem = loginItem
         self.reminders = reminders
+        self.protectedLocations = protectedLocations
         self.onSchedulesChanged = onSchedulesChanged
         self.onWatchedConfigurationChanged = onWatchedConfigurationChanged
     }
@@ -189,6 +199,7 @@ struct AppSettingsStore: SettingsStoring {
     /// The URL comes from an open panel, which is the grant itself — so this is
     /// where the bookmark is minted, exactly as opening a folder to tidy is.
     func setDestinationFolder(at url: URL) async throws {
+        try refuseProtected(url)
         try await changingWhatWatchingReads {
             let bookmark = try BookmarkFactory.makeBookmark(for: url)
             let remembered = try await state.remember(url: url, bookmark: bookmark, now: Date())
@@ -324,6 +335,7 @@ struct AppSettingsStore: SettingsStoring {
     }
 
     func setFolderDestinationFolder(at url: URL, for id: FolderID) async throws {
+        try refuseProtected(url)
         try await changingWhatWatchingReads {
             let bookmark = try BookmarkFactory.makeBookmark(for: url)
             let remembered = try await state.remember(url: url, bookmark: bookmark, now: Date())
@@ -336,6 +348,17 @@ struct AppSettingsStore: SettingsStoring {
                     isDated: profile.destination?.isDated ?? false
                 )
             }
+        }
+    }
+
+    /// Refuses a folder macOS needs left as it is, before it becomes a setting.
+    ///
+    /// Stored, it would be honoured by nothing and refused by every later
+    /// preview — with a message about system folders that reads as though the
+    /// folder the user just dropped were the problem.
+    private func refuseProtected(_ url: URL) throws {
+        if let reason = protectedLocations.rejectionReason(forPath: url.path) {
+            throw TidyError.folderRefused(reason)
         }
     }
 

@@ -81,7 +81,11 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
     /// False when the tidy is to report that its journal write failed.
     var recordsTidies = true
 
-    func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {
+    func execute(
+        plan: TidyPlan,
+        folder: FolderReference,
+        filing: PreviewedFiling
+    ) async throws -> TidyReceipt {
         if let executeError { throw executeError }
         lock.withLock { executedPlans.append(plan) }
         return TidyReceipt(
@@ -283,7 +287,7 @@ struct MainViewModelTests {
 
         await viewModel.open(url: stub.folder.url, origin: .drop)
 
-        guard case let .preview(_, plan, _) = viewModel.state else {
+        guard case let .preview(_, plan, _, _) = viewModel.state else {
             Issue.record("Expected a preview")
             return
         }

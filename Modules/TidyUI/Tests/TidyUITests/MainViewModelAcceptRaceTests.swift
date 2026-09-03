@@ -60,7 +60,11 @@ private final class RacingWorkflowStub: TidyWorkflowProviding, @unchecked Sendab
         folder.id == first.id ? offered : []
     }
 
-    func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {
+    func execute(
+        plan: TidyPlan,
+        folder: FolderReference,
+        filing: PreviewedFiling
+    ) async throws -> TidyReceipt {
         TidyReceipt(recordID: UUID(), movedCount: 0, folderCount: 0, failures: [], duration: 0)
     }
 
@@ -133,7 +137,7 @@ struct MainViewModelAcceptRaceTests {
         workflow.releaseReopen()
         await accepting.value
 
-        guard case let .preview(folder, _, _) = viewModel.state else {
+        guard case let .preview(folder, _, _, _) = viewModel.state else {
             Issue.record("expected the second folder to be previewing, got \(viewModel.state)")
             return
         }
@@ -175,7 +179,7 @@ struct MainViewModelAcceptRaceTests {
 
         await viewModel.accept(suggestion)
 
-        guard case let .preview(folder, plan, _) = viewModel.state else {
+        guard case let .preview(folder, plan, _, _) = viewModel.state else {
             Issue.record("expected a re-planned preview, got \(viewModel.state)")
             return
         }

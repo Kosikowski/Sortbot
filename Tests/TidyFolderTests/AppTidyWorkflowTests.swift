@@ -131,6 +131,10 @@ private final class StateStoreSpy: FolderStateStoring, @unchecked Sendable {
 
     func currentState() async -> AppState { lock.withLock { _state } }
 
+    /// Lets a test move the settings on between a preview and a tidy, which
+    /// is the one interleaving the filing has to survive.
+    func replaceState(_ new: AppState) { lock.withLock { _state = new } }
+
     func remember(url: URL, bookmark: Data, now: Date) async throws -> RememberedFolder {
         lock.withLock { _remembered.append((url, bookmark, now)) }
         if let rememberError { throw rememberError }
@@ -685,21 +689,30 @@ struct AppTidyWorkflowHistoryTests {
         #expect(unfinished.first?.sourceFolderName == "Downloads")
     }
 
-    @Test("A tidy runs with the options as they are now, not as they were at preview")
-    func executeReadsTheCurrentOptions() async throws {
+    /// This asserted the opposite until the options could change under a
+    /// preview and did: a plan's paths are fixed when it is made, so a tidy
+    /// reading the settings afresh runs something the user never approved.
+    @Test("A tidy runs with the options the plan was previewed with")
+    func executeUsesThePreviewedOptions() async throws {
         var options = TidyOptions.standard
         options.removesEmptiedFolders.toggle()
         var state = AppState()
         state.options = options
         let coordinator = CoordinatorSpy()
-        let workflow = Sample.makeWorkflow(
-            coordinator: coordinator,
-            stateStore: StateStoreSpy(state: state)
-        )
+        let store = StateStoreSpy(state: state)
+        let workflow = Sample.makeWorkflow(coordinator: coordinator, stateStore: store)
+
+        let preview = try await workflow.openFolder(at: Sample.url, origin: .openPanel)
+
+        // Moved on afterwards, and ignored: the preview is the contract.
+        var later = await store.currentState()
+        later.options.removesEmptiedFolders.toggle()
+        store.replaceState(later)
 
         _ = try await workflow.execute(
-            plan: TidyPlan(),
-            folder: FolderReference(id: FolderID(), url: Sample.url)
+            plan: preview.plan,
+            folder: preview.folder,
+            filing: preview.filing
         )
 
         #expect(coordinator.executes == [options])
@@ -779,6 +792,9 @@ struct AppTidyWorkflowDestinationTests {
         #expect(!expected.isEmpty)
     }
 
+    /// Named for this invariant since it was written, and it never previewed
+    /// anything — it called `execute` against a fixed state and asserted the
+    /// destination resolved, which is a test of `Filing`. It previews now.
     @Test("A tidy runs against the same destination the preview used")
     func executeFilesWhereThePreviewSaid() async throws {
         let archive = Sample.folder(path: "/Users/tester/Archive")
@@ -793,11 +809,14 @@ struct AppTidyWorkflowDestinationTests {
             )
         )
 
+        let preview = try await workflow.openFolder(at: Sample.url, origin: .openPanel)
         _ = try await workflow.execute(
-            plan: TidyPlan(),
-            folder: FolderReference(id: FolderID(), url: Sample.url)
+            plan: preview.plan,
+            folder: preview.folder,
+            filing: preview.filing
         )
 
+        #expect(coordinator.previews.first?.destination?.id == archive.id)
         #expect(coordinator.executeDestinations.first??.id == archive.id)
     }
 
@@ -1017,5 +1036,117 @@ struct FolderFilingTests {
         let filing = try Filing.resolve(from: state, now: moment)
 
         #expect(filing.destination?.id == archive.id)
+    }
+}
+
+
+/// The Critical this closes: `execute` used to resolve the destination afresh
+/// from the settings as they stood when Tidy was pressed. The plan's paths were
+/// already fixed against the answer the preview was shown for, so changing the
+/// setting in between sent the files somewhere the approved plan denied.
+@Suite("A tidy runs the plan it was shown, not the settings as they stand")
+struct PreviewedFilingTests {
+    private func workflow(
+        _ coordinator: CoordinatorSpy,
+        _ store: StateStoreSpy
+    ) -> AppTidyWorkflow {
+        Sample.makeWorkflow(coordinator: coordinator, stateStore: store)
+    }
+
+    @Test("The preview carries the filing it was built with")
+    func previewCarriesItsFiling() async throws {
+        let archive = Sample.folder(path: "/Users/tester/Archive")
+        var state = AppState()
+        state.folders = [archive]
+        state.destination = .folder(id: archive.id, isDated: false)
+
+        let preview = try await workflow(CoordinatorSpy(), StateStoreSpy(state: state))
+            .openFolder(at: Sample.url, origin: .openPanel)
+
+        #expect(preview.filing.destination?.id == archive.id)
+    }
+
+    @Test("Changing the destination mid-preview does not change where the tidy files")
+    func destinationCannotChangeUnderThePreview() async throws {
+        let coordinator = CoordinatorSpy()
+        var inPlace = AppState()
+        inPlace.destination = .inPlace
+        let store = StateStoreSpy(state: inPlace)
+
+        // 1. Previewed while tidies file in place.
+        let preview = try await workflow(coordinator, store)
+            .openFolder(at: Sample.url, origin: .openPanel)
+        #expect(preview.filing.destination == nil)
+
+        // 2. The user picks another folder in Settings, without re-previewing.
+        let archive = Sample.folder(path: "/Users/tester/Archive")
+        var moved = await store.currentState()
+        moved.folders.append(archive)
+        moved.destination = .folder(id: archive.id, isDated: false)
+        store.replaceState(moved)
+
+        // 3. Tidy, on the preview that is still on screen.
+        _ = try await workflow(coordinator, store).execute(
+            plan: preview.plan,
+            folder: preview.folder,
+            filing: preview.filing
+        )
+
+        // The plan promised the files would stay inside the folder, and they do.
+        #expect(coordinator.executeDestinations.first ?? nil == nil)
+    }
+
+    /// The same rule in the other direction: a preview taken against an archive
+    /// still files into it, even if the setting has since gone back in place.
+    @Test("A previewed destination survives the setting being taken away")
+    func previewedDestinationSurvivesRemoval() async throws {
+        let coordinator = CoordinatorSpy()
+        let archive = Sample.folder(path: "/Users/tester/Archive")
+        var state = AppState()
+        state.folders = [archive]
+        state.destination = .folder(id: archive.id, isDated: false)
+        let store = StateStoreSpy(state: state)
+
+        let preview = try await workflow(coordinator, store)
+            .openFolder(at: Sample.url, origin: .openPanel)
+
+        var backInPlace = await store.currentState()
+        backInPlace.destination = .inPlace
+        store.replaceState(backInPlace)
+
+        _ = try await workflow(coordinator, store).execute(
+            plan: preview.plan,
+            folder: preview.folder,
+            filing: preview.filing
+        )
+
+        #expect(coordinator.executeDestinations.first??.id == archive.id)
+    }
+
+    /// The dated wrapper is part of the filing, and the plan's paths already
+    /// carry it — so a tidy that ran after midnight must not file against
+    /// today's folder when the plan was built against yesterday's.
+    @Test("The dated wrapper the plan was built with is the one the tidy uses")
+    func datedWrapperComesFromThePreview() async throws {
+        let coordinator = CoordinatorSpy()
+        let archive = Sample.folder(path: "/Users/tester/Archive")
+        var state = AppState()
+        state.folders = [archive]
+        state.destination = .folder(id: archive.id, isDated: true)
+        let store = StateStoreSpy(state: state)
+
+        let preview = try await workflow(coordinator, store)
+            .openFolder(at: Sample.url, origin: .openPanel)
+        _ = try await workflow(coordinator, store).execute(
+            plan: preview.plan,
+            folder: preview.folder,
+            filing: preview.filing
+        )
+
+        #expect(
+            coordinator.executes.first?.destinationPrefix
+                == preview.filing.options.destinationPrefix
+        )
+        #expect(!(preview.filing.options.destinationPrefix.isEmpty))
     }
 }

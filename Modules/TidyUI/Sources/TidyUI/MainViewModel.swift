@@ -13,7 +13,15 @@ public final class MainViewModel {
     public enum State: Sendable {
         case drop
         case scanning(folderName: String)
-        case preview(folder: FolderReference, plan: TidyPlan, folderScopedRuleCount: Int)
+        /// `filing` is what the plan was built against, carried so the tidy
+        /// runs against the same answer rather than re-deriving one that may
+        /// have changed while the preview sat on screen.
+        case preview(
+            folder: FolderReference,
+            plan: TidyPlan,
+            filing: PreviewedFiling,
+            folderScopedRuleCount: Int
+        )
         case tidying(folderName: String)
         case done(folder: FolderReference, receipt: TidyReceipt)
         case undone(folder: FolderReference, restoredCount: Int)
@@ -65,14 +73,15 @@ public final class MainViewModel {
     // MARK: Derived presentation values
 
     public var plan: TidyPlan? {
-        if case let .preview(_, plan, _) = state { return plan }
+        if case let .preview(_, plan, _, _) = state { return plan }
         return nil
     }
 
     /// Names the rule sources when a folder has its own, so a difference in
     /// behaviour is always explained.
     public var ruleSourceSummary: String? {
-        guard case let .preview(folder, _, folderRules) = state, folderRules > 0 else { return nil }
+        guard case let .preview(folder, _, _, folderRules) = state, folderRules > 0
+        else { return nil }
         let rules = localised("\(folderRules) rules")
         return localised("Using: global rules + \(rules) for \(folder.displayName)")
     }
@@ -203,6 +212,7 @@ public final class MainViewModel {
         state = .preview(
             folder: preview.folder,
             plan: preview.plan,
+            filing: preview.filing,
             folderScopedRuleCount: preview.folderScopedRuleCount
         )
     }
@@ -211,14 +221,14 @@ public final class MainViewModel {
     /// started for. Anything that comes back for another folder — or after the
     /// user has cancelled — is dropped rather than applied.
     private func isStillPreviewing(_ folder: FolderReference) -> Bool {
-        guard case let .preview(current, _, _) = state else { return false }
+        guard case let .preview(current, _, _, _) = state else { return false }
         return current.id == folder.id
     }
 
     /// Takes up one suggestion, which re-plans so the new destination is checked
     /// for conflicts like any other.
     public func accept(_ suggestion: CategorySuggestion) async {
-        guard case let .preview(folder, _, _) = state else { return }
+        guard case let .preview(folder, _, _, _) = state else { return }
 
         acceptedSuggestions[suggestion.relativePath] = suggestion.destination
         setSuggestions(suggestions.filter { $0.relativePath != suggestion.relativePath })
@@ -260,7 +270,7 @@ public final class MainViewModel {
     /// group says, and a plan edited in place would start to disagree with the
     /// one the engine would produce.
     public func neverMove(_ candidate: FileCandidate) async {
-        guard case let .preview(folder, _, _) = state else { return }
+        guard case let .preview(folder, _, _, _) = state else { return }
         notice = nil
 
         do {
@@ -330,23 +340,35 @@ public final class MainViewModel {
     }
 
     private func mutatePlan(_ transform: (inout TidyPlan) -> Void) {
-        guard case let .preview(folder, plan, folderRules) = state else { return }
+        guard case let .preview(folder, plan, filing, folderRules) = state else { return }
         var updated = plan
         transform(&updated)
-        state = .preview(folder: folder, plan: updated, folderScopedRuleCount: folderRules)
+        state = .preview(
+            folder: folder,
+            plan: updated,
+            filing: filing,
+            folderScopedRuleCount: folderRules
+        )
     }
 
     // MARK: Running the tidy
 
     public func tidy() async {
-        guard case let .preview(folder, plan, _) = state, plan.movingCount > 0 else { return }
+        guard case let .preview(folder, plan, filing, _) = state, plan.movingCount > 0
+        else { return }
         // Reading files the tidy is about to move is wasted work, and a remark
         // arriving after the move would be about a file that has gone.
         clearSuggestions()
         state = .tidying(folderName: folder.displayName)
 
         do {
-            let receipt = try await workflow.execute(plan: plan, folder: folder)
+            // The filing the plan was previewed with, not whatever the
+            // settings say now. What the user approved is what runs.
+            let receipt = try await workflow.execute(
+                plan: plan,
+                folder: folder,
+                filing: filing
+            )
             state = .done(folder: folder, receipt: receipt)
         } catch {
             state = .failure(message: FailureMessage.text(for: error))

@@ -394,7 +394,21 @@ public actor TidyCoordinator {
         let journal = self.journal
         let appVersion = self.appVersion
 
+        let protectedLocations = self.protectedLocations
         let outcome = try await withResolvedRoots(source: folder, destination: destination) { roots in
+            // The same guard the preview applies, applied again at the last
+            // gate before anything moves. The preview is a promise about a plan
+            // and not a lock on the settings behind it: a destination chosen
+            // after the plan was made would otherwise reach the file system
+            // with nothing having judged it.
+            if let reason = protectedLocations.rejectionReason(forPath: roots.source.path) {
+                throw TidyError.folderRefused(reason)
+            }
+            if destination.id != folder.id,
+               let reason = protectedLocations.rejectionReason(forPath: roots.destination.path) {
+                throw TidyError.folderRefused(reason)
+            }
+
             let prepared = await Self.operationsAfterMaterializing(
                 plannedOperations,
                 plan: plan,

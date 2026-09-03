@@ -40,15 +40,20 @@ final class AppComposition {
         let reminders = ReminderScheduler(backend: UserNotificationBackend())
         self.reminders = reminders
 
+        // One policy, shared: the coordinator refuses a folder it is asked to
+        // read or write, and the settings store refuses one being chosen as a
+        // destination. Two copies is how they would come to disagree.
+        let protectedLocations = ProtectedLocationPolicy(
+            homeDirectoryPath: FileManager.default.homeDirectoryForCurrentUser.path
+        )
+
         let coordinator = TidyCoordinator(
             scanner: FileSystemScanner(),
             mover: FileSystemMover(),
             journal: journal,
             access: SecurityScopedFolderAccess(store: stateStore),
             materializer: CloudFileMaterializer(),
-            protectedLocations: ProtectedLocationPolicy(
-                homeDirectoryPath: FileManager.default.homeDirectoryForCurrentUser.path
-            ),
+            protectedLocations: protectedLocations,
             appVersion: Bundle.main.appVersion
         )
         self.uninterruptibleWork = coordinator
@@ -81,6 +86,7 @@ final class AppComposition {
             state: stateStore,
             loginItem: LoginItemService(),
             reminders: reminders,
+            protectedLocations: protectedLocations,
             onSchedulesChanged: { [stateStore] in
                 await Self.applyReminders(stateStore: stateStore, reminders: reminders)
             },
@@ -380,6 +386,12 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
             return FolderPreview(
                 folder: folder,
                 plan: plan,
+                // Carried, so the tidy runs against this answer rather than
+                // whatever the settings say by the time Tidy is pressed.
+                filing: PreviewedFiling(
+                    destination: filing.destination,
+                    options: filing.options
+                ),
                 folderScopedRuleCount: rules.folderScoped.count,
                 destinationFolderName: filing.destination?.displayName
             )
@@ -391,15 +403,19 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         }
     }
 
-    func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {
-        // The folder's own filing, so a profile that files elsewhere is
-        // honoured by the tidy exactly as it was by the preview.
-        let filing = try Filing.resolve(
-            from: await stateStore.currentState(),
-            forFolder: folder.id,
-            now: now()
-        )
-        return try await coordinator.execute(
+    /// Runs the plan against the filing it was previewed with.
+    ///
+    /// Nothing is re-derived here. This used to resolve the destination afresh
+    /// from the settings as they stood when Tidy was pressed, so changing where
+    /// tidies file while a preview was on screen sent the files somewhere the
+    /// approved plan denied — and the plan's paths, fixed when it was made,
+    /// were the only thing that still described what the user had agreed to.
+    func execute(
+        plan: TidyPlan,
+        folder: FolderReference,
+        filing: PreviewedFiling
+    ) async throws -> TidyReceipt {
+        try await coordinator.execute(
             plan: plan,
             folder: folder,
             destination: filing.destination,

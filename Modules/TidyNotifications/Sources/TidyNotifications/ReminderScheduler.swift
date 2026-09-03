@@ -31,9 +31,10 @@ public enum ReminderAuthorization: Hashable, Sendable {
     /// Nothing is required here; the sentence exists so the system's prompt
     /// arrives expected rather than out of nowhere.
     public var prePrompt: String? {
-        self == .notDetermined
-            ? localised("macOS will ask permission to notify you the first time you set a reminder.")
-            : nil
+        guard self == .notDetermined else { return nil }
+        return localised(
+            "macOS will ask permission to notify you the first time you set a reminder."
+        )
     }
 }
 

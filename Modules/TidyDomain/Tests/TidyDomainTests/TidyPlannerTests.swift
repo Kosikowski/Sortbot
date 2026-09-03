@@ -34,7 +34,10 @@ struct TidyPlannerTests {
         ])
 
         #expect(result.groups.map(\.title) == ["Images", "Videos", "Documents"])
-        #expect(result.groups.compactMap(\.destinationDirectory) == ["Images", "Videos", "Documents"])
+        #expect(
+            result.groups.compactMap(\.destinationDirectory)
+                == ["Images", "Videos", "Documents"]
+        )
     }
 
     @Test("Every entry lands in its rule's destination with its original name")

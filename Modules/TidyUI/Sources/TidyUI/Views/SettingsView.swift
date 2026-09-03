@@ -516,8 +516,10 @@ private struct FolderProfileView: View {
                             set: { choice in
                                 Task {
                                     switch choice {
-                                    case .followsGlobal: await viewModel.setDestinationFollowsGlobal()
-                                    case .inPlace: await viewModel.setDestinationInPlace()
+                                    case .followsGlobal:
+                                        await viewModel.setDestinationFollowsGlobal()
+                                    case .inPlace:
+                                        await viewModel.setDestinationInPlace()
                                     // No folder is chosen yet, and the panel
                                     // below is the grant — so this one cannot
                                     // act on its own.
@@ -527,9 +529,12 @@ private struct FolderProfileView: View {
                             }
                         )
                     ) {
-                        Text(module: "The same as every other folder").tag(FolderFilingChoice.followsGlobal)
-                        Text(module: "In this folder").tag(FolderFilingChoice.inPlace)
-                        Text(module: "In another folder").tag(FolderFilingChoice.anotherFolder)
+                        Text(module: "The same as every other folder")
+                            .tag(FolderFilingChoice.followsGlobal)
+                        Text(module: "In this folder")
+                            .tag(FolderFilingChoice.inPlace)
+                        Text(module: "In another folder")
+                            .tag(FolderFilingChoice.anotherFolder)
                     }
                     .pickerStyle(.inline)
 

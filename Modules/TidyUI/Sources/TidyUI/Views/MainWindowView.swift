@@ -82,7 +82,7 @@ public struct MainWindowView: View {
             "TidyFolder"
         case let .scanning(folderName), let .tidying(folderName):
             folderName
-        case let .preview(folder, _, _):
+        case let .preview(folder, _, _, _):
             folder.displayName
         case let .done(folder, _), let .undone(folder, _):
             folder.displayName
@@ -90,7 +90,7 @@ public struct MainWindowView: View {
     }
 
     private var subtitle: String {
-        guard case let .preview(_, plan, _) = viewModel.state else { return "" }
+        guard case let .preview(_, plan, _, _) = viewModel.state else { return "" }
         return localised("\(plan.candidateCount) items")
     }
 }

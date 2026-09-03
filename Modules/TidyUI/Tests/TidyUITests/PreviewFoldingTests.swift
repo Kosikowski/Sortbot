@@ -120,7 +120,11 @@ private final class FoldingWorkflowStub: TidyWorkflowProviding, @unchecked Senda
         acceptingSuggestions accepted: [String: String]
     ) async throws -> FolderPreview { preview }
 
-    func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {
+    func execute(
+        plan: TidyPlan,
+        folder: FolderReference,
+        filing: PreviewedFiling
+    ) async throws -> TidyReceipt {
         TidyReceipt(recordID: UUID(), movedCount: 0, folderCount: 0, failures: [], duration: 0)
     }
 

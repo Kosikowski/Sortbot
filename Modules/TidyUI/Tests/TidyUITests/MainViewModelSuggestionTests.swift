@@ -56,7 +56,11 @@ private final class SuggestingWorkflowStub: TidyWorkflowProviding, @unchecked Se
         return FolderPreview(folder: folder, plan: replannedPlan ?? plan)
     }
 
-    func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {
+    func execute(
+        plan: TidyPlan,
+        folder: FolderReference,
+        filing: PreviewedFiling
+    ) async throws -> TidyReceipt {
         TidyReceipt(recordID: UUID(), movedCount: 0, folderCount: 0, failures: [], duration: 0)
     }
 
@@ -313,7 +317,11 @@ struct FailureMessageTests {
             id: FolderID,
             acceptingSuggestions accepted: [String: String]
         ) async throws -> FolderPreview { throw error }
-        func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {
+        func execute(
+        plan: TidyPlan,
+        folder: FolderReference,
+        filing: PreviewedFiling
+    ) async throws -> TidyReceipt {
             throw error
         }
         func undo(recordID: UUID) async throws -> UndoReceipt { throw error }

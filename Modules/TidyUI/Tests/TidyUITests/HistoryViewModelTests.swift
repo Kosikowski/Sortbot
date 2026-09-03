@@ -47,7 +47,11 @@ private final class HistoryWorkflowStub: TidyWorkflowProviding, @unchecked Senda
     }
 
     func openRecentFolder(id: FolderID) async throws -> FolderPreview { throw Failure.scripted }
-    func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {
+    func execute(
+        plan: TidyPlan,
+        folder: FolderReference,
+        filing: PreviewedFiling
+    ) async throws -> TidyReceipt {
         throw Failure.scripted
     }
     func canSuggestCategories() async -> Bool { true }

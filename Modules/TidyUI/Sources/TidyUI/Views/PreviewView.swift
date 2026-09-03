@@ -30,7 +30,7 @@ struct PreviewView: View {
                 Text(module: "These files will be moved out to “\(elsewhere)”")
                     .font(.callout)
                     .foregroundStyle(.secondary)
-            } else if case let .preview(folder, _, _) = viewModel.state {
+            } else if case let .preview(folder, _, _, _) = viewModel.state {
                 Text(module: "Destination: inside “\(folder.displayName)”")
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -188,7 +188,8 @@ struct PreviewView: View {
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             } else {
-                Text(module: "\(group.entries.count) files → \(group.destinationDirectories.count) folders")
+                let folders = group.destinationDirectories.count
+                Text(module: "\(group.entries.count) files → \(folders) folders")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -434,11 +435,17 @@ struct PreviewView: View {
     private static func explain(_ reason: SkipReason) -> String {
         switch reason {
         case .excluded:
-            localised("Left alone because it is on the ignore list. Remove it in Settings › Exclusions.")
+            localised(
+                "Left alone because it is on the ignore list. Remove it in Settings › Exclusions."
+            )
         case .dataless:
-            localised("Left where it is because its contents are not on this Mac. Choose “Download, then move” in Settings › General to fetch it first.")
+            localised(
+                "Left where it is because its contents are not on this Mac. Choose “Download, then move” in Settings › General to fetch it first."
+            )
         case .alreadyInPlace:
-            localised("Already in the folder this rule would file it into, under the name the rule would give it.")
+            localised(
+                "Already in the folder this rule would file it into, under the name the rule would give it."
+            )
         }
     }
 

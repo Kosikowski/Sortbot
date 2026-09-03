@@ -36,7 +36,16 @@ public protocol TidyWorkflowProviding: Sendable {
     func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview
     /// Previews a folder the app already has a grant for.
     func openRecentFolder(id: FolderID) async throws -> FolderPreview
-    func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt
+    /// Runs a plan against the filing it was previewed with.
+    ///
+    /// The filing is a parameter rather than something this reads for itself:
+    /// the plan's paths were fixed when it was made, and re-deriving where they
+    /// go is how a tidy came to file somewhere the approved preview denied.
+    func execute(
+        plan: TidyPlan,
+        folder: FolderReference,
+        filing: PreviewedFiling
+    ) async throws -> TidyReceipt
     /// Puts one tidy back, named only by the id of the record it wrote.
     ///
     /// One method rather than one per caller. A tidy that filed into a second
@@ -84,9 +93,31 @@ public protocol TidyWorkflowProviding: Sendable {
     func neverMove(relativePath: String) async throws
 }
 
+/// The filing a preview was built against, carried on the preview and handed
+/// back to the tidy unread.
+///
+/// Opaque to the window on purpose: it has no business knowing where files go,
+/// only that the tidy must run against the same answer the preview was shown
+/// for. `execute` used to re-derive this from the settings as they stood when
+/// Tidy was pressed, so changing the destination while a preview was on screen
+/// sent the files somewhere the approved plan denied — and the plan's own paths
+/// were already fixed against the old answer, which is what made the two
+/// disagree silently.
+public struct PreviewedFiling: Sendable {
+    public let destination: FolderReference?
+    public let options: TidyOptions
+
+    public init(destination: FolderReference?, options: TidyOptions) {
+        self.destination = destination
+        self.options = options
+    }
+}
+
 public struct FolderPreview: Sendable {
     public let folder: FolderReference
     public let plan: TidyPlan
+    /// What this plan was built against, so the tidy cannot use anything else.
+    public let filing: PreviewedFiling
     /// How many rules apply to this folder alone. The preview says so, because
     /// a folder quietly behaving differently from the rest is exactly the kind
     /// of surprise this app is built to avoid.
@@ -102,11 +133,13 @@ public struct FolderPreview: Sendable {
     public init(
         folder: FolderReference,
         plan: TidyPlan,
+        filing: PreviewedFiling = PreviewedFiling(destination: nil, options: .standard),
         folderScopedRuleCount: Int = 0,
         destinationFolderName: String? = nil
     ) {
         self.folder = folder
         self.plan = plan
+        self.filing = filing
         self.folderScopedRuleCount = folderScopedRuleCount
         self.destinationFolderName = destinationFolderName
     }
