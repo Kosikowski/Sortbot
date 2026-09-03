@@ -403,13 +403,17 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         try await stateStore.addIgnoredPath(relativePath)
     }
 
-    func undo(recordID: UUID, folder: FolderReference) async throws -> UndoReceipt {
-        try await coordinator.undo(recordID: recordID, folder: folder, destination: nil)
-    }
+    /// Puts one tidy back, resolving every folder it names from the record
+    /// itself rather than from whatever reference the caller happens to hold.
+    ///
+    /// The receipt screen used to have a path of its own that passed no
+    /// destination at all, so every undo of a tidy that filed into a second
+    /// folder was refused. There is one path now, and it reads the record first.
+    func undo(recordID: UUID) async throws -> UndoReceipt {
+        guard let record = try await coordinator.history().first(where: { $0.id == recordID }) else {
+            throw TidyError.recordNotFound(recordID)
+        }
 
-    /// Undo from the history: the record knows which folder it belongs to, so
-    /// the live reference is resolved from the remembered grant.
-    func undo(record: TidyRecord) async throws -> UndoReceipt {
         let state = await stateStore.currentState()
         guard let remembered = state.folders.first(where: { $0.id == record.sourceFolderID }) else {
             throw FolderAccessError.notGranted(record.sourceFolderID)

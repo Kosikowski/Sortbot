@@ -97,6 +97,23 @@ public actor FolderWatchService {
     /// menu bar quietly counted by yesterday's settings.
     private var configurations: [FolderID: WatchedFolder] = [:]
     private var watchTasks: [FolderID: Task<Void, Never>] = [:]
+    /// Which watch currently owns each folder's slot.
+    ///
+    /// A watch that is winding down has to put its slot back, or the folder
+    /// looks permanently covered and is never watched again; but it must put
+    /// back only *its own*, because by the time it gets there the user may have
+    /// switched watching off and on and a fresh watch may already hold it.
+    private var watchGenerations: [FolderID: Int] = [:]
+    private var nextWatchGeneration = 0
+
+    /// How many times a watch that ended on its own is pointed at the folder
+    /// again before the app gives up and says so.
+    ///
+    /// A watch that ends without being asked to has stopped covering a folder
+    /// the user asked to be watched, so it is re-established rather than left —
+    /// but a path the observer will not watch at all has to end in the app
+    /// saying so, not in it trying for the rest of the session.
+    static let watchRestartLimit = 3
     private var statuses: [FolderID: WatchStatus] = [:]
     private var continuations: [UUID: AsyncStream<[WatchStatus]>.Continuation] = [:]
 
@@ -157,6 +174,7 @@ public actor FolderWatchService {
         for (id, task) in watchTasks where !wantedIDs.contains(id) {
             task.cancel()
             watchTasks[id] = nil
+            watchGenerations[id] = nil
             configurations[id] = nil
             statuses[id] = nil
         }
@@ -181,6 +199,7 @@ public actor FolderWatchService {
     public func stopAll() {
         for task in watchTasks.values { task.cancel() }
         watchTasks.removeAll()
+        watchGenerations.removeAll()
         configurations.removeAll()
         statuses.removeAll()
 
@@ -191,18 +210,40 @@ public actor FolderWatchService {
         continuations.removeAll()
     }
 
-    private func startWatch(for id: FolderID, at path: String) {
+    private func startWatch(for id: FolderID, at path: String, attempt: Int = 0) {
+        nextWatchGeneration += 1
+        let generation = nextWatchGeneration
+        watchGenerations[id] = generation
         watchTasks[id] = Task { [weak self] in
-            await self?.watch(id, at: path)
+            await self?.watch(id, generation: generation, at: path, attempt: attempt)
         }
+    }
+
+    /// Gives a folder's slot back, but only while it is still this watch's.
+    ///
+    /// Every way a watch can end has to come through here. A watch that ends
+    /// without releasing its slot leaves a finished task on the books, and
+    /// `setWatchedFolders` reads a non-nil slot as "already covered" — so the
+    /// folder is never watched again for the rest of the process, however many
+    /// times the user re-grants it.
+    private func retireWatch(_ id: FolderID, generation: Int) {
+        guard watchGenerations[id] == generation else { return }
+        watchTasks[id] = nil
+        watchGenerations[id] = nil
     }
 
     /// One folder's watch: re-read on anything the observer reports, and rebuild
     /// the watch itself when the observer says it can no longer account for the
     /// folder.
-    private func watch(_ id: FolderID, at path: String) async {
+    /// - Parameter attempt: how many times in a row this watch has been started
+    ///   without the previous one ever reporting anything. Reset by any event,
+    ///   because a watch that worked and then broke deserves its own fresh run
+    ///   of attempts.
+    private func watch(_ id: FolderID, generation: Int, at path: String, attempt: Int) async {
+        var sawEvent = false
         for await event in observer.events(forPath: path) {
-            if Task.isCancelled { return }
+            if Task.isCancelled { break }
+            sawEvent = true
             await refresh(id)
 
             // `eventsDropped` is answered by the re-read that just happened. The
@@ -211,15 +252,33 @@ public actor FolderWatchService {
             // of the process — which reads exactly like a folder where nothing
             // happens.
             if event.needsFreshWatch {
-                await reestablishWatch(for: id)
+                await reestablishWatch(for: id, replacing: generation, attempt: 0)
                 return
             }
         }
 
-        // The observer has given up on this path. Forgetting the task is what
-        // lets a later re-apply start a fresh watch instead of finding this one
-        // still on the books and concluding the folder is already covered.
-        if !Task.isCancelled { watchTasks[id] = nil }
+        // Cancelled, or the folder is no longer wanted: hand the slot back and
+        // stop. Nothing to report — this is the app doing what it was told.
+        guard !Task.isCancelled, let watched = configurations[id] else {
+            retireWatch(id, generation: generation)
+            return
+        }
+
+        // The observer gave up on this path without being asked to. Handing the
+        // slot back is not enough on its own: whether a later re-apply happens
+        // to find the slot free is a race, and losing it leaves a folder the
+        // user asked to watch with nobody watching it and nothing said. So the
+        // watch points itself at the folder again.
+        let next = sawEvent ? 1 : attempt + 1
+        guard next <= Self.watchRestartLimit else {
+            // Out of attempts. Whatever the cause, this folder cannot be watched
+            // and the counts beside it are the last ones that were true — which
+            // is precisely the condition `hasLostAccess` exists to state.
+            retireWatch(id, generation: generation)
+            await reportAccessLost(for: watched)
+            return
+        }
+        await reestablishWatch(for: id, replacing: generation, attempt: next)
     }
 
     /// Points a watch at wherever its folder is now.
@@ -227,20 +286,46 @@ public actor FolderWatchService {
     /// The grant is re-resolved rather than the remembered path re-used: a
     /// rename is what put the watch in this state, so the remembered path is the
     /// one thing known to be wrong.
-    private func reestablishWatch(for id: FolderID) async {
-        guard let watched = configurations[id] else { return }
+    ///
+    /// Owns the task slot in both directions. When the folder cannot be found
+    /// the slot is cleared, because the task calling this line is about to
+    /// finish: leaving it on the books told every later `setWatchedFolders` that
+    /// the folder was already covered, so a folder whose volume came back — and
+    /// whose grant the user re-gave — was never watched again for the rest of
+    /// the process. That is the exact failure watching exists to prevent, wearing
+    /// the appearance of a folder where nothing happens.
+    private func reestablishWatch(
+        for id: FolderID,
+        replacing generation: Int,
+        attempt: Int
+    ) async {
+        guard let watched = configurations[id] else {
+            retireWatch(id, generation: generation)
+            return
+        }
 
         guard let url = await currentURL(of: watched.folder) else {
             // Watching again would be a promise the app cannot keep. Said out
             // loud instead — silence here is indistinguishable from a folder
-            // that simply has nothing in it.
+            // that simply has nothing in it. The slot goes back first, so
+            // re-granting the folder and re-applying starts a fresh watch
+            // instead of finding this dead one and stopping.
+            retireWatch(id, generation: generation)
             await reportAccessLost(for: watched)
+            return
+        }
+
+        // Resolving the grant suspends, and the folder may have been dropped in
+        // the meantime — watching switched off, or the service stopped. Starting
+        // a successor then would revive a watch nobody asked for.
+        guard configurations[id] != nil, watchGenerations[id] == generation else {
+            retireWatch(id, generation: generation)
             return
         }
 
         // Replaces this task with its successor rather than cancelling it: the
         // task being replaced is the one running this line.
-        startWatch(for: id, at: url.path)
+        startWatch(for: id, at: url.path, attempt: attempt)
     }
 
     /// Where a folder's grant resolves to right now.

@@ -2,18 +2,6 @@ public import Foundation
 public import TidyApplication
 public import TidyDomain
 
-/// Stores and returns the bookmark blob for a granted folder.
-public protocol BookmarkStoring: Sendable {
-    func bookmark(for id: FolderID) async -> Data?
-    /// Stores a refreshed bookmark together with where it now resolves to, so a
-    /// renamed folder does not keep a stale path on record.
-    ///
-    /// Throwing rather than absorbing a write failure: a refresh that is not
-    /// persisted leaves the old path on record, and the next launch aims every
-    /// operation at where the folder used to be.
-    func setBookmark(_ data: Data, resolvedPath: String, for id: FolderID) async throws
-}
-
 /// Turns a stored bookmark into a usable URL for the duration of one operation.
 ///
 /// Deliberately scope-per-operation, never scope-per-file: macOS caps the number

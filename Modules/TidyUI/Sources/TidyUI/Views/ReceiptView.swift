@@ -28,14 +28,23 @@ struct ReceiptView: View {
                 failureSection
             }
 
+            if !receipt.isRecorded {
+                unrecordedNotice
+            }
+
             HStack(spacing: 8) {
-                Button {
-                    Task { await viewModel.undo() }
-                } label: {
-                    Label(module: "Undo", systemImage: "arrow.uturn.backward")
+                // Offered only when there is something on record to undo *from*.
+                // A tidy whose journal write failed has moved the files with
+                // nothing saying where from, so a button here could only fail.
+                if viewModel.canUndoLastTidy {
+                    Button {
+                        Task { await viewModel.undo() }
+                    } label: {
+                        Label(module: "Undo", systemImage: "arrow.uturn.backward")
+                    }
+                    .buttonStyle(.glass)
+                    .keyboardShortcut("z", modifiers: .command)
                 }
-                .buttonStyle(.glass)
-                .keyboardShortcut("z", modifiers: .command)
 
                 Button {
                     viewModel.startOver()
@@ -56,6 +65,20 @@ struct ReceiptView: View {
         let folderText = localised("\(receipt.folderCount) folders")
         let seconds = receipt.duration.formatted(.number.precision(.fractionLength(1)))
         return localised("\(fileText) sorted into \(folderText) in \(seconds)s")
+    }
+
+    /// Said plainly, and beside the receipt rather than instead of it: the files
+    /// did move, and that is exactly why the missing record matters.
+    private var unrecordedNotice: some View {
+        Label {
+            Text(module: "The files moved, but this tidy could not be written to the history — so it can't be undone from here. Their new folders are shown above.")
+                .font(.callout)
+                .multilineTextAlignment(.leading)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle")
+        }
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: 380, alignment: .leading)
     }
 
     /// Failures are never buried: the count is always visible and expands to the

@@ -53,8 +53,7 @@ private final class RefusingWorkflow: TidyWorkflowProviding, @unchecked Sendable
     func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview { throw error }
     func openRecentFolder(id: FolderID) async throws -> FolderPreview { throw error }
     func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt { throw error }
-    func undo(recordID: UUID, folder: FolderReference) async throws -> UndoReceipt { throw error }
-    func undo(record: TidyRecord) async throws -> UndoReceipt { throw error }
+    func undo(recordID: UUID) async throws -> UndoReceipt { throw error }
     func suggestions(for plan: TidyPlan, folder: FolderReference) async -> [CategorySuggestion] { [] }
     func reopenFolder(
         id: FolderID,
@@ -298,6 +297,43 @@ struct FailureWordingTests {
 
         #expect(message.contains("no longer in the history"))
         #expect(!message.contains("TidyError"))
+    }
+
+    @Test("An undo that cannot reach both folders is explained, not spelled in Swift")
+    func undoFolderUnavailableIsWorded() {
+        let message = FailureMessage.text(for: TidyError.undoFolderUnavailable(FolderID()))
+
+        #expect(message.contains("folders"))
+        // The regression: this case had no wording at all, so the receipt
+        // screen showed "(TidyApplication.TidyError error 2.)" in every
+        // language the moment a destination folder was configured.
+        #expect(!message.contains("TidyError"))
+        #expect(!message.contains("error 2"))
+    }
+
+    @Test("Records written by a newer build are explained rather than reported as a code")
+    func unsupportedSchemaIsWorded() {
+        let message = FailureMessage.text(
+            for: RecordStoreError.unsupportedSchema(found: 3, supported: 2)
+        )
+
+        #expect(message.contains("newer version"))
+        #expect(!message.contains("RecordStoreError"))
+    }
+
+    @Test("A damaged record file names itself, so the user can go and find it")
+    func damagedFileNotPreservedIsWorded() {
+        let message = FailureMessage.text(
+            for: RecordStoreError.damagedFileNotPreserved(
+                URL(filePath: "/Users/tester/Library/state.json")
+            )
+        )
+
+        #expect(message.contains("state.json"))
+        #expect(!message.contains("RecordStoreError"))
+        // The path is not repeated in full: the file name is what a person
+        // searches for, and the rest is sandbox container noise.
+        #expect(!message.contains("/Users/tester"))
     }
 
     /// Nothing the app cannot foresee is dressed up as if it could: the system's

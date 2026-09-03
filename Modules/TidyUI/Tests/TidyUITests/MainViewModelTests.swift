@@ -77,6 +77,9 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
         )
     }
 
+    /// False when the tidy is to report that its journal write failed.
+    var recordsTidies = true
+
     func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {
         if let executeError { throw executeError }
         lock.withLock { executedPlans.append(plan) }
@@ -85,11 +88,12 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
             movedCount: plan.movingCount,
             folderCount: plan.destinationFolderCount,
             failures: [],
-            duration: 0.8
+            duration: 0.8,
+            isRecorded: recordsTidies
         )
     }
 
-    func undo(recordID: UUID, folder: FolderReference) async throws -> UndoReceipt {
+    func undo(recordID: UUID) async throws -> UndoReceipt {
         if let undoError { throw undoError }
         lock.withLock { undoneRecords.append(recordID) }
         return UndoReceipt(
@@ -98,10 +102,6 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
             failures: [],
             state: .fullyUndone
         )
-    }
-
-    func undo(record: TidyRecord) async throws -> UndoReceipt {
-        try await undo(recordID: record.id, folder: folder)
     }
 
     func recentFolders() async -> [RecentFolder] { recents }
@@ -516,6 +516,48 @@ struct MainViewModelTests {
         await viewModel.undo()
 
         #expect(stub.undoneRecords.isEmpty)
+    }
+
+    @Test("A tidy that could not be written down does not offer an undo it cannot perform")
+    func anUnrecordedTidyOffersNoUndo() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
+        stub.recordsTidies = false
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        await viewModel.tidy()
+
+        #expect(!viewModel.canUndoLastTidy)
+
+        // Pressed anyway — through the keyboard shortcut, or a stale view — it
+        // must do nothing rather than reach a journal with no record in it and
+        // replace the receipt with an error.
+        await viewModel.undo()
+
+        #expect(stub.undoneRecords.isEmpty)
+        guard case .done = viewModel.state else {
+            Issue.record("Expected the receipt to stay on screen")
+            return
+        }
+    }
+
+    @Test("A tidy that was written down does offer an undo")
+    func aRecordedTidyOffersUndo() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        await viewModel.tidy()
+
+        #expect(viewModel.canUndoLastTidy)
+    }
+
+    @Test("Nothing outside the receipt offers an undo")
+    func undoIsOnlyOfferedOnTheReceipt() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 1))
+        let (viewModel, _) = makeViewModel(stub)
+        #expect(!viewModel.canUndoLastTidy)
+
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        #expect(!viewModel.canUndoLastTidy)
     }
 
     @Test("A failed undo is reported rather than pretending it worked")

@@ -88,13 +88,6 @@ public struct JSONDocumentStore<Document: Codable & Sendable>: Sendable {
     }
 }
 
-public enum DocumentStoreError: Error, Equatable, Sendable {
-    /// A document that could not be read could not be moved aside either, so it
-    /// was left exactly where it is. Starting fresh over the top of it would
-    /// destroy the only copy of whatever it still holds.
-    case damagedFileNotPreserved(URL)
-}
-
 public enum ApplicationSupportLocation {
     /// `~/Library/Application Support/<bundle id>` — inside the sandbox container
     /// when sandboxed, which is where this app's state belongs.

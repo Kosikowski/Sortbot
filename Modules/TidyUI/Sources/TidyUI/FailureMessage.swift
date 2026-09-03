@@ -13,13 +13,34 @@ internal import TidyDomain
 /// error came from Cocoa. A Swift error carrying no copy of its own arrives as
 /// "The operation couldn't be completed. (Module.SomeError error 1.)" — which
 /// is why every condition the app can foresee is named here instead.
-enum FailureMessage {
-    static func text(for error: any Error) -> String {
+///
+/// Public because the launch alert is one of those screens: a composition root
+/// that cannot build itself has to say why, and wording it separately is how
+/// two accounts of one condition start to drift.
+public enum FailureMessage {
+    public static func text(for error: any Error) -> String {
         switch error {
         case let TidyError.folderRefused(reason):
             describe(reason)
         case TidyError.recordNotFound:
             localised("That tidy is no longer in the history, so it can't be undone.")
+        // The record names a folder the app has no live grant for. Said as a
+        // folder problem, because that is what it is to the person reading it:
+        // the tidy is still on record, and re-opening the folder restores it.
+        case TidyError.undoFolderUnavailable:
+            localised(
+                "That tidy can't be undone until TidyFolder can reach both folders again. Open them once to restore access."
+            )
+        // Records written by a newer build. The user's files are untouched; it
+        // is TidyFolder's own account of them this version cannot read.
+        case RecordStoreError.unsupportedSchema:
+            localised(
+                "These records were written by a newer version of TidyFolder, so this one can't read them. Update TidyFolder to carry on."
+            )
+        case let RecordStoreError.damagedFileNotPreserved(url):
+            localised(
+                "TidyFolder could not read \(url.lastPathComponent), and could not move it aside either. Move it somewhere safe by hand and TidyFolder will start again."
+            )
         // A grant that will not resolve and a grant that was revoked are one
         // thing to the person looking at the screen: the folder is out of
         // reach, and re-opening it is what puts it back.

@@ -56,12 +56,8 @@ private final class SuggestingWorkflowStub: TidyWorkflowProviding, @unchecked Se
         TidyReceipt(recordID: UUID(), movedCount: 0, folderCount: 0, failures: [], duration: 0)
     }
 
-    func undo(recordID: UUID, folder: FolderReference) async throws -> UndoReceipt {
+    func undo(recordID: UUID) async throws -> UndoReceipt {
         UndoReceipt(recordID: recordID, restoredCount: 0, failures: [], state: .fullyUndone)
-    }
-
-    func undo(record: TidyRecord) async throws -> UndoReceipt {
-        try await undo(recordID: record.id, folder: folder)
     }
 
     func recentFolders() async -> [RecentFolder] { [] }
@@ -298,8 +294,7 @@ struct FailureMessageTests {
         func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {
             throw error
         }
-        func undo(recordID: UUID, folder: FolderReference) async throws -> UndoReceipt { throw error }
-        func undo(record: TidyRecord) async throws -> UndoReceipt { throw error }
+        func undo(recordID: UUID) async throws -> UndoReceipt { throw error }
         func recentFolders() async -> [RecentFolder] { [] }
         func history() async throws -> [TidyRecord] { [] }
         func unfinishedTidies() async throws -> [TidyIntent] { [] }

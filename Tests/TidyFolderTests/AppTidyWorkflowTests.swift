@@ -385,15 +385,15 @@ struct AppTidyWorkflowUndoTests {
         let folder = Sample.folder()
         var state = AppState()
         state.folders = [folder]
+        let record = Sample.record(source: folder.id, destination: folder.id)
         let coordinator = CoordinatorSpy()
+        coordinator.records = [record]
         let workflow = Sample.makeWorkflow(
             coordinator: coordinator,
             stateStore: StateStoreSpy(state: state)
         )
 
-        _ = try await workflow.undo(
-            record: Sample.record(source: folder.id, destination: folder.id)
-        )
+        _ = try await workflow.undo(recordID: record.id)
 
         #expect(coordinator.undos.count == 1)
         #expect(coordinator.undos.first?.folder.id == folder.id)
@@ -406,15 +406,15 @@ struct AppTidyWorkflowUndoTests {
         let destination = Sample.folder(path: "/Users/tester/Archive")
         var state = AppState()
         state.folders = [source, destination]
+        let record = Sample.record(source: source.id, destination: destination.id)
         let coordinator = CoordinatorSpy()
+        coordinator.records = [record]
         let workflow = Sample.makeWorkflow(
             coordinator: coordinator,
             stateStore: StateStoreSpy(state: state)
         )
 
-        _ = try await workflow.undo(
-            record: Sample.record(source: source.id, destination: destination.id)
-        )
+        _ = try await workflow.undo(recordID: record.id)
 
         // Undo reads the folder the files were filed into; without this the
         // restore looks for every file in the one place it is not.
@@ -430,20 +430,75 @@ struct AppTidyWorkflowUndoTests {
         let source = Sample.folder()
         var state = AppState()
         state.folders = [source]
+        let record = Sample.record(source: source.id, destination: FolderID())
         let coordinator = CoordinatorSpy()
+        coordinator.records = [record]
         let workflow = Sample.makeWorkflow(
             coordinator: coordinator,
             stateStore: StateStoreSpy(state: state)
         )
 
         await #expect(throws: FolderAccessError.self) {
-            _ = try await workflow.undo(
-                record: Sample.record(source: source.id, destination: FolderID())
-            )
+            _ = try await workflow.undo(recordID: record.id)
         }
 
         // Better to say so than to undo against the source root and report
         // every file as one that could not be put back.
+        #expect(coordinator.undos.isEmpty)
+    }
+
+    @Test("The receipt screen's undo resolves the destination, exactly as the history's does")
+    func theReceiptPathResolvesBothFoldersToo() async throws {
+        // The regression this pins: the receipt screen had an undo path of its
+        // own that named no destination at all, so every undo of a tidy filed
+        // into a second folder was refused — with a message naming a Swift type.
+        let source = Sample.folder(path: "/Users/tester/Downloads")
+        let destination = Sample.folder(path: "/Users/tester/Archive")
+        var state = AppState()
+        state.folders = [source, destination]
+        let record = Sample.record(source: source.id, destination: destination.id)
+        let coordinator = CoordinatorSpy()
+        coordinator.records = [record]
+        let workflow = Sample.makeWorkflow(
+            coordinator: coordinator,
+            stateStore: StateStoreSpy(state: state)
+        )
+
+        _ = try await workflow.undo(recordID: record.id)
+
+        #expect(coordinator.undos.first?.destination?.id == destination.id)
+    }
+
+    @Test("An undo naming a record the journal has never heard of is refused")
+    func anUnknownRecordIsRefused() async {
+        let folder = Sample.folder()
+        var state = AppState()
+        state.folders = [folder]
+        let coordinator = CoordinatorSpy()
+        let workflow = Sample.makeWorkflow(
+            coordinator: coordinator,
+            stateStore: StateStoreSpy(state: state)
+        )
+
+        await #expect(throws: TidyError.self) {
+            _ = try await workflow.undo(recordID: UUID())
+        }
+        #expect(coordinator.undos.isEmpty)
+    }
+
+    @Test("An undo whose source folder has been forgotten is refused rather than approximated")
+    func aMissingSourceGrantIsRefused() async {
+        let record = Sample.record(source: FolderID(), destination: FolderID())
+        let coordinator = CoordinatorSpy()
+        coordinator.records = [record]
+        let workflow = Sample.makeWorkflow(
+            coordinator: coordinator,
+            stateStore: StateStoreSpy(state: AppState())
+        )
+
+        await #expect(throws: FolderAccessError.self) {
+            _ = try await workflow.undo(recordID: record.id)
+        }
         #expect(coordinator.undos.isEmpty)
     }
 }

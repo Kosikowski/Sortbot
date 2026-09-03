@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import TidyApplication
+@testable import TidyApplication
 import TidyDomain
 
 /// Lets a test push folder changes on demand, instead of waiting on the real
@@ -9,6 +9,13 @@ private final class ObserverStub: FolderChangeObserving, @unchecked Sendable {
     private let lock = NSLock()
     private var continuations: [String: AsyncStream<FolderWatchEvent>.Continuation] = [:]
     private var _watchedPaths: [String] = []
+    /// Models an observer that refuses the path outright — the real one's
+    /// stream finishes at once when `FSEventStreamCreate` returns nothing.
+    private let finishesImmediately: Bool
+
+    init(finishesImmediately: Bool = false) {
+        self.finishesImmediately = finishesImmediately
+    }
 
     /// Read through the lock like everything else here. A watch that rebuilds
     /// itself calls `events(forPath:)` from the service's own task while the
@@ -21,6 +28,7 @@ private final class ObserverStub: FolderChangeObserving, @unchecked Sendable {
                 _watchedPaths.append(path)
                 continuations[path] = continuation
             }
+            if finishesImmediately { continuation.finish() }
         }
     }
 
@@ -653,6 +661,99 @@ struct WatchDisruptionTests {
         // A re-read recovers everything a dropped queue lost, so the watch itself
         // is left alone.
         #expect(observer.watchedPaths == [folder.url.path])
+    }
+
+    @Test("A folder whose watch could not be rebuilt is watched again once it is re-applied")
+    func aWatchThatCouldNotBeRebuiltIsRetiredRatherThanLeftOnTheBooks() async {
+        let observer = ObserverStub()
+        let folder = TestFixture.folder()
+        let service = FolderWatchService(
+            observer: observer,
+            coordinator: makeCoordinator(scanner: ScannerStub()),
+            access: LostAccessStub(folderID: folder.id),
+            now: { TestFixture.now }
+        )
+
+        await service.setWatchedFolders([watched(folder)])
+        #expect(await eventually { observer.watchedPaths.count == 1 })
+
+        // The volume goes away, so the watch cannot be pointed anywhere.
+        observer.emitChange(at: folder.url.path, disruptions: [.volumeUnmounted])
+        #expect(await eventually { await service.status(for: folder.id)?.hasLostAccess == true })
+
+        // The user brings the disk back and re-grants the folder. A finished
+        // task left in the slot read as "already covered", so the folder was
+        // never watched again for the rest of the process — silence that looks
+        // exactly like a folder where nothing happens.
+        await service.setWatchedFolders([watched(folder)])
+        #expect(await eventually { observer.watchedPaths.count == 2 })
+    }
+
+    @Test("A watch the observer gives up on points itself at the folder again")
+    func aFinishedStreamRestartsItsWatch() async {
+        let observer = ObserverStub()
+        let folder = TestFixture.folder()
+        let service = FolderWatchService(
+            observer: observer,
+            coordinator: makeCoordinator(scanner: ScannerStub()),
+            access: AccessSpy(),
+            now: { TestFixture.now }
+        )
+
+        await service.setWatchedFolders([watched(folder)])
+        #expect(await eventually { observer.watchedPaths.count == 1 })
+
+        // Nobody asked this watch to stop. Waiting for a later settings change
+        // to notice would leave the folder unwatched in the meantime — and
+        // whether that change even found the slot free was a race.
+        observer.finish(path: folder.url.path)
+        #expect(await eventually { observer.watchedPaths.count == 2 })
+        #expect(await service.status(for: folder.id)?.hasLostAccess != true)
+    }
+
+    @Test("A path the observer will not watch at all is reported rather than retried forever")
+    func aWatchThatNeverHoldsGivesUpAndSaysSo() async {
+        let observer = ObserverStub(finishesImmediately: true)
+        let folder = TestFixture.folder()
+        let recorder = AccessLossRecorder()
+        let service = FolderWatchService(
+            observer: observer,
+            coordinator: makeCoordinator(scanner: ScannerStub()),
+            access: AccessSpy(),
+            now: { TestFixture.now },
+            onAccessLost: { await recorder.record($0) }
+        )
+
+        await service.setWatchedFolders([watched(folder)])
+
+        #expect(await eventually { await recorder.folderIDs == [folder.id] })
+        #expect(await service.status(for: folder.id)?.hasLostAccess == true)
+        // The first watch plus a bounded run of retries, and then it stops.
+        #expect(observer.watchedPaths.count == FolderWatchService.watchRestartLimit + 1)
+    }
+
+    @Test("Turning watching off while a watch is winding down leaves nothing running")
+    func aRetiredWatchDoesNotReviveItself() async {
+        let observer = ObserverStub()
+        let folder = TestFixture.folder()
+        let service = FolderWatchService(
+            observer: observer,
+            coordinator: makeCoordinator(scanner: ScannerStub()),
+            access: AccessSpy(),
+            now: { TestFixture.now }
+        )
+
+        await service.setWatchedFolders([watched(folder)])
+        #expect(await eventually { observer.watchedPaths.count == 1 })
+
+        // The rebuild resolves the grant, which suspends; watching is switched
+        // off in that window. Reviving the watch afterwards would leave the app
+        // reading a folder the user has just told it to leave alone.
+        observer.emitChange(at: folder.url.path, disruptions: [.rootChanged])
+        await service.setWatchedFolders([])
+
+        #expect(await eventually { await service.currentStatuses().isEmpty })
+        #expect(await service.status(for: folder.id) == nil)
     }
 }
 

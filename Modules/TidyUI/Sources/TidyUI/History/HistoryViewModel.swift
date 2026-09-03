@@ -56,7 +56,6 @@ public final class HistoryViewModel {
     /// rest of the list stays usable.
     public private(set) var undoingID: UUID?
 
-    private var records: [TidyRecord] = []
     private let workflow: any TidyWorkflowProviding
 
     public init(workflow: any TidyWorkflowProviding) {
@@ -75,12 +74,11 @@ public final class HistoryViewModel {
         defer { isLoading = false }
 
         do {
-            records = try await workflow.history()
             // Interleaved by time rather than pinned to the top: an unfinished
             // tidy from a fortnight ago is not news, and one from a moment ago
             // belongs exactly where the tidy the user just ran would be.
             entries = Self.merged(
-                records: records.map(HistoryEntry.init),
+                records: try await workflow.history().map(HistoryEntry.init),
                 unfinished: try await workflow.unfinishedTidies().map(HistoryEntry.init(intent:))
             )
         } catch {
@@ -90,14 +88,23 @@ public final class HistoryViewModel {
         }
     }
 
+    /// Puts one tidy back.
+    ///
+    /// Guarded on the entry rather than on a separate copy of the records: an
+    /// interrupted tidy appears in this list with no record behind it, and it is
+    /// `isUndoable` that says which rows can be acted on — the same fact the row
+    /// itself renders.
     public func undo(id: UUID) async {
-        guard undoingID == nil, let record = records.first(where: { $0.id == id }) else { return }
+        guard undoingID == nil,
+              let entry = entries.first(where: { $0.id == id }),
+              entry.isUndoable
+        else { return }
         undoingID = id
         message = nil
         defer { undoingID = nil }
 
         do {
-            let receipt = try await workflow.undo(record: record)
+            let receipt = try await workflow.undo(recordID: id)
             message = Self.describe(receipt)
         } catch {
             message = localised(

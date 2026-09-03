@@ -319,11 +319,21 @@ public final class MainViewModel {
         await refreshRecentFolders()
     }
 
+    /// True when the tidy on screen can still be put back.
+    ///
+    /// A tidy whose journal write failed moved the files and has nothing on
+    /// record saying where from, so there is nothing to undo. The receipt says
+    /// so rather than offering a button that can only fail.
+    public var canUndoLastTidy: Bool {
+        guard case let .done(_, receipt) = state else { return false }
+        return receipt.isRecorded
+    }
+
     public func undo() async {
-        guard case let .done(folder, receipt) = state else { return }
+        guard case let .done(folder, receipt) = state, receipt.isRecorded else { return }
 
         do {
-            let undoReceipt = try await workflow.undo(recordID: receipt.recordID, folder: folder)
+            let undoReceipt = try await workflow.undo(recordID: receipt.recordID)
             state = .undone(folder: folder, restoredCount: undoReceipt.restoredCount)
         } catch {
             state = .failure(message: FailureMessage.text(for: error))

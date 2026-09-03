@@ -278,6 +278,26 @@ public protocol JournalStoring: Sendable {
     func deleteAll() async throws
 }
 
+/// How TidyFolder's own records — the journal and the saved settings — can fail
+/// to be readable.
+///
+/// One type for both stores, and defined here rather than in whichever store
+/// raises it, for the same reason `FolderAccessError` is: these are conditions
+/// the *user* is told about, so the layers that speak to the user have to be
+/// able to name them without depending on the data layer. Three near-identical
+/// error types said these two things before, and the two that could reach a
+/// person reached them as "(Module.SomeError error 0.)".
+public enum RecordStoreError: Error, Equatable, Sendable {
+    /// Written by a newer build, whose fields this version has no way to keep.
+    /// Refused rather than read approximately — an undo built from fields we
+    /// silently dropped would put files somewhere they never were.
+    case unsupportedSchema(found: Int, supported: Int)
+    /// A file that could not be read could not be moved aside either, so it was
+    /// left exactly where it is. Starting fresh over the top of it would destroy
+    /// the only copy of whatever it still holds.
+    case damagedFileNotPreserved(URL)
+}
+
 /// How access to a folder can fail.
 ///
 /// Defined beside the port rather than in whatever implements it: these are
@@ -289,6 +309,24 @@ public enum FolderAccessError: Error, Equatable, Sendable {
     /// The bookmark no longer resolves — folder deleted, volume gone, or the
     /// grant revoked. The folder must be re-opened by the user.
     case accessLost(FolderID)
+}
+
+/// Stores and returns the bookmark blob for a granted folder.
+///
+/// A port, not a service: it is what `FolderAccessing`'s implementation needs
+/// from whoever keeps the app's records, so it belongs here beside that port
+/// rather than in the module that happens to consume it. Declared in the
+/// infrastructure module before, it made the data layer depend on infrastructure
+/// to conform to it — an arrow the layering forbids.
+public protocol BookmarkStoring: Sendable {
+    func bookmark(for id: FolderID) async -> Data?
+    /// Stores a refreshed bookmark together with where it now resolves to, so a
+    /// renamed folder does not keep a stale path on record.
+    ///
+    /// Throwing rather than absorbing a write failure: a refresh that is not
+    /// persisted leaves the old path on record, and the next launch aims every
+    /// operation at where the folder used to be.
+    func setBookmark(_ data: Data, resolvedPath: String, for id: FolderID) async throws
 }
 
 /// Grants security-scoped access to a folder for the duration of one operation.

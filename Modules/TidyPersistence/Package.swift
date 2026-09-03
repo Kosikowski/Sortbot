@@ -10,7 +10,6 @@ let package = Package(
     dependencies: [
         .package(path: "../TidyDomain"),
         .package(path: "../TidyApplication"),
-        .package(path: "../TidyFileSystem")
     ],
     targets: [
         .target(
@@ -18,7 +17,6 @@ let package = Package(
             dependencies: [
                 .product(name: "TidyDomain", package: "TidyDomain"),
                 .product(name: "TidyApplication", package: "TidyApplication"),
-                .product(name: "TidyFileSystem", package: "TidyFileSystem")
             ],
             swiftSettings: swiftSettings
         ),

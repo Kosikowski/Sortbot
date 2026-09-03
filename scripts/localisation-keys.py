@@ -48,6 +48,7 @@ CLASSIFIED: dict[tuple[str, str], bool] = {
     ("RuleSuggesting.swift", "Self.languageName(languageCode)"): TEXT,
     ("LoginItemService.swift", "rawValue"): INTEGER,
     ("ReminderScheduler.swift", "folderName"): TEXT,
+    ("FailureMessage.swift", "url.lastPathComponent"): TEXT,
     ("HistoryViewModel.swift", "FailureMessage.text(for: error)"): TEXT,
     ("MainViewModel.swift", "FailureMessage.text(for: error)"): TEXT,
     ("PreviewView.swift", "elsewhere"): TEXT,

@@ -63,12 +63,8 @@ private final class RacingWorkflowStub: TidyWorkflowProviding, @unchecked Sendab
         TidyReceipt(recordID: UUID(), movedCount: 0, folderCount: 0, failures: [], duration: 0)
     }
 
-    func undo(recordID: UUID, folder: FolderReference) async throws -> UndoReceipt {
+    func undo(recordID: UUID) async throws -> UndoReceipt {
         UndoReceipt(recordID: recordID, restoredCount: 0, failures: [], state: .fullyUndone)
-    }
-
-    func undo(record: TidyRecord) async throws -> UndoReceipt {
-        try await undo(recordID: record.id, folder: first)
     }
 
     func recentFolders() async -> [RecentFolder] { [] }

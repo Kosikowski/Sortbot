@@ -600,7 +600,7 @@ struct DamagedStateTests {
         "folders": [], "launchAtLoginEnabled": false}
         """.utf8).write(to: stateURL)
 
-        #expect(throws: AppStateError.self) {
+        #expect(throws: RecordStoreError.self) {
             _ = try AppStateStore(directory: directory.url)
         }
     }
@@ -841,7 +841,7 @@ struct DamagedJournalTests {
         try Data("{\"schemaVersion\": \(future), \"records\": []}".utf8).write(to: journal)
         let store = JournalStore(directory: directory.url)
 
-        await #expect(throws: JournalStoreError.self) {
+        await #expect(throws: RecordStoreError.self) {
             _ = try await store.allRecords()
         }
         // Refused means untouched: reading it as this version understands it
@@ -981,7 +981,7 @@ struct PreserveDamagedFileTests {
         defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: url.path) }
         try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: url.path)
 
-        #expect(throws: DocumentStoreError.self) {
+        #expect(throws: RecordStoreError.self) {
             _ = try AppStateStore(directory: directory.url)
         }
 

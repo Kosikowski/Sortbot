@@ -119,7 +119,7 @@ public actor JournalStore: JournalStoring {
             } catch {
                 // Without that copy, the next append would write straight over
                 // history the user may still need.
-                throw DocumentStoreError.damagedFileNotPreserved(store.fileURL)
+                throw RecordStoreError.damagedFileNotPreserved(store.fileURL)
             }
             recoveredFromDamagedJournal = true
             cache = Contents()
@@ -135,7 +135,7 @@ public actor JournalStore: JournalStoring {
             // Written by a newer build. Refuse rather than read it as this
             // version understands it: an undo built from fields we silently
             // dropped would put files somewhere they never were.
-            throw JournalStoreError.unsupportedSchema(
+            throw RecordStoreError.unsupportedSchema(
                 found: document.schemaVersion,
                 supported: Self.currentSchemaVersion
             )
@@ -160,11 +160,4 @@ public actor JournalStore: JournalStoring {
         )
         cache = contents
     }
-}
-
-public enum JournalStoreError: Error, Equatable, Sendable {
-    /// The journal was written by a newer build, whose fields this version has
-    /// no way to keep. Undo is the feature this file exists for, so it is
-    /// refused rather than read approximately.
-    case unsupportedSchema(found: Int, supported: Int)
 }

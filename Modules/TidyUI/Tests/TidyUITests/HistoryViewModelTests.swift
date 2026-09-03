@@ -51,9 +51,6 @@ private final class HistoryWorkflowStub: TidyWorkflowProviding, @unchecked Senda
     func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {
         throw Failure.scripted
     }
-    func undo(recordID: UUID, folder: FolderReference) async throws -> UndoReceipt {
-        throw Failure.scripted
-    }
     func suggestions(
         for plan: TidyPlan,
         folder: FolderReference
@@ -68,21 +65,24 @@ private final class HistoryWorkflowStub: TidyWorkflowProviding, @unchecked Senda
 
     func recentFolders() async -> [RecentFolder] { [] }
 
-    func undo(record: TidyRecord) async throws -> UndoReceipt {
+    func undo(recordID: UUID) async throws -> UndoReceipt {
         lock.withLock { startedUndos += 1 }
         if let undoGateStream {
             for await _ in undoGateStream { break }
         }
         if let undoError { throw undoError }
-        lock.withLock {
-            undoneRecords.append(record.id)
+
+        let restored = lock.withLock { () -> Int in
+            undoneRecords.append(recordID)
+            let count = records.first { $0.id == recordID }?.fileCount ?? 0
             if removesRecordOnUndo {
-                records.removeAll { $0.id == record.id }
+                records.removeAll { $0.id == recordID }
             }
+            return count
         }
         return undoReceipt ?? UndoReceipt(
-            recordID: record.id,
-            restoredCount: record.fileCount,
+            recordID: recordID,
+            restoredCount: restored,
             failures: [],
             state: .fullyUndone
         )

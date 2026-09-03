@@ -38,10 +38,16 @@ public protocol TidyWorkflowProviding: Sendable {
     /// Previews a folder the app already has a grant for.
     func openRecentFolder(id: FolderID) async throws -> FolderPreview
     func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt
-    func undo(recordID: UUID, folder: FolderReference) async throws -> UndoReceipt
-    /// Undo a tidy from the history, where the caller has a record rather than a
-    /// live folder reference.
-    func undo(record: TidyRecord) async throws -> UndoReceipt
+    /// Puts one tidy back, named only by the id of the record it wrote.
+    ///
+    /// One method rather than one per caller. A tidy that filed into a second
+    /// folder can only be undone by reading *that* folder, and which folders
+    /// those are is written in the record — so resolving them is the workflow's
+    /// job, not something each screen should be trusted to get right from
+    /// whatever reference it happens to be holding. The receipt screen used to
+    /// pass its own folder and no destination, which refused every cross-folder
+    /// undo it was asked for.
+    func undo(recordID: UUID) async throws -> UndoReceipt
     /// What the app has to say about the files in a plan, if anything. Separate
     /// from the preview because it is slow and optional: the preview must be on
     /// screen and usable long before any of this arrives, and a folder where it

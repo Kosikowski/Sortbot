@@ -172,10 +172,15 @@ final class AppDelegate:
         notification.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool == false
     }
 
+    /// The launch alert, worded by the same place every other failure is.
+    ///
+    /// `localizedDescription` was showing "(TidyPersistence.RecordStoreError
+    /// error 0.)" here — untranslated, and at the one moment the user has
+    /// nothing else to go on.
     private func presentFatal(_ error: any Error) {
         let alert = NSAlert()
         alert.messageText = String(localized: "TidyFolder can't start")
-        alert.informativeText = error.localizedDescription
+        alert.informativeText = FailureMessage.text(for: error)
         alert.alertStyle = .critical
         alert.runModal()
         NSApp.terminate(nil)

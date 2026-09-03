@@ -1,6 +1,6 @@
 public import Foundation
 public import TidyDomain
-public import TidyFileSystem
+public import TidyApplication
 
 /// What one folder does differently from the global rules.
 ///
@@ -247,10 +247,6 @@ public struct AppState: Codable, Sendable {
     }
 }
 
-public enum AppStateError: Error, Equatable, Sendable {
-    case unsupportedSchema(found: Int, supported: Int)
-}
-
 /// Owns everything the app remembers between launches, and doubles as the
 /// bookmark store the sandbox access layer reads from.
 public actor AppStateStore: BookmarkStoring {
@@ -290,7 +286,7 @@ public actor AppStateStore: BookmarkStoring {
                 // No copy was taken, so starting fresh would overwrite the only
                 // record of the user's rules the moment anything is saved.
                 // Refusing to open leaves the file where a person can rescue it.
-                throw DocumentStoreError.damagedFileNotPreserved(store.fileURL)
+                throw RecordStoreError.damagedFileNotPreserved(store.fileURL)
             }
             state = AppState()
             recoveredFromDamagedState = true
@@ -299,7 +295,7 @@ public actor AppStateStore: BookmarkStoring {
         if state.schemaVersion > AppState.currentSchemaVersion {
             // Written by a newer build. Refuse rather than quietly discarding
             // fields this version does not understand.
-            throw AppStateError.unsupportedSchema(
+            throw RecordStoreError.unsupportedSchema(
                 found: state.schemaVersion,
                 supported: AppState.currentSchemaVersion
             )
