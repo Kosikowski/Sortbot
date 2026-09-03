@@ -230,8 +230,20 @@ public struct AppState: Codable, Sendable {
 
     /// The subset shown as chips. Capping happens here, at the presentation
     /// boundary, so no grant is lost.
+    ///
+    /// The folder tidies file *into* is left out. Granting it goes through the
+    /// same "remember" as opening a folder to tidy, which stamps it as just
+    /// used — so without this it would take the first chip, ahead of every
+    /// folder the user actually tidies, and offer to tidy the archive. The
+    /// grant is untouched: it is still listed under Folders, and dropping it
+    /// still works.
     public var chipFolders: [RememberedFolder] {
-        Array(recentFolders.prefix(AppStateStore.maximumRecentChips))
+        let destinationID = destination.folderID
+        return Array(
+            recentFolders
+                .filter { $0.id != destinationID }
+                .prefix(AppStateStore.maximumRecentChips)
+        )
     }
 }
 

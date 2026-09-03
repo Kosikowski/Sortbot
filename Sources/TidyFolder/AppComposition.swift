@@ -260,21 +260,25 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
     /// Read fresh for every preview and every tidy rather than captured once:
     /// the wrapper folder's name is a date, and an app left open overnight would
     /// otherwise go on filing into yesterday.
-    private func filing(from state: AppState) -> (
+    private func filing(from state: AppState) throws -> (
         destination: FolderReference?,
         options: TidyOptions
     ) {
-        var options = state.options
-        options.destinationPrefix = state.destination.wrapperDirectory(on: now())
-
-        guard let id = state.destination.folderID,
-              let remembered = state.folders.first(where: { $0.id == id }) else {
-            // A destination whose grant has gone is not silently substituted for
-            // the source folder: `forgetFolder` resets the setting, so reaching
-            // here means the folder is still remembered but unresolvable, and
-            // the tidy should fail saying so rather than quietly file in place.
+        guard let id = state.destination.folderID else {
+            // Filing in place: no wrapper either, since a dated folder inside the
+            // folder being tidied is the archive sweep, which is its own rule.
             return (nil, state.options)
         }
+        guard let remembered = state.folders.first(where: { $0.id == id }) else {
+            // Refused, not quietly replaced with the source folder. Forgetting a
+            // folder resets this setting, so reaching here means the state names
+            // a destination the app cannot find — and filing in place instead
+            // would move a user's files somewhere the visible setting denies.
+            throw FolderAccessError.notGranted(id)
+        }
+
+        var options = state.options
+        options.destinationPrefix = state.destination.wrapperDirectory(on: now())
         return (
             FolderReference(id: id, url: URL(fileURLWithPath: remembered.lastKnownPath)),
             options
@@ -342,7 +346,7 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         let state = await stateStore.currentState()
         let folder = FolderReference(id: folderID, url: url)
         let rules = state.ruleSet(forFolder: folderID)
-        let filing = filing(from: state)
+        let filing = try filing(from: state)
 
         do {
             let plan = try await coordinator.preview(
@@ -368,7 +372,7 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
     }
 
     func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {
-        let filing = filing(from: await stateStore.currentState())
+        let filing = try filing(from: await stateStore.currentState())
         return try await coordinator.execute(
             plan: plan,
             folder: folder,

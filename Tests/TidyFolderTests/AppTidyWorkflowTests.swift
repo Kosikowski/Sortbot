@@ -593,8 +593,8 @@ struct AppTidyWorkflowDestinationTests {
         #expect(coordinator.executeDestinations.first??.id == archive.id)
     }
 
-    @Test("A destination folder that is no longer remembered files nowhere, not in place")
-    func anUnknownDestinationIsNotSubstituted() async throws {
+    @Test("A destination folder that is no longer remembered is refused, not replaced")
+    func anUnknownDestinationIsRefused() async {
         let coordinator = CoordinatorSpy()
         let workflow = Sample.makeWorkflow(
             coordinator: coordinator,
@@ -603,12 +603,13 @@ struct AppTidyWorkflowDestinationTests {
             )
         )
 
-        _ = try await workflow.openFolder(at: Sample.url, origin: .openPanel)
+        await #expect(throws: FolderAccessError.self) {
+            _ = try await workflow.openFolder(at: Sample.url, origin: .openPanel)
+        }
 
         // Quietly filing in place would move a user's files somewhere they did
         // not ask for, using a setting they can see says otherwise.
-        #expect(coordinator.previews.first?.destination == nil)
-        #expect(coordinator.previews.first?.options.destinationPrefix == "")
+        #expect(coordinator.previews.isEmpty)
     }
 }
 

@@ -237,6 +237,32 @@ struct AppStateStoreTests {
         #expect(await store.currentState().destination == .inPlace)
     }
 
+    @Test("The folder tidies file into is not offered as one to tidy")
+    func theDestinationIsNotAChip() async throws {
+        let directory = try TempDirectory()
+        let store = try makeStore(directory)
+        let downloads = try await store.remember(
+            url: URL(fileURLWithPath: "/tmp/downloads"),
+            bookmark: Data("a".utf8),
+            now: Date(timeIntervalSince1970: 1)
+        )
+        // Granted second, so it is the most recently used of the two.
+        let archive = try await store.remember(
+            url: URL(fileURLWithPath: "/tmp/archive"),
+            bookmark: Data("b".utf8),
+            now: Date(timeIntervalSince1970: 2)
+        )
+        try await store.update { $0.destination = .folder(id: archive.id, isDated: false) }
+
+        let state = await store.currentState()
+
+        // It would otherwise take the first chip, ahead of the folder the user
+        // actually tidies, and offer to tidy the archive.
+        #expect(state.chipFolders.map(\.id) == [downloads.id])
+        // The grant is untouched: still listed, still droppable.
+        #expect(state.folders.map(\.id).contains(archive.id))
+    }
+
     @Test("Settings survive a relaunch")
     func persistsSettings() async throws {
         let directory = try TempDirectory()
