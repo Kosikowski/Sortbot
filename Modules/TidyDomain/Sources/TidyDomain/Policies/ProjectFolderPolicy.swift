@@ -11,6 +11,14 @@ public enum TidyCaution: Hashable, Sendable, Codable {
     /// The folder is a working directory another application builds from, where
     /// a file's place in the folder is part of how the project works.
     case holdsAProject(name: String)
+    /// Part of the folder could not be read, so the plan below is an account of
+    /// the rest of it.
+    ///
+    /// Said rather than refused. A plan that quietly omitted them would present
+    /// itself as the whole account of the folder, which is the thing to avoid —
+    /// but refusing the whole preview left the user with no way to tidy a folder
+    /// containing one file they cannot read, and nothing to do about it.
+    case couldNotReadEverything(names: [String])
 }
 
 /// Notices a folder that is another application's working directory.

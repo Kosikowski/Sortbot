@@ -252,3 +252,7 @@
 "files whose name begins with “%@”" = "files whose name begins with “%@”";
 "files whose name ends with “%@”" = "files whose name ends with “%@”";
 "files smaller than %lld MB" = "files smaller than %lld MB";
+"%@ and %@" = "%@ and %@";
+"TidyFolder couldn’t read %@. Anything inside is left out of this plan." = "TidyFolder couldn’t read %@. Anything inside is left out of this plan.";
+"Sort loose folders too, not only files" = "Sort loose folders too, not only files";
+"Apps and other bundles are always treated as single items, never opened up." = "Apps and other bundles are always treated as single items, never opened up.";

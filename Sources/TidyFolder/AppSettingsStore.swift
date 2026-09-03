@@ -278,9 +278,14 @@ struct AppSettingsStore: SettingsStoring {
         return await reminders.currentProblem()
     }
 
+    /// Asks the system, and reports what it actually did.
+    ///
+    /// Nothing is written down. `SMAppService` is the only thing that knows
+    /// whether the login item is registered — the user can revoke it in System
+    /// Settings without telling the app — so a remembered copy could only ever
+    /// be a second answer waiting to disagree with the first.
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState {
         let achieved = await loginItem.setEnabled(isEnabled)
-        try await state.update { $0.launchAtLoginEnabled = achieved.isOn }
         return LoginItemState(isOn: achieved.isOn, remediation: achieved.remediation)
     }
 

@@ -17,6 +17,7 @@ private final class SuggestingWorkflowStub: TidyWorkflowProviding, @unchecked Se
     var replannedPlan: TidyPlan?
     var reopenError: (any Error)?
     private(set) var acceptedByReopen: [[String: String]] = []
+    private(set) var askedForSuggestions = false
     /// Held open so a test can observe the preview before remarks arrive.
     var gate: AsyncStream<Void>.Continuation?
     private var gateStream: AsyncStream<Void>?
@@ -35,7 +36,11 @@ private final class SuggestingWorkflowStub: TidyWorkflowProviding, @unchecked Se
         FolderPreview(folder: folder, plan: plan)
     }
 
+    var canSuggest = true
+    func canSuggestCategories() async -> Bool { canSuggest }
+
     func suggestions(for plan: TidyPlan, folder: FolderReference) async -> [CategorySuggestion] {
+        lock.withLock { askedForSuggestions = true }
         if let gateStream {
             for await _ in gateStream { break }
         }
@@ -104,6 +109,22 @@ struct MainViewModelSuggestionTests {
                 forCandidate: FileCandidate(relativePath: "scan.pdf")
             )?.reading == "Looks like a receipt"
         )
+    }
+
+    @Test("A Mac that will never have an opinion is not shown as looking for one")
+    func noSpinnerWhereThereIsNoModel() async {
+        let workflow = SuggestingWorkflowStub()
+        workflow.canSuggest = false
+        workflow.offered = [suggestion("scan.pdf", .receipt)]
+
+        let viewModel = await opened(workflow)
+        while viewModel.isReadingFiles { await Task.yield() }
+
+        // "Looking for anything worth suggesting…" would otherwise sit there
+        // until the user moved on, waiting for an answer that never comes.
+        #expect(!viewModel.isReadingFiles)
+        #expect(viewModel.suggestions.isEmpty)
+        #expect(!workflow.askedForSuggestions)
     }
 
     @Test("The preview is usable before any remark has arrived")
@@ -287,6 +308,7 @@ struct FailureMessageTests {
         }
 
         func openRecentFolder(id: FolderID) async throws -> FolderPreview { throw error }
+        func canSuggestCategories() async -> Bool { true }
         func suggestions(for plan: TidyPlan, folder: FolderReference) async -> [CategorySuggestion] { [] }
         func reopenFolder(
             id: FolderID,

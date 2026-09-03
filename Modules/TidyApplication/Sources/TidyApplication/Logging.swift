@@ -10,6 +10,7 @@ internal import os
 /// nothing else — never a path, a file name, or anything read out of a folder.
 enum ApplicationLog {
     static let watch = Logger(subsystem: subsystem, category: "FolderWatchService")
+    static let rules = Logger(subsystem: subsystem, category: "Rules")
 
     private static let subsystem = "com.mateuszkosikowski.TidyFolder.TidyApplication"
 }

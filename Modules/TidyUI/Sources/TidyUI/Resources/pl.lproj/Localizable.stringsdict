@@ -157,6 +157,26 @@
 			<string>%lld elementów</string>
 		</dict>
 	</dict>
+	<key>%lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld inne</string>
+			<key>many</key>
+			<string>%lld innych</string>
+			<key>one</key>
+			<string>%lld inny</string>
+			<key>other</key>
+			<string>%lld innych</string>
+		</dict>
+	</dict>
 	<key>%lld of %lld files will move into %lld folders</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

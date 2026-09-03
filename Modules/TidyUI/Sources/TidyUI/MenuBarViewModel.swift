@@ -1,5 +1,6 @@
 internal import Foundation
 public import Observation
+public import TidyApplication
 public import TidyDomain
 
 /// One watched folder, as the menu bar shows it.
@@ -17,6 +18,20 @@ public struct WatchedFolderStatus: Identifiable, Hashable, Sendable {
     /// badge a count it can no longer stand behind and offer a preview that can
     /// only fail.
     public var isReady: Bool { !hasLostAccess && readyCount > 0 }
+
+    /// Built from what the watch service reports, rather than restated field by
+    /// field at the call site. Two hand-written copies of one mapping is how the
+    /// menu bar came to drop `hasLostAccess` and badge a folder it could no
+    /// longer read.
+    public init(watch status: WatchStatus) {
+        self.init(
+            id: status.folderID,
+            displayName: status.displayName,
+            readyCount: status.readyCount,
+            waitingCount: status.waitingCount,
+            hasLostAccess: status.hasLostAccess
+        )
+    }
 
     public init(
         id: FolderID,

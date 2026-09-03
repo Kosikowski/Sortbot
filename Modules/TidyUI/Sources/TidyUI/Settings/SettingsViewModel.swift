@@ -46,6 +46,14 @@ public final class SettingsViewModel {
         await updateOptions { $0.removesEmptiedFolders = value }
     }
 
+    /// Whether loose folders are sorted like files.
+    ///
+    /// Off by default, and the planner has honoured it since it was written —
+    /// but nothing could set it, so the option existed only in the type.
+    public func setMovesFolders(_ value: Bool) async {
+        await updateOptions { $0.movesFolders = value }
+    }
+
     public func setConflictResolution(_ value: ConflictResolution) async {
         await updateOptions { $0.defaultConflictResolution = value }
     }

@@ -241,11 +241,30 @@ struct PreviewView: View {
         }
     }
 
+    /// How many unreadable things are named before the rest become a count.
+    private static let namedUnreadableLimit = 3
+
     static func describe(_ caution: TidyCaution) -> String {
         switch caution {
         case let .holdsAProject(name):
             localised("This folder holds “\(name)”. Moving its files may stop it working.")
+        case let .couldNotReadEverything(names):
+            // Named, so the user can go and look. The plan below is an account
+            // of the rest of the folder, and saying so is what keeps it from
+            // passing as an account of all of it. Worded to cover a destination
+            // folder too: a name already in one the app could not read goes
+            // unspotted here, and surfaces as a skipped file on the receipt.
+            localised("TidyFolder couldn’t read \(listing(names)). Anything inside is left out of this plan.")
         }
+    }
+
+    private static func listing(_ names: [String]) -> String {
+        guard names.count > namedUnreadableLimit else {
+            return names.joined(separator: ", ")
+        }
+        let named = names.prefix(namedUnreadableLimit).joined(separator: ", ")
+        let rest = localised("\(names.count - namedUnreadableLimit) more")
+        return localised("\(named) and \(rest)")
     }
 
     private func conflictMenu(_ entry: PlanEntry) -> some View {

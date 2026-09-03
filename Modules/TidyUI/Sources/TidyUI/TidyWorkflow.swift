@@ -47,6 +47,12 @@ public protocol TidyWorkflowProviding: Sendable {
     /// pass its own folder and no destination, which refused every cross-folder
     /// undo it was asked for.
     func undo(recordID: UUID) async throws -> UndoReceipt
+    /// Whether this Mac can venture an opinion about a file at all.
+    ///
+    /// Asked before the preview says it is looking: on a Mac with no Apple
+    /// Intelligence the answer will never arrive, and "Looking for anything
+    /// worth suggesting…" would sit there until the user moved on.
+    func canSuggestCategories() async -> Bool
     /// What the app has to say about the files in a plan, if anything. Separate
     /// from the preview because it is slow and optional: the preview must be on
     /// screen and usable long before any of this arrives, and a folder where it

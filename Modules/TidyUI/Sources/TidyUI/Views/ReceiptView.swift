@@ -159,7 +159,7 @@ struct FailureView: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 380)
 
-            Button(module: "Choose Another Folder") { viewModel.retryAfterFailure() }
+            Button(module: "Choose Another Folder") { viewModel.startOver() }
                 .buttonStyle(.glass)
         }
         .padding(28)

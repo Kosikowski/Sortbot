@@ -269,6 +269,18 @@ public actor TidyCoordinator {
                 throw TidyError.folderRefused(reason)
             }
 
+            // A rule set carrying one id twice would file the same file under
+            // two headings and move it twice. `resolutionOrder` makes that
+            // unrepresentable in a plan, and this is the line that stops the
+            // fact being absorbed in silence — the type's own doc says a bug
+            // only ever swallowed is one nobody fixes.
+            let duplicates = rules.duplicateRuleIDs
+            if !duplicates.isEmpty {
+                ApplicationLog.rules.error(
+                    "Rule set carries \(duplicates.count) duplicated ids; the first of each wins"
+                )
+            }
+
             let result = try await scanner.scan(
                 ScanRequest(
                     sourceRoot: roots.source,
@@ -309,6 +321,7 @@ public actor TidyCoordinator {
                     inventory: inventory,
                     acceptedSuggestions: acceptedSuggestions,
                     destinationIsSourceFolder: destination.id == folder.id,
+                    unreadableItems: result.unreadableItems,
                     now: moment
                 )
             }

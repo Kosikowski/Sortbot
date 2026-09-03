@@ -24,6 +24,9 @@ public struct TidyPlanner: Sendable {
         /// and treating the file as already where it belongs would leave it
         /// behind while the rest of its category moved.
         destinationIsSourceFolder: Bool = true,
+        /// Anything the scan could not read, by name. Reported as a caution
+        /// above the plan rather than silently left out of it.
+        unreadableItems: [String] = [],
         now: Date,
         calendar: Calendar = .current
     ) -> TidyPlan {
@@ -117,7 +120,10 @@ public struct TidyPlanner: Sendable {
             // plan's own entries: a project is a package, and whether a package
             // is eligible to be moved says nothing about whether its presence is
             // worth mentioning.
-            cautions: [ProjectFolderPolicy.caution(for: candidates)].compactMap(\.self)
+            cautions: [
+                ProjectFolderPolicy.caution(for: candidates),
+                unreadableItems.isEmpty ? nil : .couldNotReadEverything(names: unreadableItems)
+            ].compactMap(\.self)
         )
     }
 

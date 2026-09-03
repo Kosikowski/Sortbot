@@ -222,10 +222,10 @@ struct UnreadableScanTests {
     }
 
     @Test(
-        "A subfolder that cannot be read fails the scan rather than shortening it",
+        "A subfolder that cannot be read is reported rather than silently shortening the scan",
         .enabled(if: getuid() != 0, "root reads the folder this test needs to be unreadable")
     )
-    func unreadableSubfolderFailsTheScan() async throws {
+    func unreadableSubfolderIsReported() async throws {
         let directory = try TempDirectory()
         try directory.makeFile("visible.png")
         try directory.makeFile("Locked/out-of-sight.txt")
@@ -233,24 +233,20 @@ struct UnreadableScanTests {
         defer { unlock(locked) }
         try lock(locked)
 
-        let error = await #expect(throws: ScanError.self) {
-            try await scanner.scan(
-                ScanRequest(
-                    sourceRoot: directory.url,
-                    destinationRoot: directory.url,
-                    options: TidyOptions(includesSubfolders: true)
-                )
+        let result = try await scanner.scan(
+            ScanRequest(
+                sourceRoot: directory.url,
+                destinationRoot: directory.url,
+                options: TidyOptions(includesSubfolders: true)
             )
-        }
+        )
 
-        guard case let .unreadableEntries(entries) = error else {
-            Issue.record("expected unreadable entries, got \(String(describing: error))")
-            return
-        }
         // Reporting "one file to tidy" for a folder we could only half read is
-        // the silence this scanner exists to avoid.
-        #expect(entries.map(\.url.lastPathComponent) == ["Locked"])
-        #expect(entries.allSatisfy { !$0.reason.isEmpty })
+        // the silence this scanner exists to avoid — but refusing the scan left
+        // the user unable to tidy the folder at all. It is carried instead, for
+        // the preview to say above the plan.
+        #expect(result.unreadableItems == ["Locked"])
+        #expect(result.candidates.map(\.relativePath).contains("visible.png"))
     }
 
     @Test(
@@ -279,10 +275,10 @@ struct UnreadableScanTests {
     }
 
     @Test(
-        "A destination folder that cannot be read fails the scan",
+        "A destination folder that cannot be read is reported, so the preview can say so",
         .enabled(if: getuid() != 0, "root reads the folder this test needs to be unreadable")
     )
-    func unreadableDestinationFailsTheScan() async throws {
+    func unreadableDestinationIsReported() async throws {
         let directory = try TempDirectory()
         try directory.makeFile("photo.png")
         try directory.makeFile("Images/photo.png")
@@ -290,24 +286,21 @@ struct UnreadableScanTests {
         defer { unlock(images) }
         try lock(images)
 
-        let error = await #expect(throws: ScanError.self) {
-            try await scanner.scan(
-                ScanRequest(
-                    sourceRoot: directory.url,
-                    destinationRoot: directory.url,
-                    options: .standard,
-                    destinationDirectories: ["Images"]
-                )
+        let result = try await scanner.scan(
+            ScanRequest(
+                sourceRoot: directory.url,
+                destinationRoot: directory.url,
+                options: .standard,
+                destinationDirectories: ["Images"]
             )
-        }
+        )
 
-        // An inventory that cannot see "Images" would report no clash, and the
-        // planner would send a second photo.png straight at the first one.
-        guard case let .unreadableEntries(entries) = error else {
-            Issue.record("expected unreadable entries, got \(String(describing: error))")
-            return
-        }
-        #expect(entries.map(\.url.lastPathComponent) == ["Images"])
+        // An inventory that cannot see "Images" reports no clash, so a second
+        // photo.png is planned as though the folder were empty. Nothing is
+        // overwritten — an unseen clash resolves as keep-both, which the mover
+        // refuses and the receipt reports — but the preview must say that this
+        // is a corner it could not look into.
+        #expect(result.unreadableItems == ["Images"])
     }
 
     @Test(
@@ -399,29 +392,10 @@ struct SymbolicLinkScanTests {
 
 @Suite("ScanError explains itself")
 struct ScanErrorWordingTests {
-    private func entry(_ name: String) -> UnreadableEntry {
-        UnreadableEntry(url: URL(filePath: "/tmp/\(name)"), reason: "Permission denied")
-    }
-
     @Test("An unreadable folder is named")
     func folderIsNamed() {
         let error = ScanError.unreadableFolder(URL(filePath: "/tmp/Downloads"))
         #expect(error.errorDescription == "The folder Downloads could not be read")
-    }
-
-    @Test("Unreadable places are named, not numbered")
-    func entriesAreNamed() {
-        let error = ScanError.unreadableEntries([entry("Taxes"), entry("scan.pdf")])
-        #expect(error.errorDescription == "Some of the folder could not be read: Taxes, scan.pdf")
-    }
-
-    @Test("A long list of unreadable places ends in an ellipsis rather than a wall of names")
-    func longListsAreCut() {
-        let error = ScanError.unreadableEntries((1 ... 7).map { entry("file\($0)") })
-        #expect(
-            error.errorDescription
-                == "Some of the folder could not be read: file1, file2, file3, file4, file5, …"
-        )
     }
 
     @Test("The words reach a module that only knows localizedDescription")

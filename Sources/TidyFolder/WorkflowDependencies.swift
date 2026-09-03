@@ -59,7 +59,7 @@ protocol FolderStateStoring: Sendable {
 extension AppStateStore: FolderStateStoring {
     /// Spelled out here rather than left to the generic `update`, so the seam
     /// exposes the one change the workflow makes and not the whole state.
-    public func addIgnoredPath(_ relativePath: String) throws {
+    func addIgnoredPath(_ relativePath: String) throws {
         try update { $0.exclusions.ignoredRelativePaths.insert(relativePath) }
     }
 }
@@ -80,6 +80,7 @@ struct WorkspaceFinder: FinderRevealing {
 
 /// What the app has to say about the files in a plan, if anything.
 protocol SuggestionProviding: Sendable {
+    var availability: IntelligenceAvailability { get async }
     func suggestions(
         for plan: TidyPlan,
         rules: RuleSet,

@@ -75,6 +75,13 @@ private struct GeneralSettingsTab: View {
                     module: "Remove folders left empty",
                     isOn: binding(\.snapshot.options.removesEmptiedFolders, viewModel.setRemovesEmptiedFolders)
                 )
+                Toggle(
+                    module: "Sort loose folders too, not only files",
+                    isOn: binding(\.snapshot.options.movesFolders, viewModel.setMovesFolders)
+                )
+                Text(module: "Apps and other bundles are always treated as single items, never opened up.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section(module: "Where tidied files go") {
@@ -535,6 +542,13 @@ private struct FolderProfileView: View {
                             }
                         }
                     }
+
+                    // The schedule read back as a sentence, so the two pickers
+                    // above are confirmed rather than left to be assembled in
+                    // the reader's head.
+                    Text(viewModel.scheduleDescription)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
 
                     Text(
                         viewModel.reminderHint

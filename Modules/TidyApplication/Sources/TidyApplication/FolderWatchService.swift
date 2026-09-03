@@ -20,7 +20,11 @@ public struct WatchStatus: Hashable, Sendable, Identifiable {
 
     /// A folder nobody can currently read has nothing to offer, whatever it had
     /// waiting the last time it could be read.
-    public var hasSomethingToDo: Bool { !hasLostAccess && readyCount > 0 }
+    ///
+    /// The menu bar's `WatchedFolderStatus.isReady` says the same thing about
+    /// the same folder; they are kept in step by `WatchedFolderStatus`
+    /// converting from this rather than by both being written out.
+    public var isReady: Bool { !hasLostAccess && readyCount > 0 }
 
     public init(
         folderID: FolderID,

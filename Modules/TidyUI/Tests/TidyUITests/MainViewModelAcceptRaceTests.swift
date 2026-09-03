@@ -54,6 +54,8 @@ private final class RacingWorkflowStub: TidyWorkflowProviding, @unchecked Sendab
         return FolderPreview(folder: first, plan: replannedPlan ?? plan)
     }
 
+    func canSuggestCategories() async -> Bool { true }
+
     func suggestions(for plan: TidyPlan, folder: FolderReference) async -> [CategorySuggestion] {
         folder.id == first.id ? offered : []
     }

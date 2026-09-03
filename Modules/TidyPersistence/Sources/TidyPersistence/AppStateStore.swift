@@ -114,7 +114,6 @@ public struct AppState: Codable, Sendable {
     /// Explicit ordering of built-in categories, when the user has reordered them.
     public var categoryOrder: [RuleID]
     public var folders: [RememberedFolder]
-    public var launchAtLoginEnabled: Bool
     /// Optional so state written before an alternate destination existed still
     /// decodes. A missing key is the default, which is filing in place.
     public var storedDestination: DestinationSetting?
@@ -145,7 +144,6 @@ public struct AppState: Codable, Sendable {
         categoryOverrides: [BuiltInCategoryOverride] = [],
         categoryOrder: [RuleID] = [],
         folders: [RememberedFolder] = [],
-        launchAtLoginEnabled: Bool = false,
         destination: DestinationSetting = .inPlace
     ) {
         self.schemaVersion = schemaVersion
@@ -155,7 +153,6 @@ public struct AppState: Codable, Sendable {
         self.categoryOverrides = categoryOverrides
         self.categoryOrder = categoryOrder
         self.folders = folders
-        self.launchAtLoginEnabled = launchAtLoginEnabled
         self.storedDestination = destination == .inPlace ? nil : destination
     }
 

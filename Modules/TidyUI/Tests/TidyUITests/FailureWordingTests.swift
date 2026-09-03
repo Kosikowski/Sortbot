@@ -59,6 +59,8 @@ private final class RefusingWorkflow: TidyWorkflowProviding, @unchecked Sendable
     func openRecentFolder(id: FolderID) async throws -> FolderPreview { throw error }
     func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt { throw error }
     func undo(recordID: UUID) async throws -> UndoReceipt { throw error }
+    func canSuggestCategories() async -> Bool { true }
+
     func suggestions(for plan: TidyPlan, folder: FolderReference) async -> [CategorySuggestion] { [] }
     func reopenFolder(
         id: FolderID,

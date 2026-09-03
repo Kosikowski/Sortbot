@@ -55,6 +55,8 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
     var replannedPlan: TidyPlan?
     private(set) var acceptedByReopen: [[String: String]] = []
 
+    func canSuggestCategories() async -> Bool { true }
+
     func suggestions(
         for plan: TidyPlan,
         folder: FolderReference

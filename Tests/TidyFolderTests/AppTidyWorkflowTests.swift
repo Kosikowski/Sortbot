@@ -185,6 +185,10 @@ private final class FinderSpy: FinderRevealing, @unchecked Sendable {
 }
 
 private struct NoSuggestions: SuggestionProviding {
+    /// A machine that could suggest something, so the preview's own decision to
+    /// ask is not what a test of the workflow is measuring.
+    var availability: IntelligenceAvailability { .available }
+
     func suggestions(
         for plan: TidyPlan,
         rules: RuleSet,

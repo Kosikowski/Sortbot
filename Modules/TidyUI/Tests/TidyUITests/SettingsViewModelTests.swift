@@ -222,6 +222,19 @@ struct SettingsViewModelTests {
 
     // MARK: General options
 
+    @Test("Sorting loose folders is a setting, not only a field on a struct")
+    func setsMovesFolders() async {
+        let (viewModel, store) = makeViewModel()
+
+        // The planner has honoured this since it was written, and nothing in
+        // the app could set it — so every tidy left loose folders alone whether
+        // the user wanted that or not.
+        await viewModel.setMovesFolders(true)
+
+        #expect(viewModel.snapshot.options.movesFolders)
+        #expect(store.savedOptions.last?.movesFolders == true)
+    }
+
     @Test("Changing an option persists it and updates what the UI shows")
     func setsOption() async {
         let (viewModel, store) = makeViewModel()

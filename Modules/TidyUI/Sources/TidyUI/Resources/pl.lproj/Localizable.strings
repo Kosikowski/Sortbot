@@ -252,3 +252,7 @@
 "files whose name begins with “%@”" = "pliki, których nazwa zaczyna się od „%@”";
 "files whose name ends with “%@”" = "pliki, których nazwa kończy się na „%@”";
 "files smaller than %lld MB" = "pliki mniejsze niż %lld MB";
+"%@ and %@" = "%@ i %@";
+"TidyFolder couldn’t read %@. Anything inside is left out of this plan." = "TidyFolder nie odczytał %@. Ich zawartość nie jest ujęta w tym planie.";
+"Sort loose folders too, not only files" = "Sortuj też luźne foldery, nie tylko pliki";
+"Apps and other bundles are always treated as single items, never opened up." = "Aplikacje i inne pakiety są zawsze traktowane jako pojedyncze elementy i nigdy nie są otwierane.";

@@ -50,6 +50,8 @@ private final class HistoryWorkflowStub: TidyWorkflowProviding, @unchecked Senda
     func execute(plan: TidyPlan, folder: FolderReference) async throws -> TidyReceipt {
         throw Failure.scripted
     }
+    func canSuggestCategories() async -> Bool { true }
+
     func suggestions(
         for plan: TidyPlan,
         folder: FolderReference

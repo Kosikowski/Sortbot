@@ -143,7 +143,6 @@ struct AppStateStoreTests {
 
         #expect(state.schemaVersion == AppState.currentSchemaVersion)
         #expect(state.folders.isEmpty)
-        #expect(!state.launchAtLoginEnabled)
         #expect(state.options == .standard)
         #expect(state.destination == .inPlace)
     }
@@ -270,13 +269,37 @@ struct AppStateStoreTests {
 
         try await store.update { state in
             state.options.includesSubfolders = true
-            state.launchAtLoginEnabled = true
+            state.options.movesFolders = true
         }
 
         let reopened = try makeStore(directory)
         let state = await reopened.currentState()
         #expect(state.options.includesSubfolders)
-        #expect(state.launchAtLoginEnabled)
+        #expect(state.options.movesFolders)
+    }
+
+    @Test("A state file that still carries a key this version dropped decodes anyway")
+    func aRetiredKeyIsIgnoredRatherThanFatal() async throws {
+        let directory = try TempDirectory()
+        let stateURL = directory.url.appending(path: "state.json")
+
+        // `launchAtLoginEnabled` was written by every earlier version and read
+        // by none of them: the login item's real state is `SMAppService`'s to
+        // know. Dropping the field must not make an existing file unreadable.
+        try Data("""
+        {"schemaVersion": 1, "options": {"includesSubfolders": true, \
+        "movesFolders": false, "removesEmptiedFolders": false, \
+        "defaultConflictResolution": "keepBoth", "datalessPolicy": "skip", \
+        "destinationPrefix": ""}, "exclusions": {"ignoredRelativePaths": [], \
+        "ignoredNameGlobs": [], "skipsHiddenFiles": true, "skipsSymbolicLinks": true}, \
+        "customRules": [], "categoryOverrides": [], "categoryOrder": [], \
+        "folders": [], "launchAtLoginEnabled": true}
+        """.utf8).write(to: stateURL)
+
+        let store = try makeStore(directory)
+
+        #expect(!(await store.recoveredFromDamagedState))
+        #expect(await store.currentState().options.includesSubfolders)
     }
 
     @Test("Category overrides rename and disable built-ins without reordering them")
@@ -905,12 +928,12 @@ struct FailingSaveTests {
         try blockStoreDirectory(storeDirectory)
 
         await #expect(throws: (any Error).self) {
-            try await store.update { $0.launchAtLoginEnabled = true }
+            try await store.update { $0.options.includesSubfolders = true }
         }
 
         // Memory that had moved on from the file would be written out whole by
         // the next save that worked, quietly making the divergence permanent.
-        #expect(await store.currentState().launchAtLoginEnabled == false)
+        #expect(await store.currentState().options.includesSubfolders == false)
     }
 
     @Test("A bookmark refresh that could not be saved is reported, not swallowed")

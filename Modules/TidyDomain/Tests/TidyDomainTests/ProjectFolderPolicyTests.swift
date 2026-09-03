@@ -111,3 +111,65 @@ struct PlannerCautionTests {
         #expect(result.cautions.isEmpty)
     }
 }
+
+@Suite("A folder the scan could only partly read")
+struct UnreadableCautionTests {
+    private let now = Date(timeIntervalSince1970: 1_756_000_000)
+
+    @Test("What could not be read is carried into the plan as a caution")
+    func unreadableItemsBecomeACaution() {
+        let plan = TidyPlanner().makePlan(
+            candidates: [FileCandidate(relativePath: "photo.png")],
+            rules: RuleSet(),
+            unreadableItems: ["Locked", "Private"],
+            now: now
+        )
+
+        // The plan is an account of the rest of the folder. Saying so is what
+        // keeps it from passing as an account of all of it — and it is said
+        // rather than refused, so a single unreadable file no longer makes the
+        // whole folder untidyable.
+        #expect(plan.cautions.contains(.couldNotReadEverything(names: ["Locked", "Private"])))
+    }
+
+    @Test("A folder that read cleanly carries no such caution")
+    func nothingUnreadableMeansNoCaution() {
+        let plan = TidyPlanner().makePlan(
+            candidates: [FileCandidate(relativePath: "photo.png")],
+            rules: RuleSet(),
+            now: now
+        )
+
+        #expect(!plan.cautions.contains { caution in
+            if case .couldNotReadEverything = caution { return true }
+            return false
+        })
+    }
+
+    @Test("The plan itself still describes everything the scan did see")
+    func therestOfTheFolderIsStillPlanned() {
+        let plan = TidyPlanner().makePlan(
+            candidates: [FileCandidate(relativePath: "photo.png", type: Fixture.UTI.png)],
+            rules: RuleSet(),
+            unreadableItems: ["Locked"],
+            now: now
+        )
+
+        #expect(plan.movingCount == 1)
+    }
+
+    @Test("Both cautions can stand at once, because both facts can be true")
+    func cautionsAccumulate() {
+        let plan = TidyPlanner().makePlan(
+            candidates: [
+                FileCandidate(relativePath: "App.xcodeproj", isPackage: true),
+                FileCandidate(relativePath: "photo.png")
+            ],
+            rules: RuleSet(),
+            unreadableItems: ["Locked"],
+            now: now
+        )
+
+        #expect(plan.cautions.count == 2)
+    }
+}

@@ -45,10 +45,23 @@ public struct ScanResult: Sendable {
     /// Names already present in the destination's category folders, so the
     /// planner can resolve conflicts before anything moves.
     public let inventory: DestinationInventory
+    /// What the scan could not read, by name.
+    ///
+    /// Carried rather than thrown. A plan built from a folder only partly seen
+    /// must not present itself as the whole account of that folder — but
+    /// refusing the preview outright left a user with one unreadable file
+    /// unable to tidy the folder at all, and nothing they could do about it.
+    /// The preview shows this above the plan.
+    public let unreadableItems: [String]
 
-    public init(candidates: [FileCandidate], inventory: DestinationInventory) {
+    public init(
+        candidates: [FileCandidate],
+        inventory: DestinationInventory,
+        unreadableItems: [String] = []
+    ) {
         self.candidates = candidates
         self.inventory = inventory
+        self.unreadableItems = unreadableItems
     }
 }
 

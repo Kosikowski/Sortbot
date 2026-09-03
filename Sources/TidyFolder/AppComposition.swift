@@ -124,17 +124,7 @@ final class AppComposition {
         Task {
             await self.applyWatchedFolders()
             for await statuses in await self.watchService.statusUpdates() {
-                self.menuBarViewModel.update(
-                    statuses.map {
-                        WatchedFolderStatus(
-                            id: $0.folderID,
-                            displayName: $0.displayName,
-                            readyCount: $0.readyCount,
-                            waitingCount: $0.waitingCount,
-                            hasLostAccess: $0.hasLostAccess
-                        )
-                    }
-                )
+                self.menuBarViewModel.update(statuses.map(WatchedFolderStatus.init(watch:)))
             }
         }
     }
@@ -248,8 +238,12 @@ final class AppComposition {
         await mainViewModel.openRecent(folder)
     }
 
-    /// Built on demand so the settings window always opens on current state,
-    /// including a login item the user may have revoked in System Settings.
+    /// The settings window's view model, built once and then kept by the scene.
+    ///
+    /// Current state is `SettingsView`'s job, not this one's: it reloads when it
+    /// appears and again whenever the app becomes active, which is what catches
+    /// a login item the user revoked in System Settings. This used to claim to
+    /// be built on demand, which is not what the `Settings` scene does with it.
     func makeSettingsViewModel() async -> SettingsViewModel {
         SettingsViewModel(
             store: settingsStore,
@@ -332,6 +326,10 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
             url: URL(fileURLWithPath: folder.lastKnownPath),
             acceptedSuggestions: accepted
         )
+    }
+
+    func canSuggestCategories() async -> Bool {
+        await suggestionService.availability.isAvailable
     }
 
     func suggestions(for plan: TidyPlan, folder: FolderReference) async -> [CategorySuggestion] {

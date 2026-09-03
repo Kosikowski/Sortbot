@@ -52,12 +52,16 @@ public struct FileSystemScanner: FolderScanning {
                 unreadable: unreadable
             )
 
-            // Everything the scan could not read is reported together, and
-            // reported as a failure: a plan built from a folder we could only
-            // partly see would present itself as the whole account of that
-            // folder.
-            guard unreadable.isEmpty else { throw ScanError.unreadableEntries(unreadable.entries) }
-            return ScanResult(candidates: candidates, inventory: inventory)
+            // Everything the scan could not read is handed back together, for
+            // the plan to say so above itself. It used to be thrown, which kept
+            // a partial account from passing as a whole one — and also left a
+            // user with a single unreadable file unable to tidy the folder at
+            // all, with nothing they could do about it.
+            return ScanResult(
+                candidates: candidates,
+                inventory: inventory,
+                unreadableItems: unreadable.entries.map(\.url.lastPathComponent)
+            )
         }
     }
 
@@ -307,35 +311,20 @@ public struct UnreadableEntry: Hashable, Sendable {
 }
 
 public enum ScanError: Error, Equatable, Sendable {
+    /// The folder itself could not be read — deleted, or the grant has gone.
+    /// Refused, because there is no account of it to give at all.
     case unreadableFolder(URL)
-    /// Parts of the folder could not be read. The scan is refused rather than
-    /// returned short: files nobody could see would otherwise be reported as
-    /// files that are not there.
-    case unreadableEntries([UnreadableEntry])
 }
 
 /// `LocalizedError` rather than `CustomStringConvertible` because this error
 /// escapes the module: the UI's last resort is `localizedDescription`, which
 /// honours only this conformance — a description would never be read.
 extension ScanError: LocalizedError {
-    /// How many unreadable places are named before the rest become an ellipsis.
-    private static let namedEntryLimit = 5
-
     public var errorDescription: String? {
         switch self {
         case let .unreadableFolder(url):
             localised("The folder \(url.lastPathComponent) could not be read")
-        case let .unreadableEntries(entries):
-            localised("Some of the folder could not be read: \(Self.listing(entries))")
         }
-    }
-
-    private static func listing(_ entries: [UnreadableEntry]) -> String {
-        var names = entries.prefix(namedEntryLimit).map(\.url.lastPathComponent)
-        if entries.count > namedEntryLimit {
-            names.append("…")
-        }
-        return names.joined(separator: ", ")
     }
 }
 

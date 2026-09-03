@@ -166,7 +166,7 @@ struct FolderWatchServiceTests {
         let status = await service.status(for: folder.id)
         #expect(status?.readyCount == 1)
         #expect(status?.waitingCount == 1)
-        #expect(status?.hasSomethingToDo == true)
+        #expect(status?.isReady == true)
     }
 
     @Test("Watching never moves anything — it only counts")
@@ -613,7 +613,7 @@ struct WatchAccessLossTests {
             now: { TestFixture.now }
         )
         await service.setWatchedFolders([watched(folder)])
-        #expect(await service.status(for: folder.id)?.hasSomethingToDo == true)
+        #expect(await service.status(for: folder.id)?.isReady == true)
 
         // The same service, now unable to open the folder at all.
         let lost = FolderWatchService(
@@ -629,7 +629,7 @@ struct WatchAccessLossTests {
 
         let status = await lost.status(for: folder.id)
         #expect(status?.hasLostAccess == true)
-        #expect(status?.hasSomethingToDo == false)
+        #expect(status?.isReady == false)
     }
 
     @Test("An error that is not about access leaves the last status standing")

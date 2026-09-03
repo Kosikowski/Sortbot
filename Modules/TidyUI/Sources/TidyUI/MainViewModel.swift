@@ -131,6 +131,15 @@ public final class MainViewModel {
     private func startReadingFiles(plan: TidyPlan, folder: FolderReference) {
         isReadingFiles = true
         suggestionTask = Task { [weak self, workflow] in
+            // Asked before any file is read. On a Mac that will never have an
+            // opinion, "Looking for anything worth suggesting…" would otherwise
+            // sit there until the user gave up on it.
+            guard await workflow.canSuggestCategories() else {
+                self?.isReadingFiles = false
+                return
+            }
+            guard !Task.isCancelled else { return }
+
             let found = await workflow.suggestions(for: plan, folder: folder)
             guard !Task.isCancelled else { return }
             self?.receive(found, for: folder)
@@ -339,12 +348,12 @@ public final class MainViewModel {
         }
     }
 
+    /// Back to the drop target, from wherever the user is.
+    ///
+    /// One method, not two. "Start over" and "retry after a failure" were
+    /// identical to the line, and two names for one behaviour is how they stop
+    /// being identical without anyone deciding they should.
     public func startOver() {
-        clearSuggestions()
-        state = .drop
-    }
-
-    public func retryAfterFailure() {
         clearSuggestions()
         state = .drop
     }
