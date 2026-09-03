@@ -9,7 +9,7 @@ Companion docs: [03-product-spec.md](03-product-spec.md) · [04-design-spec.md](
 
 - **Minimum OS:** macOS 26 (Tahoe). No availability checks, no legacy UI paths.
 - **Stack:** Swift 6 (strict concurrency), SwiftUI app lifecycle, macOS 26 SDK / Xcode 26.
-- **Scenes:** `MenuBarExtra` + `WindowGroup` (main window) + `Settings` — the app is menu-bar resident from 1.0 (see §3).
+- **Scenes:** `MenuBarExtra` + `Settings` — the app is menu-bar resident from 1.0, and the main window is an `NSWindowController` rather than a `WindowGroup` (see §3).
 - **Distribution:** Mac App Store → **App Sandbox is mandatory** and shapes everything below.
 - **Project definition (decision, 2026-09-02):** the Xcode project is **generated with [XcodeGen](https://github.com/yonaskolb/XcodeGen)** from `project.yml` at the repo root. `project.yml` is the single source of truth for targets, settings, entitlements, and Info.plist properties; `TidyFolder.xcodeproj` is a build artifact — regenerate with `xcodegen generate`, never edit or commit it. **Minimum XcodeGen 2.45.1** — 2.44.x silently destroys the Icon Composer `.icon` package (loose-copied, actool never runs, green build, no app icon; upstream issue #1556). XcodeGen's failure modes are silent across the board (unknown keys ignored, no validate mode, `INFOPLIST_KEY_*` settings dropped, version strings frozen unless wired via `info.properties`) — the traps and their fixes are commented in `project.yml` itself.
 
