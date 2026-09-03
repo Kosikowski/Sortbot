@@ -8,13 +8,12 @@ where it belongs.
 
 Legend: `[x]` delivered · `[ ]` not delivered · `[~]` partly delivered · `[?]` needs a decision from Mateusz
 
-**Status at a glance:** every feature in spec 03 §4 and §5 is now built. 953
-tests pass, both gate scripts are clean, every package is clean under the Thread
-and Undefined Behaviour sanitizers, and the app cold-launches cleanly in English
-and Polish. What is left is the open code review
-([docs/06](06-code-review-2026-09-03.md)) — the preview work below closed one of
-its two Criticals and one Major; one Critical, three Majors and the smaller
-findings remain — plus four things that need Mateusz rather than more code.
+**Status at a glance:** every feature in spec 03 §4 and §5 is built, and the
+third code review is closed — 2 Critical, 4 Major, 10 Minor and 7 Nit, all of
+them. 974 tests pass, both gate scripts are clean, every package is clean under
+the Thread and Undefined Behaviour sanitizers, and the app cold-launches cleanly
+in English and Polish. Nothing is left that is code. The four things below need
+Mateusz.
 
 ---
 
@@ -29,7 +28,7 @@ specified and never built. All six are now done, with tests.
   files spread across a folder per period. `PlanGroup.destinationDirectory` was
   the first entry's, which is a wrong answer rather than a missing one, and is
   optional now so a caller showing one folder has to ask whether there is one.
-  This also closed both Criticals in docs/06 §1.2 and the Major in §2.1.
+  This also closed one of the review's two Criticals, and one of its Majors.
 
 - [x] **A category folds away** (§4.2, and 04 §4.2's disclosure rows). The
   chevron is drawn here rather than left to `Section(isExpanded:)`, whose
@@ -69,53 +68,54 @@ specified and never built. All six are now done, with tests.
   narrow to; changing it on a saved rule moves it, new home written first so a
   failed second write cannot lose it.
 
-## 2. Not delivered — open review findings
+## 2. The third code review, closed
 
-Full detail, with the two proof tests, in
-[docs/06-code-review-2026-09-03.md](06-code-review-2026-09-03.md). Counts:
-was 2 Critical · 4 Major · 10 Minor · 7 Nit; one Critical and one
-Major are closed by §1, leaving 1 Critical · 3 Major · 10 Minor · 7 Nit.
+2 Critical · 4 Major · 10 Minor · 7 Nit, all closed. Its document is gone with
+it, as the two before it were; what it found that is worth keeping is in the
+code comments where the fix is, and the rest is history. What it turned into:
 
-- [x] **Critical — the preview shows the name a file *has*, never the name it
-  will *get*.** Closed by §1: the row now says the resolved name whenever it
-  differs, which is every renaming rule and every keep-both conflict.
+- **Both Criticals were about the preview.** A tidy resolved its destination
+  afresh from the settings as they stood when Tidy was pressed, so changing
+  where tidies file while a preview sat on screen sent the files somewhere the
+  approved plan denied — the preview carries its filing now and hands it back
+  unread. And the preview showed the name a file *has* and never the one it
+  would *get*, so a renaming rule renamed silently and every keep-both conflict
+  under-reported.
 
-- [x] **Major — a dated rule's group header names one folder for a group
-  spanning several.** Closed by §1, and pinned by the tests that replaced the
-  proof.
+- **Four Majors.** A dated rule's heading named one folder for a group spanning
+  several. Every settings write waited on a re-scan of every watched folder, and
+  a write still queued at quit was lost after the switch had shown it applied.
+  The destination was inventoried twice per preview and one of the two answers
+  thrown away. And a folder macOS needs left alone could be chosen as a
+  destination, with only the preview — blaming the wrong folder — to refuse it.
 
-- [ ] **Critical — the tidy files into whatever destination is set when Tidy is
-  pressed**, not the one the preview promised. Change the destination in
-  Settings while a preview is on screen and the files leave the folder the
-  approved plan said they would stay in. `execute` also never re-applies the
-  protected-location guard, so the same interleaving can file into `~/Library`.
-  Proven by test. **Still open** — and per-folder destinations (§1) give it one
-  more way to happen, since a folder's own setting can now change under a
-  preview too.
+- **The Minors worth naming.** The localisation gate did not reach the app
+  target; extending it found the parameterised Siri phrase missing from the
+  catalog, so a Polish user got English. The FSEvents queue label carried the
+  user's folder path into crash reports, the one place a path escaped this
+  project's own logging rule. `/Volumes/com.apple` matched none of the volumes
+  it names. Remembered paths compared case-sensitively on a case-insensitive
+  volume, so one folder could become two.
 
-- [ ] **Major ×3** — every settings write waits on a full re-scan of every
-  watched folder, and queued writes die at quit; `ScanResult.inventory` is built
-  on every preview and discarded, listing the destination twice; a protected
-  folder can be chosen as the destination with nothing checking it.
+- **What was argued rather than obeyed.** The review listed eight declarations
+  only their tests reached. Six went. Three stayed and say why: two are the
+  vocabulary their tests are written in, and one is an actor's only window onto
+  a value that decides behaviour. Deleting them to clear a list would have made
+  the tests worse.
 
-- [ ] **Minor ×10 · Nit ×7** — including the FSEvents dispatch-queue label
-  carrying the user's folder path into crash reports (the one place a path
-  escapes the project's own logging rule), and `check-localisation.sh` not
-  covering the app target's thirteen strings.
+## 3. The smaller things, and the two kept on purpose
 
-## 3. Not delivered — smaller, and deliberate
+- [x] **The example rules demonstrate every clause the builder offers again.**
+  Four had none since the builder grew, so the examples had stopped being its
+  documentation. `Scans`, `Drafts`, `Small Images` and `Arrived This Week` cover
+  them, and a test fails when a clause is added without an example — it caught
+  the first draft of Small Images, whose byte count was not a whole number of
+  megabytes, so the editor could not have opened the rule meant to show people
+  the shape. `newerThan` was the awkward one and earns its place by being about
+  *finding* what just arrived rather than filing it away.
 
-- [ ] **The example rules no longer cover every clause the builder offers.**
-  `nameBeginsWith`, `nameEndsWith`, `newerThan` and `smallerThan` were added to
-  the sentence builder and no example uses them, so the examples have stopped
-  being the builder's documentation. A "Scans" example
-  (`nameBeginsWith("Scan")` → `Documents/Scans`) would be the natural addition;
-  `newerThan` is genuinely awkward to demonstrate, because this app's whole
-  posture is to leave new files alone.
-
-- [ ] **The Shortcuts action is named `Tidy Folder`**; the spec calls it
-  `Tidy Folder (with confirmation)` (§4.8). The behaviour is the spec's — it
-  previews and never moves — so this is the title only.
+- [x] **The Shortcuts action is `Tidy Folder (with confirmation)`**, which spec
+  §4.8 has called it all along and which is what it does.
 
 - [~] **Week-1 glass spike, half answered.** `glassEffectID(_:in:)` type-checks
   on a `.buttonStyle(.glass)` button inside a `GlassEffectContainer` exactly as
@@ -241,7 +241,7 @@ Everything below is built, tested, and verified in the running app.
 - [x] `scripts/smoke-test.sh` — a cold launch against a throwaway `HOME`, run
   twice, once in each language, because a localised app can die on launch in one
   language only.
-- [x] 953 tests: 908 across the nine packages, 45 in the app target.
+- [x] 974 tests: 922 across the nine packages, 52 in the app target.
 
 ---
 
