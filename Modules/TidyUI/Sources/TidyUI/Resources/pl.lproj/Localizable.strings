@@ -286,3 +286,34 @@
 "Workbench" = "Warsztat";
 "Before & After" = "Przed i po";
 "Classic" = "Klasyczny";
+
+/* Ledger layout */
+"%lld of %lld" = "%lld z %lld";
+"Already in place" = "Już na miejscu";
+"Counting and sorting files. Nothing is moved." = "Liczenie i sortowanie plików. Nic nie jest przenoszone.";
+"Dismiss" = "Zamknij";
+"Everything happens on this Mac. Every tidy can be undone." = "Wszystko dzieje się na tym Macu. Każde porządkowanie można cofnąć.";
+"Everything this tidy does is written down first, so it can be undone." = "Wszystko, co robi to porządkowanie, jest najpierw zapisywane, więc można to cofnąć.";
+"Inside “%@”" = "Wewnątrz folderu „%@”";
+"Moving out to “%@”" = "Przenoszone do folderu „%@”";
+"Name taken" = "Nazwa zajęta";
+"Name taken: %@" = "Nazwa zajęta: %@";
+"Not downloaded" = "Niepobrany";
+"Nothing moves yet — you’ll review every file first." = "Na razie nic się nie przeniesie — najpierw przejrzysz każdy plik.";
+"On the ignore list" = "Na liście ignorowanych";
+"Or pick up where you left off" = "Albo wybierz jeden z ostatnich folderów";
+"Reading “%@”…" = "Odczytywanie folderu „%@”…";
+"Release to see the plan" = "Puść, aby zobaczyć plan";
+"Replaces the file already there" = "Zastąpi plik, który już tam jest";
+"Restored %@" = "Przywrócono %@";
+"Reversible any time from History." = "Możesz to cofnąć w dowolnej chwili w Historii.";
+"Show All %lld" = "Pokaż wszystkie (%lld)";
+"Show Fewer" = "Pokaż mniej";
+"Skipped: %@" = "Pominięto: %@";
+"Stays put" = "Zostaje na miejscu";
+"Tidy Again" = "Uporządkuj ponownie";
+"Tidying “%@”…" = "Porządkowanie folderu „%@”…";
+"Unsorted" = "Nieposortowane";
+"Where everything went" = "Dokąd wszystko trafiło";
+"“%@” is back to how it was." = "Folder „%@” wrócił do poprzedniego stanu.";
+"“%@” is tidy" = "Folder „%@” jest uporządkowany";
