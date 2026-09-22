@@ -32,7 +32,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         let hostingView = NSHostingView(
             rootView: MainWindowView(
                 viewModel: viewModel,
-                historyViewModel: historyViewModel
+                historyViewModel: historyViewModel,
+                onLayoutChange: { [weak window] layout, isUserChoice in
+                    window?.makeRoom(for: layout, growingToIdeal: isUserChoice)
+                }
             )
         )
         // Stop SwiftUI's intrinsic content size from overriding the window's
@@ -72,5 +75,25 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         onClose()
+    }
+}
+
+private extension NSWindow {
+    /// Never smaller than the layout works at. Grown to the size it was
+    /// designed at only when the user has just picked it: on opening, a window
+    /// the user made smaller on purpose is left as they made it.
+    func makeRoom(for layout: MainWindowLayout, growingToIdeal: Bool) {
+        let minimum = layout.minimumSize
+        contentMinSize = minimum
+        let target = growingToIdeal ? layout.idealSize : minimum
+        let content = contentRect(forFrameRect: frame)
+        guard content.width < target.width || content.height < target.height else { return }
+
+        let width = max(content.width, target.width)
+        let height = max(content.height, target.height)
+        // Grown downwards and to the right, the way a window keeps its top-left
+        // corner when it is resized from the bottom-right.
+        let grown = NSRect(x: content.minX, y: content.maxY - height, width: width, height: height)
+        setFrame(frameRect(forContentRect: grown), display: true, animate: isVisible)
     }
 }

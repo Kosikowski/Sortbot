@@ -303,19 +303,26 @@ final class PreviewWorkflow: TidyWorkflowProviding, @unchecked Sendable {
     func neverMove(relativePath: String) async throws {}
 }
 
-/// The main window at its real size, walked into one of its states the way the
-/// app walks it there.
+/// The main window at its real size, in one layout, walked into one of its
+/// states the way the app walks it there.
 struct MainWindowPreview: View {
-    enum Stage {
+    enum Stage: CaseIterable {
         case drop, dragging, scanning, preview, tidying, done, undone, failure
     }
 
     private let stage: Stage
+    private let layout: MainWindowLayout
+    /// A store of its own, so a preview's layout is not the one the app keeps.
+    private let defaults: UserDefaults
     @State private var viewModel: MainViewModel
     @State private var historyViewModel: HistoryViewModel
 
-    init(_ stage: Stage) {
+    init(_ stage: Stage, layout: MainWindowLayout = .classic) {
         self.stage = stage
+        self.layout = layout
+        let defaults = UserDefaults(suiteName: "TidyUI.preview.\(layout.rawValue)") ?? .standard
+        defaults.set(layout.rawValue, forKey: MainWindowLayout.storageKey)
+        self.defaults = defaults
         let workflow = switch stage {
         case .scanning: PreviewWorkflow(stall: .opening)
         case .tidying: PreviewWorkflow(stall: .tidying)
@@ -328,7 +335,8 @@ struct MainWindowPreview: View {
 
     var body: some View {
         MainWindowView(viewModel: viewModel, historyViewModel: historyViewModel)
-            .frame(width: 640, height: 520)
+            .defaultAppStorage(defaults)
+            .frame(width: layout.idealSize.width, height: layout.idealSize.height)
             .task { await walk() }
     }
 

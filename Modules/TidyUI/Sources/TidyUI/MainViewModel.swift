@@ -76,6 +76,14 @@ public final class MainViewModel {
     /// rather than applied over it.
     private var replanGeneration = 0
 
+    /// The plan the last tidy ran, and the filing it ran against.
+    ///
+    /// Kept for the receipt, which says where files went — the receipt itself
+    /// carries only counts — and for Show in Finder, which opens the folder
+    /// they went to rather than the one they came from.
+    public private(set) var tidiedPlan: TidyPlan?
+    private var tidiedFiling: PreviewedFiling?
+
     private let workflow: any TidyWorkflowProviding
     private var suggestionTask: Task<Void, Never>?
 
@@ -108,6 +116,17 @@ public final class MainViewModel {
 
     public var canTidy: Bool {
         (plan?.movingCount ?? 0) > 0
+    }
+
+    /// The plan on screen, read the way every layout of the window reads it.
+    public var planDigest: PlanDigest? {
+        plan.map { PlanDigest(plan: $0, suggestions: suggestions) }
+    }
+
+    /// Where the tidy on the receipt put the files.
+    public var tidiedFolders: [TidiedFolder] {
+        guard case let .done(_, receipt) = state, let tidiedPlan else { return [] }
+        return TidiedFolder.list(plan: tidiedPlan, failures: receipt.failures)
     }
 
     public var summary: String? {
@@ -450,6 +469,8 @@ public final class MainViewModel {
         // Reading files the tidy is about to move is wasted work, and a remark
         // arriving after the move would be about a file that has gone.
         clearSuggestions()
+        tidiedPlan = plan
+        tidiedFiling = filing
         state = .tidying(folderName: folder.displayName)
 
         do {
@@ -498,6 +519,32 @@ public final class MainViewModel {
         } catch {
             state = .failure(message: FailureMessage.text(for: error))
         }
+    }
+
+    /// Opens a Finder window on the folder the files went to: the other folder
+    /// when the tidy filed into one, the tidied folder otherwise.
+    ///
+    /// - Returns: false when the folder can no longer be reached, so the caller
+    ///   can say so rather than leave a button that did nothing.
+    @discardableResult
+    public func revealTidiedFolder() async -> Bool {
+        let folder: FolderReference
+        switch state {
+        case let .done(tidied, _), let .undone(tidied, _): folder = tidied
+        default: return false
+        }
+        return await workflow.showInFinder(folderID: tidiedFiling?.destination?.id ?? folder.id)
+    }
+
+    /// Previews the same folder again, from the receipt or after an undo.
+    public func tidyAgain() async {
+        let folder: FolderReference
+        switch state {
+        case let .done(tidied, _), let .undone(tidied, _): folder = tidied
+        default: return
+        }
+        state = .scanning(folderName: folder.displayName)
+        await load { try await self.workflow.openRecentFolder(id: folder.id) }
     }
 
     /// Back to the drop target, from wherever the user is.

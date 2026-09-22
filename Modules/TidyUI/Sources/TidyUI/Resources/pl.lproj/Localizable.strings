@@ -281,3 +281,8 @@
 "Your own rules take priority over the categories above." = "Twoje własne reguły mają pierwszeństwo przed powyższymi kategoriami.";
 "Your rules" = "Twoje reguły";
 "TidyFolder tidies one folder at a time, so it opened only “%@”." = "TidyFolder porządkuje jeden folder naraz, więc otwarto tylko „%@”.";
+"Layout" = "Układ";
+"Ledger" = "Rejestr";
+"Workbench" = "Warsztat";
+"Before & After" = "Przed i po";
+"Classic" = "Klasyczny";

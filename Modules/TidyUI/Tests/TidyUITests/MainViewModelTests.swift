@@ -119,7 +119,12 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
     private(set) var neverMoved: [String] = []
     var neverMoveError: (any Error)?
 
-    func showInFinder(folderID: FolderID) async -> Bool { true }
+    private(set) var shownInFinder: [FolderID] = []
+
+    func showInFinder(folderID: FolderID) async -> Bool {
+        shownInFinder.append(folderID)
+        return true
+    }
 
     func neverMove(relativePath: String) async throws {
         if let neverMoveError { throw neverMoveError }
@@ -582,6 +587,47 @@ struct MainViewModelTests {
         }
         #expect(restoredCount == 3)
         #expect(!viewModel.isUndoing)
+    }
+
+    @Test("The receipt remembers where the tidy put the files")
+    func receiptListsWhereFilesWent() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 3))
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        await viewModel.tidy()
+
+        #expect(viewModel.tidiedFolders.map(\.directory) == ["Images"])
+        #expect(viewModel.tidiedFolders.map(\.count) == [3])
+    }
+
+    @Test("Show in Finder on the receipt opens the folder that was tidied")
+    func revealOpensTheTidiedFolder() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        #expect(await viewModel.revealTidiedFolder() == false)
+
+        await viewModel.tidy()
+
+        #expect(await viewModel.revealTidiedFolder())
+        #expect(stub.shownInFinder == [stub.folder.id])
+    }
+
+    @Test("Tidy Again previews the same folder afresh")
+    func tidyAgainReopensTheFolder() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        await viewModel.tidy()
+        await viewModel.undo()
+
+        await viewModel.tidyAgain()
+
+        guard case let .preview(folder, _, _, _) = viewModel.state else {
+            Issue.record("Expected a fresh preview")
+            return
+        }
+        #expect(folder.id == stub.folder.id)
     }
 
     @Test("Undo is only possible straight after a tidy")

@@ -1,0 +1,196 @@
+internal import SwiftUI
+
+extension EnvironmentValues {
+    /// Set only by the render tests. Offscreen capture draws Liquid Glass and
+    /// glass buttons as nothing at all, and native controls in their inactive
+    /// grey, so the PNGs could not show hierarchy. With this on, the few glass
+    /// pieces swap to a close flat approximation. The app and the Xcode canvas
+    /// never set it and always use the real APIs.
+    @Entry var isSnapshotRendering = false
+}
+
+enum TidyButtonRole {
+    /// `.glassProminent`, tinted deep mint: the single forward action.
+    case primary
+    /// `.glass`: everything else.
+    case secondary
+}
+
+extension View {
+    /// `.buttonStyle(.glass)` or `.glassProminent`, or their render stand-in.
+    func tidyButtonStyle(_ role: TidyButtonRole) -> some View {
+        modifier(TidyButtonStyleModifier(role: role))
+    }
+
+    /// A custom floating glass surface (the action bar, toolbar pods), or its
+    /// render stand-in. Only for the navigation layer, never for content.
+    func tidyGlass<S: Shape>(in shape: S, interactive: Bool = false) -> some View {
+        modifier(TidyGlassModifier(shape: shape, interactive: interactive))
+    }
+
+    /// A native checkbox, or a render stand-in that draws its active state.
+    func tidyCheckbox() -> some View {
+        modifier(TidyCheckboxModifier())
+    }
+}
+
+private struct TidyButtonStyleModifier: ViewModifier {
+    let role: TidyButtonRole
+    @Environment(\.isSnapshotRendering) private var isSnapshot
+
+    func body(content: Content) -> some View {
+        if isSnapshot {
+            content.buttonStyle(ApproximateGlassButtonStyle(role: role))
+        } else {
+            switch role {
+            case .primary:
+                content
+                    .buttonStyle(.glassProminent)
+                    .tint(Theme.mintFill)
+            case .secondary:
+                content.buttonStyle(.glass)
+            }
+        }
+    }
+}
+
+private struct TidyGlassModifier<S: Shape>: ViewModifier {
+    let shape: S
+    let interactive: Bool
+    @Environment(\.isSnapshotRendering) private var isSnapshot
+
+    func body(content: Content) -> some View {
+        if isSnapshot {
+            content.background { ApproximateGlass(shape: shape) }
+        } else {
+            content.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+        }
+    }
+}
+
+private struct TidyCheckboxModifier: ViewModifier {
+    @Environment(\.isSnapshotRendering) private var isSnapshot
+
+    func body(content: Content) -> some View {
+        if isSnapshot {
+            content.toggleStyle(ApproximateCheckboxStyle())
+        } else {
+            content.toggleStyle(.checkbox)
+        }
+    }
+}
+
+// MARK: - Render stand-ins
+
+/// Regular glass, flattened: a pale lens with a hairline rim and a soft shadow.
+struct ApproximateGlass<S: Shape>: View {
+    let shape: S
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let isDark = colorScheme == .dark
+        shape
+            .fill(isDark ? Color(white: 0.24).opacity(0.92) : Color.white.opacity(0.9))
+            .overlay {
+                shape.stroke(isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.08), lineWidth: 0.75)
+            }
+            .shadow(color: .black.opacity(isDark ? 0.45 : 0.12), radius: 10, y: 3)
+    }
+}
+
+private struct ApproximateGlassButtonStyle: ButtonStyle {
+    let role: TidyButtonRole
+    @Environment(\.controlSize) private var controlSize
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let isLarge = controlSize == .large || controlSize == .extraLarge
+        let label = configuration.label
+            .font(isLarge ? .body.weight(.medium) : .body)
+            .padding(.horizontal, isLarge ? 18 : 14)
+            .frame(minHeight: isLarge ? 36 : 28)
+
+        switch role {
+        case .primary:
+            label
+                .foregroundStyle(.white)
+                .background(Capsule().fill(isEnabled ? Theme.mintFill : Color.gray.opacity(0.45)))
+                .shadow(color: .black.opacity(0.12), radius: 4, y: 1)
+        case .secondary:
+            label
+                .foregroundStyle(isEnabled ? .primary : .tertiary)
+                .background(ApproximateGlass(shape: Capsule()))
+        }
+    }
+}
+
+/// The active-window checkbox: a small rounded square, filled mint when on or
+/// mixed.
+private struct ApproximateCheckboxStyle: ToggleStyle {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.labelsVisibility) private var labelsVisibility
+
+    func makeBody(configuration: Configuration) -> some View {
+        let isFilled = configuration.isOn || configuration.isMixed
+        HStack(spacing: 6) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                    .fill(isFilled ? AnyShapeStyle(Theme.mint) : AnyShapeStyle(colorScheme == .dark ? Color.white.opacity(0.1) : Color.white))
+                RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                    .stroke(isFilled ? Color.clear : Color.primary.opacity(0.28), lineWidth: 0.75)
+                if configuration.isMixed {
+                    Image(systemName: "minus")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.white)
+                } else if configuration.isOn {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+            }
+            .frame(width: 14, height: 14)
+            if labelsVisibility != .hidden {
+                configuration.label
+            }
+        }
+    }
+}
+
+extension View {
+    /// `.safeAreaBar`, which insets scrolling content and extends the scroll
+    /// edge effect under the bar. Offscreen capture draws that effect as a
+    /// black slab over any List, so the render stand-in is a plain
+    /// `.safeAreaInset` with the same layout.
+    func tidyBar<Bar: View>(edge: VerticalEdge, spacing: CGFloat? = nil, @ViewBuilder _ bar: () -> Bar) -> some View {
+        modifier(TidyBarModifier(edge: edge, spacing: spacing, bar: bar()))
+    }
+}
+
+private struct TidyBarModifier<Bar: View>: ViewModifier {
+    let edge: VerticalEdge
+    let spacing: CGFloat?
+    let bar: Bar
+    @Environment(\.isSnapshotRendering) private var isSnapshot
+
+    func body(content: Content) -> some View {
+        if isSnapshot {
+            // A flat fade stands in for the soft scroll edge effect.
+            content.safeAreaInset(edge: edge, spacing: spacing ?? 0) {
+                bar.frame(maxWidth: .infinity).background {
+                    LinearGradient(
+                        stops: [
+                            .init(color: Theme.windowBackground.opacity(0), location: 0),
+                            .init(color: Theme.windowBackground.opacity(0.96), location: 0.32),
+                            .init(color: Theme.windowBackground, location: 1),
+                        ],
+                        startPoint: edge == .bottom ? .top : .bottom,
+                        endPoint: edge == .bottom ? .bottom : .top
+                    )
+                    .padding(edge == .bottom ? .top : .bottom, -18)
+                }
+            }
+        } else {
+            content.safeAreaBar(edge: edge, spacing: spacing) { bar }
+        }
+    }
+}

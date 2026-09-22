@@ -281,3 +281,8 @@
 "Your own rules take priority over the categories above." = "Your own rules take priority over the categories above.";
 "Your rules" = "Your rules";
 "TidyFolder tidies one folder at a time, so it opened only “%@”." = "TidyFolder tidies one folder at a time, so it opened only “%@”.";
+"Layout" = "Layout";
+"Ledger" = "Ledger";
+"Workbench" = "Workbench";
+"Before & After" = "Before & After";
+"Classic" = "Classic";

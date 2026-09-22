@@ -3,22 +3,42 @@ internal import TidyDomain
 
 /// The single window. Its three states are the whole product:
 /// drop a folder, review the plan, read the receipt.
+///
+/// Everything a layout shares lives here — the title, the toolbar, the drop
+/// target over the whole window, the history sheet — and the layout the user
+/// picked draws the rest from the same view model.
 public struct MainWindowView: View {
     @State private var viewModel: MainViewModel
     @State private var historyViewModel: HistoryViewModel
     @State private var isShowingHistory = false
+    @AppStorage(MainWindowLayout.storageKey) private var layout = MainWindowLayout.default
+    private let onLayoutChange: LayoutChange
 
-    public init(viewModel: MainViewModel, historyViewModel: HistoryViewModel) {
+    /// The layout, and whether the user has just picked it.
+    public typealias LayoutChange = @MainActor (MainWindowLayout, _ isUserChoice: Bool) -> Void
+
+    /// - Parameter onLayoutChange: told the layout when the window appears and
+    ///   whenever the user picks another, so the window can make room for it.
+    ///   The hosting view does not pass SwiftUI's sizes on to the window.
+    public init(
+        viewModel: MainViewModel,
+        historyViewModel: HistoryViewModel,
+        onLayoutChange: @escaping LayoutChange = { _, _ in }
+    ) {
         self._viewModel = State(initialValue: viewModel)
         self._historyViewModel = State(initialValue: historyViewModel)
+        self.onLayoutChange = onLayoutChange
     }
 
     public var body: some View {
         content
-            .frame(minWidth: 560, minHeight: 460)
+            .frame(minWidth: layout.minimumSize.width, minHeight: layout.minimumSize.height)
             .navigationTitle(title)
             .navigationSubtitle(subtitle)
             .toolbar {
+                ToolbarItem {
+                    layoutMenu
+                }
                 ToolbarItem {
                     Button {
                         isShowingHistory = true
@@ -47,32 +67,34 @@ public struct MainWindowView: View {
             .sheet(isPresented: $isShowingHistory) {
                 HistoryView(viewModel: historyViewModel) { isShowingHistory = false }
             }
+            .onAppear { onLayoutChange(layout, false) }
+            .onChange(of: layout) { _, chosen in onLayoutChange(chosen, true) }
     }
 
     @ViewBuilder
     private var content: some View {
-        switch viewModel.state {
-        case .drop:
-            DropView(viewModel: viewModel)
-
-        case let .scanning(folderName):
-            ProgressStateView(title: localised("Reading \(folderName)…"))
-
-        case .preview:
-            PreviewView(viewModel: viewModel)
-
-        case let .tidying(folderName):
-            ProgressStateView(title: localised("Tidying \(folderName)…"))
-
-        case let .done(folder, receipt):
-            ReceiptView(folderName: folder.displayName, receipt: receipt, viewModel: viewModel)
-
-        case let .undone(folder, restoredCount):
-            UndoneView(folderName: folder.displayName, restoredCount: restoredCount, viewModel: viewModel)
-
-        case let .failure(message):
-            FailureView(message: message, viewModel: viewModel)
+        switch layout {
+        case .ledger: LedgerWindowContent(viewModel: viewModel)
+        case .workbench: WorkbenchWindowContent(viewModel: viewModel)
+        case .beforeAfter: BeforeAfterWindowContent(viewModel: viewModel)
+        case .classic: ClassicWindowContent(viewModel: viewModel)
         }
+    }
+
+    private var layoutMenu: some View {
+        Menu {
+            Picker(selection: $layout) {
+                ForEach(MainWindowLayout.allCases) { option in
+                    Label(option.title, systemImage: option.systemImage).tag(option)
+                }
+            } label: {
+                Text(module: "Layout")
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label(module: "Layout", systemImage: layout.systemImage)
+        }
+        .help(localised("Layout"))
     }
 
     private var title: String {
@@ -92,20 +114,6 @@ public struct MainWindowView: View {
     private var subtitle: String {
         guard case let .preview(_, plan, _, _) = viewModel.state else { return "" }
         return localised("\(plan.candidateCount) items")
-    }
-}
-
-struct ProgressStateView: View {
-    let title: String
-
-    var body: some View {
-        VStack(spacing: 12) {
-            ProgressView()
-            Text(title)
-                .font(.body)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

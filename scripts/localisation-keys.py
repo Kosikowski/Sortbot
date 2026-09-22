@@ -61,6 +61,7 @@ CLASSIFIED: dict[tuple[str, str], bool] = {
     ("ReminderScheduler.swift", "folderName"): TEXT,
     ("FailureMessage.swift", "url.lastPathComponent"): TEXT,
     ("MainViewModel.swift", "first.lastPathComponent"): TEXT,
+    ("ClassicWindowContent.swift", "folderName"): TEXT,
     ("HistoryViewModel.swift", "FailureMessage.text(for: error)"): TEXT,
     ("MainViewModel.swift", "FailureMessage.text(for: error)"): TEXT,
     ("PreviewView.swift", "destination"): TEXT,
