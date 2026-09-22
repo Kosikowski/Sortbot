@@ -38,6 +38,7 @@ Icon?
 # Claude Code local state
 .claude/scheduled_tasks.lock
 .claude/settings.local.json
+.claude/worktrees/
 
 # Reference material (not part of the source tree)
 docs/reference/
