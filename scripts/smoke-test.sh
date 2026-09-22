@@ -6,7 +6,12 @@
 # already bootstrapped successfully — they structurally cannot catch a crash in
 # AppComposition, a decode trap on a malformed state file, or a menu-bar scene
 # that dies on launch. This starts the built app the way a user would, waits out
-# bootstrap, and asserts it is still alive and shuts down cleanly.
+# bootstrap, and asserts it is still alive and quits cleanly.
+#
+# Quit is asked for the way Cmd-Q asks, with an Apple Event to that process,
+# so it goes through applicationShouldTerminate. A SIGTERM would not: AppKit
+# installs no handler for it, so the process dies on the spot and "shut down
+# cleanly" would pass for an app whose quit path was broken.
 #
 # The run is pointed at a throwaway HOME so it never reads or writes the real
 # Application Support state, and the app is removed from LaunchServices
@@ -81,8 +86,8 @@ launch_in() {
     HOME="$home" "$WORK_DIR/TidyFolder.app/Contents/MacOS/TidyFolder" \
         -AppleLanguages "($language)" &
     APP_PID=$!
-    # Detach from job control so the expected SIGTERM is not reported as if the
-    # run had failed.
+    # Detach from job control so the app's exit is not reported as if the run
+    # had failed.
     disown "$APP_PID" 2>/dev/null || true
 
     sleep "$SETTLE_SECONDS"
@@ -94,14 +99,21 @@ launch_in() {
     fi
     echo "    still running after ${SETTLE_SECONDS}s"
 
-    kill -TERM "$APP_PID" 2>/dev/null || true
-    for _ in $(seq 1 20); do
+    # By process, never by bundle id: a copy of TidyFolder the user is running
+    # has the same id, and must not be the one that quits.
+    if ! osascript -l JavaScript -e "ObjC.import('AppKit');
+        \$.NSRunningApplication.runningApplicationWithProcessIdentifier($APP_PID).terminate" \
+        >/dev/null 2>&1; then
+        echo "FAIL: could not ask the app to quit in $language" >&2
+        exit 1
+    fi
+    for _ in $(seq 1 40); do
         kill -0 "$APP_PID" 2>/dev/null || break
         sleep 0.25
     done
 
     if kill -0 "$APP_PID" 2>/dev/null; then
-        echo "FAIL: the app ignored SIGTERM in $language" >&2
+        echo "FAIL: the app did not quit when asked in $language" >&2
         exit 1
     fi
     APP_PID=""
@@ -110,4 +122,4 @@ launch_in() {
 launch_in en
 launch_in pl
 
-echo "PASS: cold launch, bootstrap and shutdown are clean in en and pl"
+echo "PASS: cold launch, bootstrap and quit are clean in en and pl"

@@ -295,21 +295,79 @@ def catalog_keys(resources: pathlib.Path, language: str) -> set[str]:
 COMPOSED_PREFIXES = {"TidyDomain": ("category.", "example.")}
 
 # Strings declared to App Intents rather than said by code: intent and entity
-# titles, the description, the parameter, and the spoken phrases. They are
-# `LocalizedStringResource` literals in property declarations and enum cases,
-# which the call-site extractor above cannot see — so they are named here
-# instead of being reported as catalog entries nobody uses.
-DECLARED_KEYS = {
-    "TidyFolder": {
-        "Folder",
-        "Tidy Folder",
-        "Tidy Folder (with confirmation)",
-        "Opens TidyFolder showing exactly what would move. Nothing is moved until you approve the plan.",
-        "Tidy a folder with %@",
-        "Tidy %@ with %@",
-        "TidyFolder no longer has access to “%@”. Open it in TidyFolder once to restore access.",
-    }
+# titles, the description, the parameter, the spoken phrases, the error the
+# intent throws. They are typed literals — `LocalizedStringResource` in property
+# declarations, enum cases and initialiser arguments — which the call-site
+# extractor above cannot see. So in a file that imports AppIntents every string
+# literal is taken to be one, and the few that are not text anyone reads are
+# named here instead.
+#
+# It used to be the other way round: a hand-kept list of the keys, which a new
+# intent string could simply be left off, invisible to the whole gate.
+NOT_DECLARED_TEXT = {
+    "wand.and.sparkles",
+    "TidyFolderShowMainWindow",
 }
+
+
+def swift_literals(text: str) -> tuple[list[list[tuple[str, str]]], list[str]]:
+    """Every string literal in Swift source, outside comments, as parts."""
+    literals: list[list[tuple[str, str]]] = []
+    problems: list[str] = []
+    index = 0
+    while index < len(text):
+        if text.startswith("//", index):
+            newline = text.find("\n", index)
+            index = len(text) if newline < 0 else newline
+            continue
+        if text.startswith("/*", index):
+            close = text.find("*/", index + 2)
+            index = len(text) if close < 0 else close + 2
+            continue
+        if text.startswith('"""', index):
+            close = text.find('"""', index + 3)
+            if close < 0:
+                problems.append(f"multi-line literal opened at offset {index} never closes")
+                break
+            literals.append([("text", multiline_text(text[index + 3 : close]))])
+            index = close + 3
+            continue
+        if text[index] == '"':
+            try:
+                parts, index = parse_literal(text, index)
+            except UnterminatedLiteral as error:
+                problems.append(str(error))
+                break
+            literals.append(parts)
+            continue
+        index += 1
+    return literals, problems
+
+
+def multiline_text(body: str) -> str:
+    """A triple-quoted literal's value: indentation stripped, backslash continuations joined."""
+    lines = body.split("\n")[1:]
+    closing_indent = lines[-1] if lines and not lines[-1].strip() else ""
+    content = [line[len(closing_indent):] for line in lines[:-1]]
+    return "\n".join(content).replace("\\\n", "")
+
+
+def declared_keys(sources: pathlib.Path) -> tuple[set[str], list[str]]:
+    """The keys App Intents declare in the app target."""
+    found: set[str] = set()
+    problems: list[str] = []
+    for path in sorted(sources.rglob("*.swift")):
+        text = path.read_text(encoding="utf-8")
+        if not re.search(r"^\s*(?:\w+\s+)?import AppIntents\b", text, re.M):
+            continue
+        literals, literal_problems = swift_literals(text)
+        problems.extend(f"{path.name}: {problem}" for problem in literal_problems)
+        for parts in literals:
+            # An intent interpolates text, never a number to be formatted.
+            key = "".join(value if kind == "text" else "%@" for kind, value in parts)
+            if key.replace("%@", "").strip() and key not in NOT_DECLARED_TEXT:
+                found.add(key)
+    return found, problems
 
 
 def module_paths(module: str) -> tuple[pathlib.Path, pathlib.Path]:
@@ -330,7 +388,10 @@ def main() -> int:
     for module in modules:
         sources, resources = module_paths(module)
         used, problems = keys_in(sources, calls=call_sites_for(module))
-        used |= DECLARED_KEYS.get(module, set())
+        if module == "TidyFolder":
+            declared, declaration_problems = declared_keys(sources)
+            used |= declared
+            problems += declaration_problems
 
         for problem in problems:
             print(f"{module} {problem}", file=sys.stderr)

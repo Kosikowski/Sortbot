@@ -167,5 +167,51 @@ class KeysIn(unittest.TestCase):
             self.assertIn("New.swift", problems[0])
 
 
+
+class DeclaredStrings(unittest.TestCase):
+    """App Intents strings are found by reading the file, not by a list."""
+
+    def literals(self, source: str) -> list[str]:
+        found, problems = keys.swift_literals(source)
+        self.assertEqual(problems, [])
+        return ["".join(v if k == "text" else "%@" for k, v in parts) for parts in found]
+
+    def test_comments_are_not_strings(self):
+        source = '// "not this"\n/* "nor this" */\nlet title = "This"\n'
+        self.assertEqual(self.literals(source), ["This"])
+
+    def test_multiline_literal_joins_its_continuations(self):
+        source = 'let d = IntentDescription(\n    """\n    One line \\\n    and the next.\n    """\n)\n'
+        self.assertEqual(self.literals(source), ["One line and the next."])
+
+    def test_interpolations_are_text(self):
+        self.assertEqual(self.literals('"Tidy \\(\\.$folder) with \\(.applicationName)"'), ["Tidy %@ with %@"])
+
+    def test_an_intent_file_declares_every_string_it_holds(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / "Intent.swift").write_text(
+                'import AppIntents\n'
+                'struct A: AppIntent {\n'
+                '    static let title: LocalizedStringResource = "A new action"\n'
+                '    var name = "\\(value)"\n'
+                '    let image = "wand.and.sparkles"\n'
+                '}\n'
+            )
+            (root / "Other.swift").write_text('let ignored = "Not an intent file"\n')
+            found, problems = keys.declared_keys(root)
+        self.assertEqual(problems, [])
+        self.assertEqual(found, {"A new action"})
+
+    def test_the_app_declares_what_its_catalog_carries(self):
+        found, problems = keys.declared_keys(pathlib.Path("Sources/TidyFolder"))
+        self.assertEqual(problems, [])
+        self.assertIn("Tidy Folder (with confirmation)", found)
+        self.assertIn(
+            "Opens TidyFolder showing exactly what would move. Nothing is moved until you approve the plan.",
+            found,
+        )
+
 if __name__ == "__main__":
     unittest.main()
