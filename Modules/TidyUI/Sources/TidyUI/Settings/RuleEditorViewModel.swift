@@ -128,13 +128,22 @@ public struct RuleConditionDraft: Identifiable, Hashable, Sendable {
         case .newerThan:
             return number > 0 ? .newerThan(days: number, field: dateField) : nil
         case .largerThan:
-            return number > 0 ? .largerThan(bytes: Int64(number) * 1_048_576) : nil
+            return Self.bytes(megabytes: number).map { .largerThan(bytes: $0) }
         case .smallerThan:
-            return number > 0 ? .smallerThan(bytes: Int64(number) * 1_048_576) : nil
+            return Self.bytes(megabytes: number).map { .smallerThan(bytes: $0) }
         case .hasTag:
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? nil : .hasTag(trimmed)
         }
+    }
+
+    /// A size in bytes, or `nil` for one that is not positive or does not fit.
+    /// The field takes whatever is typed, and this runs on every keystroke: an
+    /// unchecked multiply trapped, and took the app down, at thirteen digits.
+    private static func bytes(megabytes: Int) -> Int64? {
+        guard megabytes > 0 else { return nil }
+        let (bytes, overflowed) = Int64(megabytes).multipliedReportingOverflow(by: 1_048_576)
+        return overflowed ? nil : bytes
     }
 }
 
@@ -370,8 +379,13 @@ public final class RuleEditorViewModel: Identifiable {
         return localised("\(move), renaming them \(Self.describe(renameStyle))")
     }
 
+    /// True while a save is on its way to the store. A new rule gets a fresh id
+    /// on every save, so a second click before the sheet closes saved it twice.
+    public private(set) var isSaving = false
+
     public var canSave: Bool {
-        !destination.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !isSaving
+            && !destination.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !conditions.compactMap { $0.makeCondition() }.isEmpty
     }
 
@@ -391,6 +405,7 @@ public final class RuleEditorViewModel: Identifiable {
     }
 
     public func save() async -> Bool {
+        guard !isSaving else { return false }
         let destination = destination.trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard !destination.isEmpty else {
@@ -435,6 +450,8 @@ public final class RuleEditorViewModel: Identifiable {
             destinationStyle: editing?.destinationStyle ?? .fixed
         )
 
+        isSaving = true
+        defer { isSaving = false }
         do {
             try await write(rule)
             validationMessage = nil

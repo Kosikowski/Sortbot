@@ -43,6 +43,7 @@ struct ReceiptView: View {
                         Label(module: "Undo", systemImage: "arrow.uturn.backward")
                     }
                     .buttonStyle(.glass)
+                    .disabled(viewModel.isUndoing)
                     .keyboardShortcut("z", modifiers: .command)
                 }
 

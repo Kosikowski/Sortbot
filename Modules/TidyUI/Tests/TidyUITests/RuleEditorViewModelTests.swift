@@ -321,6 +321,30 @@ struct RuleEditorViewModelTests {
         #expect(!rule.matches(FileCandidate(relativePath: "c.png"), now: .now))
     }
 
+    @Test("A second click on Add Rule while the first is saving adds nothing")
+    func doubleSaveAddsOnce() async {
+        let (viewModel, store) = makeViewModel()
+        condition(viewModel) { $0.kind = .fileKind; $0.fileKind = .pdf }
+        viewModel.destination = "Finance"
+
+        async let first = viewModel.save()
+        async let second = viewModel.save()
+        let results = await [first, second]
+
+        #expect(results.filter { $0 }.count == 1)
+        #expect(store.addedRules.count == 1)
+        #expect(viewModel.canSave)
+    }
+
+    @Test("A size too large to hold in bytes is an unfinished clause, not a crash")
+    func oversizedSizeIsRefused() {
+        let (viewModel, _) = makeViewModel()
+        condition(viewModel) { $0.kind = .largerThan; $0.number = 9_000_000_000_000 }
+        viewModel.destination = "Large"
+
+        #expect(!viewModel.canSave)
+    }
+
     @Test("Size is entered in megabytes and stored in bytes")
     func sizeIsConvertedToBytes() async throws {
         let (viewModel, store) = makeViewModel()

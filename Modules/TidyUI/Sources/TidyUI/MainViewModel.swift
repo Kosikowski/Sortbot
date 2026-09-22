@@ -477,8 +477,18 @@ public final class MainViewModel {
         return receipt.isRecorded
     }
 
+    /// True while an undo from the receipt is under way.
+    ///
+    /// The receipt stays on screen until the undo returns, and a second click —
+    /// or a held ⌘Z — would otherwise start a second undo that finds nothing
+    /// left to restore, finishes last, and says "Restored 0 files" over one
+    /// that restored them all.
+    public private(set) var isUndoing = false
+
     public func undo() async {
-        guard case let .done(folder, receipt) = state, receipt.isRecorded else { return }
+        guard case let .done(folder, receipt) = state, receipt.isRecorded, !isUndoing else { return }
+        isUndoing = true
+        defer { isUndoing = false }
 
         do {
             let undoReceipt = try await workflow.undo(recordID: receipt.recordID)

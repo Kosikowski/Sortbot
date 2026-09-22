@@ -559,6 +559,26 @@ struct MainViewModelTests {
         #expect(stub.undoneRecords.count == 1)
     }
 
+    @Test("A second Undo while the first is running is ignored")
+    func secondUndoIsIgnored() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        await viewModel.tidy()
+
+        async let first: Void = viewModel.undo()
+        async let second: Void = viewModel.undo()
+        _ = await (first, second)
+
+        #expect(stub.undoneRecords.count == 1)
+        guard case let .undone(_, restoredCount) = viewModel.state else {
+            Issue.record("Expected the undone state")
+            return
+        }
+        #expect(restoredCount == 3)
+        #expect(!viewModel.isUndoing)
+    }
+
     @Test("Undo is only possible straight after a tidy")
     func undoRequiresReceipt() async {
         let stub = WorkflowStub(plan: Sample.plan())

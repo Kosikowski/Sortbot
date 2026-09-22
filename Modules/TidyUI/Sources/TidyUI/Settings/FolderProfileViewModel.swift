@@ -38,6 +38,12 @@ public final class FolderProfileViewModel: Identifiable {
     private let suggester: (any RuleSuggesting)?
     private let onChange: @MainActor () async -> Void
 
+    /// The last write asked for, so the next one queues behind it — the same
+    /// discipline `SettingsViewModel` keeps, for the same reason. Each change
+    /// here writes a whole value, and two quick ones reaching the store in the
+    /// wrong order leave the older one stored while the screen shows the newer.
+    @ObservationIgnored private var lastWrite: Task<Void, Never>?
+
     public init(
         folder: FolderSummary,
         store: any SettingsStoring,
@@ -51,6 +57,19 @@ public final class FolderProfileViewModel: Identifiable {
         self.store = store
         self.suggester = suggester
         self.onChange = onChange
+    }
+
+    /// Runs a store write once every write asked for before it has finished.
+    private func inOrder<T: Sendable>(
+        _ write: @escaping @Sendable () async throws -> T
+    ) async throws -> T {
+        let previous = lastWrite
+        let task = Task<T, any Error> {
+            _ = await previous?.value
+            return try await write()
+        }
+        lastWrite = Task { _ = try? await task.value }
+        return try await task.value
     }
 
     /// True when this folder adds no rules of its own. Named for what it
@@ -119,7 +138,9 @@ public final class FolderProfileViewModel: Identifiable {
     /// re-reads rather than guessing.
     public func setDestinationFolder(at url: URL) async {
         do {
-            try await store.setFolderDestinationFolder(at: url, for: id)
+            try await inOrder { [store, id] in
+                try await store.setFolderDestinationFolder(at: url, for: id)
+            }
             message = nil
         } catch {
             message = localised(
@@ -132,7 +153,9 @@ public final class FolderProfileViewModel: Identifiable {
 
     private func applyDestination(_ setting: DestinationSetting?) async {
         do {
-            try await store.setFolderDestination(setting, for: id)
+            try await inOrder { [store, id] in
+                try await store.setFolderDestination(setting, for: id)
+            }
             message = nil
         } catch {
             message = localised(
@@ -189,7 +212,9 @@ public final class FolderProfileViewModel: Identifiable {
     /// Hands a category back to the global setting, changes to it included.
     public func resetCategory(id categoryID: RuleID) async {
         do {
-            try await store.clearFolderCategory(categoryID, for: id)
+            try await inOrder { [store, id] in
+                try await store.clearFolderCategory(categoryID, for: id)
+            }
             message = nil
         } catch {
             message = localised(
@@ -202,7 +227,9 @@ public final class FolderProfileViewModel: Identifiable {
 
     private func applyCategory(_ setting: CategorySetting) async {
         do {
-            try await store.setFolderCategory(setting, for: id)
+            try await inOrder { [store, id] in
+                try await store.setFolderCategory(setting, for: id)
+            }
             message = nil
         } catch {
             message = localised(
@@ -310,7 +337,9 @@ public final class FolderProfileViewModel: Identifiable {
         let previous = schedule
         schedule = updated
         do {
-            try await store.setSchedule(updated, for: id)
+            try await inOrder { [store, id] in
+                try await store.setSchedule(updated, for: id)
+            }
             message = nil
             if updated.isEnabled, !previous.isEnabled {
                 await offerLaunchAtLoginIfNeeded()
@@ -419,7 +448,9 @@ public final class FolderProfileViewModel: Identifiable {
         let previous = watchPolicy
         watchPolicy = policy
         do {
-            try await store.setWatchPolicy(policy, for: id)
+            try await inOrder { [store, id] in
+                try await store.setWatchPolicy(policy, for: id)
+            }
             message = nil
             if policy.isEnabled, !previous.isEnabled {
                 await offerLaunchAtLoginIfNeeded()
@@ -442,9 +473,13 @@ public final class FolderProfileViewModel: Identifiable {
     public func setArchiveSweep(_ isEnabled: Bool) async {
         do {
             if isEnabled {
-                try await store.addFolderRule(BuiltInCategories.desktopArchive(), to: id)
+                try await inOrder { [store, id] in
+                    try await store.addFolderRule(BuiltInCategories.desktopArchive(), to: id)
+                }
             } else {
-                try await store.deleteFolderRule(RuleID("builtin.desktoparchive"), from: id)
+                try await inOrder { [store, id] in
+                    try await store.deleteFolderRule(RuleID("builtin.desktoparchive"), from: id)
+                }
             }
             message = nil
         } catch {
@@ -458,7 +493,9 @@ public final class FolderProfileViewModel: Identifiable {
 
     public func deleteRule(_ ruleID: RuleID) async {
         do {
-            try await store.deleteFolderRule(ruleID, from: id)
+            try await inOrder { [store, id] in
+                try await store.deleteFolderRule(ruleID, from: id)
+            }
             message = nil
         } catch {
             message = localised(

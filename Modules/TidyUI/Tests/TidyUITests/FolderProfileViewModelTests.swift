@@ -89,8 +89,27 @@ private final class ProfileStoreSpy: SettingsStoring, @unchecked Sendable {
     /// sharing one name compiles, and then reads as a recursive call.
     var scriptedReminderHint: String?
 
+    /// When set, the first watch-policy write waits for `releaseFirstWrite()`,
+    /// standing in for a store write that happens to be slow.
+    var holdsFirstWatchWrite = false
+    private var watchWriteCount = 0
+    let firstWatchWriteEntered = AsyncStream<Void>.makeStream()
+    private let firstWatchWriteGate = AsyncStream<Void>.makeStream()
+
+    func releaseFirstWrite() {
+        firstWatchWriteGate.continuation.finish()
+    }
+
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {
         if failsWrites { throw Failure.scripted }
+        let isFirst = lock.withLock {
+            watchWriteCount += 1
+            return watchWriteCount == 1
+        }
+        if isFirst, holdsFirstWatchWrite {
+            firstWatchWriteEntered.continuation.yield(())
+            for await _ in firstWatchWriteGate.stream {}
+        }
         lock.withLock { watchPolicies[id] = policy }
     }
     func setOptions(_ options: TidyOptions) async throws {}
@@ -847,5 +866,33 @@ struct FolderDestinationTests {
         await other.load()
 
         #expect(other.destination.followsGlobal)
+    }
+}
+
+@MainActor
+@Suite("FolderProfileViewModel — writes land in the order they were made")
+struct FolderProfileWriteOrderTests {
+    @Test("A quick second change is not overtaken by a slow first one")
+    func writesArriveInOrder() async {
+        let store = ProfileStoreSpy()
+        store.holdsFirstWatchWrite = true
+        let id = FolderID()
+        let viewModel = FolderProfileViewModel(folder: summary(id), store: store)
+
+        let switchingOn = Task { await viewModel.setWatching(true) }
+        for await _ in store.firstWatchWriteEntered.stream { break }
+        let changingGrace = Task { await viewModel.setGracePeriod(seconds: 600) }
+        // On its way: shown on screen, and given every chance to reach the
+        // store ahead of the first write if nothing were holding it back.
+        while viewModel.watchPolicy.gracePeriodSeconds != 600 { await Task.yield() }
+        for _ in 0 ..< 100 { await Task.yield() }
+        store.releaseFirstWrite()
+        await switchingOn.value
+        await changingGrace.value
+
+        let stored = store.watchPolicies[id]
+        #expect(stored?.isEnabled == true)
+        #expect(stored?.gracePeriodSeconds == 600)
+        #expect(stored == viewModel.watchPolicy)
     }
 }
