@@ -52,7 +52,7 @@ final class AppDelegate:
         DatalessMaterialization.preventImplicitMaterialization()
 
         do {
-            let composition = try AppComposition()
+            let composition = try AppComposition(adapters: .forThisLaunch())
             self.composition = composition
             IntentBridge.shared.register(composition)
         } catch {

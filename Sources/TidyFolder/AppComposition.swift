@@ -3,13 +3,10 @@ import PurchaseCore
 import PurchaseLaunch
 import TidyApplication
 import TidyDomain
-import TidyFileSystem
-import TidyIntelligence
 import TidyLoginItem
 import TidyNotifications
 import TidyPersistence
 import TidyUI
-import TidyWatch
 
 /// The composition root: the one place that knows every concrete type.
 ///
@@ -33,6 +30,7 @@ final class AppComposition {
     private let stateStore: AppStateStore
     private let watchService: FolderWatchService
     private let reminders: ReminderScheduler
+    private let ruleSuggester: any RuleSuggesting
     /// Kept so the app can ask whether a tidy is mid-flight before it quits.
     ///
     /// Held as the narrow port rather than as the coordinator: the delegate's
@@ -44,21 +42,17 @@ final class AppComposition {
     /// - Parameter directory: where the app's state and journal live. Injectable
     ///   so a test can build the whole root against a temporary folder instead of
     ///   writing into the real `~/Library/Application Support`.
-    init(directory: URL = ApplicationSupportLocation.directory()) throws {
-        let stateStore = try AppStateStore(directory: directory)
-        let journal = JournalStore(directory: directory)
-        let reminders = ReminderScheduler(backend: UserNotificationBackend())
+    convenience init(directory: URL) throws {
+        try self.init(adapters: .live(directory: directory))
+    }
+
+    init(adapters: AppAdapters) throws {
+        let stateStore = try AppStateStore(directory: adapters.stateDirectory)
+        let journal = adapters.journal
+        let reminders = ReminderScheduler(backend: adapters.reminders)
         self.reminders = reminders
 
-        var purchaseEnvironment = ProcessInfo.processInfo.environment
-        #if DEBUG
-        purchaseEnvironment = StoreKitTestStore.launchEnvironment(purchaseEnvironment)
-        #endif
-        let purchases = StoreLaunch.make(
-            catalogue: TidyProducts.catalogue,
-            logger: OSPurchaseLogger(),
-            environment: purchaseEnvironment
-        )
+        let purchases = adapters.store
         storeLaunch = purchases
         if purchases.isSimulated {
             AppLog.purchases.notice("This launch runs on a simulated store")
@@ -69,24 +63,24 @@ final class AppComposition {
         // read or write, and the settings store refuses one being chosen as a
         // destination. Two copies is how they would come to disagree.
         let protectedLocations = ProtectedLocationPolicy(
-            homeDirectoryPath: FileManager.default.homeDirectoryForCurrentUser.path
+            homeDirectoryPath: adapters.homeDirectoryPath
         )
 
         let coordinator = TidyCoordinator(
-            scanner: FileSystemScanner(),
-            mover: FileSystemMover(),
+            scanner: adapters.scanner,
+            mover: adapters.mover,
             journal: journal,
-            access: SecurityScopedFolderAccess(store: stateStore),
-            materializer: CloudFileMaterializer(),
+            access: adapters.folderAccess(stateStore),
+            materializer: adapters.materializer,
             protectedLocations: protectedLocations,
             appVersion: Bundle.main.appVersion
         )
         self.uninterruptibleWork = coordinator
 
         let watchService = FolderWatchService(
-            observer: FSEventsFolderObserver(),
+            observer: adapters.folderChanges,
             coordinator: coordinator,
-            access: SecurityScopedFolderAccess(store: stateStore),
+            access: adapters.folderAccess(stateStore),
             onFilesRescued: { [stateStore] folderID, paths in
                 // The user put these back themselves, so stop proposing the move.
                 try? await stateStore.updateProfile(for: folderID) { profile in
@@ -109,7 +103,7 @@ final class AppComposition {
         // being watched went on counting by whatever was in force at launch.
         settingsStore = AppSettingsStore(
             state: stateStore,
-            loginItem: LoginItemService(),
+            loginItem: LoginItemService(backend: adapters.loginItems),
             reminders: reminders,
             protectedLocations: protectedLocations,
             accessGate: accessGate,
@@ -125,12 +119,14 @@ final class AppComposition {
             coordinator: coordinator,
             stateStore: stateStore,
             suggestionService: CategorySuggestionService(
-                access: SecurityScopedFolderAccess(store: stateStore),
-                extractor: VisionTextExtractor(),
-                categoriser: FoundationModelsFileCategoriser()
+                access: adapters.folderAccess(stateStore),
+                extractor: adapters.textExtractor,
+                categoriser: adapters.categoriser
             ),
-            access: SecurityScopedFolderAccess(store: stateStore),
-            accessGate: accessGate
+            access: adapters.folderAccess(stateStore),
+            accessGate: accessGate,
+            bookmarks: adapters.bookmarks,
+            finder: adapters.finder
         )
         let mainViewModel = MainViewModel(workflow: workflow)
         self.mainViewModel = mainViewModel
@@ -145,6 +141,7 @@ final class AppComposition {
         #endif
 
         self.stateStore = stateStore
+        self.ruleSuggester = adapters.ruleSuggester
         menuBarViewModel = MenuBarViewModel()
     }
 
@@ -307,7 +304,7 @@ final class AppComposition {
         SettingsViewModel(
             store: settingsStore,
             snapshot: await settingsStore.snapshot(),
-            suggester: FoundationModelsRuleSuggester()
+            suggester: ruleSuggester
         )
     }
 }
