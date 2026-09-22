@@ -734,3 +734,7 @@ struct RuleScopeTests {
         #expect(store.addedRules.isEmpty)
     }
 }
+
+extension RuleStoreSpy {
+    func tidyAccess() async -> TidyAccess { .unlocked }
+}

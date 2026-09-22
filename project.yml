@@ -46,6 +46,11 @@ packages:
     path: Modules/TidyUI
   TidyWatch:
     path: Modules/TidyWatch
+  # The unlock: StoreKit 2 behind a store that reports facts and holds no
+  # opinion about what a purchase unlocks. Up to the next minor until 1.0.
+  swift-storekit:
+    url: https://github.com/Kosikowski/swift-storekit.git
+    minorVersion: 0.3.0
   # Design mocks, listed so their SwiftUI previews open from this project.
   # Linked by no target: nothing in it can reach the app.
   MainWindowMocks:
@@ -85,6 +90,17 @@ targets:
       - package: TidyPersistence
       - package: TidyUI
       - package: TidyWatch
+      # PurchaseLaunch picks this launch's store; in a debug build a
+      # -PurchaseScenario argument picks a simulated one, and in release there
+      # is nothing to pick. The simulator itself is linked by none of these.
+      - package: swift-storekit
+        product: PurchaseCore
+      - package: swift-storekit
+        product: PurchaseStoreKit
+      - package: swift-storekit
+        product: PurchaseUI
+      - package: swift-storekit
+        product: PurchaseLaunch
     settings:
       base:
         # The same rigour every package is built with. The composition root was
@@ -162,6 +178,10 @@ schemes:
         TidyFolder: all
     run:
       config: Debug
+      # Only for builds launched from Xcode, which then buy from this file. An
+      # unsigned build started any other way asks the App Store, which has
+      # never heard of it and sells it nothing.
+      storeKitConfiguration: StoreKit/TidyFolders.storekit
     test:
       config: Debug
       # Sanitised is the default so a data race fails a normal test run rather

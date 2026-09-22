@@ -34,7 +34,10 @@ struct TidyFolderApp: App {
         .menuBarExtraStyle(.window)
 
         Settings {
-            SettingsHostView(makeViewModel: { await appDelegate.makeSettingsViewModel() })
+            SettingsHostView(
+                makeViewModel: { await appDelegate.makeSettingsViewModel() },
+                purchaseStore: { await appDelegate.purchaseStore() }
+            )
         }
     }
 }

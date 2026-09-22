@@ -48,6 +48,10 @@ public enum FailureMessage {
             localised(
                 "Tidy Folders has lost access to that folder. Open it again to restore access."
             )
+        // The window offers the unlock before a tidy gets this far; this is
+        // for the rare tidy that reaches the last gate anyway.
+        case TidyAccessError.unlockRequired:
+            localised("Unlock Tidy Folders to tidy more folders. Previews, undo and history stay free.")
         case FolderAccessError.notGranted:
             localised(
                 "Tidy Folders doesn't have access to that folder. Open it once to grant access."

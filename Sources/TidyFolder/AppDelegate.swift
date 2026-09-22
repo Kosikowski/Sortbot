@@ -1,4 +1,5 @@
 import AppKit
+import PurchaseCore
 import TidyDomain
 import TidyFileSystem
 import TidyNotifications
@@ -132,6 +133,7 @@ final class AppDelegate:
             mainWindowController = MainWindowController(
                 viewModel: composition.mainViewModel,
                 historyViewModel: composition.historyViewModel,
+                purchaseStore: composition.purchaseStore,
                 onClose: { [weak self] in self?.mainWindowDidClose() }
             )
         }
@@ -174,6 +176,19 @@ final class AppDelegate:
     /// already put an alert up about and is terminating over.
     func makeSettingsViewModel() async -> SettingsViewModel {
         await compositionWhenReady().makeSettingsViewModel()
+    }
+
+    /// The store the settings window shows the unlock from, once there is one.
+    func purchaseStore() async -> PurchaseStore {
+        await compositionWhenReady().purchaseStore
+    }
+
+    /// Reads what is owned again when the app comes forward: the wall clock
+    /// may have been changed while it was not, and a purchase made on another
+    /// Mac may have arrived.
+    func applicationDidBecomeActive(_ notification: Notification) {
+        guard let composition else { return }
+        Task { await composition.purchaseStore.refresh() }
     }
 
     private func compositionWhenReady() async -> AppComposition {

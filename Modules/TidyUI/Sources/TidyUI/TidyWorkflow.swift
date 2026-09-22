@@ -91,6 +91,12 @@ public protocol TidyWorkflowProviding: Sendable {
     func showInFinder(folderID: FolderID) async -> Bool
     /// Adds a file to the ignore list, so no tidy proposes moving it again.
     func neverMove(relativePath: String) async throws
+    /// Whether a tidy may run now: unlocked, free ones left, or neither.
+    ///
+    /// Waits for the store's first answer rather than guessing while it has
+    /// not given one: "not answered yet" is not "not bought", and treating it
+    /// as such shows a paying customer the paywall.
+    func tidyAccess() async -> TidyAccess
     /// Lets go of folders that were handed over and are not being opened.
     ///
     /// A dropped URL arrives holding a sandbox scope; one that is set aside

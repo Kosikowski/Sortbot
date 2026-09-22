@@ -88,6 +88,7 @@ private final class GatedOpenWorkflow: TidyWorkflowProviding, @unchecked Sendabl
     func clearHistory() async throws {}
     func showInFinder(folderID: FolderID) async -> Bool { true }
     func neverMove(relativePath: String) async throws {}
+    func tidyAccess() async -> TidyAccess { .unlocked }
 }
 
 @MainActor

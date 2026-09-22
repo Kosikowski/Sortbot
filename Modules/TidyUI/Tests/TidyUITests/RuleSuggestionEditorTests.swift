@@ -251,3 +251,7 @@ private final class SuggestionStoreSpy: SettingsStoring, @unchecked Sendable {
     func setFolderDestination(_ setting: DestinationSetting?, for id: FolderID) async throws {}
     func setFolderDestinationFolder(at url: URL, for id: FolderID) async throws {}
 }
+
+extension SuggestionStoreSpy {
+    func tidyAccess() async -> TidyAccess { .unlocked }
+}

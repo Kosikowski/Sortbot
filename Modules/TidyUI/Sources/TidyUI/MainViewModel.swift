@@ -76,6 +76,15 @@ public final class MainViewModel {
     /// rather than applied over it.
     private var replanGeneration = 0
 
+    /// Whether a tidy may run, as last asked. Nil until the first answer: the
+    /// Tidy button then reads as it always does, and the workflow asks again
+    /// before anything moves.
+    public private(set) var access: TidyAccess?
+
+    /// True while the unlock sheet is up: a tidy was asked for that the free
+    /// tidies no longer cover.
+    public private(set) var isShowingUnlock = false
+
     /// The plan the last tidy ran, and the filing it ran against.
     ///
     /// Kept for the receipt, which says where files went — the receipt itself
@@ -112,6 +121,9 @@ public final class MainViewModel {
     /// text is the contract with the user.
     public var primaryActionTitle: String {
         guard let plan else { return localised("Tidy") }
+        // Said on the button before it is pressed, so the unlock sheet is never
+        // a surprise sprung on someone who thought they were tidying.
+        if access == .exhausted { return localised("Unlock to Tidy") }
         return localised("Tidy \(plan.movingCount) Files")
     }
 
@@ -200,6 +212,7 @@ public final class MainViewModel {
             loadTask = nil
             show(preview)
             startReadingFiles(plan: preview.plan, folder: preview.folder)
+            await refreshAccess()
         } catch {
             guard loadTask == task else { return }
             loadTask = nil
@@ -478,12 +491,18 @@ public final class MainViewModel {
     // MARK: Running the tidy
 
     public func tidy() async {
-        guard case let .preview(folder, plan, filing, _) = state, plan.movingCount > 0
+        guard case let .preview(folder, plan, filing, folderRules) = state, plan.movingCount > 0
         else { return }
+        // Asked from what is already known, before anything awaits: the state
+        // below turns to `.tidying` straight away, which is what keeps a second
+        // click from starting a second tidy.
+        if access == .exhausted {
+            isShowingUnlock = true
+            return
+        }
         // Reading files the tidy is about to move is wasted work, and a remark
-        // arriving after the move would be about a file that has gone.
-        // Where the files are going stays named, for the receipt to say. The
-        // rest of what belonged to the preview goes with it.
+        // arriving after the move would be about a file that has gone. Where the
+        // files are going stays named, though, for the receipt to say.
         let destination = destinationFolderName
         clearSuggestions()
         destinationFolderName = destination
@@ -500,10 +519,48 @@ public final class MainViewModel {
                 filing: filing
             )
             state = .done(folder: folder, receipt: receipt)
+        } catch TidyAccessError.unlockRequired {
+            // The workflow keeps the last gate, and it disagreed with the answer
+            // held here — the free tidies were used up since it was asked. Back
+            // to the plan the user approved, with the unlock on offer.
+            state = .preview(
+                folder: folder, plan: plan, filing: filing, folderScopedRuleCount: folderRules
+            )
+            access = .exhausted
+            isShowingUnlock = true
+            return
         } catch {
             state = .failure(message: FailureMessage.text(for: error))
         }
+        await refreshAccess()
         await refreshRecentFolders()
+    }
+
+    // MARK: The unlock
+
+    /// Asks again whether a tidy may run: after a folder is read, and after a
+    /// tidy or an undo, which use a free tidy up and can give one back.
+    public func refreshAccess() async {
+        access = await workflow.tidyAccess()
+    }
+
+    public func dismissUnlock() {
+        isShowingUnlock = false
+    }
+
+    /// Takes the unlock's word for it once bought or restored: asks the gate
+    /// again and, if a tidy may run now, puts the sheet away and runs the tidy
+    /// that asked for it.
+    ///
+    /// - Returns: false when the gate still says no — a restore that found
+    ///   nothing to restore — so the sheet can say so and stay.
+    @discardableResult
+    public func settleUnlock() async -> Bool {
+        await refreshAccess()
+        guard access?.allowsTidy == true else { return false }
+        isShowingUnlock = false
+        if case .preview = state { await tidy() }
+        return true
     }
 
     /// True when the tidy on screen can still be put back.
@@ -537,6 +594,7 @@ public final class MainViewModel {
         } catch {
             state = .failure(message: FailureMessage.text(for: error))
         }
+        await refreshAccess()
     }
 
     /// Opens a Finder window on the folder the files went to: the other folder

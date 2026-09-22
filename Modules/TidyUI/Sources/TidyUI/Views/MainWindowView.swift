@@ -67,6 +67,9 @@ public struct MainWindowView: View {
             .sheet(isPresented: $isShowingHistory) {
                 HistoryView(viewModel: historyViewModel) { isShowingHistory = false }
             }
+            .sheet(isPresented: isShowingUnlock) {
+                UnlockView(viewModel: viewModel)
+            }
             .onAppear { onLayoutChange(layout, false) }
             .onChange(of: layout) { _, chosen in onLayoutChange(chosen, true) }
     }
@@ -79,6 +82,13 @@ public struct MainWindowView: View {
         case .beforeAfter: BeforeAfterWindowContent(viewModel: viewModel)
         case .classic: ClassicWindowContent(viewModel: viewModel)
         }
+    }
+
+    private var isShowingUnlock: Binding<Bool> {
+        Binding(
+            get: { viewModel.isShowingUnlock },
+            set: { if !$0 { viewModel.dismissUnlock() } }
+        )
     }
 
     private var layoutMenu: some View {

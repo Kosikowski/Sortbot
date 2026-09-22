@@ -854,3 +854,7 @@ struct SettingsDestinationTests {
         #expect(viewModel.snapshot.customRules.first?.isEnabled == false)
     }
 }
+
+extension SettingsStoreSpy {
+    func tidyAccess() async -> TidyAccess { .unlocked }
+}

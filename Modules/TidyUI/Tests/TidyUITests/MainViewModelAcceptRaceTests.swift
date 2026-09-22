@@ -81,6 +81,7 @@ private final class RacingWorkflowStub: TidyWorkflowProviding, @unchecked Sendab
 
     func showInFinder(folderID: FolderID) async -> Bool { true }
     func neverMove(relativePath: String) async throws {}
+    func tidyAccess() async -> TidyAccess { .unlocked }
 }
 
 /// Taking up a suggestion re-plans, and a re-plan takes long enough for the

@@ -36,6 +36,13 @@ public final class SettingsViewModel {
         snapshot = await store.snapshot()
     }
 
+    /// Unlocked, free tidies left, or neither, as last asked. Nil until then.
+    public private(set) var tidyAccess: TidyAccess?
+
+    public func refreshTidyAccess() async {
+        tidyAccess = await store.tidyAccess()
+    }
+
     // MARK: General
 
     public func setIncludesSubfolders(_ value: Bool) async {

@@ -124,6 +124,7 @@ private final class ReplanningWorkflowStub: TidyWorkflowProviding, @unchecked Se
     func clearHistory() async throws {}
     func showInFinder(folderID: FolderID) async -> Bool { true }
     func neverMove(relativePath: String) async throws {}
+    func tidyAccess() async -> TidyAccess { .unlocked }
 }
 
 @MainActor

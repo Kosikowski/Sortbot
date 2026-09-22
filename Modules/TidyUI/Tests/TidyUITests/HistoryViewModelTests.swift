@@ -131,6 +131,7 @@ private final class HistoryWorkflowStub: TidyWorkflowProviding, @unchecked Senda
 
 
     func neverMove(relativePath: String) async throws {}
+    func tidyAccess() async -> TidyAccess { .unlocked }
 
 }
 

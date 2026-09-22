@@ -674,5 +674,45 @@
 			<string>%lld folderów</string>
 		</dict>
 	</dict>
+	<key>%lld free tidies left</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Zostały %lld darmowe porządkowania</string>
+			<key>many</key>
+			<string>Zostało %lld darmowych porządkowań</string>
+			<key>one</key>
+			<string>Zostało %lld darmowe porządkowanie</string>
+			<key>other</key>
+			<string>Zostało %lld darmowego porządkowania</string>
+		</dict>
+	</dict>
+	<key>You’ve used all %lld free tidies.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Wykorzystano wszystkie %lld darmowe porządkowania.</string>
+			<key>many</key>
+			<string>Wykorzystano wszystkie %lld darmowych porządkowań.</string>
+			<key>one</key>
+			<string>Wykorzystano %lld darmowe porządkowanie.</string>
+			<key>other</key>
+			<string>Wykorzystano wszystkie %lld darmowego porządkowania.</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

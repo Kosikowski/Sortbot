@@ -4,6 +4,7 @@ import TidyApplication
 import TidyDomain
 import TidyIntelligence
 import TidyPersistence
+import TidyUI
 @testable import TidyFolder
 
 // MARK: Doubles
@@ -38,6 +39,9 @@ private final class CoordinatorSpy: TidyCoordinating, @unchecked Sendable {
     var executeDestinations: [FolderReference?] { lock.withLock { _executeDestinations } }
 
     var previewError: (any Error)?
+    /// What an execute reports having moved, and what an undo reports.
+    var movedCount = 0
+    var undoState: UndoState = .fullyUndone
     var records: [TidyRecord] = []
     var intents: [TidyIntent] = []
 
@@ -77,7 +81,7 @@ private final class CoordinatorSpy: TidyCoordinating, @unchecked Sendable {
         }
         return TidyReceipt(
             recordID: UUID(),
-            movedCount: 0,
+            movedCount: movedCount,
             folderCount: 0,
             failures: [],
             duration: 0
@@ -98,7 +102,7 @@ private final class CoordinatorSpy: TidyCoordinating, @unchecked Sendable {
             recordID: recordID,
             restoredCount: 0,
             failures: [],
-            state: .fullyUndone
+            state: undoState
         )
     }
 
@@ -260,13 +264,15 @@ private enum Sample {
         stateStore: StateStoreSpy,
         bookmarks: BookmarkSpy = BookmarkSpy(),
         access: GrantingAccess = GrantingAccess(),
-        finder: FinderSpy = FinderSpy()
+        finder: FinderSpy = FinderSpy(),
+        accessGate: AccessGateSpy = AccessGateSpy()
     ) -> AppTidyWorkflow {
         AppTidyWorkflow(
             coordinator: coordinator,
             stateStore: stateStore,
             suggestionService: NoSuggestions(),
             access: access,
+            accessGate: accessGate,
             bookmarks: bookmarks,
             finder: finder,
             now: { now }
@@ -1167,5 +1173,125 @@ struct PreviewedFilingTests {
                 == preview.filing.options.destinationPrefix
         )
         #expect(!(preview.filing.options.destinationPrefix.isEmpty))
+    }
+}
+
+/// Answers whatever access the test scripts, and records what was used up and
+/// given back.
+final class AccessGateSpy: TidyAccessGating, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _used: [UUID] = []
+    private var _returned: [UUID] = []
+    private let answer: TidyAccess
+
+    init(_ answer: TidyAccess = .unlocked) {
+        self.answer = answer
+    }
+
+    var used: [UUID] { lock.withLock { _used } }
+    var returned: [UUID] { lock.withLock { _returned } }
+
+    func access() async -> TidyAccess { answer }
+    func useFreeTidy(_ recordID: UUID) async { lock.withLock { _used.append(recordID) } }
+    func returnFreeTidy(_ recordID: UUID) async { lock.withLock { _returned.append(recordID) } }
+}
+
+@Suite("AppTidyWorkflow — the free tidies")
+struct AppTidyWorkflowFreeTidyTests {
+    private func previewedFiling() -> PreviewedFiling {
+        PreviewedFiling(destination: nil, options: .standard)
+    }
+
+    private func folderReference() -> FolderReference {
+        FolderReference(id: FolderID(), url: Sample.url)
+    }
+
+    @Test("A free tidy that moved files uses one up")
+    func freeTidyIsCounted() async throws {
+        let coordinator = CoordinatorSpy()
+        coordinator.movedCount = 12
+        let gate = AccessGateSpy(.free(remaining: 3))
+        let workflow = Sample.makeWorkflow(
+            coordinator: coordinator, stateStore: StateStoreSpy(), accessGate: gate
+        )
+
+        let receipt = try await workflow.execute(
+            plan: TidyPlan(), folder: folderReference(), filing: previewedFiling()
+        )
+
+        #expect(gate.used == [receipt.recordID])
+    }
+
+    @Test("A tidy that moved nothing uses nothing up")
+    func emptyTidyIsFree() async throws {
+        let gate = AccessGateSpy(.free(remaining: 3))
+        let workflow = Sample.makeWorkflow(
+            coordinator: CoordinatorSpy(), stateStore: StateStoreSpy(), accessGate: gate
+        )
+
+        _ = try await workflow.execute(
+            plan: TidyPlan(), folder: folderReference(), filing: previewedFiling()
+        )
+
+        #expect(gate.used.isEmpty)
+    }
+
+    @Test("An unlocked tidy is never counted")
+    func unlockedTidyIsNotCounted() async throws {
+        let coordinator = CoordinatorSpy()
+        coordinator.movedCount = 12
+        let gate = AccessGateSpy(.unlocked)
+        let workflow = Sample.makeWorkflow(
+            coordinator: coordinator, stateStore: StateStoreSpy(), accessGate: gate
+        )
+
+        _ = try await workflow.execute(
+            plan: TidyPlan(), folder: folderReference(), filing: previewedFiling()
+        )
+
+        #expect(gate.used.isEmpty)
+    }
+
+    @Test("With the free tidies used up, nothing moves")
+    func exhaustedRefusesBeforeMoving() async {
+        let coordinator = CoordinatorSpy()
+        let workflow = Sample.makeWorkflow(
+            coordinator: coordinator,
+            stateStore: StateStoreSpy(),
+            accessGate: AccessGateSpy(.exhausted)
+        )
+
+        await #expect(throws: TidyAccessError.unlockRequired) {
+            _ = try await workflow.execute(
+                plan: TidyPlan(), folder: folderReference(), filing: previewedFiling()
+            )
+        }
+        #expect(coordinator.executes.isEmpty)
+    }
+
+    @Test("A tidy undone in full gives its free one back; a partial undo does not")
+    func fullUndoGivesTheTidyBack() async throws {
+        let folder = Sample.folder()
+        var state = AppState()
+        state.folders = [folder]
+        let record = Sample.record(source: folder.id, destination: folder.id)
+
+        let coordinator = CoordinatorSpy()
+        coordinator.records = [record]
+        let gate = AccessGateSpy(.free(remaining: 2))
+        let workflow = Sample.makeWorkflow(
+            coordinator: coordinator, stateStore: StateStoreSpy(state: state), accessGate: gate
+        )
+        _ = try await workflow.undo(recordID: record.id)
+        #expect(gate.returned == [record.id])
+
+        let partly = CoordinatorSpy()
+        partly.records = [record]
+        partly.undoState = .partiallyUndone
+        let partlyGate = AccessGateSpy(.free(remaining: 2))
+        _ = try await Sample.makeWorkflow(
+            coordinator: partly, stateStore: StateStoreSpy(state: state), accessGate: partlyGate
+        ).undo(recordID: record.id)
+        #expect(partlyGate.returned.isEmpty)
     }
 }

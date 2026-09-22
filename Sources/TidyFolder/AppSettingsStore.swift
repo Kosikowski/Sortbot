@@ -20,6 +20,7 @@ struct AppSettingsStore: SettingsStoring {
     /// folder being tidied were the problem, two tabs away from the setting
     /// that actually is. Refusing at the panel says which.
     private let protectedLocations: ProtectedLocationPolicy
+    private let accessGate: any TidyAccessGating
     private let onSchedulesChanged: @Sendable () async -> Void
     private let onWatchedConfigurationChanged: @Sendable () async -> Void
 
@@ -28,6 +29,7 @@ struct AppSettingsStore: SettingsStoring {
         loginItem: LoginItemService,
         reminders: ReminderScheduler,
         protectedLocations: ProtectedLocationPolicy,
+        accessGate: any TidyAccessGating,
         onSchedulesChanged: @escaping @Sendable () async -> Void = {},
         onWatchedConfigurationChanged: @escaping @Sendable () async -> Void = {}
     ) {
@@ -35,6 +37,7 @@ struct AppSettingsStore: SettingsStoring {
         self.loginItem = loginItem
         self.reminders = reminders
         self.protectedLocations = protectedLocations
+        self.accessGate = accessGate
         self.onSchedulesChanged = onSchedulesChanged
         self.onWatchedConfigurationChanged = onWatchedConfigurationChanged
     }
@@ -62,6 +65,10 @@ struct AppSettingsStore: SettingsStoring {
         try await mutate()
         let notify = onWatchedConfigurationChanged
         Task { await notify() }
+    }
+
+    func tidyAccess() async -> TidyAccess {
+        await accessGate.access()
     }
 
     func snapshot() async -> SettingsSnapshot {

@@ -92,6 +92,7 @@ private final class RefusingWorkflow: TidyWorkflowProviding, @unchecked Sendable
 
     func showInFinder(folderID: FolderID) async -> Bool { false }
     func neverMove(relativePath: String) async throws { throw error }
+    func tidyAccess() async -> TidyAccess { .unlocked }
 }
 
 private enum Sample {
@@ -412,4 +413,12 @@ private final class PermissiveStore: SettingsStoring, @unchecked Sendable {
     func folderDestination(for id: FolderID) async -> FolderDestination { .followingGlobal }
     func setFolderDestination(_ setting: DestinationSetting?, for id: FolderID) async throws {}
     func setFolderDestinationFolder(at url: URL, for id: FolderID) async throws {}
+}
+
+extension RefusingStore {
+    func tidyAccess() async -> TidyAccess { .unlocked }
+}
+
+extension PermissiveStore {
+    func tidyAccess() async -> TidyAccess { .unlocked }
 }

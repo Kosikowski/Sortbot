@@ -257,10 +257,16 @@ final class PreviewWorkflow: TidyWorkflowProviding, @unchecked Sendable {
 
     private let stall: Stall
     private let failure: (any Error)?
+    private let access: TidyAccess
 
-    init(stall: Stall = .none, failure: (any Error)? = nil) {
+    init(
+        stall: Stall = .none,
+        failure: (any Error)? = nil,
+        access: TidyAccess = .free(remaining: 3)
+    ) {
         self.stall = stall
         self.failure = failure
+        self.access = access
     }
 
     func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview {
@@ -306,6 +312,7 @@ final class PreviewWorkflow: TidyWorkflowProviding, @unchecked Sendable {
     func clearHistory() async throws {}
     func showInFinder(folderID: FolderID) async -> Bool { true }
     func neverMove(relativePath: String) async throws {}
+    func tidyAccess() async -> TidyAccess { access }
 }
 
 /// The main window at its real size, in one layout, walked into one of its

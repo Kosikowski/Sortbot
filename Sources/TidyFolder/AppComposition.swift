@@ -1,4 +1,6 @@
 import Foundation
+import PurchaseCore
+import PurchaseLaunch
 import TidyApplication
 import TidyDomain
 import TidyFileSystem
@@ -18,6 +20,9 @@ final class AppComposition {
     let mainViewModel: MainViewModel
     let historyViewModel: HistoryViewModel
     let menuBarViewModel: MenuBarViewModel
+    /// The App Store, or in a debug build given `-PurchaseScenario`, a
+    /// simulated one. Put into every window that can show the unlock.
+    let purchaseStore: PurchaseStore
     private let workflow: AppTidyWorkflow
     private let settingsStore: AppSettingsStore
     private let stateStore: AppStateStore
@@ -39,6 +44,13 @@ final class AppComposition {
         let journal = JournalStore(directory: directory)
         let reminders = ReminderScheduler(backend: UserNotificationBackend())
         self.reminders = reminders
+
+        let purchases = StoreLaunch.make(
+            catalogue: TidyProducts.catalogue,
+            logger: OSPurchaseLogger()
+        )
+        purchaseStore = purchases.store
+        let accessGate = StoreTidyAccessGate(store: purchases.store, freeTidies: stateStore)
 
         // One policy, shared: the coordinator refuses a folder it is asked to
         // read or write, and the settings store refuses one being chosen as a
@@ -87,6 +99,7 @@ final class AppComposition {
             loginItem: LoginItemService(),
             reminders: reminders,
             protectedLocations: protectedLocations,
+            accessGate: accessGate,
             onSchedulesChanged: { [stateStore] in
                 await Self.applyReminders(stateStore: stateStore, reminders: reminders)
             },
@@ -103,7 +116,8 @@ final class AppComposition {
                 extractor: VisionTextExtractor(),
                 categoriser: FoundationModelsFileCategoriser()
             ),
-            access: SecurityScopedFolderAccess(store: stateStore)
+            access: SecurityScopedFolderAccess(store: stateStore),
+            accessGate: accessGate
         )
         mainViewModel = MainViewModel(workflow: workflow)
         historyViewModel = HistoryViewModel(workflow: workflow)
@@ -286,6 +300,7 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
     private let bookmarks: any BookmarkMaking
     private let access: any FolderAccessing
     private let finder: any FinderRevealing
+    private let accessGate: any TidyAccessGating
     private let now: @Sendable () -> Date
 
     init(
@@ -293,6 +308,7 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         stateStore: any FolderStateStoring,
         suggestionService: any SuggestionProviding,
         access: any FolderAccessing,
+        accessGate: any TidyAccessGating,
         bookmarks: any BookmarkMaking = SecurityScopedBookmarks(),
         finder: any FinderRevealing = WorkspaceFinder(),
         now: @escaping @Sendable () -> Date = Date.init
@@ -301,9 +317,14 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         self.stateStore = stateStore
         self.suggestionService = suggestionService
         self.access = access
+        self.accessGate = accessGate
         self.bookmarks = bookmarks
         self.finder = finder
         self.now = now
+    }
+
+    func tidyAccess() async -> TidyAccess {
+        await accessGate.access()
     }
 
     func setAside(_ urls: [URL], origin: FolderOrigin) {
@@ -421,12 +442,23 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         folder: FolderReference,
         filing: PreviewedFiling
     ) async throws -> TidyReceipt {
-        try await coordinator.execute(
+        // The last gate: the window asks first and offers the unlock, but every
+        // tidy comes through here, whatever asked for it.
+        let access = await accessGate.access()
+        guard access.allowsTidy else { throw TidyAccessError.unlockRequired }
+
+        let receipt = try await coordinator.execute(
             plan: plan,
             folder: folder,
             destination: filing.destination,
             options: filing.options
         )
+        // Only a tidy that moved something uses a free one up: one where every
+        // file failed delivered nothing.
+        if case .free = access, receipt.movedCount > 0 {
+            await accessGate.useFreeTidy(receipt.recordID)
+        }
+        return receipt
     }
 
     /// Opens a folder in the Finder, following its grant rather than the
@@ -458,6 +490,16 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
     /// destination at all, so every undo of a tidy that filed into a second
     /// folder was refused. There is one path now, and it reads the record first.
     func undo(recordID: UUID) async throws -> UndoReceipt {
+        let receipt = try await restore(recordID: recordID)
+        // Put back in full, the tidy delivered nothing, so the free one it
+        // used is given back. Not for a partial undo: some of it stands.
+        if receipt.state == .fullyUndone {
+            await accessGate.returnFreeTidy(recordID)
+        }
+        return receipt
+    }
+
+    private func restore(recordID: UUID) async throws -> UndoReceipt {
         guard let record = try await coordinator.history().first(where: { $0.id == recordID }) else {
             throw TidyError.recordNotFound(recordID)
         }

@@ -171,6 +171,8 @@ private struct GeneralSettingsTab: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }
+
+            UnlockSettingsSection(viewModel: viewModel)
         }
         .formStyle(.grouped)
         .fileImporter(

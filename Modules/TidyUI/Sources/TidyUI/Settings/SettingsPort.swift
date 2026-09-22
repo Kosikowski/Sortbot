@@ -209,4 +209,6 @@ public protocol SettingsStoring: Sendable {
     /// Returns the state actually achieved, which is not always what was asked:
     /// macOS may require approval, and the user can revoke the item at any time.
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState
+    /// Unlocked, free tidies left, or neither — for the settings window to say.
+    func tidyAccess() async -> TidyAccess
 }

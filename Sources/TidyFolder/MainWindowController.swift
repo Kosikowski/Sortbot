@@ -1,4 +1,6 @@
 import AppKit
+import PurchaseCore
+import PurchaseUI
 import SwiftUI
 import TidyUI
 
@@ -15,6 +17,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     init(
         viewModel: MainViewModel,
         historyViewModel: HistoryViewModel,
+        purchaseStore: PurchaseStore,
         onClose: @escaping () -> Void
     ) {
         self.onClose = onClose
@@ -37,6 +40,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
                     window?.makeRoom(for: layout, growingToIdeal: isUserChoice)
                 }
             )
+            // The unlock is offered from this window, so the store it buys from
+            // has to be in its environment.
+            .purchaseStore(purchaseStore)
         )
         // Stop SwiftUI's intrinsic content size from overriding the window's
         // persisted frame every time it opens.

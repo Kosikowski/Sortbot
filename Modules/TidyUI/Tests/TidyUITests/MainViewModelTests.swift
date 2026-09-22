@@ -131,6 +131,16 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
         neverMoved.append(relativePath)
     }
 
+    /// What the gate answers, and what it may answer next: a tidy uses a free
+    /// one up, and a purchase unlocks.
+    var access: TidyAccess = .unlocked
+    private(set) var accessQueries = 0
+
+    func tidyAccess() async -> TidyAccess {
+        accessQueries += 1
+        return access
+    }
+
     private(set) var setAsideURLs: [URL] = []
     private(set) var setAsideOrigins: [FolderOrigin] = []
 
@@ -628,6 +638,83 @@ struct MainViewModelTests {
             return
         }
         #expect(folder.id == stub.folder.id)
+    }
+
+    // MARK: The unlock
+
+    @Test("With the free tidies used up, Tidy offers the unlock and moves nothing")
+    func exhaustedOffersTheUnlock() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
+        stub.access = .exhausted
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+
+        #expect(viewModel.primaryActionTitle == "Unlock to Tidy")
+        await viewModel.tidy()
+
+        #expect(viewModel.isShowingUnlock)
+        #expect(stub.executedPlans.isEmpty)
+        #expect(viewModel.plan != nil)
+    }
+
+    @Test("A free tidy runs, and the count is asked for again afterwards")
+    func freeTidyRuns() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
+        stub.access = .free(remaining: 1)
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        let queriesBefore = stub.accessQueries
+
+        await viewModel.tidy()
+
+        #expect(stub.executedPlans.count == 1)
+        #expect(!viewModel.isShowingUnlock)
+        #expect(stub.accessQueries > queriesBefore)
+    }
+
+    @Test("A tidy the last gate refuses goes back to the plan, with the unlock on offer")
+    func lastGateRefusal() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
+        stub.executeError = TidyAccessError.unlockRequired
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+
+        await viewModel.tidy()
+
+        #expect(viewModel.plan != nil)
+        #expect(viewModel.isShowingUnlock)
+        #expect(viewModel.access == .exhausted)
+    }
+
+    @Test("Once unlocked, the sheet goes and the tidy that asked for it runs")
+    func unlockCompletesTheTidy() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
+        stub.access = .exhausted
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        await viewModel.tidy()
+
+        stub.access = .unlocked
+        let settled = await viewModel.settleUnlock()
+
+        #expect(settled)
+        #expect(!viewModel.isShowingUnlock)
+        #expect(stub.executedPlans.count == 1)
+    }
+
+    @Test("A restore that found nothing leaves the sheet up")
+    func nothingRestored() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
+        stub.access = .exhausted
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        await viewModel.tidy()
+
+        let settled = await viewModel.settleUnlock()
+
+        #expect(!settled)
+        #expect(viewModel.isShowingUnlock)
+        #expect(stub.executedPlans.isEmpty)
     }
 
     @Test("Undo is only possible straight after a tidy")

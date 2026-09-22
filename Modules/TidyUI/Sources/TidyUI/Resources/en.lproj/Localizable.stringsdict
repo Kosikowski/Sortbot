@@ -534,5 +534,37 @@
 			<string>%lld folders</string>
 		</dict>
 	</dict>
+	<key>%lld free tidies left</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld free tidy left</string>
+			<key>other</key>
+			<string>%lld free tidies left</string>
+		</dict>
+	</dict>
+	<key>You’ve used all %lld free tidies.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>You’ve used your %lld free tidy.</string>
+			<key>other</key>
+			<string>You’ve used all %lld free tidies.</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

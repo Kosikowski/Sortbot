@@ -1,0 +1,43 @@
+{
+  "identifier" : "7D1F0C5A",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "9.99",
+      "familyShareable" : true,
+      "internalID" : "6900000001",
+      "localizations" : [
+        {
+          "description" : "Unlimited tidies, for good. Previews, undo and history are always free.",
+          "displayName" : "Tidy Folders Unlock",
+          "locale" : "en_GB"
+        },
+        {
+          "description" : "Nieograniczone porządkowanie, na zawsze. Podgląd, cofanie i historia są zawsze bezpłatne.",
+          "displayName" : "Odblokowanie Tidy Folders",
+          "locale" : "pl"
+        }
+      ],
+      "productID" : "com.mateuszkosikowski.TidyFolder.unlock",
+      "referenceName" : "Unlock",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_GB",
+    "_storefront" : "GBR",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}

@@ -144,4 +144,5 @@ private final class FoldingWorkflowStub: TidyWorkflowProviding, @unchecked Senda
     func clearHistory() async throws {}
     func showInFinder(folderID: FolderID) async -> Bool { true }
     func neverMove(relativePath: String) async throws {}
+    func tidyAccess() async -> TidyAccess { .unlocked }
 }

@@ -896,3 +896,7 @@ struct FolderProfileWriteOrderTests {
         #expect(stored == viewModel.watchPolicy)
     }
 }
+
+extension ProfileStoreSpy {
+    func tidyAccess() async -> TidyAccess { .unlocked }
+}

@@ -487,3 +487,7 @@ struct RuleEditingTests {
         #expect(editor.scopeDescription.contains("Downloads"))
     }
 }
+
+extension RoundTripStoreSpy {
+    func tidyAccess() async -> TidyAccess { .unlocked }
+}

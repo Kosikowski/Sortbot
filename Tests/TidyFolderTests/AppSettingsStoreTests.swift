@@ -68,6 +68,7 @@ struct AppSettingsStoreTests {
             loginItem: LoginItemService(backend: QuietLoginItem()),
             reminders: ReminderScheduler(backend: QuietReminders()),
             protectedLocations: ProtectedLocationPolicy(homeDirectoryPath: "/Users/tester"),
+            accessGate: AccessGateSpy(),
             onWatchedConfigurationChanged: { await notifier.notify() }
         )
         return (store, state)
@@ -157,6 +158,7 @@ struct AppSettingsStoreReminderTests {
             loginItem: LoginItemService(backend: QuietLoginItem()),
             reminders: ReminderScheduler(backend: QuietReminders()),
             protectedLocations: ProtectedLocationPolicy(homeDirectoryPath: "/Users/tester"),
+            accessGate: AccessGateSpy(),
             onSchedulesChanged: {
                 await spy.record(await state.currentState().scheduledFolders.count)
             }

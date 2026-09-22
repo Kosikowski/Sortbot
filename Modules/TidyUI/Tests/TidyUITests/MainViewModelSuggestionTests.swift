@@ -77,6 +77,7 @@ private final class SuggestingWorkflowStub: TidyWorkflowProviding, @unchecked Se
 
     func showInFinder(folderID: FolderID) async -> Bool { true }
     func neverMove(relativePath: String) async throws {}
+    func tidyAccess() async -> TidyAccess { .unlocked }
 }
 
 private func suggestion(
@@ -333,6 +334,7 @@ struct FailureMessageTests {
     
         func showInFinder(folderID: FolderID) async -> Bool { true }
         func neverMove(relativePath: String) async throws {}
+        func tidyAccess() async -> TidyAccess { .unlocked }
     }
 
     private func message(for error: any Error) async -> String {
