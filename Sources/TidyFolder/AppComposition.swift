@@ -404,6 +404,12 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         guard let folder = state.folders.first(where: { $0.id == id }) else {
             throw FolderAccessError.notGranted(id)
         }
+        // Opening a folder is using it, wherever it was opened from — a chip,
+        // the menu bar, a reminder or Shortcuts — so it goes to the top of the
+        // lists that offer folders. Not thrown on: the order is a convenience,
+        // and refusing to open a folder over it would be the tail wagging.
+        try? await stateStore.markUsed(id: id, now: now())
+        await onFoldersChanged()
         return try await preview(
             folderID: id,
             url: URL(fileURLWithPath: folder.lastKnownPath)

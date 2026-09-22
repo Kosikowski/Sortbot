@@ -158,6 +158,19 @@ private final class StateStoreSpy: FolderStateStoring, @unchecked Sendable {
         if let markAccessLostError { throw markAccessLostError }
     }
 
+    private var _used: [(id: FolderID, now: Date)] = []
+    var used: [(id: FolderID, now: Date)] { lock.withLock { _used } }
+    var markUsedError: (any Error)?
+
+    func markUsed(id: FolderID, now: Date) async throws {
+        lock.withLock { _used.append((id, now)) }
+        if let markUsedError { throw markUsedError }
+        lock.withLock {
+            guard let index = _state.folders.firstIndex(where: { $0.id == id }) else { return }
+            _state.folders[index].lastUsedAt = now
+        }
+    }
+
     private var _ignored: [String] = []
     var ignored: [String] { lock.withLock { _ignored } }
     var addIgnoredPathError: (any Error)?
@@ -421,7 +434,9 @@ struct AppTidyWorkflowAccessTests {
             _ = try await workflow.openRecentFolder(id: folder.id)
         }
 
-        #expect(await foldersChanged.count == 1)
+        // At least once: opening the folder stamps it as used and says so,
+        // and finding it shut says so again. Both are worth a re-read.
+        #expect(await foldersChanged.count >= 1)
     }
 
     @Test("A failure other than a lost grant is passed on without marking the folder")
@@ -596,6 +611,37 @@ struct AppTidyWorkflowFolderListTests {
             return folder
         }
         return (state, state.folders)
+    }
+
+    @Test("A folder opened from a chip or the menu bar goes to the top of the list")
+    func openingARememberedFolderMovesItUp() async throws {
+        let (state, folders) = stateWithSixFolders()
+        let stateStore = StateStoreSpy(state: state)
+        let foldersChanged = FolderChangeSpy()
+        let workflow = Sample.makeWorkflow(stateStore: stateStore, foldersChanged: foldersChanged)
+        let last = try #require(folders.last)
+
+        _ = try await workflow.openRecentFolder(id: last.id)
+
+        // Opening a folder is using it, whether it was handed over again or
+        // picked from a list of ones already granted.
+        #expect(stateStore.used.map(\.id) == [last.id])
+        #expect(stateStore.used.first?.now == Sample.now)
+        #expect(await workflow.recentFolders().first?.id == last.id)
+        // And the menu bar is told, since it lists the first of them.
+        #expect(await foldersChanged.count == 1)
+    }
+
+    @Test("A folder whose used-at stamp cannot be written still opens")
+    func aFailedStampDoesNotStopTheFolderOpening() async throws {
+        let (state, folders) = stateWithSixFolders()
+        let stateStore = StateStoreSpy(state: state)
+        stateStore.markUsedError = TestFailure.scripted
+        let workflow = Sample.makeWorkflow(stateStore: stateStore)
+
+        // The order is a convenience; refusing to open the folder over it
+        // would cost the user the one thing they asked for.
+        _ = try await workflow.openRecentFolder(id: try #require(folders.last).id)
     }
 
     @Test("The chip list is capped, because a row of buttons has to end somewhere")

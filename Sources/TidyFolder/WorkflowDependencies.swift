@@ -52,6 +52,9 @@ protocol FolderStateStoring: Sendable {
     func currentState() async -> AppState
     func remember(url: URL, bookmark: Data, now: Date) async throws -> RememberedFolder
     func markAccessLost(id: FolderID) async throws
+    /// Stamps a folder as used now, so the lists that offer folders put the
+    /// one just opened first.
+    func markUsed(id: FolderID, now: Date) async throws
     /// Adds one file to the ignore list, so no tidy proposes moving it again.
     func addIgnoredPath(_ relativePath: String) async throws
 }
@@ -61,6 +64,13 @@ extension AppStateStore: FolderStateStoring {
     /// exposes the one change the workflow makes and not the whole state.
     func addIgnoredPath(_ relativePath: String) throws {
         try update { $0.exclusions.ignoredRelativePaths.insert(relativePath) }
+    }
+
+    func markUsed(id: FolderID, now: Date) throws {
+        try update { state in
+            guard let index = state.folders.firstIndex(where: { $0.id == id }) else { return }
+            state.folders[index].lastUsedAt = now
+        }
     }
 }
 
