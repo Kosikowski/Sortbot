@@ -1,8 +1,10 @@
 import AppKit
 import Foundation
 import TidyApplication
+import ImageIO
 import PDFKit
 import Testing
+import UniformTypeIdentifiers
 @testable import TidyIntelligence
 
 @Suite("Reading the words out of a file")
@@ -71,6 +73,34 @@ struct VisionTextExtractorTests {
         try Data([0x50, 0x4B, 0x03, 0x04]).write(to: url)
 
         #expect(await extractor.extractText(from: url, limit: 1000) == nil)
+    }
+
+    @Test("A large image is read at a bounded size, not decoded whole")
+    func largeImageIsDownsampled() throws {
+        let url = try makeDirectory().appending(path: "wide.png", directoryHint: .notDirectory)
+        let width = 12_000
+        let height = 60
+        let context = try #require(CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceGray(),
+            bitmapInfo: CGImageAlphaInfo.none.rawValue
+        ))
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let image = try #require(context.makeImage())
+        let destination = try #require(
+            CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
+        )
+        CGImageDestinationAddImage(destination, image, nil)
+        #expect(CGImageDestinationFinalize(destination))
+
+        let decoded = try #require(VisionTextExtractor.downsampledImage(at: url))
+
+        #expect(max(decoded.width, decoded.height) == VisionTextExtractor.maximumPixelSize)
     }
 
     @Test("A file that is not there is reported as nothing, not a crash")

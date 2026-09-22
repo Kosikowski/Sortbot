@@ -1,6 +1,7 @@
 public import Foundation
 public import TidyApplication
 internal import CoreGraphics
+internal import ImageIO
 internal import PDFKit
 internal import UniformTypeIdentifiers
 internal import Vision
@@ -59,11 +60,29 @@ public struct VisionTextExtractor: DocumentTextExtracting {
     }
 
     private func recognisedText(in url: URL, limit: Int) async -> String? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
-        else { return nil }
-
+        guard let image = Self.downsampledImage(at: url) else { return nil }
         return await recognisedText(in: image, limit: limit)
+    }
+
+    /// The longest side an image is read at. Enough for the words at the top of
+    /// a screenshot or a photographed receipt, which is all the reading is for.
+    static let maximumPixelSize = 3_000
+
+    /// The image, decoded no larger than it needs to be.
+    ///
+    /// The PDF path already reads a page-sized picture; a photo was decoded at
+    /// full size, so a 100-megapixel file cost hundreds of megabytes per
+    /// preview that looked at it. Decoding to a bounded size lets the decoder
+    /// skip most of the work rather than do it and throw it away, and applies
+    /// the photo's orientation so text is read the right way up.
+    static func downsampledImage(at url: URL) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maximumPixelSize
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
     private func recognisedText(in image: CGImage, limit: Int) async -> String? {

@@ -44,7 +44,11 @@ private func firstEvent(
     }
 }
 
-@Suite("FSEventsFolderObserver", .serialized)
+/// Limited in time because these wait on the real FSEvents service, whose
+/// delivery a busy or unwell machine can delay indefinitely. A test that waits
+/// for ever stalls the whole run with nothing to say why; one that times out
+/// fails, and names itself.
+@Suite("FSEventsFolderObserver", .serialized, .timeLimit(.minutes(1)))
 struct FolderChangeStreamTests {
     /// A short latency keeps the tests quick; the app uses a longer one so a
     /// burst of writes arrives as a single event.
