@@ -2,9 +2,8 @@ internal import SwiftUI
 
 /// Ledger — Drop, and Failure.
 ///
-/// The empty state is the hero, but a composed one: the app icon's idea drawn
-/// small — a folder with a photo, a page and a sound waiting above it — the
-/// promise in words, one button, and the folders already granted. A refused
+/// The empty state is the hero, but a composed one: the app icon, the promise
+/// in words, one button, and the folders already granted. A refused
 /// folder is said in the same card rather than in an alert, so the drop
 /// target and the recent folders stay in reach and a refusal is never a dead
 /// end.
@@ -53,7 +52,7 @@ struct LedgerDropView: View {
             if let failure {
                 LedgerRefusal(message: failure) { viewModel.startOver() }
             } else {
-                LedgerStillLife(isTargeted: isTargeted)
+                AppIconDropArt(isTargeted: isTargeted)
                     .padding(.bottom, 4)
                 VStack(spacing: 6) {
                     Group {
@@ -163,57 +162,6 @@ private struct LedgerRecentChip: View {
                 ? Text(module: "Access was lost — open it again to re-grant")
                 : Text(verbatim: folder.path)
         )
-    }
-}
-
-/// The hero: three sheets above a folder, the icon's idea in SF Symbols. On
-/// drag-over the sheets settle toward the folder and it opens to receive them.
-private struct LedgerStillLife: View {
-    let isTargeted: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        ZStack(alignment: .bottom) {
-            HStack(spacing: -6) {
-                sheet("photo", angle: -12)
-                sheet("doc.text", angle: 0)
-                    .offset(y: -8)
-                sheet("waveform", angle: 12)
-            }
-            // Settling in, and aside, so the badge the folder grows is not
-            // drawn over the last sheet.
-            .scaleEffect(isTargeted ? 0.9 : 1, anchor: .bottom)
-            .offset(
-                x: isTargeted ? -10 : 0,
-                y: isTargeted && !reduceMotion ? -28 : -40
-            )
-
-            Image(systemName: isTargeted ? "folder.fill.badge.plus" : "folder.fill")
-                .font(.system(size: 64, weight: .regular))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(
-                    isTargeted ? AnyShapeStyle(Theme.mintMark) : AnyShapeStyle(.tertiary)
-                )
-                .contentTransition(.symbolEffect(.replace))
-        }
-        .frame(width: 140, height: 104)
-        .accessibilityHidden(true)
-    }
-
-    private func sheet(_ symbol: String, angle: Double) -> some View {
-        RoundedRectangle(cornerRadius: 5, style: .continuous)
-            .fill(Theme.contentBackground)
-            .overlay {
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .stroke(.tertiary, lineWidth: 1)
-            }
-            .overlay {
-                Image(systemName: symbol)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.secondary)
-            }
-            .frame(width: 30, height: 38)
-            .rotationEffect(.degrees(angle), anchor: .bottom)
     }
 }
 

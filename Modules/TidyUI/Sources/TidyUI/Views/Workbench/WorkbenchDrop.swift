@@ -121,7 +121,7 @@ struct WorkbenchDropPrompt: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            WorkbenchDropStillLife(isTargeted: isTargeted)
+            AppIconDropArt(isTargeted: isTargeted)
             VStack(spacing: 6) {
                 if isTargeted {
                     Text(module: "Release to see the plan")
@@ -138,51 +138,6 @@ struct WorkbenchDropPrompt: View {
             .multilineTextAlignment(.center)
         }
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// A folder with a few sheets over it: what the app does, drawn once. The
-/// sheets settle into the folder while something is dragged over.
-struct WorkbenchDropStillLife: View {
-    let isTargeted: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        ZStack(alignment: .bottom) {
-            HStack(spacing: -6) {
-                sheet("photo", angle: -12)
-                sheet("doc.text", angle: 0)
-                    .offset(y: -8)
-                sheet("waveform", angle: 12)
-            }
-            .offset(y: isTargeted && !reduceMotion ? -26 : -40)
-
-            Image(systemName: isTargeted ? "folder.fill.badge.plus" : "folder.fill")
-                .font(.system(size: 64, weight: .regular))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(
-                    isTargeted ? AnyShapeStyle(Theme.mintMark) : AnyShapeStyle(.tertiary)
-                )
-                .contentTransition(.symbolEffect(.replace))
-        }
-        .frame(width: 140, height: 104)
-        .accessibilityHidden(true)
-    }
-
-    private func sheet(_ symbol: String, angle: Double) -> some View {
-        RoundedRectangle(cornerRadius: 5, style: .continuous)
-            .fill(Theme.contentBackground)
-            .overlay {
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .stroke(.tertiary, lineWidth: 1)
-            }
-            .overlay {
-                Image(systemName: symbol)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.secondary)
-            }
-            .frame(width: 30, height: 38)
-            .rotationEffect(.degrees(angle), anchor: .bottom)
     }
 }
 

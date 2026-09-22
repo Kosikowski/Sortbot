@@ -69,11 +69,11 @@ Numbers in summaries use `.monospacedDigit()` so counts don't jitter while scann
 - Control sizes: Tahoe defaults (`.regular`, primary action `.large`). Never compressed.
 
 ### 3.4 Iconography
-SF Symbols only, monochrome, `.medium` weight:
+SF Symbols only, monochrome, `.medium` weight — apart from the drop card, which shows the app icon:
 
 | Concept | Symbol |
 |---|---|
-| App concept / drop | `folder` + `sparkles` (hero: `folder.badge.plus` while targeted) |
+| App concept / drop | the app icon, with a mint `plus.circle.fill` while targeted (Classic: `folder`, `folder.badge.plus` while targeted) |
 | Tidy action | `wand.and.sparkles` |
 | Undo / History | `arrow.uturn.backward` / `clock.arrow.circlepath` |
 | Categories | `photo`, `camera.viewfinder` (screenshots), `film`, `waveform`, `doc.richtext` (PDF), `doc.text`, `tablecells`, `rectangle.on.rectangle.angled` (presentations), `archivebox`, `shippingbox` (installers), `app`, `chevron.left.forwardslash.chevron.right` (code), `paintpalette`, `textformat` (fonts), `book.closed`, `cube` |
@@ -253,6 +253,9 @@ than an abstract logo.
   @1x and @2x, 1024 px master). Icon Composer's layered `.icon` is the newer
   route and would add Dark and Mono variants; it is a GUI tool, so this stays an
   appiconset until someone runs it.
+- **A copy in TidyUI.** The drop card draws `Modules/TidyUI/Sources/TidyUI/Resources/AppIconArt.png`
+  (the 512 px entry), so previews and `RenderWindowTests` show the icon too.
+  Replace it whenever the icon changes.
 - **Verified** to compile into `AppIcon.icns` plus all 11 catalog entries up to
   1024 px, and to stay legible down to 16 px on light and dark backgrounds.
 
