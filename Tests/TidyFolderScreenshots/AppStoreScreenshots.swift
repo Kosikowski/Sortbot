@@ -1,0 +1,287 @@
+import AppKit
+import XCTest
+
+/// Walks the Debug-Screenshots build into every App Store panel and keeps each
+/// picture as an attachment named `<scene>__<locale>__<appearance>`.
+///
+/// Attachments rather than files: the runner is sandboxed and cannot write into
+/// the repository. `scripts/screenshots.sh` exports them from the result bundle
+/// and composes the panels. Each scene is its own test, so one that breaks says
+/// which, and `-only-testing` can re-shoot one.
+///
+/// The languages and appearances come from `SCREENSHOT_LOCALES` and
+/// `SCREENSHOT_APPEARANCES` (passed to xcodebuild as `TEST_RUNNER_…`), so a
+/// quick look can be one language in light only.
+@MainActor
+final class AppStoreScreenshots: XCTestCase {
+    override func setUp() async throws {
+        continueAfterFailure = false
+    }
+
+    func testDrop() throws {
+        try shoot("drop") { _ in }
+    }
+
+    func testPreviewLedger() throws {
+        try shoot("preview-ledger") { app in
+            try self.openDownloads(in: app)
+            self.waitForSuggestions(in: app)
+        }
+    }
+
+    func testPreviewBeforeAfter() throws {
+        try shoot("preview-before-after", layout: "beforeAfter", size: "1180x740") { app in
+            try self.openDownloads(in: app)
+            self.waitForSuggestions(in: app)
+        }
+    }
+
+    func testPreviewWorkbench() throws {
+        try shoot("preview-workbench", layout: "workbench", size: "1180x740") { app in
+            try self.openDownloads(in: app)
+            self.waitForSuggestions(in: app)
+        }
+    }
+
+    func testReceipt() throws {
+        try shoot("receipt") { app in
+            try self.openDownloads(in: app)
+            try self.tidy(app)
+        }
+    }
+
+    func testHistory() throws {
+        // Smaller, so the sheet is most of the picture.
+        try shoot("history", size: "880x620") { app in
+            try self.openDownloads(in: app)
+            try self.tidy(app)
+            let history = app.buttons["toolbar.history"]
+            XCTAssertTrue(history.waitForExistence(timeout: 5))
+            history.click()
+            XCTAssertTrue(app.sheets.firstMatch.waitForExistence(timeout: 5))
+            self.settle()
+        }
+    }
+
+    /// A rule described in words, where the model speaks the run's language;
+    /// elsewhere the sentence builder over one of the example rules, which is
+    /// what a Polish Mac offers.
+    func testRuleEditor() throws {
+        try shootSettings("rule-editor", tab: 1) { settings, run in
+            self.scroll(settings.scrollViews.firstMatch, by: -2_000)
+            if run.locale == "en" {
+                let add = settings.buttons["rules.add"]
+                XCTAssertTrue(add.waitForExistence(timeout: 5))
+                add.click()
+                let sheet = settings.sheets.firstMatch
+                XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+                let description = sheet.textFields.firstMatch
+                XCTAssertTrue(description.waitForExistence(timeout: 5))
+                description.click()
+                description.typeText("put invoices older than a month in Finance\r")
+                self.settle(seconds: 1.5)
+            } else {
+                let edit = settings.buttons["rules.edit.example.invoices"]
+                XCTAssertTrue(edit.waitForExistence(timeout: 5))
+                edit.click()
+                XCTAssertTrue(settings.sheets.firstMatch.waitForExistence(timeout: 5))
+            }
+        }
+    }
+
+    func testFolderProfile() throws {
+        try shootSettings("folder-profile", tab: 2) { settings, _ in
+            let rules = settings.buttons["folders.rules.Downloads"]
+            XCTAssertTrue(rules.waitForExistence(timeout: 5))
+            rules.click()
+            let sheet = settings.sheets.firstMatch
+            XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+            self.settle()
+            // Past where the files go, to watching and the reminder.
+            self.scroll(sheet.scrollViews.firstMatch, by: -330)
+        }
+    }
+
+    func testMenuBar() throws {
+        for run in runs {
+            let app = launch(run, layout: "ledger", size: Self.mainSize)
+            defer { app.terminate() }
+            try assertOnSimulatedStore(app)
+
+            // One status item per display; the one on the display with the menu
+            // bar is the one XCUIScreen.main captures.
+            let menuBarDisplay = CGRect(origin: .zero, size: Self.mainDisplaySize)
+            let items = app.descendants(matching: .statusItem).allElementsBoundByIndex
+            let item = try XCTUnwrap(items.first { menuBarDisplay.contains($0.frame.origin) })
+            // Watching counts the folders after launch; the popover says what
+            // is ready only once it has.
+            settle(seconds: 2)
+            item.click()
+
+            let popover = app.dialogs.firstMatch
+            XCTAssertTrue(popover.waitForExistence(timeout: 5))
+            settle(seconds: 1.5)
+            // The stage has slid the main window under the popover, so the
+            // window's rectangle holds both, and the glass shows the app.
+            attach(mainWindow(of: app).screenshot().pngRepresentation, named: "menu-bar", run)
+            attach(try crop(XCUIScreen.main.screenshot(), to: popover.frame), named: "menu-bar-popover", run)
+            app.typeKey(.escape, modifierFlags: [])
+        }
+    }
+
+    // MARK: Driving the app
+
+    private func openDownloads(in app: XCUIApplication) throws {
+        let chip = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Downloads'")).firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 10))
+        chip.click()
+        // Scanning shows a progress view; the plan is there when it is gone.
+        let deadline = Date().addingTimeInterval(10)
+        while app.progressIndicators.count > 0, Date() < deadline {
+            settle(seconds: 0.2)
+        }
+    }
+
+    /// The suggestions arrive after the plan. A run whose language the model
+    /// does not speak has none to wait for.
+    private func waitForSuggestions(in app: XCUIApplication) {
+        settle(seconds: 1.5)
+    }
+
+    /// ⌘↩ is Tidy in every layout, and is not a label to be translated.
+    private func tidy(_ app: XCUIApplication) throws {
+        app.typeKey(.return, modifierFlags: .command)
+        settle(seconds: 2)
+    }
+
+    private func scroll(_ element: XCUIElement, by deltaY: CGFloat) {
+        guard element.waitForExistence(timeout: 5) else { return }
+        element.scroll(byDeltaX: 0, deltaY: deltaY)
+        settle()
+    }
+
+    private func settle(seconds: TimeInterval = 0.8) {
+        RunLoop.current.run(until: Date().addingTimeInterval(seconds))
+    }
+
+    // MARK: Shooting
+
+    private struct Run {
+        let locale: String
+        let appearance: String
+    }
+
+    private var runs: [Run] {
+        let environment = ProcessInfo.processInfo.environment
+        let locales = environment["SCREENSHOT_LOCALES"]?.split(separator: " ").map(String.init) ?? ["en", "pl"]
+        let appearances = environment["SCREENSHOT_APPEARANCES"]?.split(separator: " ").map(String.init)
+            ?? ["light", "dark"]
+        return locales.flatMap { locale in appearances.map { Run(locale: locale, appearance: $0) } }
+    }
+
+    private static let mainSize = "1100x720"
+
+    private static var mainDisplaySize: CGSize {
+        NSScreen.screens.first?.frame.size ?? .zero
+    }
+
+    private func shoot(
+        _ scene: String,
+        layout: String = "ledger",
+        size: String = mainSize,
+        _ walk: (XCUIApplication) throws -> Void
+    ) throws {
+        for run in runs {
+            let app = launch(run, layout: layout, size: size)
+            defer { app.terminate() }
+            try assertOnSimulatedStore(app)
+            try walk(app)
+            settle()
+            attach(mainWindow(of: app).screenshot().pngRepresentation, named: scene, run)
+        }
+    }
+
+    private func shootSettings(
+        _ scene: String,
+        tab: Int,
+        _ walk: (XCUIElement, Run) throws -> Void
+    ) throws {
+        for run in runs {
+            let app = launch(run, layout: "ledger", size: Self.mainSize)
+            defer { app.terminate() }
+            try assertOnSimulatedStore(app)
+
+            app.typeKey(",", modifierFlags: .command)
+            let settings = app.windows.matching(NSPredicate(format: "identifier != 'tidy.main' AND identifier != 'tidy.main.simulated-store'")).firstMatch
+            XCTAssertTrue(settings.waitForExistence(timeout: 5))
+            let tabs = settings.toolbars.buttons
+            XCTAssertTrue(tabs.element(boundBy: tab).waitForExistence(timeout: 5))
+            tabs.element(boundBy: tab).click()
+            settle()
+            try walk(settings, run)
+            settle()
+            attach(settings.screenshot().pngRepresentation, named: scene, run)
+        }
+    }
+
+    private func launch(_ run: Run, layout: String, size: String) -> XCUIApplication {
+        let app = XCUIApplication()
+        let region = run.locale == "pl" ? "pl_PL" : "en_GB"
+        // Never -ApplePersistenceIgnoreState: with it SwiftUI opens no window
+        // for a scene at all.
+        app.launchArguments = [
+            "-AppleLanguages", "(\(run.locale))",
+            "-AppleLocale", region,
+            "-ScreenshotAppearance", run.appearance,
+            "-ScreenshotWindowSize", size,
+            "-mainWindowLayout", layout
+        ]
+        app.launch()
+        XCTAssertTrue(mainWindow(of: app).waitForExistence(timeout: 15))
+        // A launch from the test runner is not the user's, so the system does
+        // not bring the app forward, and an inactive window draws its title
+        // and controls in grey.
+        app.activate()
+        settle()
+        return app
+    }
+
+    private func mainWindow(of app: XCUIApplication) -> XCUIElement {
+        app.windows.matching(NSPredicate(format: "identifier BEGINSWITH 'tidy.main'")).firstMatch
+    }
+
+    /// A build that cannot honour the simulated store runs on the real one in
+    /// silence, and every picture would be of the wrong thing.
+    private func assertOnSimulatedStore(_ app: XCUIApplication) throws {
+        XCTAssertEqual(
+            mainWindow(of: app).identifier,
+            "tidy.main.simulated-store",
+            "This run is not on the simulated store, so it is not unlocked"
+        )
+    }
+
+    private func attach(_ png: Data, named scene: String, _ run: Run) {
+        let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
+        attachment.name = "\(scene)__\(run.locale)__\(run.appearance)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    /// A region of the main display, cropped from the capture's own pixels.
+    ///
+    /// The capture reports its size in pixels, so the scale comes from the
+    /// display's width in points rather than from the image.
+    private func crop(_ screenshot: XCUIScreenshot, to frame: CGRect) throws -> Data {
+        let png = screenshot.pngRepresentation
+        let source = try XCTUnwrap(NSBitmapImageRep(data: png)?.cgImage)
+        let scale = CGFloat(source.width) / Self.mainDisplaySize.width
+        let pixels = CGRect(
+            x: frame.minX * scale,
+            y: frame.minY * scale,
+            width: frame.width * scale,
+            height: frame.height * scale
+        ).integral
+        let cropped = try XCTUnwrap(source.cropping(to: pixels))
+        return try XCTUnwrap(NSBitmapImageRep(cgImage: cropped).representation(using: .png, properties: [:]))
+    }
+}

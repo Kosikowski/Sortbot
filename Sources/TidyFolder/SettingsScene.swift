@@ -31,7 +31,8 @@ struct SettingsHostView: View {
 
     @ViewBuilder
     private func settings(_ viewModel: SettingsViewModel, _ root: AppComposition) -> some View {
-        #if DEBUG
+        // Not in a screenshot run either: the tab is development's, not the app's.
+        #if DEBUG && !SCREENSHOTS
         SettingsView(viewModel: viewModel) {
             StoreKitTestingTab(testing: root.storeKitTesting) {
                 await viewModel.refreshTidyAccess()

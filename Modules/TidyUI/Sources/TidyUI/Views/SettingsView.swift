@@ -299,6 +299,7 @@ private struct RulesSettingsTab: View {
                     Label(module: "Add Rule…", systemImage: "plus")
                 }
                 .buttonStyle(.borderless)
+                .accessibilityIdentifier("rules.add")
             }
         }
         .formStyle(.grouped)
@@ -422,6 +423,7 @@ private struct FolderRow: View {
 
             Button(module: "Rules…", action: edit)
                 .buttonStyle(.borderless)
+                .accessibilityIdentifier("folders.rules.\(folder.displayName)")
 
             Button(module: "Forget", role: .destructive, action: forget)
                 .buttonStyle(.borderless)
@@ -880,6 +882,7 @@ private struct EditRuleButton: View {
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
+                .accessibilityIdentifier("rules.edit.\(rule.id.rawValue)")
                 .help(Text(module: "Edit this rule"))
             } else {
                 Image(systemName: "pencil.slash")

@@ -63,6 +63,15 @@ options:
   createIntermediateGroups: true
   developmentLanguage: en
 
+# Debug-Screenshots is the App Store screenshot run (docs/06): Debug plus the
+# SCREENSHOTS condition and a bundle ID of its own. The name must begin with
+# "Debug" — Xcode gives a package DEBUG by the configuration's name, and the
+# simulated store the run is unlocked on only exists in a DEBUG package build.
+configs:
+  Debug: debug
+  Debug-Screenshots: debug
+  Release: release
+
 settings:
   base:
     SWIFT_VERSION: "6.0"                   # Swift 6 language mode = strict concurrency built in
@@ -124,6 +133,13 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor   # .glassProminent is tint-driven
         ENABLE_HARDENED_RUNTIME: YES       # safe for MAS (TN3125); add no com.apple.security.cs.* entitlements
+      configs:
+        # Its own bundle ID is its own sandbox container: a screenshot run's
+        # window frames, state and preferences never reach the development
+        # build's, and the demo adapters compile into nothing else.
+        Debug-Screenshots:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG SCREENSHOTS
+          PRODUCT_BUNDLE_IDENTIFIER: com.mateuszkosikowski.TidyFolder.screenshots
     info:
       path: Config/Info.plist
       properties:
@@ -180,6 +196,27 @@ targets:
       - package: swift-storekit
         product: PurchaseTestKit
 
+  # Drives the Debug-Screenshots app into each App Store panel and keeps the
+  # captures as attachments; scripts/screenshots.sh runs it and composes them.
+  TidyFolderScreenshots:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - Tests/TidyFolderScreenshots
+    info:
+      path: Config/TidyFolderScreenshots-Info.plist
+      properties:
+        CFBundleName: TidyFolderScreenshots
+    settings:
+      base:
+        TEST_TARGET_NAME: TidyFolder
+        SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+        # Signed to run locally, the runner refuses a hardened test bundle:
+        # "mapping process and mapped file (non-platform) have different Team IDs".
+        ENABLE_HARDENED_RUNTIME: NO
+    dependencies:
+      - target: TidyFolder
+
 schemes:
   TidyFolder:
     build:
@@ -204,3 +241,18 @@ schemes:
         - TidyFolderTests
     archive:
       config: Release
+
+  # Takes over the desktop while it runs, so it is kept out of the TidyFolder
+  # scheme's tests. scripts/screenshots.sh --build-only compiles it without
+  # launching anything.
+  TidyFolderScreenshots:
+    build:
+      targets:
+        TidyFolder: all
+        TidyFolderScreenshots: [test]
+    run:
+      config: Debug-Screenshots
+    test:
+      config: Debug-Screenshots
+      targets:
+        - TidyFolderScreenshots

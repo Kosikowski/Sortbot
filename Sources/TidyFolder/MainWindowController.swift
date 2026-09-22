@@ -30,12 +30,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             defer: false
         )
         window.title = "Tidy Folders"
+        #if SCREENSHOTS
+        ScreenshotStage.mark(window, isSimulatedStore: isSimulatedStore)
+        #else
         // Said where it cannot be missed: a debug build left on a simulated
         // store sells nothing real, and never shows a paywall it should.
         // Always false in a release build.
         if isSimulatedStore {
             window.subtitle = "Simulated store"
         }
+        #endif
         window.titlebarAppearsTransparent = false
         window.isReleasedWhenClosed = false
         let hostingView = NSHostingView(
@@ -78,6 +82,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate()
+        #if SCREENSHOTS
+        if let window { ScreenshotStage.placeMainWindow(window) }
+        #endif
     }
 
     /// Centre on the first show, and only then hand the frame to autosave —

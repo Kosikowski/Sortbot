@@ -40,6 +40,10 @@ final class AppDelegate:
     let menuBarViewModel = MenuBarViewModel()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if SCREENSHOTS
+        ScreenshotStage.begin()
+        #endif
+
         // Reading a dataless file materialises it, so a preview of a cloud-synced
         // folder could silently download gigabytes. Off for the whole process;
         // explicit downloads still work.

@@ -50,6 +50,7 @@ public struct MainWindowView: View {
                     } label: {
                         Label(module: "History", systemImage: "clock.arrow.circlepath")
                     }
+                    .accessibilityIdentifier("toolbar.history")
                 }
                 ToolbarItem {
                     // SettingsLink is the supported way in; the old
@@ -57,6 +58,7 @@ public struct MainWindowView: View {
                     SettingsLink {
                         Label(module: "Settings", systemImage: "gearshape")
                     }
+                    .accessibilityIdentifier("toolbar.settings")
                 }
             }
             // The whole window is the drop target; the dashed card is only the
