@@ -444,6 +444,12 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
     ) async throws -> TidyReceipt {
         // The last gate: the window asks first and offers the unlock, but every
         // tidy comes through here, whatever asked for it.
+        //
+        // Asked before the move and counted after it, so two tidies running at
+        // once could both take the last free one. Nothing runs two: the window
+        // runs one at a time, and Shortcuts and watching only open a preview. A
+        // caller that would run tidies side by side has to hold the free tidy
+        // before moving anything, not count it afterwards.
         let access = await accessGate.access()
         guard access.allowsTidy else { throw TidyAccessError.unlockRequired }
 

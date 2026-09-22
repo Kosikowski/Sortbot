@@ -548,6 +548,17 @@ public final class MainViewModel {
         isShowingUnlock = false
     }
 
+    /// Asks again when the store's answer changes by itself: a refund, a
+    /// purchase a parent approved, one made in Settings or on another Mac.
+    /// With the unlock up, the tidy that asked for it runs once it may.
+    public func storeDidChange() async {
+        if isShowingUnlock {
+            await settleUnlock()
+        } else {
+            await refreshAccess()
+        }
+    }
+
     /// Takes the unlock's word for it once bought or restored: asks the gate
     /// again and, if a tidy may run now, puts the sheet away and runs the tidy
     /// that asked for it.

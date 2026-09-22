@@ -38,6 +38,9 @@ struct UnlockSettingsSection: View {
             }
         }
         .task { await viewModel.refreshTidyAccess() }
+        .onChange(of: purchases?.standing) {
+            Task { await viewModel.refreshTidyAccess() }
+        }
     }
 
     private var purchaseRow: some View {

@@ -702,6 +702,38 @@ struct MainViewModelTests {
         #expect(stub.executedPlans.count == 1)
     }
 
+    @Test("A purchase approved later, with the sheet still up, runs the tidy that asked")
+    func approvalArrivesWithTheSheetUp() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
+        stub.access = .exhausted
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        await viewModel.tidy()
+
+        stub.access = .unlocked
+        await viewModel.storeDidChange()
+
+        #expect(!viewModel.isShowingUnlock)
+        #expect(stub.executedPlans.count == 1)
+    }
+
+    /// A refund, or a purchase made in Settings: the button has to say what
+    /// pressing it will do before it is pressed.
+    @Test("A change at the store with no sheet up only asks again")
+    func storeChangeRefreshesAccess() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        #expect(viewModel.primaryActionTitle != "Unlock to Tidy")
+
+        stub.access = .exhausted
+        await viewModel.storeDidChange()
+
+        #expect(viewModel.primaryActionTitle == "Unlock to Tidy")
+        #expect(!viewModel.isShowingUnlock)
+        #expect(stub.executedPlans.isEmpty)
+    }
+
     @Test("A restore that found nothing leaves the sheet up")
     func nothingRestored() async {
         let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))

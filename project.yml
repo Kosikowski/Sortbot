@@ -170,6 +170,10 @@ targets:
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Tidy Folders.app/Contents/MacOS/Tidy Folders"
     dependencies:
       - target: TidyFolder
+      # The simulated store and its scenarios, for tests that need a store. A
+      # test target is the one place that may link it.
+      - package: swift-storekit
+        product: PurchaseTestKit
 
 schemes:
   TidyFolder:

@@ -1,4 +1,6 @@
 public import SwiftUI
+internal import PurchaseCore
+internal import PurchaseUI
 internal import TidyDomain
 
 /// The single window. Its three states are the whole product:
@@ -12,6 +14,7 @@ public struct MainWindowView: View {
     @State private var historyViewModel: HistoryViewModel
     @State private var isShowingHistory = false
     @AppStorage(MainWindowLayout.storageKey) private var layout = MainWindowLayout.default
+    @Environment(\.purchaseState) private var purchases
     private let onLayoutChange: LayoutChange
 
     /// The layout, and whether the user has just picked it.
@@ -69,6 +72,9 @@ public struct MainWindowView: View {
             }
             .sheet(isPresented: isShowingUnlock) {
                 UnlockView(viewModel: viewModel)
+            }
+            .onChange(of: purchases?.standing) {
+                Task { await viewModel.storeDidChange() }
             }
             .onAppear { onLayoutChange(layout, false) }
             .onChange(of: layout) { _, chosen in onLayoutChange(chosen, true) }
