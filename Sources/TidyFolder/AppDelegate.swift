@@ -6,13 +6,6 @@ import TidyNotifications
 import TidyUI
 import UserNotifications
 
-/// `ObservableObject` so the `MenuBarExtra` scene is re-evaluated when the
-/// composition root lands.
-///
-/// The scene body can be asked for before `applicationDidFinishLaunching` has
-/// returned, and it reads `menuBarViewModel` — without a signal here, a menu bar
-/// first drawn against the placeholder would keep showing an empty one for the
-/// rest of the session.
 @MainActor
 final class AppDelegate:
     NSObject, NSApplicationDelegate, ObservableObject, UNUserNotificationCenterDelegate
@@ -37,13 +30,14 @@ final class AppDelegate:
     /// `applicationDidFinishLaunching`, which is where the root is built.
     private var pendingOpenURLs: [URL] = []
 
-    /// A placeholder until the composition root is built, so the menu bar scene
-    /// can be described before the app has finished launching.
-    private let placeholderMenuBar = MenuBarViewModel()
-
-    var menuBarViewModel: MenuBarViewModel {
-        composition?.menuBarViewModel ?? placeholderMenuBar
-    }
+    /// Made here and handed to the composition root, so there is only ever one.
+    ///
+    /// The menu bar scene is described before `applicationDidFinishLaunching`,
+    /// which is where the root is built, and it keeps the view model it was
+    /// first given. It used to be given a placeholder until the root landed,
+    /// and publishing the root did not make the scene read it again: the menu
+    /// bar showed no watched folder, and no badge, for the whole session.
+    let menuBarViewModel = MenuBarViewModel()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Reading a dataless file materialises it, so a preview of a cloud-synced
@@ -52,7 +46,10 @@ final class AppDelegate:
         DatalessMaterialization.preventImplicitMaterialization()
 
         do {
-            let composition = try AppComposition(adapters: .forThisLaunch())
+            let composition = try AppComposition(
+                adapters: .forThisLaunch(),
+                menuBarViewModel: menuBarViewModel
+            )
             self.composition = composition
             IntentBridge.shared.register(composition)
         } catch {

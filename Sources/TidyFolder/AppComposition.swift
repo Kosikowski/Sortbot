@@ -46,7 +46,7 @@ final class AppComposition {
         try self.init(adapters: .live(directory: directory))
     }
 
-    init(adapters: AppAdapters) throws {
+    init(adapters: AppAdapters, menuBarViewModel: MenuBarViewModel = MenuBarViewModel()) throws {
         let stateStore = try AppStateStore(directory: adapters.stateDirectory)
         let journal = adapters.journal
         let reminders = ReminderScheduler(backend: adapters.reminders)
@@ -142,7 +142,7 @@ final class AppComposition {
 
         self.stateStore = stateStore
         self.ruleSuggester = adapters.ruleSuggester
-        menuBarViewModel = MenuBarViewModel()
+        self.menuBarViewModel = menuBarViewModel
     }
 
     /// Where the unreadable settings file was left, when this launch found one.
