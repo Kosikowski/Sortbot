@@ -17,6 +17,10 @@ private func status(
     )
 }
 
+private func recent(_ name: String, hasLostAccess: Bool = false) -> RecentFolder {
+    RecentFolder(id: FolderID(), displayName: name, path: "/Users/tester/\(name)", hasLostAccess: hasLostAccess)
+}
+
 @MainActor
 @Suite("MenuBarViewModel")
 struct MenuBarViewModelTests {
@@ -123,5 +127,59 @@ struct MenuBarViewModelTests {
 
         #expect(viewModel.statuses.map(\.displayName) == ["Desktop"])
         #expect(!viewModel.hasWorkReady)
+    }
+
+    // MARK: The folders it lists
+
+    @Test("The last three folders are listed, whether or not they are watched")
+    func lastThreeRecentFolders() {
+        let viewModel = MenuBarViewModel(
+            recentFolders: ["Projects", "Downloads", "Desktop", "Screenshots"].map { recent($0) }
+        )
+
+        #expect(viewModel.folders.map(\.displayName) == ["Projects", "Downloads", "Desktop"])
+        // Never counted, so a fresh look is always worth offering.
+        #expect(viewModel.folders.allSatisfy { $0.offersPreview && $0.summary == nil })
+    }
+
+    @Test("A recent folder that is watched carries what watching says about it")
+    func recentAndWatched() {
+        let downloads = recent("Downloads")
+        let watched = WatchedFolderStatus(id: downloads.id, displayName: "Downloads", readyCount: 0, waitingCount: 2)
+        let viewModel = MenuBarViewModel(statuses: [watched], recentFolders: [downloads])
+
+        #expect(viewModel.folders.count == 1)
+        #expect(viewModel.folders.first?.summary == "2 files still settling")
+        // Watching says nothing is ready, and the row says so by offering nothing.
+        #expect(viewModel.folders.first?.offersPreview == false)
+    }
+
+    @Test("A watched folder outside the last three is still listed, after them")
+    func watchedBeyondTheRecentOnes() {
+        let viewModel = MenuBarViewModel(
+            statuses: [status("Archive", ready: 12)],
+            recentFolders: ["Projects", "Downloads", "Desktop"].map { recent($0) }
+        )
+
+        // The icon is badged for Archive; the menu cannot leave it out.
+        #expect(viewModel.folders.map(\.displayName) == ["Projects", "Downloads", "Desktop", "Archive"])
+        #expect(viewModel.folders.last?.offersPreview == true)
+    }
+
+    @Test("A recent folder that can no longer be opened says so and offers nothing")
+    func lostRecentFolder() {
+        let viewModel = MenuBarViewModel(recentFolders: [recent("Backup", hasLostAccess: true)])
+
+        #expect(viewModel.folders.first?.summary == "Tidy Folders can no longer open this folder")
+        #expect(viewModel.folders.first?.offersPreview == false)
+    }
+
+    @Test("A folder added since is listed at the next update")
+    func updatingRecentFolders() {
+        let viewModel = MenuBarViewModel(recentFolders: [recent("Downloads")])
+
+        viewModel.updateRecentFolders([recent("Invoices"), recent("Downloads")])
+
+        #expect(viewModel.folders.map(\.displayName) == ["Invoices", "Downloads"])
     }
 }

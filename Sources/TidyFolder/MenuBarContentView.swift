@@ -6,8 +6,9 @@ import TidyUI
 /// The resident presence: proof the app is running, and the way back to the
 /// window. Deliberately status-plus-one-action; management lives in the window.
 ///
-/// With folders listed, each one's Preview is the way in. Only an empty list
-/// offers to open the window, since it has nothing else to offer.
+/// It lists the last three folders the app was given, and any watched folder
+/// besides. With folders listed, each one's Preview is the way in; only an
+/// empty list offers to open the window, since it has nothing else to offer.
 struct MenuBarContentView: View {
     @Bindable var viewModel: MenuBarViewModel
     let openMainWindow: () -> Void
@@ -27,20 +28,20 @@ struct MenuBarContentView: View {
             }
                 .font(.headline)
 
-            if viewModel.isWatching {
-                ForEach(viewModel.statuses) { status in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(status.displayName)
-                            Text(status.summary)
+            ForEach(viewModel.folders) { folder in
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(folder.displayName)
+                        if let summary = folder.summary {
+                            Text(summary)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
-                        Spacer()
-                        if status.isReady {
-                            Button("Preview…") { openFolder(status.id) }
-                                .buttonStyle(.glass)
-                        }
+                    }
+                    Spacer()
+                    if folder.offersPreview {
+                        Button("Preview…") { openFolder(folder.id) }
+                            .buttonStyle(.glass)
                     }
                 }
             }
@@ -48,7 +49,7 @@ struct MenuBarContentView: View {
             Divider()
 
             HStack {
-                if !viewModel.isWatching {
+                if viewModel.folders.isEmpty {
                     Button("Open Tidy Folders", action: openMainWindow)
                         .buttonStyle(.glass)
                 }

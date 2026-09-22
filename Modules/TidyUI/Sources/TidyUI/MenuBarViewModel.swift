@@ -69,17 +69,78 @@ public struct WatchedFolderStatus: Identifiable, Hashable, Sendable {
     }
 }
 
+/// One folder the menu bar lists: a recent one, a watched one, or both.
+public struct MenuBarFolder: Identifiable, Hashable, Sendable {
+    public let id: FolderID
+    public let displayName: String
+    /// What watching reports about it; nil for a folder nobody is watching.
+    public let status: WatchedFolderStatus?
+    public let hasLostAccess: Bool
+
+    /// The line under the name. A folder that is not watched has no count to
+    /// give, so it says nothing unless it can no longer be opened.
+    public var summary: String? {
+        if let status { return status.summary }
+        return hasLostAccess ? localised("Tidy Folders can no longer open this folder") : nil
+    }
+
+    /// Whether the row offers a preview. A watched folder does only when
+    /// something is ready, as it always has; one that is not watched has
+    /// never been counted, so a fresh look is always worth offering — unless
+    /// it could only fail.
+    public var offersPreview: Bool {
+        if let status { return status.isReady }
+        return !hasLostAccess
+    }
+}
+
 @MainActor
 @Observable
 public final class MenuBarViewModel {
     public private(set) var statuses: [WatchedFolderStatus] = []
+    /// Most recently used first, as the window's chips order them.
+    public private(set) var recentFolders: [RecentFolder] = []
 
-    public init(statuses: [WatchedFolderStatus] = []) {
+    /// How many recent folders the menu bar lists.
+    public static let recentFolderLimit = 3
+
+    public init(statuses: [WatchedFolderStatus] = [], recentFolders: [RecentFolder] = []) {
         self.statuses = statuses
+        self.recentFolders = recentFolders
     }
 
     public func update(_ statuses: [WatchedFolderStatus]) {
         self.statuses = statuses
+    }
+
+    public func updateRecentFolders(_ folders: [RecentFolder]) {
+        recentFolders = folders
+    }
+
+    /// The rows: the most recent folders, with what watching says about each,
+    /// then any watched folder that is not among them — a folder with files
+    /// ready must not drop off the menu for not having been opened lately,
+    /// while the icon is badged for it.
+    public var folders: [MenuBarFolder] {
+        let statusByID = Dictionary(statuses.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let recent = recentFolders.prefix(Self.recentFolderLimit).map { folder in
+            MenuBarFolder(
+                id: folder.id,
+                displayName: folder.displayName,
+                status: statusByID[folder.id],
+                hasLostAccess: folder.hasLostAccess
+            )
+        }
+        let listed = Set(recent.map(\.id))
+        let watched = statuses.filter { !listed.contains($0.id) }.map { status in
+            MenuBarFolder(
+                id: status.id,
+                displayName: status.displayName,
+                status: status,
+                hasLostAccess: status.hasLostAccess
+            )
+        }
+        return recent + watched
     }
 
     public var isWatching: Bool {

@@ -265,7 +265,8 @@ private enum Sample {
         bookmarks: BookmarkSpy = BookmarkSpy(),
         access: GrantingAccess = GrantingAccess(),
         finder: FinderSpy = FinderSpy(),
-        accessGate: AccessGateSpy = AccessGateSpy()
+        accessGate: AccessGateSpy = AccessGateSpy(),
+        foldersChanged: FolderChangeSpy = FolderChangeSpy()
     ) -> AppTidyWorkflow {
         AppTidyWorkflow(
             coordinator: coordinator,
@@ -275,8 +276,18 @@ private enum Sample {
             accessGate: accessGate,
             bookmarks: bookmarks,
             finder: finder,
-            now: { now }
+            now: { now },
+            onFoldersChanged: { await foldersChanged.record() }
         )
+    }
+}
+
+/// Counts the times the workflow says the remembered folders changed.
+actor FolderChangeSpy {
+    private(set) var count = 0
+
+    func record() {
+        count += 1
     }
 }
 
@@ -301,6 +312,16 @@ struct AppTidyWorkflowGrantTests {
         #expect(stateStore.remembered.first?.bookmark == Data("bookmark:\(Sample.url.path)".utf8))
         // Injected, so the remembered moment is the test's and not the clock's.
         #expect(stateStore.remembered.first?.now == Sample.now)
+    }
+
+    @Test("A folder the user hands over is announced, so the menu bar lists it")
+    func openFolderAnnouncesTheChange() async throws {
+        let foldersChanged = FolderChangeSpy()
+        let workflow = Sample.makeWorkflow(stateStore: StateStoreSpy(), foldersChanged: foldersChanged)
+
+        _ = try await workflow.openFolder(at: Sample.url, origin: .openPanel)
+
+        #expect(await foldersChanged.count == 1)
     }
 
     @Test("A dropped folder has its scope balanced; one from the panel does not")
@@ -380,6 +401,27 @@ struct AppTidyWorkflowAccessTests {
         }
 
         #expect(stateStore.accessLost == [folder.id])
+    }
+
+    @Test("A folder found shut is announced, so the menu bar stops offering it")
+    func accessLossIsAnnounced() async {
+        let folder = Sample.folder()
+        let coordinator = CoordinatorSpy()
+        coordinator.previewError = FolderAccessError.accessLost(folder.id)
+        var state = AppState()
+        state.folders = [folder]
+        let foldersChanged = FolderChangeSpy()
+        let workflow = Sample.makeWorkflow(
+            coordinator: coordinator,
+            stateStore: StateStoreSpy(state: state),
+            foldersChanged: foldersChanged
+        )
+
+        await #expect(throws: FolderAccessError.self) {
+            _ = try await workflow.openRecentFolder(id: folder.id)
+        }
+
+        #expect(await foldersChanged.count == 1)
     }
 
     @Test("A failure other than a lost grant is passed on without marking the folder")

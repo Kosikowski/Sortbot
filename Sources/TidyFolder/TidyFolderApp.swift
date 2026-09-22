@@ -18,7 +18,7 @@ struct TidyFolderApp: App {
             MenuBarContentView(
                 viewModel: appDelegate.menuBarViewModel,
                 openMainWindow: { appDelegate.showMainWindow() },
-                openFolder: { appDelegate.openWatchedFolder($0) },
+                openFolder: { appDelegate.openRememberedFolder($0) },
                 quit: { NSApplication.shared.terminate(nil) }
             )
         } label: {

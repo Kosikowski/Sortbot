@@ -152,7 +152,7 @@ final class AppDelegate:
         guard let raw = userInfo[UserNotificationBackend.folderIdentifierKey] as? String,
               let uuid = UUID(uuidString: raw) else { return }
 
-        await MainActor.run { self.openWatchedFolder(FolderID(rawValue: uuid)) }
+        await MainActor.run { self.openRememberedFolder(FolderID(rawValue: uuid)) }
     }
 
     /// Show the reminder even when TidyFolder is frontmost; the menu bar is easy
@@ -164,7 +164,7 @@ final class AppDelegate:
         [.banner, .sound]
     }
 
-    func openWatchedFolder(_ id: FolderID) {
+    func openRememberedFolder(_ id: FolderID) {
         showMainWindow()
         Task { await composition?.openRecentFolder(id: id) }
     }

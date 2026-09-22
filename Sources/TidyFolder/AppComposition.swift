@@ -59,6 +59,12 @@ final class AppComposition {
         }
         let accessGate = StoreTidyAccessGate(store: purchases.store, freeTidies: stateStore)
 
+        // The menu bar lists the folders the app remembers, so anything that
+        // changes which those are, or whether one can be opened, tells it.
+        let foldersChanged: @Sendable () async -> Void = { [stateStore] in
+            await Self.refreshMenuBarFolders(stateStore: stateStore, menuBar: menuBarViewModel)
+        }
+
         // One policy, shared: the coordinator refuses a folder it is asked to
         // read or write, and the settings store refuses one being chosen as a
         // destination. Two copies is how they would come to disagree.
@@ -94,6 +100,7 @@ final class AppComposition {
                 // watch found shut is flagged for re-granting instead of just
                 // going quiet.
                 try? await stateStore.markAccessLost(id: folderID)
+                await foldersChanged()
             }
         )
         self.watchService = watchService
@@ -112,6 +119,9 @@ final class AppComposition {
             },
             onWatchedConfigurationChanged: { [stateStore] in
                 await Self.applyWatchedFolders(stateStore: stateStore, watchService: watchService)
+                // Forgetting a folder and choosing where tidies file both come
+                // through here.
+                await foldersChanged()
             }
         )
 
@@ -126,7 +136,8 @@ final class AppComposition {
             access: adapters.folderAccess(stateStore),
             accessGate: accessGate,
             bookmarks: adapters.bookmarks,
-            finder: adapters.finder
+            finder: adapters.finder,
+            onFoldersChanged: foldersChanged
         )
         let mainViewModel = MainViewModel(workflow: workflow)
         self.mainViewModel = mainViewModel
@@ -158,6 +169,7 @@ final class AppComposition {
     /// in step with it.
     func startWatching() {
         Task { await self.applyReminders() }
+        Task { await Self.refreshMenuBarFolders(stateStore: self.stateStore, menuBar: self.menuBarViewModel) }
         // No capture list: the loop calls back into `self` anyway, so listing
         // the two properties only hid that.
         Task {
@@ -166,6 +178,16 @@ final class AppComposition {
                 self.menuBarViewModel.update(statuses.map(WatchedFolderStatus.init(watch:)))
             }
         }
+    }
+
+    /// The folders the window offers as chips, for the menu bar to list the
+    /// first of: the same order, and without the folder tidies file into.
+    private static func refreshMenuBarFolders(
+        stateStore: AppStateStore,
+        menuBar: MenuBarViewModel
+    ) async {
+        let recent = await stateStore.currentState().chipFolders.map(AppTidyWorkflow.chip(for:))
+        menuBar.updateRecentFolders(recent)
     }
 
     /// Re-reads which folders should be watched, and how.
@@ -321,6 +343,9 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
     private let finder: any FinderRevealing
     private let accessGate: any TidyAccessGating
     private let now: @Sendable () -> Date
+    /// Told when a folder is remembered or found shut, so the menu bar's list
+    /// of recent folders is never one behind the window's.
+    private let onFoldersChanged: @Sendable () async -> Void
 
     init(
         coordinator: any TidyCoordinating,
@@ -330,7 +355,8 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         accessGate: any TidyAccessGating,
         bookmarks: any BookmarkMaking = SecurityScopedBookmarks(),
         finder: any FinderRevealing = WorkspaceFinder(),
-        now: @escaping @Sendable () -> Date = Date.init
+        now: @escaping @Sendable () -> Date = Date.init,
+        onFoldersChanged: @escaping @Sendable () async -> Void = {}
     ) {
         self.coordinator = coordinator
         self.stateStore = stateStore
@@ -340,6 +366,7 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         self.bookmarks = bookmarks
         self.finder = finder
         self.now = now
+        self.onFoldersChanged = onFoldersChanged
     }
 
     func tidyAccess() async -> TidyAccess {
@@ -368,6 +395,7 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
             bookmark: bookmark,
             now: now()
         )
+        await onFoldersChanged()
         return try await preview(folderID: remembered.id, url: url)
     }
 
@@ -445,6 +473,7 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
             // Surface it on the chip rather than failing silently: the user can
             // re-open the folder to re-grant.
             try? await stateStore.markAccessLost(id: folderID)
+            await onFoldersChanged()
             throw FolderAccessError.accessLost(folderID)
         }
     }
@@ -584,7 +613,7 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
     /// The one mapping from a remembered folder to what the UI shows. Written
     /// once because two copies of it is how one of them ends up carrying a
     /// field the other has since started to set.
-    private static func chip(for folder: RememberedFolder) -> RecentFolder {
+    static func chip(for folder: RememberedFolder) -> RecentFolder {
         RecentFolder(
             id: folder.id,
             displayName: folder.displayName,
