@@ -613,5 +613,66 @@
 			<string>i %lld innych</string>
 		</dict>
 	</dict>
+	<!-- Workbench layout -->
+	<key>Move %lld of %lld into %lld folders</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Przenieś %1$lld z %2$lld do %3$#@folders@</string>
+		<key>folders</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld folderów</string>
+			<key>many</key>
+			<string>%lld folderów</string>
+			<key>one</key>
+			<string>%lld folderu</string>
+			<key>other</key>
+			<string>%lld folderów</string>
+		</dict>
+	</dict>
+	<key>Moving %lld files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Przenoszenie %lld plików</string>
+			<key>many</key>
+			<string>Przenoszenie %lld plików</string>
+			<key>one</key>
+			<string>Przenoszenie %lld pliku</string>
+			<key>other</key>
+			<string>Przenoszenie %lld plików</string>
+		</dict>
+	</dict>
+	<key>Move %lld of %lld into %lld folders in %@</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>Przenieś %1$lld z %2$lld do %3$#@folders@ w %4$@</string>
+		<key>folders</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld folderów</string>
+			<key>many</key>
+			<string>%lld folderów</string>
+			<key>one</key>
+			<string>%lld folderu</string>
+			<key>other</key>
+			<string>%lld folderów</string>
+		</dict>
+	</dict>
 </dict>
 </plist>
