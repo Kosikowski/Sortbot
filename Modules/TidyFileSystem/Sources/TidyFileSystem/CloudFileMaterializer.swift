@@ -18,13 +18,42 @@ public struct CloudFileMaterializer: FileMaterializing {
         under root: URL,
         timeout: Duration
     ) async -> Set<String> {
+        // The requests and the checks are blocking calls, one per file, so they
+        // run off the cooperative pool as the scanner's and the mover's do. Only
+        // the wait between checks stays here, where sleeping holds no thread.
+        let requested = (try? await BlockingWork.run { Self.request(relativePaths, under: root) })
+            ?? (downloaded: [], pending: [])
+        var downloaded = requested.downloaded
+        var pending = requested.pending
+
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        while !pending.isEmpty, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: pollInterval)
+            if Task.isCancelled { break }
+
+            let waiting = pending
+            let arrived = (try? await BlockingWork.run { Self.arrived(waiting, under: root) }) ?? []
+            pending.subtract(arrived)
+            downloaded.formUnion(arrived)
+        }
+
+        // Whatever is still pending never arrived: the caller must not move it
+        // and claim it was downloaded.
+        return downloaded
+    }
+
+    /// Asks for every file not already here, and says which ones that was.
+    private static func request(
+        _ relativePaths: [String],
+        under root: URL
+    ) -> (downloaded: Set<String>, pending: Set<String>) {
         let fileManager = FileManager()
         var pending: Set<String> = []
         var downloaded: Set<String> = []
 
         for relativePath in relativePaths {
             let url = root.appending(path: relativePath, directoryHint: .notDirectory)
-            if Self.isDownloaded(url) {
+            if isDownloaded(url) {
                 downloaded.insert(relativePath)
                 continue
             }
@@ -34,24 +63,13 @@ public struct CloudFileMaterializer: FileMaterializing {
                 pending.insert(relativePath)
             }
         }
+        return (downloaded, pending)
+    }
 
-        let deadline = ContinuousClock.now.advanced(by: timeout)
-        while !pending.isEmpty, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: pollInterval)
-            if Task.isCancelled { break }
-
-            for relativePath in pending {
-                let url = root.appending(path: relativePath, directoryHint: .notDirectory)
-                if Self.isDownloaded(url) {
-                    pending.remove(relativePath)
-                    downloaded.insert(relativePath)
-                }
-            }
+    private static func arrived(_ pending: Set<String>, under root: URL) -> Set<String> {
+        pending.filter {
+            isDownloaded(root.appending(path: $0, directoryHint: .notDirectory))
         }
-
-        // Whatever is still pending never arrived: the caller must not move it
-        // and claim it was downloaded.
-        return downloaded
     }
 
     private static func isDownloaded(_ url: URL) -> Bool {

@@ -18,6 +18,12 @@ public enum ProtectedLocationReason: String, Hashable, Sendable, Codable {
 /// the same folder as "/System" on a default macOS install, and a guard that
 /// only recognised one spelling would not be a guard.
 public struct ProtectedLocationPolicy: Sendable {
+    /// Judged as spelt: nothing here resolves a link. `/var`, `/etc` and `/tmp`
+    /// are links into `/private` and are deliberately not listed, because a
+    /// folder reaches this from an open panel, a drop or a bookmark, and all
+    /// three hand over the resolved `/private/…` path. The one place the short
+    /// spellings arrive is the test suite, whose temporary folders live under
+    /// `/var/folders` and are the real folders the end-to-end tests tidy.
     private static let protectedPrefixes = [
         "/System",
         "/Library",
