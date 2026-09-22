@@ -1,4 +1,9 @@
-"%@ could not be replaced, and the file that was there is now named %@" = "%@ could not be replaced, and the file that was there is now named %@";
+"%@ changed after the preview, so it was not replaced" = "%@ changed after the preview, so it was not replaced";
+"%@ could not be moved into place. The file it was replacing is in the Trash; use Put Back in the Finder to restore it" = "%@ could not be moved into place. The file it was replacing is in the Trash; use Put Back in the Finder to restore it";
+"%@ could not be moved to the Trash, so it was not replaced" = "%@ could not be moved to the Trash, so it was not replaced";
+"%@ is in the Trash. Use Put Back in the Finder to restore it" = "%@ is in the Trash. Use Put Back in the Finder to restore it";
+"%@ is no longer in the Trash, so it could not be put back" = "%@ is no longer in the Trash, so it could not be put back";
+"A copy of %@ was left at the destination because the original could not be removed" = "A copy of %@ was left at the destination because the original could not be removed";
 "A file already exists at %@" = "A file already exists at %@";
 "An incomplete copy of %@ was left at the destination and could not be removed" = "An incomplete copy of %@ was left at the destination and could not be removed";
 "The copy of %@ could not be verified, so nothing was deleted" = "The copy of %@ could not be verified, so nothing was deleted";

@@ -160,7 +160,7 @@ struct MainViewModelSuggestionTests {
                             candidate: FileCandidate(relativePath: "scan.pdf"),
                             ruleID: RuleID("suggestion.Finance/Receipts"),
                             destinationDirectory: "Finance/Receipts",
-                            resolvedName: "scan.pdf"
+                            intendedName: "scan.pdf"
                         )
                     ]
                 )

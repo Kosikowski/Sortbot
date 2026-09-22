@@ -342,7 +342,7 @@ struct TidyCoordinatorTests {
         #expect(mover.removedDirectories == [["Images"]])
     }
 
-    @Test("A partial undo leaves the record undoable and keeps the folders")
+    @Test("A partial undo leaves the record undoable")
     func partialUndo() async throws {
         let scanner = ScannerStub(candidates: [
             TestFixture.file("a.png", type: TestFixture.png),
@@ -374,6 +374,93 @@ struct TidyCoordinatorTests {
         #expect(undo.restoredCount == 1)
         #expect(undo.failures.count == 1)
 
+        let record = try #require(try await journal.allRecords().first)
+        #expect(record.isUndoable)
+    }
+
+    /// `rmdir` refuses a folder a file is still in, so a folder the undo did
+    /// empty is not kept for the sake of one that failed.
+    @Test("A partial undo still clears away the folders it emptied")
+    func partialUndoStillRemovesEmptiedFolders() async throws {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("a.png", type: TestFixture.png),
+            TestFixture.file("b.pdf", type: TestFixture.pdf)
+        ])
+        let journal = JournalSpy()
+        let folder = TestFixture.folder()
+        let tidying = makeCoordinator(scanner: scanner, journal: journal)
+        let plan = try await tidying.preview(folder: folder, rules: RuleSet())
+        let receipt = try await tidying.execute(plan: plan, folder: folder)
+
+        let mover = MoverSpy(script: .init(failingSources: ["Images/a.png"]))
+        let undo = try await makeCoordinator(scanner: scanner, mover: mover, journal: journal)
+            .undo(recordID: receipt.recordID, folder: folder)
+
+        #expect(undo.state == .partiallyUndone)
+        #expect(mover.removedDirectories == [["PDFs", "Images"]] || mover.removedDirectories == [["Images", "PDFs"]])
+    }
+
+    @Test("Undo runs the tidy backwards, last move first")
+    func undoRunsBackwards() async throws {
+        let scanner = ScannerStub(candidates: [
+            TestFixture.file("a.png", type: TestFixture.png),
+            TestFixture.file("b.pdf", type: TestFixture.pdf)
+        ])
+        let mover = MoverSpy()
+        let coordinator = makeCoordinator(scanner: scanner, mover: mover)
+        let folder = TestFixture.folder()
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        let receipt = try await coordinator.execute(plan: plan, folder: folder)
+        _ = try await coordinator.undo(recordID: receipt.recordID, folder: folder)
+
+        let tidied = try #require(mover.requests.first).operations.map(\.sourceRelativePath)
+        let undone = try #require(mover.requests.last).operations.map(\.destinationRelativePath)
+        #expect(undone == tidied.reversed())
+    }
+
+    @Test("A file a tidy replaced is recorded, and undo brings it back")
+    func undoRestoresReplacedFile() async throws {
+        let scanner = ScannerStub(candidates: [TestFixture.file("photo.png", type: TestFixture.png)])
+        let trashed = URL(fileURLWithPath: "/Users/tester/.Trash/photo.png")
+        let mover = MoverSpy(script: .init(replacedItems: ["Images/photo.png": trashed]))
+        let journal = JournalSpy()
+        let coordinator = makeCoordinator(scanner: scanner, mover: mover, journal: journal)
+        let folder = TestFixture.folder()
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        let receipt = try await coordinator.execute(plan: plan, folder: folder)
+        let recorded = try #require(try await journal.allRecords().first)
+        #expect(recorded.entries.first?.replaced?.trashedPath == trashed.path)
+
+        let undo = try await coordinator.undo(recordID: receipt.recordID, folder: folder)
+
+        #expect(mover.restoredReplaced.map(\.trashedPath) == [trashed.path])
+        #expect(mover.restoredReplaced.map(\.relativePath) == ["Images/photo.png"])
+        #expect(undo.restoredCount == 2)
+        #expect(undo.state == .fullyUndone)
+    }
+
+    @Test("A replaced file that cannot come back is reported, and the tidy stays undoable")
+    func replacedFileThatCannotComeBack() async throws {
+        let scanner = ScannerStub(candidates: [TestFixture.file("photo.png", type: TestFixture.png)])
+        let trashed = URL(fileURLWithPath: "/Users/tester/.Trash/photo.png")
+        let mover = MoverSpy(
+            script: .init(
+                replacedItems: ["Images/photo.png": trashed],
+                unrestorableTrashedPaths: [trashed.path]
+            )
+        )
+        let journal = JournalSpy()
+        let coordinator = makeCoordinator(scanner: scanner, mover: mover, journal: journal)
+        let folder = TestFixture.folder()
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        let receipt = try await coordinator.execute(plan: plan, folder: folder)
+        let undo = try await coordinator.undo(recordID: receipt.recordID, folder: folder)
+
+        #expect(undo.state == .partiallyUndone)
+        #expect(undo.failures.map(\.operation.sourceRelativePath) == ["Images/photo.png"])
         let record = try #require(try await journal.allRecords().first)
         #expect(record.isUndoable)
     }

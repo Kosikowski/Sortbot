@@ -134,7 +134,7 @@ private enum Sample {
                 candidate: FileCandidate(relativePath: "photo\(index).png"),
                 ruleID: RuleID("builtin.images"),
                 destinationDirectory: "Images",
-                resolvedName: "photo\(index).png"
+                intendedName: "photo\(index).png"
             )
         }
         return TidyPlan(
@@ -411,16 +411,28 @@ struct MainViewModelTests {
         #expect(viewModel.primaryActionTitle == "Tidy 1 File")
     }
 
-    @Test("Changing a conflict resolution is kept in the plan that runs")
-    func changeResolution() async {
-        let stub = WorkflowStub(plan: Sample.plan(imageCount: 1))
+    @Test("Changing a conflict resolution is kept in the plan that runs, name and all")
+    func changeResolution() async throws {
+        let clash = PlanEntry(
+            candidate: FileCandidate(relativePath: "photo0.png"),
+            ruleID: RuleID("builtin.images"),
+            destinationDirectory: "Images",
+            intendedName: "photo0.png",
+            numberedName: "photo0 2.png",
+            conflict: .existingFile
+        )
+        let stub = WorkflowStub(
+            plan: TidyPlan(groups: [PlanGroup(ruleID: RuleID("builtin.images"), title: "Images", entries: [clash])])
+        )
         let (viewModel, _) = makeViewModel(stub)
         await viewModel.open(url: stub.folder.url, origin: .drop)
 
         viewModel.setResolution(.replace, entryID: "photo0.png")
         await viewModel.tidy()
 
-        #expect(stub.executedPlans.first?.operations().first?.resolution == .replace)
+        let operation = try #require(stub.executedPlans.first?.operations().first)
+        #expect(operation.resolution == .replace)
+        #expect(operation.destinationRelativePath == "Images/photo0.png")
     }
 
     @Test("Editing the plan outside the preview state is ignored")

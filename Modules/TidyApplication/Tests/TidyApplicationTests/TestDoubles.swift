@@ -59,6 +59,10 @@ final class MoverSpy: FileMoving, @unchecked Sendable {
         /// Stands in for the process going away mid-tidy: files move, and
         /// nothing ever comes back to say which.
         var isInterrupted = false
+        /// Destinations whose move replaced a file, and where that file went.
+        var replacedItems: [String: URL] = [:]
+        /// Replaced files that cannot be brought back out of the Trash.
+        var unrestorableTrashedPaths: Set<String> = []
     }
 
     private let lock = NSLock()
@@ -105,7 +109,13 @@ final class MoverSpy: FileMoving, @unchecked Sendable {
             if script.failingSources.contains(operation.sourceRelativePath) {
                 failures.append(MoveFailure(operation: operation, reason: "scripted failure"))
             } else {
-                completed.append(CompletedMove(operation: operation, strategy: script.strategy))
+                completed.append(
+                    CompletedMove(
+                        operation: operation,
+                        strategy: script.strategy,
+                        replacedItem: script.replacedItems[operation.destinationRelativePath]
+                    )
+                )
             }
         }
 
@@ -127,6 +137,19 @@ final class MoverSpy: FileMoving, @unchecked Sendable {
             _removedDirectories.append(relativePaths)
             removalRoots.append(root)
         }
+    }
+
+    private var _restoredReplaced: [(trashedPath: String, relativePath: String)] = []
+
+    var restoredReplaced: [(trashedPath: String, relativePath: String)] {
+        lock.withLock { _restoredReplaced }
+    }
+
+    struct CannotRestore: Error {}
+
+    func restoreReplaced(trashedPath: String, to relativePath: String, under root: URL) async throws {
+        if script.unrestorableTrashedPaths.contains(trashedPath) { throw CannotRestore() }
+        lock.withLock { _restoredReplaced.append((trashedPath, relativePath)) }
     }
 }
 

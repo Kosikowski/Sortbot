@@ -1,4 +1,9 @@
-"%@ could not be replaced, and the file that was there is now named %@" = "Nie udało się zastąpić pliku %@, a plik, który tam był, nazywa się teraz %@";
+"%@ changed after the preview, so it was not replaced" = "Plik %@ zmienił się po podglądzie, więc nie został zastąpiony";
+"%@ could not be moved into place. The file it was replacing is in the Trash; use Put Back in the Finder to restore it" = "Nie udało się przenieść pliku %@ na miejsce. Plik, który miał zostać zastąpiony, jest w Koszu; przywróć go poleceniem „Odłóż z powrotem” w Finderze";
+"%@ could not be moved to the Trash, so it was not replaced" = "Nie udało się przenieść pliku %@ do Kosza, więc nie został zastąpiony";
+"%@ is in the Trash. Use Put Back in the Finder to restore it" = "Plik %@ jest w Koszu. Przywróć go poleceniem „Odłóż z powrotem” w Finderze";
+"%@ is no longer in the Trash, so it could not be put back" = "Pliku %@ nie ma już w Koszu, więc nie można go przywrócić";
+"A copy of %@ was left at the destination because the original could not be removed" = "Kopia pliku %@ została w folderze docelowym, bo nie udało się usunąć oryginału";
 "A file already exists at %@" = "Plik już istnieje: %@";
 "An incomplete copy of %@ was left at the destination and could not be removed" = "Niekompletna kopia pliku %@ została w folderze docelowym i nie udało się jej usunąć";
 "The copy of %@ could not be verified, so nothing was deleted" = "Nie udało się zweryfikować kopii pliku %@, więc nic nie zostało usunięte";

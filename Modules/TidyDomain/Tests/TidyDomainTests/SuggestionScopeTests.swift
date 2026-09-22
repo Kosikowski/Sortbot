@@ -25,7 +25,7 @@ struct SuggestionScopeTests {
                     candidate: $0,
                     ruleID: ruleID,
                     destinationDirectory: "Somewhere",
-                    resolvedName: $0.name
+                    intendedName: $0.name
                 )
             }
         )

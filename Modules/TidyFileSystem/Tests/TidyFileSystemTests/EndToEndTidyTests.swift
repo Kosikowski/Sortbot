@@ -349,3 +349,108 @@ struct EndToEndAlternateDestinationTests {
         #expect(!source.exists("Images/holiday.jpg"))
     }
 }
+
+/// Clashes against real files: where a plan meets a file already at the
+/// destination, or two of its own files want one name.
+@Suite("End-to-end tidy — clashes")
+struct EndToEndClashTests {
+    private func makeCoordinator(trash: TestTrash) -> TidyCoordinator {
+        TidyCoordinator(
+            scanner: FileSystemScanner(),
+            mover: FileSystemMover(trash: trash.trash),
+            journal: InMemoryJournal(),
+            access: DirectFolderAccess(),
+            protectedLocations: ProtectedLocationPolicy(
+                homeDirectoryPath: FileManager.default.homeDirectoryForCurrentUser.path
+            ),
+            appVersion: "1.0"
+        )
+    }
+
+    @Test("Two files that want one name both survive a Replace default, and undo puts each back")
+    func planCollisionUnderReplace() async throws {
+        let directory = try TempDirectory()
+        let trash = try TestTrash()
+        try directory.makeFile("a/report.pdf", contents: "from a")
+        try directory.makeFile("b/report.pdf", contents: "from b")
+        let coordinator = makeCoordinator(trash: trash)
+        let folder = FolderReference(id: FolderID(), url: directory.url)
+        let options = TidyOptions(includesSubfolders: true, defaultConflictResolution: .replace)
+
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet(), options: options)
+        let receipt = try await coordinator.execute(plan: plan, folder: folder, options: options)
+
+        #expect(receipt.movedCount == 2)
+        #expect(!receipt.hasFailures)
+        let filed = try directory.names(in: "PDFs").map { try directory.contents(of: "PDFs/\($0)") }
+        #expect(Set(filed) == ["from a", "from b"])
+        #expect(try trash.trashedContents().isEmpty)
+
+        let undo = try await coordinator.undo(recordID: receipt.recordID, folder: folder)
+
+        #expect(undo.state == .fullyUndone)
+        #expect(try directory.contents(of: "a/report.pdf") == "from a")
+        #expect(try directory.contents(of: "b/report.pdf") == "from b")
+    }
+
+    @Test("Replace chosen in the preview replaces, and undo brings the replaced file back")
+    func replaceChosenInThePreview() async throws {
+        let directory = try TempDirectory()
+        let trash = try TestTrash()
+        try directory.makeFile("report.pdf", contents: "new")
+        try directory.makeFile("PDFs/report.pdf", contents: "old")
+        let coordinator = makeCoordinator(trash: trash)
+        let folder = FolderReference(id: FolderID(), url: directory.url)
+
+        var plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        plan.setResolution(.replace, entryID: "report.pdf")
+        let receipt = try await coordinator.execute(plan: plan, folder: folder)
+
+        #expect(try directory.names(in: "PDFs") == ["report.pdf"])
+        #expect(try directory.contents(of: "PDFs/report.pdf") == "new")
+        #expect(try trash.trashedContents() == ["old"])
+
+        let undo = try await coordinator.undo(recordID: receipt.recordID, folder: folder)
+
+        #expect(undo.state == .fullyUndone)
+        #expect(try directory.contents(of: "report.pdf") == "new")
+        #expect(try directory.contents(of: "PDFs/report.pdf") == "old")
+        #expect(try trash.trashedContents().isEmpty)
+    }
+
+    @Test("Keep Both chosen in the preview under a Replace default keeps both")
+    func keepBothChosenInThePreview() async throws {
+        let directory = try TempDirectory()
+        let trash = try TestTrash()
+        try directory.makeFile("report.pdf", contents: "new")
+        try directory.makeFile("PDFs/report.pdf", contents: "old")
+        let coordinator = makeCoordinator(trash: trash)
+        let folder = FolderReference(id: FolderID(), url: directory.url)
+        let options = TidyOptions(defaultConflictResolution: .replace)
+
+        var plan = try await coordinator.preview(folder: folder, rules: RuleSet(), options: options)
+        plan.setResolution(.keepBoth, entryID: "report.pdf")
+        let receipt = try await coordinator.execute(plan: plan, folder: folder, options: options)
+
+        #expect(!receipt.hasFailures)
+        #expect(try directory.contents(of: "PDFs/report.pdf") == "old")
+        #expect(try directory.contents(of: "PDFs/report 2.pdf") == "new")
+    }
+
+    @Test("A file already in a category folder spelt in another case stays as it is")
+    func categoryFolderInAnotherCase() async throws {
+        let directory = try TempDirectory()
+        try directory.makeFile("pdfs/report.pdf", contents: "r")
+        let coordinator = makeCoordinator(trash: try TestTrash())
+        let folder = FolderReference(id: FolderID(), url: directory.url)
+        let options = TidyOptions(includesSubfolders: true)
+
+        for _ in 1...2 {
+            let plan = try await coordinator.preview(folder: folder, rules: RuleSet(), options: options)
+            #expect(plan.operations().isEmpty)
+            _ = try await coordinator.execute(plan: plan, folder: folder, options: options)
+        }
+
+        #expect(try directory.names(in: "pdfs") == ["report.pdf"])
+    }
+}

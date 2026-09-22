@@ -239,8 +239,8 @@ struct TidyPlannerTests {
         #expect(result.operations().map(\.sourceRelativePath) == ["notes.txt"])
     }
 
-    @Test("Changing an entry's resolution is reflected in its operation")
-    func changeResolution() {
+    @Test("Choosing Replace in the preview aims the file at the name it would replace")
+    func changeResolutionToReplace() throws {
         var result = plan(
             [Fixture.file("photo.png", type: Fixture.UTI.png)],
             inventory: DestinationInventory(namesByDirectory: ["Images": ["photo.png"]])
@@ -248,7 +248,122 @@ struct TidyPlannerTests {
 
         result.setResolution(.replace, entryID: "photo.png")
 
-        #expect(result.operations().first?.resolution == .replace)
+        let operation = try #require(result.operations().first)
+        #expect(operation.resolution == .replace)
+        #expect(operation.destinationRelativePath == "Images/photo.png")
+    }
+
+    @Test("Choosing Keep Both under a Replace default numbers the file instead of failing")
+    func changeResolutionToKeepBoth() throws {
+        var result = plan(
+            [Fixture.file("photo.png", type: Fixture.UTI.png)],
+            options: TidyOptions(defaultConflictResolution: .replace),
+            inventory: DestinationInventory(namesByDirectory: ["Images": ["photo.png"]])
+        )
+
+        result.setResolution(.keepBoth, entryID: "photo.png")
+
+        let operation = try #require(result.operations().first)
+        #expect(operation.resolution == .keepBoth)
+        #expect(operation.destinationRelativePath == "Images/photo 2.png")
+    }
+
+    @Test("The name Keep Both would use is held even while the entry is set to replace")
+    func numberedNameIsReserved() {
+        var result = plan(
+            [
+                Fixture.file("photo.png", type: Fixture.UTI.png),
+                Fixture.file("sub/photo 2.png", type: Fixture.UTI.png)
+            ],
+            options: TidyOptions(includesSubfolders: true, defaultConflictResolution: .replace),
+            inventory: DestinationInventory(namesByDirectory: ["Images": ["photo.png"]])
+        )
+        result.setResolution(.keepBoth, entryID: "photo.png")
+
+        let destinations = result.operations().map(\.destinationRelativePath)
+        #expect(Set(destinations).count == destinations.count)
+    }
+
+    @Test("Two files in one plan never replace each other, whatever the default")
+    func planCollisionNeverReplaces() {
+        let result = plan(
+            [
+                Fixture.file("a/photo.png", type: Fixture.UTI.png),
+                Fixture.file("b/photo.png", type: Fixture.UTI.png)
+            ],
+            options: TidyOptions(includesSubfolders: true, defaultConflictResolution: .replace)
+        )
+
+        let operations = result.operations()
+        #expect(Set(operations.map(\.destinationRelativePath)) == ["Images/photo.png", "Images/photo 2.png"])
+        #expect(!operations.contains { $0.resolution == .replace })
+    }
+
+    @Test("Replace cannot be chosen for a clash inside the plan")
+    func planCollisionRefusesReplace() throws {
+        var result = plan(
+            [
+                Fixture.file("a/photo.png", type: Fixture.UTI.png),
+                Fixture.file("b/photo.png", type: Fixture.UTI.png)
+            ],
+            options: TidyOptions(includesSubfolders: true)
+        )
+        let second = try #require(result.allEntries.first { $0.conflict == .planCollision })
+        #expect(!second.offersReplace)
+
+        result.setResolution(.replace, entryID: second.id)
+
+        let after = try #require(result.allEntries.first { $0.id == second.id })
+        #expect(after.resolution == .keepBoth)
+        #expect(after.resolvedName == "photo 2.png")
+    }
+
+    /// The shipped example strips the time as well as the date, so two
+    /// screenshots from one day want one name.
+    @Test("Two screenshots from one day both survive the dated example under Replace")
+    func sameDayScreenshotsSurviveReplace() {
+        var rule = ExampleRules.datedScreenshots
+        rule.isEnabled = true
+        let result = plan(
+            [
+                Fixture.file("Screenshot 2026-09-22 at 10.15.44.png", type: Fixture.UTI.png),
+                Fixture.file("Screenshot 2026-09-22 at 16.02.10.png", type: Fixture.UTI.png)
+            ],
+            rules: RuleSet(custom: [rule]),
+            options: TidyOptions(defaultConflictResolution: .replace)
+        )
+
+        let destinations = result.operations().map(\.destinationRelativePath)
+        #expect(destinations.count == 2)
+        #expect(Set(destinations).count == 2)
+    }
+
+    @Test("A replace carries what the preview saw at the destination")
+    func replaceCarriesFingerprint() throws {
+        let seen = FileFingerprint(size: 42, modifiedAt: Fixture.now)
+        let result = plan(
+            [Fixture.file("photo.png", type: Fixture.UTI.png)],
+            options: TidyOptions(defaultConflictResolution: .replace),
+            inventory: DestinationInventory(
+                namesByDirectory: ["Images": ["photo.png"]],
+                fingerprints: ["Images": ["photo.png": seen]]
+            )
+        )
+
+        let operation = try #require(result.operations().first)
+        #expect(operation.expectedAtDestination == seen)
+    }
+
+    @Test("A file already in a category folder spelt in another case is left alone")
+    func alreadyInPlaceIgnoresFolderCase() {
+        let result = plan(
+            [Fixture.file("images/photo.png", type: Fixture.UTI.png)],
+            options: TidyOptions(includesSubfolders: true),
+            inventory: DestinationInventory(namesByDirectory: ["Images": ["photo.png"], "images": ["photo.png"]])
+        )
+
+        #expect(result.operations().isEmpty)
+        #expect(result.skipped.map(\.reason) == [.alreadyInPlace])
     }
 
     @Test("Operations mirror the previewed destinations exactly")

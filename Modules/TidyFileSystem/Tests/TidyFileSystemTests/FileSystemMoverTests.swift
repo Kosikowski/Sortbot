@@ -115,20 +115,27 @@ struct FileSystemMoverTests {
         #expect(try directory.contents(of: "Images/photo.png") == "existing")
     }
 
-    @Test("Replace overwrites the file already at the destination")
+    @Test("Replace puts the new file in place and the old one in the Trash")
     func replaceResolution() async throws {
         let directory = try TempDirectory()
+        let trash = try TestTrash()
         try directory.makeFile("photo.png", contents: "new")
         try directory.makeFile("Images/photo.png", contents: "old")
 
-        let outcome = try await perform(
-            [operation("photo.png", "Images/photo.png", resolution: .replace)],
-            in: directory
+        let outcome = try await FileSystemMover(trash: trash.trash).perform(
+            MoveRequest(
+                operations: [operation("photo.png", "Images/photo.png", resolution: .replace)],
+                sourceRoot: directory.url,
+                destinationRoot: directory.url
+            )
         )
 
         #expect(outcome.completed.count == 1)
         #expect(try directory.contents(of: "Images/photo.png") == "new")
         #expect(!directory.exists("photo.png"))
+        #expect(try trash.trashedContents() == ["old"])
+        #expect(outcome.completed.first?.replacedItem?.deletingLastPathComponent().standardizedFileURL
+            == trash.directory.url.standardizedFileURL)
     }
 
     @Test("Keep-both renaming resolved by the planner is honoured verbatim")
@@ -369,6 +376,27 @@ struct CrossVolumeCopyTests {
         #expect(try directory.contents(of: "copied.png") == "image-bytes")
     }
 
+    /// A Finder-locked original copies fine and then refuses to be removed. The
+    /// move is reported as failed, so the copy must not stay behind.
+    @Test("A locked original leaves no copy at the destination")
+    func lockedOriginalLeavesNoCopy() throws {
+        let directory = try TempDirectory()
+        let source = try directory.makeFile("photo.png", contents: "image-bytes")
+        let copy = directory.url.appending(path: "copied.png", directoryHint: .notDirectory)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: source.path)
+        defer {
+            try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: source.path)
+            try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: copy.path)
+        }
+
+        #expect(throws: (any Error).self) {
+            try FileSystemMover.copyVerifyDelete(from: source, to: copy, fileManager: FileManager())
+        }
+
+        #expect(directory.exists("photo.png"))
+        #expect(!directory.exists("copied.png"))
+    }
+
     @Test(
         "A copy that fails part-way leaves nothing behind at the destination",
         .enabled(if: getuid() != 0, "root can read the file the failure depends on")
@@ -404,56 +432,136 @@ struct CrossVolumeCopyTests {
     }
 }
 
-@Suite("FileSystemMover — replacing a file that will not go away")
-struct DisplacedFileTests {
-    private let mover = FileSystemMover()
-
-    /// Clears the immutable flags this suite sets, whatever the outcome —
-    /// otherwise the temporary directory cannot be removed.
-    private func unlockEverything(under url: URL) {
-        guard let entries = FileManager.default.enumerator(
-            at: url,
-            includingPropertiesForKeys: nil
-        ) else {
-            return
-        }
-        for case let item as URL in entries {
-            try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: item.path)
-        }
-    }
-
-    @Test("A replacement that cannot clear the file it displaced is undone, not half-done")
-    func rollsBackWhenTheDisplacedFileSurvives() async throws {
-        let directory = try TempDirectory()
-        // A package whose contents cannot be deleted: moving it aside is a
-        // rename and still works, removing it afterwards cannot.
-        try directory.makeFile("Apps/Tool.app/Contents/old.txt", contents: "old")
-        try directory.makeFile("Tool.app/Contents/new.txt", contents: "new")
-        defer { unlockEverything(under: directory.url) }
-        try FileManager.default.setAttributes(
-            [.immutable: true],
-            ofItemAtPath: directory.url.appending(path: "Apps/Tool.app/Contents/old.txt").path
-        )
-
-        let outcome = try await mover.perform(
+@Suite("FileSystemMover — replacing a file")
+struct ReplacingTests {
+    private func replace(
+        in directory: TempDirectory,
+        trash: @escaping FileSystemMover.Trash,
+        expecting fingerprint: FileFingerprint? = nil
+    ) async throws -> MoveOutcome {
+        try await FileSystemMover(trash: trash).perform(
             MoveRequest(
                 operations: [FileOperation(
-                    sourceRelativePath: "Tool.app",
-                    destinationRelativePath: "Apps/Tool.app",
-                    resolution: .replace
+                    sourceRelativePath: "photo.png",
+                    destinationRelativePath: "Images/photo.png",
+                    resolution: .replace,
+                    expectedAtDestination: fingerprint
                 )],
                 sourceRoot: directory.url,
                 destinationRoot: directory.url
             )
         )
+    }
+
+    @Test("A file that cannot go to the Trash is not replaced, and nothing moves")
+    func refusesWithoutATrash() async throws {
+        let directory = try TempDirectory()
+        try directory.makeFile("photo.png", contents: "new")
+        try directory.makeFile("Images/photo.png", contents: "old")
+
+        let outcome = try await replace(in: directory, trash: TestTrash.refusing)
 
         #expect(outcome.completed.isEmpty)
         #expect(outcome.failures.count == 1)
-        // Both files are exactly where they started...
-        #expect(try directory.contents(of: "Tool.app/Contents/new.txt") == "new")
-        #expect(try directory.contents(of: "Apps/Tool.app/Contents/old.txt") == "old")
-        // ...and no machine-named leftover is sitting in the user's folder.
-        #expect(try directory.names(in: "Apps") == ["Tool.app"])
+        #expect(try directory.contents(of: "photo.png") == "new")
+        #expect(try directory.contents(of: "Images/photo.png") == "old")
+    }
+
+    @Test("Only the file the preview showed is replaced")
+    func refusesAFileThatChanged() async throws {
+        let directory = try TempDirectory()
+        let trash = try TestTrash()
+        try directory.makeFile("photo.png", contents: "new")
+        let existing = try directory.makeFile("Images/photo.png", contents: "old")
+        let seen = try #require(FileFingerprint(of: existing))
+        // Saved over while the preview sat on screen.
+        try Data("rewritten since".utf8).write(to: existing)
+
+        let outcome = try await replace(in: directory, trash: trash.trash, expecting: seen)
+
+        #expect(outcome.completed.isEmpty)
+        #expect(try directory.contents(of: "Images/photo.png") == "rewritten since")
+        #expect(try directory.contents(of: "photo.png") == "new")
+        #expect(try trash.trashedContents().isEmpty)
+    }
+
+    @Test("The file the preview showed is replaced when it is still the same")
+    func replacesTheSameFile() async throws {
+        let directory = try TempDirectory()
+        let trash = try TestTrash()
+        try directory.makeFile("photo.png", contents: "new")
+        let existing = try directory.makeFile("Images/photo.png", contents: "old")
+        let seen = try #require(FileFingerprint(of: existing))
+
+        let outcome = try await replace(in: directory, trash: trash.trash, expecting: seen)
+
+        #expect(outcome.completed.count == 1)
+        #expect(try directory.contents(of: "Images/photo.png") == "new")
+        #expect(try trash.trashedContents() == ["old"])
+    }
+
+    @Test("A replace whose move fails brings the file it displaced back")
+    func putsTheDisplacedFileBack() async throws {
+        let directory = try TempDirectory()
+        let trash = try TestTrash()
+        // No source: the move after the displacement fails.
+        try directory.makeFile("Images/photo.png", contents: "old")
+
+        let outcome = try await replace(in: directory, trash: trash.trash)
+
+        #expect(outcome.failures.count == 1)
+        #expect(try directory.contents(of: "Images/photo.png") == "old")
+        #expect(try trash.trashedContents().isEmpty)
+    }
+
+    @Test("A replaced file is put back from the Trash")
+    func restoresFromTheTrash() async throws {
+        let directory = try TempDirectory()
+        let trash = try TestTrash()
+        let original = try directory.makeFile("Images/photo.png", contents: "old")
+        let trashed = try trash.trash(original)
+
+        try await FileSystemMover().restoreReplaced(
+            trashedPath: trashed.path,
+            to: "Images/photo.png",
+            under: directory.url
+        )
+
+        #expect(try directory.contents(of: "Images/photo.png") == "old")
+    }
+
+    @Test("A replaced file that has left the Trash is reported as gone")
+    func reportsAnEmptiedTrash() async throws {
+        let directory = try TempDirectory()
+
+        await #expect(throws: MoveError.trashedFileGone(
+            directory.url.appending(path: "Images/photo.png", directoryHint: .notDirectory)
+        )) {
+            try await FileSystemMover().restoreReplaced(
+                trashedPath: directory.url.appending(path: "nowhere.png").path,
+                to: "Images/photo.png",
+                under: directory.url
+            )
+        }
+    }
+
+    @Test("A replaced file is not put back over something now in its place")
+    func neverRestoresOverAnotherFile() async throws {
+        let directory = try TempDirectory()
+        let trash = try TestTrash()
+        let original = try directory.makeFile("Images/photo.png", contents: "old")
+        let trashed = try trash.trash(original)
+        try directory.makeFile("Images/photo.png", contents: "newer")
+
+        await #expect(throws: (any Error).self) {
+            try await FileSystemMover().restoreReplaced(
+                trashedPath: trashed.path,
+                to: "Images/photo.png",
+                under: directory.url
+            )
+        }
+        #expect(try directory.contents(of: "Images/photo.png") == "newer")
+        #expect(try trash.trashedContents() == ["old"])
     }
 }
 

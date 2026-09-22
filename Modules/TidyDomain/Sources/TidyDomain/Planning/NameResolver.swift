@@ -1,5 +1,10 @@
-/// Produces a free filename at a destination, Finder-style: "report 2.pdf",
-/// "report 3.pdf", …
+/// Produces a free filename at a destination: "report 2.pdf", "report 3.pdf", …
+///
+/// Always numbers after the whole name, so "report 2.pdf" becomes
+/// "report 2 2.pdf" rather than "report 3.pdf". A trailing number in a name is
+/// as often a chapter, a year or a version as a copy count, and continuing it
+/// would turn "Chapter 12.pdf" into "Chapter 13.pdf" — a new name that says
+/// something false about the file.
 public enum NameResolver {
     /// A name no file at the destination is using.
     ///

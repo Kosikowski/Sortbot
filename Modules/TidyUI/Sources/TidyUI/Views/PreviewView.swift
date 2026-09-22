@@ -393,8 +393,10 @@ struct PreviewView: View {
         Menu {
             Button(module: "Keep Both") { viewModel.setResolution(.keepBoth, entryID: entry.id) }
             Button(module: "Skip") { viewModel.setResolution(.skip, entryID: entry.id) }
-            Button(module: "Replace", role: .destructive) {
-                viewModel.setResolution(.replace, entryID: entry.id)
+            if entry.offersReplace {
+                Button(module: "Replace", role: .destructive) {
+                    viewModel.setResolution(.replace, entryID: entry.id)
+                }
             }
         } label: {
             Text(Self.describe(entry.resolution))

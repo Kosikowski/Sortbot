@@ -1,4 +1,5 @@
 import Foundation
+import TidyFileSystem
 
 /// A real directory in the system temp area, removed when the test finishes.
 ///
@@ -57,5 +58,37 @@ final class TempDirectory {
                 includingPropertiesForKeys: nil
             ).map(\.lastPathComponent)
         )
+    }
+}
+
+/// A Trash of the test's own, so a test that replaces a file does not fill the
+/// one in the developer's Dock.
+final class TestTrash {
+    let directory: TempDirectory
+
+    init() throws {
+        directory = try TempDirectory()
+    }
+
+    var trash: FileSystemMover.Trash {
+        let root = directory.url
+        return { url in
+            let trashed = root.appending(
+                path: "\(UUID().uuidString)-\(url.lastPathComponent)",
+                directoryHint: .notDirectory
+            )
+            try FileManager().moveItem(at: url, to: trashed)
+            return trashed
+        }
+    }
+
+    /// Stands in for a volume with no Trash, where nothing can be sent to one.
+    static let refusing: FileSystemMover.Trash = { _ in
+        throw CocoaError(.fileWriteNoPermission)
+    }
+
+    /// The bytes of everything in this Trash, as text.
+    func trashedContents() throws -> Set<String> {
+        Set(try directory.names().map { try directory.contents(of: $0) })
     }
 }

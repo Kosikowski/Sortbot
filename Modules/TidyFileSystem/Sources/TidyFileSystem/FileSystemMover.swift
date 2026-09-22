@@ -9,7 +9,24 @@ internal import TidyDomain
 /// others (it stays put and is reported), and nothing is deleted until its copy
 /// is verified.
 public struct FileSystemMover: FileMoving {
-    public init() {}
+    /// Sends a file to the Trash and returns where it went.
+    public typealias Trash = @Sendable (URL) throws -> URL
+
+    private let trash: Trash
+
+    /// - Parameter trash: where *Replace* sends the file it displaces. A
+    ///   parameter so tests can keep a Trash of their own instead of filling the
+    ///   one in the developer's Dock.
+    public init(trash: @escaping Trash = FileSystemMover.systemTrash) {
+        self.trash = trash
+    }
+
+    public static let systemTrash: Trash = { url in
+        var resulting: NSURL?
+        try FileManager().trashItem(at: url, resultingItemURL: &resulting)
+        guard let resulting else { throw CocoaError(.fileWriteUnknown) }
+        return resulting as URL
+    }
 
     /// Performs the plan, off the cooperative pool.
     ///
@@ -18,10 +35,11 @@ public struct FileSystemMover: FileMoving {
     /// caller has already written down that it was going to happen — so the
     /// honest thing is to finish and report, which is what the receipt is for.
     public func perform(_ request: MoveRequest) async throws -> MoveOutcome {
-        try await BlockingWork.run { try Self.performSynchronously(request) }
+        let trash = self.trash
+        return try await BlockingWork.run { try Self.performSynchronously(request, trash: trash) }
     }
 
-    private static func performSynchronously(_ request: MoveRequest) throws -> MoveOutcome {
+    private static func performSynchronously(_ request: MoveRequest, trash: Trash) throws -> MoveOutcome {
         let fileManager = FileManager()
         var completed: [CompletedMove] = []
         var failures: [MoveFailure] = []
@@ -45,13 +63,20 @@ public struct FileSystemMover: FileMoving {
                 )
                 createdDirectories.formUnion(created)
 
-                let strategy = try move(
+                let moved = try move(
                     from: source,
                     to: destination,
-                    resolution: operation.resolution,
+                    operation: operation,
+                    trash: trash,
                     fileManager: fileManager
                 )
-                completed.append(CompletedMove(operation: operation, strategy: strategy))
+                completed.append(
+                    CompletedMove(
+                        operation: operation,
+                        strategy: moved.strategy,
+                        replacedItem: moved.replacedItem
+                    )
+                )
             } catch {
                 failures.append(
                     MoveFailure(operation: operation, reason: Self.describe(error))
@@ -93,27 +118,56 @@ public struct FileSystemMover: FileMoving {
         }
     }
 
+    public func restoreReplaced(
+        trashedPath: String,
+        to relativePath: String,
+        under root: URL
+    ) async throws {
+        try await BlockingWork.run {
+            let fileManager = FileManager()
+            let trashed = URL(fileURLWithPath: trashedPath)
+            let destination = root.appending(path: relativePath, directoryHint: .notDirectory)
+            guard !fileManager.fileExists(atPath: destination.path) else {
+                throw MoveError.replacedFileInTrash(destination)
+            }
+            do {
+                try fileManager.moveItem(at: trashed, to: destination)
+            } catch let error as CocoaError where error.code == .fileNoSuchFile {
+                throw MoveError.trashedFileGone(destination)
+            } catch {
+                // Most often the sandbox: the Trash is outside every folder this
+                // app was given. The file is still there for the Finder.
+                throw MoveError.replacedFileInTrash(destination)
+            }
+        }
+    }
+
     // MARK: Moving
 
     private static func move(
         from source: URL,
         to destination: URL,
-        resolution: ConflictResolution,
+        operation: FileOperation,
+        trash: Trash,
         fileManager: FileManager
-    ) throws -> MoveStrategy {
-        var displaced: URL?
+    ) throws -> (strategy: MoveStrategy, replacedItem: URL?) {
+        var trashed: URL?
         if fileManager.fileExists(atPath: destination.path) {
-            switch resolution {
+            switch operation.resolution {
             case .replace:
-                // Move the existing file aside rather than deleting it: if the
-                // move then fails, the user would be left with neither file.
-                // The name is unique so it cannot clobber a real file that
-                // happens to sit there.
-                let aside = destination.appendingPathExtension(
-                    "tidyfolder-replacing-\(UUID().uuidString)"
-                )
-                try fileManager.moveItem(at: destination, to: aside)
-                displaced = aside
+                // Only the file the preview showed. One that arrived or changed
+                // since is not what the user agreed to lose.
+                if let expected = operation.expectedAtDestination,
+                   FileFingerprint(of: destination) != expected {
+                    throw MoveError.changedSincePreview(destination)
+                }
+                // To the Trash rather than deleted, so a replace can be put back
+                // — by undo, or by the user from the Finder.
+                do {
+                    trashed = try trash(destination)
+                } catch {
+                    throw MoveError.replacedFileNotTrashed(destination)
+                }
             case .skip, .keepBoth:
                 // The planner resolves keep-both names up front; arriving here
                 // means the folder changed under us since the preview.
@@ -121,66 +175,25 @@ public struct FileSystemMover: FileMoving {
             }
         }
 
-        let strategy: MoveStrategy
         do {
             if try isSameVolume(source, destination) {
                 try fileManager.moveItem(at: source, to: destination)
-                strategy = .move
-            } else {
-                try copyVerifyDelete(from: source, to: destination, fileManager: fileManager)
-                strategy = .copyThenDelete
+                return (.move, trashed)
             }
+            try copyVerifyDelete(from: source, to: destination, fileManager: fileManager)
+            return (.copyThenDelete, trashed)
         } catch {
-            // Put the displaced file back before reporting the failure. If even
-            // that fails the file still exists, so say where — silence would
+            // Put the replaced file back before reporting the failure. If even
+            // that fails it is still in the Trash, so say so — silence would
             // leave the user hunting for it.
-            if let displaced {
+            if let trashed {
                 do {
-                    try fileManager.moveItem(at: displaced, to: destination)
+                    try fileManager.moveItem(at: trashed, to: destination)
                 } catch {
-                    throw MoveError.replacedFileStranded(
-                        original: destination,
-                        strandedAt: displaced
-                    )
+                    throw MoveError.replaceFailedAfterTrashing(destination)
                 }
             }
             throw error
-        }
-
-        if let displaced {
-            do {
-                try fileManager.removeItem(at: displaced)
-            } catch {
-                // The bytes landed, but the file they replaced could not be
-                // removed. Reporting success would leave the user with a stray
-                // copy under a machine-made name they never asked for, so the
-                // move is undone and the failure reported instead.
-                try rollBack(
-                    from: destination,
-                    to: source,
-                    restoring: displaced,
-                    fileManager: fileManager
-                )
-                throw error
-            }
-        }
-        return strategy
-    }
-
-    /// Puts a completed move back where it came from and restores the file it
-    /// replaced, so a failure discovered after the bytes landed still leaves the
-    /// folder exactly as it was found.
-    private static func rollBack(
-        from destination: URL,
-        to source: URL,
-        restoring displaced: URL,
-        fileManager: FileManager
-    ) throws {
-        do {
-            try fileManager.moveItem(at: destination, to: source)
-            try fileManager.moveItem(at: displaced, to: destination)
-        } catch {
-            throw MoveError.replacedFileStranded(original: destination, strandedAt: displaced)
         }
     }
 
@@ -206,18 +219,33 @@ public struct FileSystemMover: FileMoving {
             // nothing. Anything at the destination got there in this call, and
             // the source has not been touched yet, so clearing it is safe.
             do {
-                try removeIfPresent(destination, fileManager: fileManager)
+                try removeCopy(destination, fileManager: fileManager)
             } catch {
                 throw MoveError.partialCopyStranded(destination)
             }
             throw error
         }
 
-        try fileManager.removeItem(at: source)
+        do {
+            try fileManager.removeItem(at: source)
+        } catch {
+            // A locked original, say. The move is reported as failed, so the
+            // copy has to go too: a file the receipt says stayed put must not
+            // also be sitting at the destination with nothing on record.
+            do {
+                try removeCopy(destination, fileManager: fileManager)
+            } catch {
+                throw MoveError.copyLeftBehind(destination)
+            }
+            throw error
+        }
     }
 
-    private static func removeIfPresent(_ url: URL, fileManager: FileManager) throws {
+    /// Removes a copy this call made, lock and all: `copyItem` carries a locked
+    /// original's flag across, and the copy is ours to remove.
+    private static func removeCopy(_ url: URL, fileManager: FileManager) throws {
         guard fileManager.fileExists(atPath: url.path) else { return }
+        try? fileManager.setAttributes([.immutable: false], ofItemAtPath: url.path)
         try fileManager.removeItem(at: url)
     }
 
@@ -276,15 +304,27 @@ public struct FileSystemMover: FileMoving {
     }
 }
 
-public enum MoveError: Error, Equatable, Sendable, CustomStringConvertible {
+public enum MoveError: Error, Equatable, Sendable, CustomStringConvertible, LocalizedError {
     case destinationOccupied(URL)
     case copyVerificationFailed(URL)
-    /// The move failed and the file it was replacing could not be put back. The
-    /// file still exists, under the name reported here.
-    case replacedFileStranded(original: URL, strandedAt: URL)
+    /// A replace found something other than the file the preview showed.
+    case changedSincePreview(URL)
+    /// A replace could not send the file in the way to the Trash, so it left
+    /// both files alone.
+    case replacedFileNotTrashed(URL)
+    /// The move failed after the file it was replacing had gone to the Trash,
+    /// and that file could not be brought back.
+    case replaceFailedAfterTrashing(URL)
+    /// Undo could not bring a replaced file back out of the Trash.
+    case replacedFileInTrash(URL)
+    /// Undo looked for a replaced file in the Trash and it was gone.
+    case trashedFileGone(URL)
     /// A cross-volume copy failed and what it had already written could not be
     /// cleared away, so an incomplete file is sitting at the destination.
     case partialCopyStranded(URL)
+    /// The original could not be removed after a verified copy, and neither
+    /// could the copy.
+    case copyLeftBehind(URL)
 
     public var description: String {
         switch self {
@@ -292,14 +332,28 @@ public enum MoveError: Error, Equatable, Sendable, CustomStringConvertible {
             localised("A file already exists at \(url.lastPathComponent)")
         case let .copyVerificationFailed(url):
             localised("The copy of \(url.lastPathComponent) could not be verified, so nothing was deleted")
-        case let .replacedFileStranded(original, strandedAt):
+        case let .changedSincePreview(url):
+            localised("\(url.lastPathComponent) changed after the preview, so it was not replaced")
+        case let .replacedFileNotTrashed(url):
+            localised("\(url.lastPathComponent) could not be moved to the Trash, so it was not replaced")
+        case let .replaceFailedAfterTrashing(url):
             localised(
-                "\(original.lastPathComponent) could not be replaced, and the file that was there is now named \(strandedAt.lastPathComponent)"
+                "\(url.lastPathComponent) could not be moved into place. The file it was replacing is in the Trash; use Put Back in the Finder to restore it"
             )
+        case let .replacedFileInTrash(url):
+            localised("\(url.lastPathComponent) is in the Trash. Use Put Back in the Finder to restore it")
+        case let .trashedFileGone(url):
+            localised("\(url.lastPathComponent) is no longer in the Trash, so it could not be put back")
         case let .partialCopyStranded(url):
             localised(
                 "An incomplete copy of \(url.lastPathComponent) was left at the destination and could not be removed"
             )
+        case let .copyLeftBehind(url):
+            localised(
+                "A copy of \(url.lastPathComponent) was left at the destination because the original could not be removed"
+            )
         }
     }
+
+    public var errorDescription: String? { description }
 }

@@ -11,14 +11,17 @@ struct PreviewDestinationTests {
     private func entry(
         _ name: String,
         directory: String = "Images",
-        resolvedName: String? = nil,
+        intendedName: String? = nil,
+        numberedName: String? = nil,
         resolution: ConflictResolution = .keepBoth
     ) -> PlanEntry {
         PlanEntry(
             candidate: FileCandidate(relativePath: name),
             ruleID: RuleID("custom.images"),
             destinationDirectory: directory,
-            resolvedName: resolvedName ?? name,
+            intendedName: intendedName ?? name,
+            numberedName: numberedName,
+            conflict: numberedName == nil ? nil : .existingFile,
             resolution: resolution
         )
     }
@@ -38,7 +41,7 @@ struct PreviewDestinationTests {
     /// files the user had approved by their old names.
     @Test("A file the rule renames says the name it will get")
     func renamedFileSaysItsNewName() {
-        let renamed = entry("Screenshot 2026-08-30.png", resolvedName: "2026-08-30 Screenshot.png")
+        let renamed = entry("Screenshot 2026-08-30.png", intendedName: "2026-08-30 Screenshot.png")
         #expect(
             PreviewView.destinationToShow(for: renamed, in: group([renamed]))
                 == "2026-08-30 Screenshot.png"
@@ -49,7 +52,7 @@ struct PreviewDestinationTests {
     /// the common path rather than an edge of one.
     @Test("A file numbered to keep both says the number it will get")
     func numberedFileSaysItsNewName() {
-        let numbered = entry("report.pdf", resolvedName: "report 2.pdf")
+        let numbered = entry("report.pdf", numberedName: "report 2.pdf")
         #expect(
             PreviewView.destinationToShow(for: numbered, in: group([numbered]))
                 == "report 2.pdf"
@@ -71,9 +74,15 @@ struct PreviewDestinationTests {
         )
     }
 
+    @Test("A file switched to Replace says it keeps its own name")
+    func replacingFileSaysItsOwnName() {
+        let replacing = entry("report.pdf", numberedName: "report 2.pdf", resolution: .replace)
+        #expect(PreviewView.destinationToShow(for: replacing, in: group([replacing])) == nil)
+    }
+
     @Test("A file that is going nowhere is given no destination to read")
     func skippedFileSaysNothing() {
-        let skipped = entry("report.pdf", resolvedName: "report.pdf", resolution: .skip)
+        let skipped = entry("report.pdf", numberedName: "report 2.pdf", resolution: .skip)
         #expect(PreviewView.destinationToShow(for: skipped, in: group([skipped])) == nil)
     }
 

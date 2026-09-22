@@ -88,11 +88,30 @@ struct JournalStoreTests {
         var record = Sample.record()
         try await store.append(record)
 
-        record.markUndone(destinationRelativePaths: ["Images/photo.png"])
+        record.markUndone(by: record.undoOperations())
         try await store.replace(record)
 
         let reopened = JournalStore(directory: directory.url)
         #expect(try await reopened.allRecords().first?.undoState == .fullyUndone)
+    }
+
+    @Test("A file a tidy replaced survives the journal's round trip")
+    func replacedItemPersists() async throws {
+        let directory = try TempDirectory()
+        let store = JournalStore(directory: directory.url)
+        let record = Sample.record(entries: [
+            TidyRecordEntry(
+                sourceRelativePath: "photo.png",
+                destinationRelativePath: "Images/photo.png",
+                strategy: .move,
+                replaced: ReplacedItem(trashedPath: "/Users/tester/.Trash/photo.png")
+            )
+        ])
+        try await store.append(record)
+
+        let reopened = JournalStore(directory: directory.url)
+        let entry = try #require(try await reopened.allRecords().first?.entries.first)
+        #expect(entry.replaced == ReplacedItem(trashedPath: "/Users/tester/.Trash/photo.png"))
     }
 
     @Test("Replacing an unknown record leaves the journal untouched")

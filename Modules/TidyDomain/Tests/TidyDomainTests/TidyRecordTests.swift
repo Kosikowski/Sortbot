@@ -33,7 +33,7 @@ struct TidyRecordTests {
         )
     }
 
-    @Test("Undo operations invert every move that has not been restored")
+    @Test("Undo operations invert every move that has not been restored, last move first")
     func undoOperationsInvertMoves() {
         let record = record(entries: [
             entry("photo.png", "Images/photo.png"),
@@ -42,8 +42,8 @@ struct TidyRecordTests {
 
         let operations = record.undoOperations()
 
-        #expect(operations.map(\.sourceRelativePath) == ["Images/photo.png", "Videos/clip.mp4"])
-        #expect(operations.map(\.destinationRelativePath) == ["photo.png", "clip.mp4"])
+        #expect(operations.map(\.sourceRelativePath) == ["Videos/clip.mp4", "Images/photo.png"])
+        #expect(operations.map(\.destinationRelativePath) == ["clip.mp4", "photo.png"])
     }
 
     @Test("An entry renamed for a conflict is restored to its original name")
@@ -80,18 +80,80 @@ struct TidyRecordTests {
         #expect(!record(entries: [entry("a", "A/a", isUndone: true)]).isUndoable)
     }
 
-    @Test("Marking entries undone matches on destination path")
+    @Test("Marking entries undone matches the restore that happened")
     func markUndone() {
         var record = record(entries: [
             entry("a.png", "Images/a.png"),
             entry("b.png", "Images/b.png")
         ])
 
-        record.markUndone(destinationRelativePaths: ["Images/a.png"])
+        record.markUndone(by: [
+            FileOperation(
+                sourceRelativePath: "Images/a.png",
+                destinationRelativePath: "a.png",
+                resolution: .keepBoth
+            )
+        ])
 
         #expect(record.entries[0].isUndone)
         #expect(!record.entries[1].isUndone)
         #expect(record.undoState == .partiallyUndone)
+    }
+
+    /// A build that let two files replace each other wrote records naming one
+    /// destination twice. Undoing one of them must not claim both came back.
+    @Test("Two entries sharing a destination are marked one at a time")
+    func sharedDestinationIsMarkedOnce() throws {
+        var record = record(entries: [
+            entry("a/report.pdf", "PDFs/report.pdf"),
+            entry("b/report.pdf", "PDFs/report.pdf")
+        ])
+
+        let first = try #require(record.undoOperations().first)
+        #expect(first.destinationRelativePath == "b/report.pdf")
+        record.markUndone(by: [first])
+
+        #expect(!record.entries[0].isUndone)
+        #expect(record.entries[1].isUndone)
+        #expect(record.undoState == .partiallyUndone)
+    }
+
+    @Test("A replaced file keeps the record open until it is back")
+    func replacedItemKeepsRecordOpen() {
+        var record = record(entries: [
+            TidyRecordEntry(
+                sourceRelativePath: "report.pdf",
+                destinationRelativePath: "PDFs/report.pdf",
+                strategy: .move,
+                isUndone: true,
+                replaced: ReplacedItem(trashedPath: "/Users/tester/.Trash/report.pdf")
+            )
+        ])
+
+        #expect(record.undoState == .partiallyUndone)
+        #expect(record.isUndoable)
+        #expect(record.undoOperations().isEmpty)
+        #expect(record.replacedItemsToRestore.map(\.destinationRelativePath) == ["PDFs/report.pdf"])
+
+        record.markReplacedItemRestored(trashedPath: "/Users/tester/.Trash/report.pdf")
+
+        #expect(record.undoState == .fullyUndone)
+        #expect(!record.isUndoable)
+    }
+
+    @Test("A replaced file is not offered back while the file that replaced it is still there")
+    func replacedItemWaitsForItsMove() {
+        let record = record(entries: [
+            TidyRecordEntry(
+                sourceRelativePath: "report.pdf",
+                destinationRelativePath: "PDFs/report.pdf",
+                strategy: .move,
+                replaced: ReplacedItem(trashedPath: "/Users/tester/.Trash/report.pdf")
+            )
+        ])
+
+        #expect(record.replacedItemsToRestore.isEmpty)
+        #expect(record.undoState == .notUndone)
     }
 
     @Test("Created directories are removed deepest first so parents empty out")
@@ -117,6 +179,26 @@ struct TidyRecordTests {
         let decoded = try JSONDecoder().decode(TidyRecord.self, from: data)
 
         #expect(decoded == original)
+    }
+
+    /// The journal sets a file it cannot decode aside as damaged, so a key a
+    /// later build adds must never be one an earlier journal is missing.
+    @Test("A record written before its newer fields existed still decodes")
+    func decodesOlderShape() throws {
+        let folder = UUID().uuidString
+        let json = """
+        {"id":"\(UUID().uuidString)","performedAt":0,
+         "sourceFolderID":{"rawValue":"\(folder)"},
+         "entries":[{"sourceRelativePath":"a.png","destinationRelativePath":"Images/a.png"}]}
+        """
+
+        let decoded = try JSONDecoder().decode(TidyRecord.self, from: Data(json.utf8))
+
+        #expect(decoded.destinationFolderID == decoded.sourceFolderID)
+        #expect(decoded.createdDirectories.isEmpty)
+        #expect(decoded.entries.first?.strategy == .move)
+        #expect(decoded.entries.first?.isUndone == false)
+        #expect(decoded.entries.first?.replaced == nil)
     }
 }
 

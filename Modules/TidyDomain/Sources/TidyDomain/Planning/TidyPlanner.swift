@@ -88,8 +88,12 @@ public struct TidyPlanner: Sendable {
             // to its own location. A rule that renames it where it stands still
             // has work to do, and saying otherwise would make "rename in place"
             // quietly do nothing.
+            //
+            // The folder is compared the way the volume compares it: a user's
+            // "images" is the rule's "Images", and reading it as another folder
+            // numbered the file against itself on every tidy.
             if destinationIsSourceFolder,
-               RelativePath.parent(of: candidate.relativePath) == directory,
+               RelativePath.parent(of: candidate.relativePath).lowercased() == directory.lowercased(),
                intendedName == candidate.name {
                 skipped.append(SkippedEntry(candidate: candidate, reason: .alreadyInPlace))
                 continue
@@ -178,7 +182,7 @@ public struct TidyPlanner: Sendable {
     }
 
     private static func key(_ name: String, _ directory: String) -> String {
-        "\(directory)/\(name.lowercased())"
+        "\(directory.lowercased())/\(name.lowercased())"
     }
 
     /// The entry for a file this rule has claimed, numbered when the destination
@@ -198,39 +202,38 @@ public struct TidyPlanner: Sendable {
         plannedNames: inout Set<String>
     ) -> PlanEntry {
         let taken = inventory.contains(intendedName, in: directory)
-        let resolution = taken ? options.defaultConflictResolution : .keepBoth
         // Distinguish the two reasons a name is unavailable: telling the user a
         // file "already exists at the destination" when in fact two files in
         // this very plan want the name is simply wrong.
         let conflict: ConflictKind? = taken
             ? (plannedNames.contains(Self.key(intendedName, directory)) ? .planCollision : .existingFile)
             : nil
+        let numberedName = taken
+            ? NameResolver.availableName(for: intendedName, in: directory, inventory: inventory)
+            : intendedName
 
-        let resolvedName: String
-        switch (taken, resolution) {
-        case (true, .keepBoth):
-            resolvedName = NameResolver.availableName(
-                for: intendedName,
-                in: directory,
-                inventory: inventory
-            )
-        case (true, .replace), (true, .skip), (false, _):
-            resolvedName = intendedName
-        }
-
-        // Reserved even for skip/replace so a later file in this same plan
-        // cannot silently claim the same name.
-        inventory.reserve(resolvedName, in: directory)
+        // Both names are held, whichever one the resolution picks, so a later
+        // file in this plan can claim neither and the preview can switch
+        // between them without landing on a name someone else now has.
+        inventory.reserve(intendedName, in: directory)
+        inventory.reserve(numberedName, in: directory)
         plannedNames.insert(Self.key(intendedName, directory))
-        plannedNames.insert(Self.key(resolvedName, directory))
+        plannedNames.insert(Self.key(numberedName, directory))
 
         return PlanEntry(
             candidate: candidate,
             ruleID: rule.id,
             destinationDirectory: directory,
-            resolvedName: resolvedName,
+            intendedName: intendedName,
+            numberedName: numberedName,
             conflict: conflict,
-            resolution: resolution
+            // A plan collision under a Replace default falls back to Keep Both
+            // inside `PlanEntry`: replacing the file this tidy has just moved
+            // here would destroy one of the user's own files.
+            resolution: taken ? options.defaultConflictResolution : .keepBoth,
+            replacing: conflict == .existingFile
+                ? inventory.fingerprint(of: intendedName, in: directory)
+                : nil
         )
     }
 

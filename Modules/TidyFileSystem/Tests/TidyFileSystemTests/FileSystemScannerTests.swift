@@ -109,6 +109,19 @@ struct FileSystemScannerTests {
     /// longer builds one: which directories matter is only known once the files
     /// have been classified, so a scan that guessed listed the destination for
     /// an answer nobody read.
+    /// What a *Replace* is checked against before it replaces anything.
+    @Test("The inventory remembers what each file at a destination looked like")
+    func inventoryFingerprintsDestinationFiles() async throws {
+        let directory = try TempDirectory()
+        let existing = try directory.makeFile("Images/photo.png", contents: "twelve bytes")
+
+        let result = await scanner.inventory(at: directory.url, directories: ["Images"])
+
+        let fingerprint = try #require(result.inventory.fingerprint(of: "photo.png", in: "Images"))
+        #expect(fingerprint.size == 12)
+        #expect(fingerprint == FileFingerprint(of: existing))
+    }
+
     @Test("The inventory sees the destination's existing category folders")
     func inventoryFindsExistingNames() async throws {
         let directory = try TempDirectory()

@@ -84,10 +84,13 @@ public protocol FolderScanning: Sendable {
 public struct CompletedMove: Hashable, Sendable {
     public let operation: FileOperation
     public let strategy: MoveStrategy
+    /// Where the file this move replaced was sent, when it replaced one.
+    public let replacedItem: URL?
 
-    public init(operation: FileOperation, strategy: MoveStrategy) {
+    public init(operation: FileOperation, strategy: MoveStrategy, replacedItem: URL? = nil) {
         self.operation = operation
         self.strategy = strategy
+        self.replacedItem = replacedItem
     }
 }
 
@@ -135,6 +138,11 @@ public protocol FileMoving: Sendable {
     func perform(_ request: MoveRequest) async throws -> MoveOutcome
     /// Removes directories that this app created, and only while they are empty.
     func removeEmptyDirectories(_ relativePaths: [String], under root: URL) async
+    /// Puts a file that a tidy's *Replace* sent to the Trash back where it was.
+    ///
+    /// Throws when it cannot — the file has left the Trash, or the place it
+    /// came from is taken — with a `localizedDescription` the user can act on.
+    func restoreReplaced(trashedPath: String, to relativePath: String, under root: URL) async throws
 }
 
 /// Brings cloud placeholders down before they are moved.
@@ -270,6 +278,24 @@ public struct TidyIntent: Hashable, Sendable, Codable, Identifiable {
         self.sourceFolderName = sourceFolderName
         self.plannedMoves = plannedMoves
         self.appVersion = appVersion
+    }
+    private enum CodingKeys: String, CodingKey {
+        case id, startedAt, sourceFolderID, destinationFolderID, sourceFolderName
+        case plannedMoves, appVersion
+    }
+
+    /// Written by hand, like `TidyRecord`'s, so a field added later defaults
+    /// rather than setting the whole journal aside as damaged.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        startedAt = try container.decode(Date.self, forKey: .startedAt)
+        sourceFolderID = try container.decode(FolderID.self, forKey: .sourceFolderID)
+        destinationFolderID = try container.decodeIfPresent(FolderID.self, forKey: .destinationFolderID)
+            ?? sourceFolderID
+        sourceFolderName = try container.decodeIfPresent(String.self, forKey: .sourceFolderName) ?? ""
+        plannedMoves = try container.decodeIfPresent([PlannedMove].self, forKey: .plannedMoves) ?? []
+        appVersion = try container.decodeIfPresent(String.self, forKey: .appVersion) ?? ""
     }
 }
 

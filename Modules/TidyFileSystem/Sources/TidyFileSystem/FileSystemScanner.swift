@@ -234,10 +234,15 @@ public struct FileSystemScanner: FolderScanning {
         unreadable: UnreadableEntryLog?
     ) -> DestinationInventory {
         var namesByDirectory: [String: Set<String>] = [:]
+        var fingerprints: [String: [String: FileFingerprint]] = [:]
 
         /// The names in one directory, or `nil` when it exists but could not be
         /// read. A directory that is not there yet is not a failure: it has
         /// nothing to clash with, which is what an empty set says.
+        ///
+        /// Each file is fingerprinted too, because these are the files a
+        /// *Replace* could be aimed at and the move checks it is aimed at the
+        /// same one.
         func listNames(at relativePath: String) -> Set<String>? {
             let url = relativePath.isEmpty
                 ? destinationRoot
@@ -245,9 +250,13 @@ public struct FileSystemScanner: FolderScanning {
             do {
                 let contents = try fileManager.contentsOfDirectory(
                     at: url,
-                    includingPropertiesForKeys: [.isDirectoryKey],
+                    includingPropertiesForKeys: [.isDirectoryKey] + Array(FileFingerprint.resourceKeys),
                     options: []
                 )
+                for item in contents {
+                    fingerprints[relativePath, default: [:]][item.lastPathComponent] =
+                        FileFingerprint(of: item)
+                }
                 return Set(contents.map(\.lastPathComponent))
             } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
                 return []
@@ -284,7 +293,7 @@ public struct FileSystemScanner: FolderScanning {
             .map { Set($0.map(\.lastPathComponent)) } ?? []
         }
 
-        return DestinationInventory(namesByDirectory: namesByDirectory)
+        return DestinationInventory(namesByDirectory: namesByDirectory, fingerprints: fingerprints)
     }
 
     /// Where an enumerated entry sits inside the folder being scanned.

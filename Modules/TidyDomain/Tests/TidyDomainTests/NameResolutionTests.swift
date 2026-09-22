@@ -17,6 +17,13 @@ struct DestinationInventoryTests {
         #expect(!inventory.contains("a.png", in: "PDFs"))
     }
 
+    @Test("Two spellings of one folder are one folder, as they are on the volume")
+    func directoryCaseIsFolded() {
+        let inventory = DestinationInventory(namesByDirectory: ["Images": ["a.png"], "images": ["b.png"]])
+        #expect(inventory.contains("a.png", in: "images"))
+        #expect(inventory.contains("b.png", in: "IMAGES"))
+    }
+
     @Test("Reserving a name makes it visible to later lookups")
     func reserve() {
         var inventory = DestinationInventory.empty
@@ -28,6 +35,16 @@ struct DestinationInventoryTests {
 
 @Suite("NameResolver")
 struct NameResolverTests {
+    @Test("A number already in a name is kept, not continued")
+    func trailingNumberIsNotACopyCount() {
+        let name = NameResolver.availableName(
+            for: "Chapter 12.pdf",
+            in: "PDFs",
+            inventory: DestinationInventory(namesByDirectory: ["PDFs": ["Chapter 12.pdf"]])
+        )
+        #expect(name == "Chapter 12 2.pdf")
+    }
+
     @Test("A free name is returned unchanged")
     func freeName() {
         let name = NameResolver.availableName(

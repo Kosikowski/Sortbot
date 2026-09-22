@@ -104,7 +104,7 @@ private final class FoldingWorkflowStub: TidyWorkflowProviding, @unchecked Senda
                                 candidate: FileCandidate(relativePath: "a.png"),
                                 ruleID: RuleID("builtin.images"),
                                 destinationDirectory: "Images",
-                                resolvedName: "a.png"
+                                intendedName: "a.png"
                             )
                         ]
                     )

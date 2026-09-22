@@ -492,7 +492,8 @@ public actor TidyCoordinator {
                 TidyRecordEntry(
                     sourceRelativePath: $0.operation.sourceRelativePath,
                     destinationRelativePath: $0.operation.destinationRelativePath,
-                    strategy: $0.strategy
+                    strategy: $0.strategy,
+                    replaced: $0.replacedItem.map { ReplacedItem(trashedPath: $0.path) }
                 )
             },
             createdDirectories: outcome.createdDirectories,
@@ -639,17 +640,18 @@ public actor TidyCoordinator {
         // hold; an undo that finished while this one queued has moved it on,
         // and restoring from the stale copy would try to put back files that
         // are already back.
-        guard var record = try await journal.allRecords().first(where: { $0.id == recordID }) else {
+        guard let record = try await journal.allRecords().first(where: { $0.id == recordID }) else {
             throw TidyError.recordNotFound(recordID)
         }
 
         let directoriesToRemove = record.directoriesToRemoveOnUndo
         let operations = record.undoOperations()
         let mover = self.mover
-        let outcome = try await withResolvedRoots(
+        let undone = try await withResolvedRoots(
             source: folders.source,
             destination: folders.destination
-        ) { roots in
+        ) { [record] roots in
+            var record = record
             // An undo runs the tidy backwards: it reads the folder the files
             // were filed into and writes back to the one they came from. With
             // one root for both, every restore of a cross-folder tidy looked in
@@ -661,28 +663,58 @@ public actor TidyCoordinator {
                     destinationRoot: roots.source
                 )
             )
+            record.markUndone(by: outcome.completed.map(\.operation))
+
+            // A file a Replace sent to the Trash can only go back once the file
+            // that replaced it has left, which is what the moves above did.
+            var restoredReplaced = 0
+            var failures = outcome.failures
+            for (path, item) in record.replacedItemsToRestore {
+                do {
+                    try await mover.restoreReplaced(
+                        trashedPath: item.trashedPath,
+                        to: path,
+                        under: roots.destination
+                    )
+                    record.markReplacedItemRestored(trashedPath: item.trashedPath)
+                    restoredReplaced += 1
+                } catch {
+                    failures.append(
+                        MoveFailure(
+                            operation: FileOperation(
+                                sourceRelativePath: path,
+                                destinationRelativePath: path,
+                                resolution: .keepBoth
+                            ),
+                            reason: error.localizedDescription
+                        )
+                    )
+                }
+            }
+
             // Inside the grant: outside it the directory cannot even be read, so
             // every folder the tidy created would silently survive the undo.
             // They were created under the destination root, which is where they
-            // are looked for.
-            if outcome.failures.isEmpty, !directoriesToRemove.isEmpty {
+            // are looked for. Attempted even after a partial undo: `rmdir`
+            // refuses any folder a file is still in, and a folder the undo did
+            // empty should not outlive it for the sake of another that failed.
+            if !directoriesToRemove.isEmpty {
                 await mover.removeEmptyDirectories(directoriesToRemove, under: roots.destination)
             }
-            return outcome
+            return (
+                record: record,
+                restoredCount: outcome.completed.count + restoredReplaced,
+                failures: failures
+            )
         }
 
-        // Restored files are matched by where they were moved to, which is the
-        // undo operation's *source*.
-        record.markUndone(
-            destinationRelativePaths: Set(outcome.completed.map(\.operation.sourceRelativePath))
-        )
-        try await journal.replace(record)
+        try await journal.replace(undone.record)
 
         return UndoReceipt(
-            recordID: record.id,
-            restoredCount: outcome.completed.count,
-            failures: outcome.failures,
-            state: record.undoState
+            recordID: undone.record.id,
+            restoredCount: undone.restoredCount,
+            failures: undone.failures,
+            state: undone.record.undoState
         )
     }
 

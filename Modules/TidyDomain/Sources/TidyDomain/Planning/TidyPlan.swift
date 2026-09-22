@@ -1,3 +1,5 @@
+public import Foundation
+
 /// Why a matched file will not be moved.
 public enum SkipReason: String, Hashable, Sendable, Codable {
     case excluded
@@ -17,12 +19,28 @@ public struct PlanEntry: Hashable, Sendable, Identifiable, Codable {
     public let candidate: FileCandidate
     public let ruleID: RuleID
     public let destinationDirectory: String
-    public let resolvedName: String
+    /// The name the rule gives the file.
+    public let intendedName: String
+    /// The name *Keep Both* files it under: the intended name when nothing is in
+    /// the way, otherwise a numbered one reserved for this entry at planning
+    /// time.
+    ///
+    /// Reserved whatever the resolution, so switching a clash to Keep Both in
+    /// the preview lands on a name no later entry in the plan can have taken.
+    public let numberedName: String
     public let conflict: ConflictKind?
-    public var resolution: ConflictResolution
+    public private(set) var resolution: ConflictResolution
     public var isSelected: Bool
+    /// What the file already at the destination looked like when the plan was
+    /// made, carried so *Replace* can refuse to replace anything else.
+    public let replacing: FileFingerprint?
 
     public var id: String { candidate.relativePath }
+
+    /// The name the file will carry, which depends on how its clash is resolved.
+    public var resolvedName: String {
+        resolution == .keepBoth ? numberedName : intendedName
+    }
 
     public var destinationRelativePath: String {
         RelativePath.joining(destinationDirectory, resolvedName)
@@ -34,22 +52,40 @@ public struct PlanEntry: Hashable, Sendable, Identifiable, Codable {
         resolvedName != candidate.name
     }
 
+    /// Replace is a promise about a file that was there before the tidy. Against
+    /// another file in this same plan it would destroy one of the user's own
+    /// files to make room for another.
+    public var offersReplace: Bool {
+        conflict == .existingFile
+    }
+
     public init(
         candidate: FileCandidate,
         ruleID: RuleID,
         destinationDirectory: String,
-        resolvedName: String,
+        intendedName: String,
+        numberedName: String? = nil,
         conflict: ConflictKind? = nil,
         resolution: ConflictResolution = .keepBoth,
-        isSelected: Bool = true
+        isSelected: Bool = true,
+        replacing: FileFingerprint? = nil
     ) {
         self.candidate = candidate
         self.ruleID = ruleID
         self.destinationDirectory = destinationDirectory
-        self.resolvedName = resolvedName
+        self.intendedName = intendedName
+        self.numberedName = numberedName ?? intendedName
         self.conflict = conflict
-        self.resolution = resolution
         self.isSelected = isSelected
+        self.replacing = replacing
+        self.resolution = resolution == .replace && conflict != .existingFile ? .keepBoth : resolution
+    }
+
+    /// Changes how the clash is resolved. Replace is ignored where the entry
+    /// does not offer it.
+    public mutating func setResolution(_ resolution: ConflictResolution) {
+        guard resolution != .replace || offersReplace else { return }
+        self.resolution = resolution
     }
 }
 
@@ -199,7 +235,7 @@ public struct TidyPlan: Hashable, Sendable, Codable {
         for groupIndex in groups.indices {
             for entryIndex in groups[groupIndex].entries.indices
             where groups[groupIndex].entries[entryIndex].id == entryID {
-                groups[groupIndex].entries[entryIndex].resolution = resolution
+                groups[groupIndex].entries[entryIndex].setResolution(resolution)
             }
         }
     }
@@ -211,7 +247,8 @@ public struct TidyPlan: Hashable, Sendable, Codable {
                 FileOperation(
                     sourceRelativePath: $0.candidate.relativePath,
                     destinationRelativePath: $0.destinationRelativePath,
-                    resolution: $0.resolution
+                    resolution: $0.resolution,
+                    expectedAtDestination: $0.resolution == .replace ? $0.replacing : nil
                 )
             }
     }
@@ -222,14 +259,30 @@ public struct FileOperation: Hashable, Sendable, Codable {
     public let sourceRelativePath: String
     public let destinationRelativePath: String
     public let resolution: ConflictResolution
+    /// For a replace, the file the preview showed at the destination. Anything
+    /// else found there is not what the user agreed to replace.
+    public let expectedAtDestination: FileFingerprint?
 
     public init(
         sourceRelativePath: String,
         destinationRelativePath: String,
-        resolution: ConflictResolution
+        resolution: ConflictResolution,
+        expectedAtDestination: FileFingerprint? = nil
     ) {
         self.sourceRelativePath = sourceRelativePath
         self.destinationRelativePath = destinationRelativePath
         self.resolution = resolution
+        self.expectedAtDestination = expectedAtDestination
+    }
+}
+
+/// Enough of a file to tell whether it is still the one that was looked at.
+public struct FileFingerprint: Hashable, Sendable, Codable {
+    public let size: Int64
+    public let modifiedAt: Date
+
+    public init(size: Int64, modifiedAt: Date) {
+        self.size = size
+        self.modifiedAt = modifiedAt
     }
 }
