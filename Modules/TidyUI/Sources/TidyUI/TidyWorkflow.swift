@@ -17,10 +17,6 @@ public struct RecentFolder: Hashable, Sendable, Identifiable {
     }
 }
 
-/// Everything the UI needs from the rest of the app.
-///
-/// Declared here rather than in the lower layers so the view model can be driven
-/// entirely by a test double — no file system, no sandbox, no timing.
 /// How the app came by a folder URL.
 ///
 /// It matters for more than bookkeeping: a dropped URL arrives with its security
@@ -31,6 +27,10 @@ public enum FolderOrigin: Hashable, Sendable {
     case openPanel
 }
 
+/// Everything the UI needs from the rest of the app.
+///
+/// Declared here rather than in the lower layers so the view model can be driven
+/// entirely by a test double — no file system, no sandbox, no timing.
 public protocol TidyWorkflowProviding: Sendable {
     /// Grants access to a folder the user picked or dropped, then previews it.
     func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview

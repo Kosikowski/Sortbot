@@ -468,3 +468,13 @@ struct PreviewView: View {
         ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 }
+
+#if DEBUG
+#Preview("Preview", traits: .fixedLayout(width: 640, height: 520)) {
+    MainWindowPreview(.preview)
+}
+
+#Preview("Preview — dark", traits: .fixedLayout(width: 640, height: 520)) {
+    MainWindowPreview(.preview).preferredColorScheme(.dark)
+}
+#endif

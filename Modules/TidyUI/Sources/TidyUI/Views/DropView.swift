@@ -86,3 +86,17 @@ struct DropView: View {
         }
     }
 }
+
+#if DEBUG
+#Preview("Drop", traits: .fixedLayout(width: 640, height: 520)) {
+    MainWindowPreview(.drop)
+}
+
+#Preview("Drop — dragging a folder over", traits: .fixedLayout(width: 640, height: 520)) {
+    MainWindowPreview(.dragging)
+}
+
+#Preview("Drop — dark", traits: .fixedLayout(width: 640, height: 520)) {
+    MainWindowPreview(.drop).preferredColorScheme(.dark)
+}
+#endif

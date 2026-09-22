@@ -173,3 +173,14 @@ private struct HistoryRow: View {
         }
     }
 }
+
+#if DEBUG
+#Preview("History", traits: .fixedLayout(width: 520, height: 440)) {
+    HistoryView(viewModel: HistoryViewModel(workflow: PreviewWorkflow()), dismiss: {})
+}
+
+#Preview("History — dark", traits: .fixedLayout(width: 520, height: 440)) {
+    HistoryView(viewModel: HistoryViewModel(workflow: PreviewWorkflow()), dismiss: {})
+        .preferredColorScheme(.dark)
+}
+#endif

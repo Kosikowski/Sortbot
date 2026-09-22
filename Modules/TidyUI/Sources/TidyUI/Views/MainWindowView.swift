@@ -108,3 +108,17 @@ struct ProgressStateView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
+
+#if DEBUG
+#Preview("Scanning", traits: .fixedLayout(width: 640, height: 520)) {
+    MainWindowPreview(.scanning)
+}
+
+#Preview("Tidying", traits: .fixedLayout(width: 640, height: 520)) {
+    MainWindowPreview(.tidying)
+}
+
+#Preview("Failure", traits: .fixedLayout(width: 640, height: 520)) {
+    MainWindowPreview(.failure)
+}
+#endif

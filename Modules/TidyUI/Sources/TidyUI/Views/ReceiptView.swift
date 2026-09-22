@@ -167,3 +167,17 @@ struct FailureView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
+
+#if DEBUG
+#Preview("Done", traits: .fixedLayout(width: 640, height: 520)) {
+    MainWindowPreview(.done)
+}
+
+#Preview("Done — dark", traits: .fixedLayout(width: 640, height: 520)) {
+    MainWindowPreview(.done).preferredColorScheme(.dark)
+}
+
+#Preview("Undone", traits: .fixedLayout(width: 640, height: 520)) {
+    MainWindowPreview(.undone)
+}
+#endif
