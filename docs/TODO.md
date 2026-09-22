@@ -12,8 +12,8 @@ Legend: `[x]` delivered · `[ ]` not delivered · `[~]` partly delivered · `[?]
 fourth code review is closed — 1 Critical, 6 Major, 12 Minor and 9 Nit, one of
 them argued rather than obeyed. 1,021 tests, both gate scripts clean, no race
 reported in any package under the Thread Sanitizer, and the app cold-launches
-and quits cleanly in English and Polish. Nothing is left that is code. The four
-things below need Mateusz.
+and quits cleanly in English and Polish. Nothing is left that is code. The
+things in §4 need Mateusz.
 
 ---
 
@@ -67,6 +67,12 @@ specified and never built. All six are now done, with tests.
   missing destination costs. A rule's scope is offered where there is a folder to
   narrow to; changing it on a saved rule moves it, new home written first so a
   failed second write cannot lose it.
+
+- [x] **Five free tidies, then a one-time unlock** (spec 03 §6). Only the Tidy
+  button is gated; a tidy that moved nothing is free, and one undone in full
+  gives its free tidy back. The paywall is a sheet over the approved preview.
+  Built on swift-storekit 0.3, which answers whether the unlock is owned and
+  provides the purchase and restore buttons; the count lives in `AppState`.
 
 ## 2. The fourth code review, closed
 
@@ -132,6 +138,12 @@ code comments where the fix is. What it turned into:
 
 ## 4. Needs Mateusz, not more code
 
+- [ ] **Create the unlock in App Store Connect**: a non-consumable with the
+  product ID `com.mateuszkosikowski.TidyFolder.unlock`, £9.99, Family Sharing
+  on, with the English and Polish names from `StoreKit/TidyFolders.storekit`.
+  Sign the Paid Apps Agreement first; until it is active, sandbox purchases
+  fail. A test fails if the StoreKit file and the app's catalogue disagree, so
+  change them together.
 - [ ] **Set `DEVELOPMENT_TEAM`** in `project.yml`. Until then archives sign as
   "Sign to Run Locally", which cannot go to App Store Connect.
 - [?] **Decide the accent colour.** The spec's "Tidy Mint" (#3EBFA5) tints the

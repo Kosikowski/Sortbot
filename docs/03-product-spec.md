@@ -1,6 +1,6 @@
 # Tidy Folders — Product Specification
 
-Working title: **Tidy Folders** · Platform: macOS 26+ · Distribution: Mac App Store (sandboxed) · Pricing: one-time purchase
+Working title: **Tidy Folders** · Platform: macOS 26+ · Distribution: Mac App Store (sandboxed) · Pricing: five free tidies, then a one-time £9.99 unlock
 Companion docs: [01-competitive-research.md](01-competitive-research.md) · [04-design-spec.md](04-design-spec.md) · [05-technical-foundations.md](05-technical-foundations.md)
 
 ---
@@ -174,8 +174,10 @@ Built after Phase 1 is stable, but **1.0 does not ship without them** (release p
 
 ## 6. Business model
 
-- **One-time purchase, $6.99** (band justified by research: users reject subscriptions for utilities; $3–10 is the sweet spot; priced above Folder Tidy's discounted $2.99 on the strength of preview + modern UI).
-- Free 14-day full-feature trial if distribution strategy allows (MAS: consider a free download with one-time IAP unlock after N tidies — decide at submission time).
+- **A free download with five free tidies, then a one-time £9.99 unlock** (decision, 2026-09-22). One non-consumable in-app purchase, `com.mateuszkosikowski.TidyFolder.unlock`, with Family Sharing on. No subscription, no trial clock: research says users reject subscriptions for utilities, and a count of tidies lets someone judge the app on their own folders at their own pace.
+- **Only the Tidy button is gated.** Everything that shows what the app would do, or takes it back, stays free for good: the preview, undo, History, watching and reminders. The paywall appears on the preview the person just approved, so they are asked to pay while looking at exactly what they would get — and dismissing it leaves that preview where it was.
+- **What counts as a tidy:** one that moved at least one file. A tidy that moved nothing costs nothing, and a tidy undone in full gives its free tidy back, since it delivered nothing. A partial undo keeps it counted. The count is kept in the app's own state by record ID, so it is idempotent and survives restarts.
+- **Whether it is bought is the App Store's answer, never a guess.** The gate waits for StoreKit's first answer before deciding, because assuming "not bought" would show a paying customer the paywall. Restore Purchases is on the sheet and in Settings.
 - Privacy label: **"Data Not Collected."** No analytics SDK. Crash reports only via Apple's opt-in system.
 
 ---
@@ -193,7 +195,7 @@ Built after Phase 1 is stable, but **1.0 does not ship without them** (release p
 | Watch mode / schedules (Phase 2) | ✅ FSEvents on bookmarked folders, in-sandbox (verified) |
 | Notifications, Shortcuts action | ✅ Standard frameworks, standard consent |
 | On-device AI (Foundation Models, Vision) | ✅ No entitlement needed; verified working in-sandbox |
-| One-time purchase, no accounts, no network | ✅ Simplest possible review posture |
+| Free download, one non-consumable unlock via StoreKit, restore offered, no accounts, no server of our own | ✅ Simplest possible review posture (Guideline 3.1.1) |
 
 **Deferred — would not pass (or fit) App Review, parked on a non-MAS candidate list, not in 1.0:**
 - Whole-Mac / cross-folder organization without per-folder grants (Hazel-style FDA workflows) — FDA cannot widen a sandbox.

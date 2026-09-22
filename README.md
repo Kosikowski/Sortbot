@@ -1,10 +1,10 @@
 # Tidy Folders
 
-A simple, modern macOS app that tidies messy folders — files sorted into clean category subfolders, with a **preview before anything moves** and **undo that survives restarts**. Native to macOS 26 (Liquid Glass), one-time purchase, 100% on-device.
+A simple, modern macOS app that tidies messy folders — files sorted into clean category subfolders, with a **preview before anything moves** and **undo that survives restarts**. Native to macOS 26 (Liquid Glass), five free tidies then a one-time unlock, 100% on-device.
 
 > Folder Tidy's simplicity and one-time price, a genuine preview-first trust model, and modern macOS 26 design — no subscription, no cloud, no account.
 
-**Status:** Every feature in spec 03 §4 and §5 is built and tested, and four full code reviews are closed — 1,021 tests, both gate scripts clean, no race reported in any package under the Thread Sanitizer, and a clean cold launch and quit in English and Polish. Nothing is left that is code. What remains before 1.0 needs a person: signing, the accent colour, and a read-through of the Polish UI. [docs/TODO.md](docs/TODO.md) is the feature-by-feature ledger.
+**Status:** Every feature in spec 03 §4 and §5 is built and tested, and four full code reviews are closed — 1,021 tests, both gate scripts clean, no race reported in any package under the Thread Sanitizer, and a clean cold launch and quit in English and Polish. Nothing is left that is code. What remains before 1.0 needs a person: signing, the in-app purchase in App Store Connect, the accent colour, and a read-through of the Polish UI. [docs/TODO.md](docs/TODO.md) is the feature-by-feature ledger.
 
 ## Build
 
@@ -22,6 +22,14 @@ The app is called **Tidy Folders**. The Xcode project, target, scheme, Swift mod
 
 Requires Xcode 26+ and XcodeGen ≥ 2.45.1. Use `xcrun swift` so tests run on the same toolchain as Xcode.
 
+### Payments
+
+Five free tidies, then a one-time £9.99 unlock (spec 03 §6). The store comes from [swift-storekit](https://github.com/Kosikowski/swift-storekit), held to `0.3.x` because its API may still move before 1.0. `Package.resolved` is gitignored, so a fresh clone resolves the newest 0.3 release.
+
+- **Running from Xcode** uses `StoreKit/TidyFolders.storekit`, so purchases are local and free. The scheme sets it; nothing else needs setting up.
+- **In a debug build**, `-PurchaseScenario "owns=com.mateuszkosikowski.TidyFolder.unlock"` starts the app already unlocked, against a simulated store. A release build ignores the argument.
+- The product ID lives in `TidyProducts`; a test fails if the StoreKit file sells something else.
+
 ## Architecture
 
 Clean layering, one SPM package per layer, dependencies pointing inward only. Every port a layer needs is declared in that layer, never in whatever happens to implement it — which is what keeps `TidyUI` free of Foundation Models and `TidyPersistence` free of the file system:
@@ -36,8 +44,8 @@ Clean layering, one SPM package per layer, dependencies pointing inward only. Ev
 | `Modules/TidyWatch` | Infrastructure | `FSEventsFolderObserver` — reports that a watched folder changed |
 | `Modules/TidyNotifications` | Infrastructure | `ReminderScheduler` over `UNUserNotificationCenter`, behind a `ReminderBackend` seam |
 | `Modules/TidyPersistence` | Data | `JSONDocumentStore`, `JournalStore`, `AppStateStore` (also the bookmark store) — depends on Domain and Application only |
-| `Modules/TidyUI` | Presentation | `MainViewModel`, `SettingsViewModel` + SwiftUI views, behind the `TidyWorkflowProviding` / `SettingsStoring` ports |
-| `Sources/TidyFolder` | Composition root | `MenuBarExtra` + `Settings` scenes, `AppDelegate`, `MainWindowController`, `AppComposition`, `AppSettingsStore` |
+| `Modules/TidyUI` | Presentation | `MainViewModel`, `SettingsViewModel` + SwiftUI views, the unlock sheet (`TidyAccess`, `TidyProducts`), behind the `TidyWorkflowProviding` / `SettingsStoring` ports |
+| `Sources/TidyFolder` | Composition root | `MenuBarExtra` + `Settings` scenes, `AppDelegate`, `MainWindowController`, `AppComposition`, `AppSettingsStore`, `StoreTidyAccessGate` (the unlock, and the free tidies used) |
 
 **Key decisions (2026-09-02):**
 - **Single release:** 1.0 ships only when the complete feature set (Phase 1 core + Phase 2 extended) is delivered — no MVP-then-update releases.
