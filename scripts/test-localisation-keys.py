@@ -209,7 +209,7 @@ class DeclaredStrings(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertIn("Tidy Folder (with confirmation)", found)
         self.assertIn(
-            "Opens TidyFolder showing exactly what would move. Nothing is moved until you approve the plan.",
+            "Opens Tidy Folders showing exactly what would move. Nothing is moved until you approve the plan.",
             found,
         )
 

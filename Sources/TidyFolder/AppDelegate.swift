@@ -102,7 +102,7 @@ final class AppDelegate:
         guard let composition, let file = await composition.damagedSettingsFile() else { return }
 
         let alert = NSAlert()
-        alert.messageText = String(localized: "TidyFolder couldn\u{2019}t read your settings")
+        alert.messageText = String(localized: "Tidy Folders couldn\u{2019}t read your settings")
         alert.informativeText = String(
             localized: "Your rules, folders and exclusions have been started fresh. The file that could not be read was kept as \(file.lastPathComponent), in case it can still be recovered by hand. Your files have not been changed."
         )
@@ -221,7 +221,7 @@ final class AppDelegate:
     /// nothing else to go on.
     private func presentFatal(_ error: any Error) {
         let alert = NSAlert()
-        alert.messageText = String(localized: "TidyFolder can't start")
+        alert.messageText = String(localized: "Tidy Folders can't start")
         alert.informativeText = FailureMessage.text(for: error)
         alert.alertStyle = .critical
         alert.runModal()

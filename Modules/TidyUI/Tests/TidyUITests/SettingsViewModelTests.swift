@@ -306,13 +306,13 @@ struct SettingsViewModelTests {
         let (viewModel, store) = makeViewModel()
         store.launchAtLoginResult = LoginItemState(
             isOn: false,
-            remediation: "Approve TidyFolder in System Settings › General › Login Items."
+            remediation: "Approve Tidy Folders in System Settings › General › Login Items."
         )
 
         await viewModel.setLaunchAtLogin(true)
 
         #expect(!viewModel.snapshot.loginItem.isOn)
-        #expect(viewModel.warning?.contains("Approve TidyFolder") == true)
+        #expect(viewModel.warning?.contains("Approve Tidy Folders") == true)
     }
 
     @Test("A silent refusal still tells the user something happened")

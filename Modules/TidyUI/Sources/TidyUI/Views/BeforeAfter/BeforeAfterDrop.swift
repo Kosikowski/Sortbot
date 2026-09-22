@@ -34,7 +34,7 @@ struct BeforeAfterDropView: View {
                     BeforeAfterGhostTree(
                         folders: BeforeAfterGhostTree.example(),
                         note: localised(
-                            "TidyFolder sorts a folder into subfolders like these, and shows you every file before anything moves."
+                            "Tidy Folders sorts a folder into subfolders like these, and shows you every file before anything moves."
                         ),
                         isDimmed: !isTargeted,
                         fillsHeight: true

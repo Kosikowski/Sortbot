@@ -53,7 +53,7 @@ public struct WatchedFolderStatus: Identifiable, Hashable, Sendable {
         guard !hasLostAccess else {
             // Said plainly: silence here reads as a folder where nothing is
             // happening, which is the one thing it is not.
-            return localised("TidyFolder can no longer open this folder")
+            return localised("Tidy Folders can no longer open this folder")
         }
 
         return switch (readyCount, waitingCount) {

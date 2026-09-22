@@ -1,4 +1,4 @@
-# TidyFolder — what is delivered, and what is not
+# Tidy Folders — what is delivered, and what is not
 
 The release policy (spec 03 §1) gates 1.0 on the whole of spec 03 §4 **and** §5.
 This file is the ledger against that spec, re-audited feature by feature against

@@ -159,7 +159,7 @@ private struct GeneralSettingsTab: View {
 
             Section(module: "Starting up") {
                 Toggle(
-                    module: "Keep TidyFolder in the menu bar after logging in",
+                    module: "Keep Tidy Folders in the menu bar after logging in",
                     isOn: binding(\.snapshot.loginItem.isOn, viewModel.setLaunchAtLogin)
                 )
                 Text(
@@ -344,7 +344,7 @@ private struct FoldersSettingsTab: View {
 
     var body: some View {
         Form {
-            Section(module: "Folders TidyFolder remembers") {
+            Section(module: "Remembered folders") {
                 if viewModel.snapshot.folders.isEmpty {
                     Text(module: "Folders you tidy appear here, so you can open them again in one click.")
                         .font(.callout)
@@ -577,7 +577,7 @@ private struct FolderProfileView: View {
                             set: { value in Task { await viewModel.setWatching(value) } }
                         )
                     )
-                    Text(module: "TidyFolder will tell you when files are ready, and never move anything on its own.")
+                    Text(module: "Tidy Folders will tell you when files are ready, and never move anything on its own.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
@@ -929,7 +929,7 @@ private struct ExclusionsSettingsTab: View {
                             }
                             .labelStyle(.iconOnly)
                             .buttonStyle(.borderless)
-                            .help(Text(module: "Let TidyFolder move this again"))
+                            .help(Text(module: "Let Tidy Folders move this again"))
                         }
                     }
                 }

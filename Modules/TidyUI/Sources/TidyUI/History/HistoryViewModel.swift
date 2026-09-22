@@ -131,7 +131,7 @@ public final class HistoryViewModel {
 
         if await !workflow.showInFinder(folderID: entry.folderID) {
             message = localised(
-                "That folder can no longer be opened. Open it in TidyFolder once to restore access."
+                "That folder can no longer be opened. Open it in Tidy Folders once to restore access."
             )
         }
     }

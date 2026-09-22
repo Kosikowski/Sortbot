@@ -99,8 +99,8 @@ struct WorkbenchPreviewContent: View {
             return plan.folderName
         case .unsorted, .skipped: return "\(plan.folderName) · \(s.staysPut)"
         case .needsALook, nil:
-            return s.pick("\(plan.folderName) · where TidyFolder chose for you",
-                          "\(plan.folderName) · tu TidyFolder wybrał za Ciebie")
+            return s.pick("\(plan.folderName) · where Tidy Folders chose for you",
+                          "\(plan.folderName) · tu Tidy Folders wybrał za Ciebie")
         }
     }
 }

@@ -28,7 +28,7 @@ struct TidyFolderApp: App {
                 ? "folder.badge.plus"
                 : "folder")
                 .accessibilityLabel(
-                    appDelegate.menuBarViewModel.badgeSummary ?? "TidyFolder"
+                    appDelegate.menuBarViewModel.badgeSummary ?? "Tidy Folders"
                 )
         }
         .menuBarExtraStyle(.window)

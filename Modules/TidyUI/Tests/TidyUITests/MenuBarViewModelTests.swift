@@ -59,7 +59,7 @@ struct MenuBarViewModelTests {
 
         // Silence, or a stale count, reads as a folder where nothing is
         // happening — the one thing it is not.
-        #expect(lost.summary == "TidyFolder can no longer open this folder")
+        #expect(lost.summary == "Tidy Folders can no longer open this folder")
         #expect(!lost.isReady)
     }
 

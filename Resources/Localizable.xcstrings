@@ -35,36 +35,36 @@
         }
       }
     },
-    "Open TidyFolder": {
+    "Open Tidy Folders": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open TidyFolder"
+            "value": "Open Tidy Folders"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otwórz TidyFolder"
+            "value": "Otwórz Tidy Folders"
           }
         }
       }
     },
-    "Opens TidyFolder showing exactly what would move. Nothing is moved until you approve the plan.": {
+    "Opens Tidy Folders showing exactly what would move. Nothing is moved until you approve the plan.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opens TidyFolder showing exactly what would move. Nothing is moved until you approve the plan."
+            "value": "Opens Tidy Folders showing exactly what would move. Nothing is moved until you approve the plan."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otwiera TidyFolder, pokazując dokładnie, co zostałoby przeniesione. Nic nie jest przenoszone, dopóki nie zatwierdzisz planu."
+            "value": "Otwiera Tidy Folders, pokazując dokładnie, co zostałoby przeniesione. Nic nie jest przenoszone, dopóki nie zatwierdzisz planu."
           }
         }
       }
@@ -188,53 +188,53 @@
         }
       }
     },
-    "TidyFolder can't start": {
+    "Tidy Folders can't start": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "TidyFolder can't start"
+            "value": "Tidy Folders can't start"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "TidyFolder nie może wystartować"
+            "value": "Tidy Folders nie może wystartować"
           }
         }
       }
     },
-    "TidyFolder couldn’t read your settings": {
+    "Tidy Folders couldn’t read your settings": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "TidyFolder couldn’t read your settings"
+            "value": "Tidy Folders couldn’t read your settings"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "TidyFolder nie mógł odczytać Twoich ustawień"
+            "value": "Tidy Folders nie mógł odczytać Twoich ustawień"
           }
         }
       }
     },
-    "TidyFolder no longer has access to “%@”. Open it in TidyFolder once to restore access.": {
+    "Tidy Folders no longer has access to “%@”. Open it in Tidy Folders once to restore access.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "TidyFolder no longer has access to “%@”. Open it in TidyFolder once to restore access."
+            "value": "Tidy Folders no longer has access to “%@”. Open it in Tidy Folders once to restore access."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "TidyFolder nie ma już dostępu do „%@”. Otwórz ten folder raz w TidyFolder, aby przywrócić dostęp."
+            "value": "Tidy Folders nie ma już dostępu do „%@”. Otwórz ten folder raz w Tidy Folders, aby przywrócić dostęp."
           }
         }
       }

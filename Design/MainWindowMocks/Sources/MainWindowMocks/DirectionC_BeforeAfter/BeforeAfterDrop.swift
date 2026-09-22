@@ -31,8 +31,8 @@ struct BeforeAfterDropView: View {
                         PaneHeader(title: s.pick("After", "Potem"), detail: s.pick("The same files, in folders", "Te same pliki, w folderach"))
                         GhostTree(
                             note: s.pick(
-                                "TidyFolder sorts a folder into subfolders like these, and shows you every file before anything moves.",
-                                "TidyFolder porządkuje folder w podfoldery takie jak te i pokazuje każdy plik, zanim cokolwiek się przeniesie."
+                                "Tidy Folders sorts a folder into subfolders like these, and shows you every file before anything moves.",
+                                "Tidy Folders porządkuje folder w podfoldery takie jak te i pokazuje każdy plik, zanim cokolwiek się przeniesie."
                             ),
                             dimmed: !isTargeted,
                             fills: true

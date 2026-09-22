@@ -376,7 +376,7 @@ struct PreviewView: View {
             // passing as an account of all of it. Worded to cover a destination
             // folder too: a name already in one the app could not read goes
             // unspotted here, and surfaces as a skipped file on the receipt.
-            localised("TidyFolder couldn’t read \(listing(names)). Anything inside is left out of this plan.")
+            localised("Tidy Folders couldn’t read \(listing(names)). Anything inside is left out of this plan.")
         }
     }
 

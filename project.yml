@@ -1,4 +1,4 @@
-# TidyFolder — XcodeGen project definition (single source of truth for the Xcode project).
+# Tidy Folders — XcodeGen project definition (single source of truth for the Xcode project).
 #
 # Regenerate the project after any change here:
 #   xcodegen generate
@@ -93,6 +93,12 @@ targets:
         SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
         SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY: YES
         SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT: YES
+        # The app is called Tidy Folders; the target, module and bundle ID keep
+        # the name it was built under. The bundle ID is what the sandbox
+        # container, folder grants and login item hang on, so it does not move,
+        # and the module name is what the tests import.
+        PRODUCT_NAME: "Tidy Folders"
+        PRODUCT_MODULE_NAME: TidyFolder
         PRODUCT_BUNDLE_IDENTIFIER: com.mateuszkosikowski.TidyFolder
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor   # .glassProminent is tint-driven
@@ -100,7 +106,7 @@ targets:
     info:
       path: Config/Info.plist
       properties:
-        CFBundleDisplayName: TidyFolder
+        CFBundleDisplayName: Tidy Folders
         # XcodeGen hardcodes version literals otherwise — these wire the build settings in:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
@@ -141,6 +147,11 @@ targets:
       path: Config/TidyFolderTests-Info.plist
       properties:
         CFBundleName: TidyFolderTests
+    settings:
+      base:
+        # XcodeGen builds the host path from the target name, not the product's,
+        # and the app is no longer called what its target is.
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Tidy Folders.app/Contents/MacOS/Tidy Folders"
     dependencies:
       - target: TidyFolder
 

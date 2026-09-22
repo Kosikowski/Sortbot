@@ -1,4 +1,4 @@
-# TidyFolder — Visual Design Specification
+# Tidy Folders — Visual Design Specification
 
 Target: macOS 26+ (Liquid Glass native, no fallbacks) · SwiftUI, macOS 26 SDK
 Companion docs: [02-macos26-design-research.md](02-macos26-design-research.md) · [03-product-spec.md](03-product-spec.md)
@@ -7,7 +7,7 @@ Companion docs: [02-macos26-design-research.md](02-macos26-design-research.md) �
 
 ## 1. Design intent
 
-TidyFolder should feel like a **native macOS 26 system utility Apple forgot to ship**: one calm window, standard glass chrome, a single accent used with intent, and typography doing the hierarchy work. The wow moment is not decoration — it's the preview reorganizing itself with a fluid glass morph when the user hits Tidy.
+Tidy Folders should feel like a **native macOS 26 system utility Apple forgot to ship**: one calm window, standard glass chrome, a single accent used with intent, and typography doing the hierarchy work. The wow moment is not decoration — it's the preview reorganizing itself with a fluid glass morph when the user hits Tidy.
 
 Three words: **calm, honest, fluid.**
 
@@ -35,7 +35,7 @@ One main window, standard traffic lights, unified toolbar, hidden title (the con
 ```
 
 - **Window:** an `NSWindowController`-owned window (see §9), min 560 × 460 pt, default 640 × 520 pt, resizable (preview state benefits). At the minimum size only the Preview list compresses and scrolls; the summary, destination line, and action bar are fixed-height. (`.windowResizability(.contentMinSize)` derives the minimum from an explicit `frame(minWidth: 560, minHeight: 460)`.) The window drags by its title bar only — `windowBackgroundDragBehavior` is a whole-scene modifier and would make Preview-list drags ambiguous, so it is not used.
-- **Toolbar:** two trailing items only — History (`clock.arrow.circlepath`) and Settings shortcut (`gearshape`) — separated from nothing else; monochrome; grouped on one glass pod (the macOS 26 default for adjacent items; `ToolbarSpacer` exists to split, which we don't need). No leading toolbar items; `.navigationTitle` shows "TidyFolder" in the Drop state and the folder name once loaded, with `.navigationSubtitle` ("Downloads · 1,429 items").
+- **Toolbar:** two trailing items only — History (`clock.arrow.circlepath`) and Settings shortcut (`gearshape`) — separated from nothing else; monochrome; grouped on one glass pod (the macOS 26 default for adjacent items; `ToolbarSpacer` exists to split, which we don't need). No leading toolbar items; `.navigationTitle` shows "Tidy Folders" in the Drop state and the folder name once loaded, with `.navigationSubtitle` ("Downloads · 1,429 items").
 - **Glass layer:** exactly one custom glass element per state (see §4) inside a single `GlassEffectContainer`. Everything else is standard components.
 - **Content background:** default window background (opaque). No full-window material, no glass on content — per HIG.
 
@@ -216,7 +216,7 @@ The app lives in the menu bar from 1.0 (`MenuBarExtra`, `.window` style — a ch
 - The Dock icon appears only while the main window is open (`.accessory` ⇄ `.regular` activation policy); the app launches hidden at login as a self-registered login item.
 
 ### 4.7 Edge & error states
-- **Refused folder** (system/root/library): shake-free inline card — `xmark.octagon` + "TidyFolder can't tidy system folders" + one-line why. Never a modal alert.
+- **Refused folder** (system/root/library): shake-free inline card — `xmark.octagon` + "Tidy Folders can't tidy system folders" + one-line why. Never a modal alert.
 - **Empty folder dropped:** "Nothing to tidy here — this folder has no loose files." + `Choose Another`.
 - **All files unmatched:** preview shows only the Unsorted group and the primary button reads `Nothing to Tidy` (disabled) — the app never fakes usefulness.
 - **Mid-tidy failure:** proceeds through remaining files, then the receipt reports Skipped with reasons. The journal records exactly what happened.

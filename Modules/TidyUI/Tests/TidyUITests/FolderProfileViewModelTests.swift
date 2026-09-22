@@ -562,7 +562,7 @@ struct FolderProfileScheduleTests {
     @Test("When reminders are blocked the switch explains why")
     func explainsBlockedReminders() async {
         let store = ProfileStoreSpy()
-        store.scriptedReminderHint = "Turn on notifications for TidyFolder in System Settings."
+        store.scriptedReminderHint = "Turn on notifications for Tidy Folders in System Settings."
         let viewModel = FolderProfileViewModel(folder: summary(FolderID()), store: store)
 
         await viewModel.load()

@@ -173,7 +173,7 @@ public final class MainViewModel {
         await open(url: first, origin: origin)
         if !rest.isEmpty, case .preview = state {
             notice = localised(
-                "TidyFolder tidies one folder at a time, so it opened only “\(first.lastPathComponent)”."
+                "Tidy Folders tidies one folder at a time, so it opened only “\(first.lastPathComponent)”."
             )
         }
     }

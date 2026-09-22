@@ -101,7 +101,7 @@ public struct MainWindowView: View {
         switch viewModel.state {
         case .drop, .failure:
             // The app's own name, which is not translated.
-            "TidyFolder"
+            "Tidy Folders"
         case let .scanning(folderName), let .tidying(folderName):
             folderName
         case let .preview(folder, _, _, _):

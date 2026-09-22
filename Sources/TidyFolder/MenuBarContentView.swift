@@ -14,7 +14,7 @@ struct MenuBarContentView: View {
         VStack(alignment: .leading, spacing: 10) {
             // The product name, which is not translated.
             Label {
-                Text(verbatim: "TidyFolder")
+                Text(verbatim: "Tidy Folders")
             } icon: {
                 Image(systemName: "folder")
             }
@@ -44,7 +44,7 @@ struct MenuBarContentView: View {
 
             Divider()
 
-            Button("Open TidyFolder", action: openMainWindow)
+            Button("Open Tidy Folders", action: openMainWindow)
                 .buttonStyle(.glass)
 
             HStack {

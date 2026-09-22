@@ -44,7 +44,7 @@ struct TidyFolderIntent: AppIntent {
 
     static let description = IntentDescription(
         """
-        Opens TidyFolder showing exactly what would move. Nothing is moved until \
+        Opens Tidy Folders showing exactly what would move. Nothing is moved until \
         you approve the plan.
         """
     )
@@ -70,7 +70,7 @@ enum TidyFolderIntentError: Error, CustomLocalizedStringResourceConvertible {
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case let .folderNoLongerAvailable(name):
-            "TidyFolder no longer has access to “\(name)”. Open it in TidyFolder once to restore access."
+            "Tidy Folders no longer has access to “\(name)”. Open it in Tidy Folders once to restore access."
         }
     }
 }

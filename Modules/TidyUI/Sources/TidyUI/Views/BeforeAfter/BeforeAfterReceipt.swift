@@ -37,7 +37,7 @@ struct BeforeAfterDoneView: View {
             )
             if couldNotReveal {
                 BeforeAfterCautionBanner(
-                    text: localised("That folder can no longer be opened. Open it in TidyFolder once to restore access.")
+                    text: localised("That folder can no longer be opened. Open it in Tidy Folders once to restore access.")
                 )
                 .padding(.horizontal, 16)
             }

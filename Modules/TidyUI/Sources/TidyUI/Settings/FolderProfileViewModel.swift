@@ -372,7 +372,7 @@ public final class FolderProfileViewModel: Identifiable {
 
         hasOfferedLaunchAtLogin = true
         launchAtLoginOffer = localised(
-            "TidyFolder has to be running to watch a folder or remind you about one. Open it at login?"
+            "Tidy Folders has to be running to watch a folder or remind you about one. Open it at login?"
         )
     }
 

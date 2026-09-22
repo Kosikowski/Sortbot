@@ -1,4 +1,4 @@
-# TidyFolder
+# Tidy Folders
 
 A simple, modern macOS app that tidies messy folders — files sorted into clean category subfolders, with a **preview before anything moves** and **undo that survives restarts**. Native to macOS 26 (Liquid Glass), one-time purchase, 100% on-device.
 
@@ -17,6 +17,8 @@ scripts/check-localisation.sh                      # every string a module says,
 scripts/test-sanitised.sh                          # every package under Thread + UB sanitizers
 scripts/smoke-test.sh                              # cold-launch gate
 ```
+
+The app is called **Tidy Folders**. The Xcode project, target, scheme, Swift module and bundle ID keep the name it was built under, `TidyFolder`, on purpose: the bundle ID is what the sandbox container, folder grants and login item hang on.
 
 Requires Xcode 26+ and XcodeGen ≥ 2.45.1. Use `xcrun swift` so tests run on the same toolchain as Xcode.
 
