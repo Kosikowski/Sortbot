@@ -437,5 +437,181 @@
 			<string>%lld folderów</string>
 		</dict>
 	</dict>
+	<!-- Before &amp; After layout -->
+	<key>%lld stay</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld zostają</string>
+			<key>many</key>
+			<string>%lld zostaje</string>
+			<key>one</key>
+			<string>%lld zostaje</string>
+			<key>other</key>
+			<string>%lld zostaje</string>
+		</dict>
+	</dict>
+	<key>%lld need a look</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld do sprawdzenia</string>
+			<key>many</key>
+			<string>%lld do sprawdzenia</string>
+			<key>one</key>
+			<string>%lld do sprawdzenia</string>
+			<key>other</key>
+			<string>%lld do sprawdzenia</string>
+		</dict>
+	</dict>
+	<key>%lld items left</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Zostały %lld elementy</string>
+			<key>many</key>
+			<string>Zostało %lld elementów</string>
+			<key>one</key>
+			<string>Został %lld element</string>
+			<key>other</key>
+			<string>Zostało %lld elementów</string>
+		</dict>
+	</dict>
+	<key>%lld moved out</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld przeniesione</string>
+			<key>many</key>
+			<string>%lld przeniesionych</string>
+			<key>one</key>
+			<string>%lld przeniesiony</string>
+			<key>other</key>
+			<string>%lld przeniesionych</string>
+		</dict>
+	</dict>
+	<key>%lld stayed</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld zostały</string>
+			<key>many</key>
+			<string>%lld zostało</string>
+			<key>one</key>
+			<string>%lld został</string>
+			<key>other</key>
+			<string>%lld zostało</string>
+		</dict>
+	</dict>
+	<key>%lld files in %lld folders</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@files@ w %2$#@folders@</string>
+		<key>files</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld pliki</string>
+			<key>many</key>
+			<string>%lld plików</string>
+			<key>one</key>
+			<string>%lld plik</string>
+			<key>other</key>
+			<string>%lld plików</string>
+		</dict>
+		<key>folders</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld folderach</string>
+			<key>many</key>
+			<string>%lld folderach</string>
+			<key>one</key>
+			<string>%lld folderze</string>
+			<key>other</key>
+			<string>%lld folderach</string>
+		</dict>
+	</dict>
+	<key>%lld files restored</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>Przywrócono %lld pliki</string>
+			<key>many</key>
+			<string>Przywrócono %lld plików</string>
+			<key>one</key>
+			<string>Przywrócono %lld plik</string>
+			<key>other</key>
+			<string>Przywrócono %lld plików</string>
+		</dict>
+	</dict>
+	<key>and %lld more</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>i %lld inne</string>
+			<key>many</key>
+			<string>i %lld innych</string>
+			<key>one</key>
+			<string>i %lld inny</string>
+			<key>other</key>
+			<string>i %lld innych</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

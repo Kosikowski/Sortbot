@@ -317,3 +317,27 @@
 "Where everything went" = "Where everything went";
 "“%@” is back to how it was." = "“%@” is back to how it was.";
 "“%@” is tidy" = "“%@” is tidy";
+/* Before & After layout */
+"%@ is as it was before the tidy" = "%@ is as it was before the tidy";
+"%@ is tidy now" = "%@ is tidy now";
+"%@ now" = "%@ now";
+"%@ — name taken in %@" = "%@ — name taken in %@";
+"%lld couldn’t move" = "%lld couldn’t move";
+"%lld will move" = "%lld will move";
+"%lld worth a look" = "%lld worth a look";
+"A folder as it is" = "A folder as it is";
+"After" = "After";
+"After tidying" = "After tidying";
+"Downloads first" = "Downloads first";
+"Each move is written down before it happens, so the tidy can be undone." = "Each move is written down before it happens, so the tidy can be undone.";
+"Everything happens on this Mac." = "Everything happens on this Mac.";
+"Move to %@" = "Move to %@";
+"Now" = "Now";
+"Reading the folder…" = "Reading the folder…";
+"Sorting into categories" = "Sorting into categories";
+"Stays in “%@”" = "Stays in “%@”";
+"The folders this tidy made were removed, unless something else is in them." = "The folders this tidy made were removed, unless something else is in them.";
+"The same files, in folders" = "The same files, in folders";
+"TidyFolder sorts a folder into subfolders like these, and shows you every file before anything moves." = "TidyFolder sorts a folder into subfolders like these, and shows you every file before anything moves.";
+"Unticked" = "Unticked";
+"was %@" = "was %@";

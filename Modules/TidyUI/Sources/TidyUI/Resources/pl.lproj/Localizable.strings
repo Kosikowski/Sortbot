@@ -301,7 +301,7 @@
 "Not downloaded" = "Niepobrany";
 "Nothing moves yet — you’ll review every file first." = "Na razie nic się nie przeniesie — najpierw przejrzysz każdy plik.";
 "On the ignore list" = "Na liście ignorowanych";
-"Or pick up where you left off" = "Albo wybierz jeden z ostatnich folderów";
+"Or pick up where you left off" = "Albo wróć do jednego z ostatnich folderów";
 "Reading “%@”…" = "Odczytywanie folderu „%@”…";
 "Release to see the plan" = "Puść, aby zobaczyć plan";
 "Replaces the file already there" = "Zastąpi plik, który już tam jest";
@@ -317,3 +317,27 @@
 "Where everything went" = "Dokąd wszystko trafiło";
 "“%@” is back to how it was." = "Folder „%@” wrócił do poprzedniego stanu.";
 "“%@” is tidy" = "Folder „%@” jest uporządkowany";
+/* Before & After layout */
+"%@ is as it was before the tidy" = "Folder „%@” jest taki jak przed porządkowaniem";
+"%@ is tidy now" = "Folder „%@” jest już uporządkowany";
+"%@ now" = "%@ teraz";
+"%@ — name taken in %@" = "%@ — nazwa zajęta w folderze „%@”";
+"%lld couldn’t move" = "%lld nie dało się przenieść";
+"%lld will move" = "%lld do przeniesienia";
+"%lld worth a look" = "%lld do sprawdzenia";
+"A folder as it is" = "Folder taki, jaki jest";
+"After" = "Potem";
+"After tidying" = "Po uporządkowaniu";
+"Downloads first" = "Najpierw pobranie";
+"Each move is written down before it happens, so the tidy can be undone." = "Każde przeniesienie jest zapisywane, zanim nastąpi, więc porządkowanie można cofnąć.";
+"Everything happens on this Mac." = "Wszystko dzieje się na tym Macu.";
+"Move to %@" = "Przenieś do: %@";
+"Now" = "Teraz";
+"Reading the folder…" = "Odczytywanie folderu…";
+"Sorting into categories" = "Sortowanie według kategorii";
+"Stays in “%@”" = "Zostaje w folderze „%@”";
+"The folders this tidy made were removed, unless something else is in them." = "Foldery utworzone przy porządkowaniu zostały usunięte, o ile nie ma w nich nic innego.";
+"The same files, in folders" = "Te same pliki, w folderach";
+"TidyFolder sorts a folder into subfolders like these, and shows you every file before anything moves." = "TidyFolder rozkłada pliki do podfolderów takich jak te i pokazuje każdy z nich, zanim cokolwiek zostanie przeniesione.";
+"Unticked" = "Odznaczone";
+"was %@" = "wcześniej %@";
