@@ -916,3 +916,52 @@ struct WatchSubscriberTests {
         #expect(snapshots.last?.isEmpty == true)
     }
 }
+
+/// Holds a scan open until the test lets it go, so a settings change can land
+/// while a refresh is in flight.
+private final class GatedScanner: FolderScanning, @unchecked Sendable {
+    let entered = AsyncStream<Void>.makeStream()
+    let gate = AsyncStream<Void>.makeStream()
+
+    func scan(_ request: ScanRequest) async throws -> ScanResult {
+        entered.continuation.yield(())
+        for await _ in gate.stream { break }
+        return ScanResult(candidates: [TestFixture.file("old.png", type: TestFixture.png)])
+    }
+
+    func inventory(at root: URL, directories: [String]) async -> InventoryResult {
+        InventoryResult(inventory: .empty)
+    }
+}
+
+@Suite("FolderWatchService — a folder dropped mid-refresh")
+struct FolderDroppedMidRefreshTests {
+    @Test("Switching watching off while a refresh is in flight leaves no status behind")
+    func refreshInFlightDoesNotResurrectStatus() async {
+        let scanner = GatedScanner()
+        let coordinator = TidyCoordinator(
+            scanner: scanner,
+            mover: MoverSpy(),
+            journal: JournalSpy(),
+            access: AccessSpy(),
+            protectedLocations: ProtectedLocationPolicy(homeDirectoryPath: "/Users/tester"),
+            appVersion: "1.0",
+            now: { TestFixture.now }
+        )
+        let service = FolderWatchService(
+            observer: ObserverStub(),
+            coordinator: coordinator,
+            access: AccessSpy(),
+            now: { TestFixture.now }
+        )
+        let folder = TestFixture.folder()
+        let switchingOn = Task { await service.setWatchedFolders([watched(folder)]) }
+        for await _ in scanner.entered.stream { break }
+
+        await service.setWatchedFolders([])
+        scanner.gate.continuation.finish()
+        await switchingOn.value
+
+        #expect(await service.currentStatuses().isEmpty)
+    }
+}

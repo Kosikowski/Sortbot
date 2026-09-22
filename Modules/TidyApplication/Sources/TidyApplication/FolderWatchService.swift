@@ -205,6 +205,11 @@ public actor FolderWatchService {
             task.cancel()
             watchTasks[id] = nil
             watchGenerations[id] = nil
+        }
+        // Every folder no longer wanted, not only those with a watch running: a
+        // folder whose watch had already ended still has a status, and nothing
+        // else would ever take it off the menu bar.
+        for id in Set(configurations.keys).union(statuses.keys) where !wantedIDs.contains(id) {
             configurations[id] = nil
             statuses[id] = nil
         }
@@ -424,7 +429,13 @@ public actor FolderWatchService {
             return
         }
 
+        // Read again, because the preview suspended: watching may have been
+        // switched off for this folder meanwhile, and a status written now
+        // would stand on the menu bar for a folder nobody is watching.
+        guard configurations[id] != nil else { return }
+
         await reportRescuedFiles(in: plan, watched: watched)
+        guard configurations[id] != nil else { return }
 
         // Two refreshes of one folder can be in flight at once — a file-system
         // event and a settings change, say — and they finish in whatever order
@@ -448,6 +459,9 @@ public actor FolderWatchService {
     /// nobody can currently make one.
     private func reportAccessLost(for watched: WatchedFolder) async {
         let id = watched.folder.id
+        // Every caller suspended before reaching here; a folder dropped from
+        // watching meanwhile has nothing left to report on.
+        guard configurations[id] != nil else { return }
         let previous = statuses[id]
         statuses[id] = WatchStatus(
             folderID: id,
