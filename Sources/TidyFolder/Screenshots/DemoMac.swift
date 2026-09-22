@@ -70,7 +70,7 @@ struct DemoMac {
                     usedAgo: hours(2),
                     profile: FolderProfile(
                         customRules: [bankStatements],
-                        watchPolicy: WatchPolicy(isEnabled: true, gracePeriodSeconds: 24 * 60 * 60),
+                        watchPolicy: WatchPolicy(isEnabled: true, gracePeriodSeconds: 3 * 24 * 60 * 60),
                         schedule: TidySchedule(isEnabled: true, cadence: .weekly(weekday: 6), hour: 17)
                     )
                 ),

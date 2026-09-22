@@ -63,29 +63,14 @@ final class AppStoreScreenshots: XCTestCase {
         }
     }
 
-    /// A rule described in words, where the model speaks the run's language;
-    /// elsewhere the sentence builder over one of the example rules, which is
-    /// what a Polish Mac offers.
+    /// The sentence builder, over the example rule for receipts.
     func testRuleEditor() throws {
-        try shootSettings("rule-editor", tab: 1) { settings, run in
+        try shootSettings("rule-editor", tab: 1) { settings, _ in
             self.scroll(settings.scrollViews.firstMatch, by: -2_000)
-            if run.locale == "en" {
-                let add = settings.buttons["rules.add"]
-                XCTAssertTrue(add.waitForExistence(timeout: 5))
-                add.click()
-                let sheet = settings.sheets.firstMatch
-                XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-                let description = sheet.textFields.firstMatch
-                XCTAssertTrue(description.waitForExistence(timeout: 5))
-                description.click()
-                description.typeText("put invoices older than a month in Finance\r")
-                self.settle(seconds: 1.5)
-            } else {
-                let edit = settings.buttons["rules.edit.example.invoices"]
-                XCTAssertTrue(edit.waitForExistence(timeout: 5))
-                edit.click()
-                XCTAssertTrue(settings.sheets.firstMatch.waitForExistence(timeout: 5))
-            }
+            let edit = settings.buttons["rules.edit.example.receipts"]
+            XCTAssertTrue(edit.waitForExistence(timeout: 5))
+            edit.click()
+            XCTAssertTrue(settings.sheets.firstMatch.waitForExistence(timeout: 5))
         }
     }
 
@@ -107,6 +92,8 @@ final class AppStoreScreenshots: XCTestCase {
             let app = launch(run, layout: "ledger", size: Self.mainSize)
             defer { app.terminate() }
             try assertOnSimulatedStore(app)
+            // Under the popover, the preview whose files it counts.
+            try openDownloads(in: app)
 
             // One status item per display; the one on the display with the menu
             // bar is the one XCUIScreen.main captures.
@@ -124,7 +111,6 @@ final class AppStoreScreenshots: XCTestCase {
             // The stage has slid the main window under the popover, so the
             // window's rectangle holds both, and the glass shows the app.
             attach(mainWindow(of: app).screenshot().pngRepresentation, named: "menu-bar", run)
-            attach(try crop(XCUIScreen.main.screenshot(), to: popover.frame), named: "menu-bar-popover", run)
             app.typeKey(.escape, modifierFlags: [])
         }
     }
@@ -265,23 +251,5 @@ final class AppStoreScreenshots: XCTestCase {
         attachment.name = "\(scene)__\(run.locale)__\(run.appearance)"
         attachment.lifetime = .keepAlways
         add(attachment)
-    }
-
-    /// A region of the main display, cropped from the capture's own pixels.
-    ///
-    /// The capture reports its size in pixels, so the scale comes from the
-    /// display's width in points rather than from the image.
-    private func crop(_ screenshot: XCUIScreenshot, to frame: CGRect) throws -> Data {
-        let png = screenshot.pngRepresentation
-        let source = try XCTUnwrap(NSBitmapImageRep(data: png)?.cgImage)
-        let scale = CGFloat(source.width) / Self.mainDisplaySize.width
-        let pixels = CGRect(
-            x: frame.minX * scale,
-            y: frame.minY * scale,
-            width: frame.width * scale,
-            height: frame.height * scale
-        ).integral
-        let cropped = try XCTUnwrap(source.cropping(to: pixels))
-        return try XCTUnwrap(NSBitmapImageRep(cgImage: cropped).representation(using: .png, properties: [:]))
     }
 }

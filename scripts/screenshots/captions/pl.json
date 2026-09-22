@@ -1,0 +1,34 @@
+{
+  "preview": {
+    "title": "Zobacz każdy ruch, zanim się wydarzy",
+    "subtitle": "Tidy Folders układa pliki w podfoldery — i najpierw pokazuje cały plan."
+  },
+  "beforeAfter": {
+    "title": "Bałagan i porządek, który z niego powstanie",
+    "subtitle": "Czytaj plan jako listę, według miejsc docelowych albo przed i po."
+  },
+  "receipt": {
+    "title": "Jeden klik. Każdy plik na miejscu.",
+    "subtitle": "A drugie wszystko przywraca."
+  },
+  "history": {
+    "title": "Cofniesz wszystko, nawet po tygodniach",
+    "subtitle": "Każde porządkowanie jest najpierw zapisywane, więc cofniesz je też po ponownym uruchomieniu."
+  },
+  "menuBar": {
+    "title": "Pilnuje folderów, które wybierzesz",
+    "subtitle": "Powie, kiedy pliki są gotowe, i nigdy niczego nie przeniesie sam."
+  },
+  "rules": {
+    "title": "Reguły, które czyta się jak zdania",
+    "subtitle": "Składasz je z menu i zawsze widzisz, co zrobią."
+  },
+  "folder": {
+    "title": "Każdy folder po swojemu",
+    "subtitle": "Własne reguły, obserwowanie i przypomnienie, kiedy zechcesz."
+  },
+  "private": {
+    "title": "Upuść folder. To cała konfiguracja.",
+    "subtitle": "Wszystko dzieje się na Twoim Macu. Bez konta, bez chmury, nic nie jest wysyłane."
+  }
+}

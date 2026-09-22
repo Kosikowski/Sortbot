@@ -16,6 +16,8 @@ scripts/check-layering.sh                          # module dependencies point i
 scripts/check-localisation.sh                      # every string a module says, it has
 scripts/test-sanitised.sh                          # every package under Thread + UB sanitizers
 scripts/smoke-test.sh                              # cold-launch gate
+scripts/screenshots.sh --build-only                # the screenshot configuration still compiles
+scripts/screenshots.sh                             # App Store panels, English and Polish (docs/06)
 ```
 
 The app is called **Tidy Folders**. The Xcode project, target, scheme, Swift module and bundle ID keep the name it was built under, `TidyFolder`, on purpose: the bundle ID is what the sandbox container, folder grants and login item hang on.
@@ -65,6 +67,7 @@ Read in order:
 | [docs/03-product-spec.md](docs/03-product-spec.md) | Vision, pillars, personas, release policy, the Drop → Preview → Done flow, full feature spec (Phase 1 core + Phase 2 extended — both gate 1.0), pricing |
 | [docs/04-design-spec.md](docs/04-design-spec.md) | Visual design: window anatomy, wireframes for every state, typography, color, motion, app icon, accessibility, API mapping |
 | [docs/05-technical-foundations.md](docs/05-technical-foundations.md) | Sandbox/file-access model, residency & watching architecture, scanning engine, undo journal, on-device AI, testing focus, privacy posture |
+| [docs/06-app-store-screenshots.md](docs/06-app-store-screenshots.md) | How the App Store panels are made: the screenshot configuration, the invented Mac, the UI tests, the composer, and what captions may claim |
 | [docs/TODO.md](docs/TODO.md) | The ledger: every feature in spec 03 §4/§5 audited against the code, what the latest closed review turned into, and the traps worth remembering |
 
 ## The product in one diagram

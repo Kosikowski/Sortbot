@@ -1,0 +1,36 @@
+{
+  "preview": {
+    "title": "See every move before it happens",
+    "subtitle": "Tidy Folders sorts a folder into neat subfolders, and shows you the whole plan first.",
+    "footnote": "Suggestions need Apple Intelligence."
+  },
+  "beforeAfter": {
+    "title": "The mess, and the folder it becomes",
+    "subtitle": "Read the plan as a list, by destination, or before and after."
+  },
+  "receipt": {
+    "title": "One click. Every file in its place.",
+    "subtitle": "And one more puts everything back."
+  },
+  "history": {
+    "title": "Undo any tidy, even weeks later",
+    "subtitle": "Every tidy is written down first, so undo survives a restart."
+  },
+  "menuBar": {
+    "title": "Keeps an eye on the folders you choose",
+    "subtitle": "It tells you when files are ready, and never moves anything on its own."
+  },
+  "rules": {
+    "title": "Rules that read like sentences",
+    "subtitle": "Build one from menus, or describe it and check what is filled in.",
+    "footnote": "Describing a rule needs Apple Intelligence."
+  },
+  "folder": {
+    "title": "Every folder, its own way",
+    "subtitle": "Rules of its own, a watch, and a reminder when you want one."
+  },
+  "private": {
+    "title": "Drop a folder. That is the setup.",
+    "subtitle": "Everything happens on your Mac. No account, no cloud, nothing uploaded."
+  }
+}

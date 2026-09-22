@@ -31,9 +31,13 @@ enum ScreenshotStage {
             queue: .main
         ) { _ in
             MainActor.assumeIsolated {
-                guard let window = NSApp.keyWindow,
+                // A sheet goes where its window does.
+                guard let window = NSApp.keyWindow, window.sheetParent == nil,
                       window.identifier?.rawValue != mainWindowIdentifier else { return }
                 if window.styleMask.contains(.titled) {
+                    // Settings alone, so what shows at its corners is not the
+                    // main window, whose white would survive the corner cut.
+                    mainWindow?.orderOut(nil)
                     place(window, size: nil)
                 } else {
                     // Key before it has been put under its status item.
@@ -73,13 +77,15 @@ enum ScreenshotStage {
     /// put there instead, hanging from the menu bar with the popover over its
     /// right-hand side, and the capture is the main window's rectangle.
     private static func slideMainWindow(under popover: NSWindow) {
-        guard let screen = NSScreen.screens.first,
-              let main = NSApp.windows.first(where: { $0.identifier?.rawValue == mainWindowIdentifier })
-        else { return }
+        guard let screen = NSScreen.screens.first, let main = mainWindow else { return }
         let area = screen.visibleFrame
         let size = main.frame.size
         let x = min(max(popover.frame.maxX + 48 - size.width, area.minX), area.maxX - size.width)
         main.setFrame(NSRect(x: x, y: area.maxY - size.height, width: size.width, height: size.height), display: true)
+    }
+
+    private static var mainWindow: NSWindow? {
+        NSApp.windows.first { $0.identifier?.rawValue == mainWindowIdentifier }
     }
 
     private static func place(_ window: NSWindow, size: NSSize?) {

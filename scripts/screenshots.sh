@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+#
+# App Store screenshots (docs/06-app-store-screenshots.md).
+#
+# Builds the Debug-Screenshots configuration, drives it into every scene with
+# the TidyFolderScreenshots UI tests, exports the captures from the result
+# bundle and composes the 2880 x 1800 panels App Store Connect takes.
+#
+#   scripts/screenshots.sh                      shoot everything, then compose
+#   scripts/screenshots.sh --build-only         compile the configuration and its
+#                                               tests; launches nothing
+#   scripts/screenshots.sh --compose-only       compose again from kept captures
+#   scripts/screenshots.sh --only=testReceipt --locales=en --appearances=light
+#
+# The run takes over the mouse and keyboard for a few minutes. Turn on Do Not
+# Disturb first: a notification banner lands in whatever is being captured.
+#
+# Output, all under build/screenshots (ignored by git):
+#   captures/<scene>__<locale>__<appearance>.png   raw captures, kept between runs
+#   panels/<locale>/NN-<panel>.png                 what goes to App Store Connect
+#
+set -euo pipefail
+
+readonly REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly OUT="$REPO_ROOT/build/screenshots"
+readonly CAPTURES="$OUT/captures"
+readonly PANELS="$OUT/panels"
+readonly SPEC="$REPO_ROOT/scripts/screenshots"
+readonly XCODEBUILD=(xcodebuild -project TidyFolder.xcodeproj -scheme TidyFolderScreenshots
+    -destination 'platform=macOS')
+
+MODE=all
+ONLY=()
+LOCALES="en pl"
+APPEARANCES="light dark"
+
+for arg in "$@"; do
+    case "$arg" in
+        --build-only) MODE=build ;;
+        --compose-only) MODE=compose ;;
+        --only=*) ONLY+=("-only-testing:TidyFolderScreenshots/AppStoreScreenshots/${arg#*=}") ;;
+        --locales=*) LOCALES="${arg#*=}"; LOCALES="${LOCALES//,/ }" ;;
+        --appearances=*) APPEARANCES="${arg#*=}"; APPEARANCES="${APPEARANCES//,/ }" ;;
+        *) echo "unknown flag: $arg" >&2; exit 64 ;;
+    esac
+done
+
+cd "$REPO_ROOT"
+
+compose() {
+    echo "==> composing panels"
+    local fresh="$OUT/panels.new"
+    rm -rf "$fresh"
+    xcrun swift "$SPEC/compose.swift" "$SPEC/panels.json" "$CAPTURES" "$fresh"
+    rm -rf "$PANELS"
+    mv "$fresh" "$PANELS"
+    echo "    $PANELS"
+}
+
+if [[ "$MODE" == compose ]]; then
+    compose
+    exit 0
+fi
+
+if [[ "$MODE" == all ]]; then
+    xcrun swift "$SPEC/check-screen.swift"
+fi
+
+# Built before anything is cleared, so a compile error costs a build and not the
+# captures already kept. Xcode's build rewrites the string catalogue it
+# extracts into, which would leave a screenshot run with a dirty tree.
+echo "==> building the screenshot configuration"
+catalogue="$(mktemp)"
+cp Resources/Localizable.xcstrings "$catalogue"
+restore_catalogue() {
+    cmp -s "$catalogue" Resources/Localizable.xcstrings || cp "$catalogue" Resources/Localizable.xcstrings
+    rm -f "$catalogue"
+}
+trap restore_catalogue EXIT
+
+xcodegen generate >/dev/null
+"${XCODEBUILD[@]}" build-for-testing -quiet
+restore_catalogue
+trap - EXIT
+
+if [[ "$MODE" == build ]]; then
+    echo "==> built; nothing launched"
+    exit 0
+fi
+
+echo "==> shooting ($LOCALES / $APPEARANCES)"
+readonly RESULT="$OUT/results/Screenshots.xcresult"
+rm -rf "$RESULT"
+mkdir -p "$(dirname "$RESULT")"
+status=0
+TEST_RUNNER_SCREENSHOT_LOCALES="$LOCALES" TEST_RUNNER_SCREENSHOT_APPEARANCES="$APPEARANCES" \
+    "${XCODEBUILD[@]}" test-without-building -resultBundlePath "$RESULT" ${ONLY[@]+"${ONLY[@]}"} \
+    >"$OUT/results/test.log" 2>&1 || status=$?
+grep -E "^Test Case .*(passed|failed)|error:|\*\* TEST" "$OUT/results/test.log" || true
+
+echo "==> exporting captures"
+exported="$(mktemp -d)"
+xcrun xcresulttool export attachments --path "$RESULT" --output-path "$exported" >/dev/null
+mkdir -p "$CAPTURES"
+# Each file is renamed to the attachment's own name, the part before the
+# index and UUID xcresulttool appends to it.
+python3 - "$exported" "$CAPTURES" <<'PY'
+import json, re, shutil, sys, pathlib
+exported, captures = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+count = 0
+for test in json.loads((exported / "manifest.json").read_text()):
+    for attachment in test.get("attachments", []):
+        name = re.match(r"(.+?__[a-z]+__[a-z]+)", attachment["suggestedHumanReadableName"])
+        if name:
+            shutil.copy(exported / attachment["exportedFileName"], captures / f"{name.group(1)}.png")
+            count += 1
+print(f"    {count} captures in {captures}")
+PY
+rm -rf "$exported"
+
+compose
+
+if [[ "$status" -ne 0 ]]; then
+    echo "Some scenes failed; the panels use whatever captures were kept." >&2
+    exit 1
+fi
