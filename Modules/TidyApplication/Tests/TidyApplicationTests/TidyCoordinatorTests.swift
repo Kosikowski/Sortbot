@@ -397,7 +397,7 @@ struct TidyCoordinatorTests {
             .undo(recordID: receipt.recordID, folder: folder)
 
         #expect(undo.state == .partiallyUndone)
-        #expect(mover.removedDirectories == [["PDFs", "Images"]] || mover.removedDirectories == [["Images", "PDFs"]])
+        #expect(mover.removedDirectories.map(Set.init) == [["Images", "PDFs"]])
     }
 
     @Test("Undo runs the tidy backwards, last move first")
@@ -421,7 +421,9 @@ struct TidyCoordinatorTests {
 
     @Test("A file a tidy replaced is recorded, and undo brings it back")
     func undoRestoresReplacedFile() async throws {
-        let scanner = ScannerStub(candidates: [TestFixture.file("photo.png", type: TestFixture.png)])
+        let scanner = ScannerStub(
+            candidates: [TestFixture.file("photo.png", type: TestFixture.png)]
+        )
         let trashed = URL(fileURLWithPath: "/Users/tester/.Trash/photo.png")
         let mover = MoverSpy(script: .init(replacedItems: ["Images/photo.png": trashed]))
         let journal = JournalSpy()
@@ -443,7 +445,9 @@ struct TidyCoordinatorTests {
 
     @Test("A replaced file that cannot come back is reported, and the tidy stays undoable")
     func replacedFileThatCannotComeBack() async throws {
-        let scanner = ScannerStub(candidates: [TestFixture.file("photo.png", type: TestFixture.png)])
+        let scanner = ScannerStub(
+            candidates: [TestFixture.file("photo.png", type: TestFixture.png)]
+        )
         let trashed = URL(fileURLWithPath: "/Users/tester/.Trash/photo.png")
         let mover = MoverSpy(
             script: .init(

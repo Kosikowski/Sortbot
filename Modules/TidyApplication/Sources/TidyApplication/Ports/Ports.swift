@@ -291,10 +291,12 @@ public struct TidyIntent: Hashable, Sendable, Codable, Identifiable {
         id = try container.decode(UUID.self, forKey: .id)
         startedAt = try container.decode(Date.self, forKey: .startedAt)
         sourceFolderID = try container.decode(FolderID.self, forKey: .sourceFolderID)
-        destinationFolderID = try container.decodeIfPresent(FolderID.self, forKey: .destinationFolderID)
-            ?? sourceFolderID
-        sourceFolderName = try container.decodeIfPresent(String.self, forKey: .sourceFolderName) ?? ""
-        plannedMoves = try container.decodeIfPresent([PlannedMove].self, forKey: .plannedMoves) ?? []
+        destinationFolderID =
+            try container.decodeIfPresent(FolderID.self, forKey: .destinationFolderID) ?? sourceFolderID
+        sourceFolderName =
+            try container.decodeIfPresent(String.self, forKey: .sourceFolderName) ?? ""
+        plannedMoves =
+            try container.decodeIfPresent([PlannedMove].self, forKey: .plannedMoves) ?? []
         appVersion = try container.decodeIfPresent(String.self, forKey: .appVersion) ?? ""
     }
 }

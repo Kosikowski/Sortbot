@@ -147,7 +147,11 @@ final class MoverSpy: FileMoving, @unchecked Sendable {
 
     struct CannotRestore: Error {}
 
-    func restoreReplaced(trashedPath: String, to relativePath: String, under root: URL) async throws {
+    func restoreReplaced(
+        trashedPath: String,
+        to relativePath: String,
+        under root: URL
+    ) async throws {
         if script.unrestorableTrashedPaths.contains(trashedPath) { throw CannotRestore() }
         lock.withLock { _restoredReplaced.append((trashedPath, relativePath)) }
     }

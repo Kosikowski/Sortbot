@@ -58,7 +58,11 @@ private final class ReplanningWorkflowStub: TidyWorkflowProviding, @unchecked Se
         ]
         if !acceptedEntries.isEmpty {
             groups.insert(
-                PlanGroup(ruleID: RuleID("suggestion.Receipts"), title: "Receipts", entries: acceptedEntries),
+                PlanGroup(
+                    ruleID: RuleID("suggestion.Receipts"),
+                    title: "Receipts",
+                    entries: acceptedEntries
+                ),
                 at: 0
             )
         }
@@ -100,7 +104,13 @@ private final class ReplanningWorkflowStub: TidyWorkflowProviding, @unchecked Se
         folder: FolderReference,
         filing: PreviewedFiling
     ) async throws -> TidyReceipt {
-        TidyReceipt(recordID: UUID(), movedCount: plan.movingCount, folderCount: 0, failures: [], duration: 0)
+        TidyReceipt(
+            recordID: UUID(),
+            movedCount: plan.movingCount,
+            folderCount: 0,
+            failures: [],
+            duration: 0
+        )
     }
 
     func undo(recordID: UUID) async throws -> UndoReceipt {
@@ -166,7 +176,8 @@ struct MainViewModelReplanTests {
         await viewModel.accept(first)
 
         #expect(entry("report.pdf", in: viewModel)?.resolution == .skip)
-        #expect(viewModel.plan?.operations().contains { $0.sourceRelativePath == "report.pdf" } == false)
+        let moving = viewModel.plan?.operations().map(\.sourceRelativePath) ?? []
+        #expect(!moving.contains("report.pdf"))
     }
 
     @Test("Ticking a file again is remembered too")

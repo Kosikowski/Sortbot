@@ -78,7 +78,9 @@ public struct PlanEntry: Hashable, Sendable, Identifiable, Codable {
         self.conflict = conflict
         self.isSelected = isSelected
         self.replacing = replacing
-        self.resolution = resolution == .replace && conflict != .existingFile ? .keepBoth : resolution
+        self.resolution = resolution == .replace && conflict != .existingFile
+            ? .keepBoth
+            : resolution
     }
 
     /// Changes how the clash is resolved. Replace is ignored where the entry

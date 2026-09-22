@@ -78,7 +78,8 @@ public struct TidyRecordEntry: Hashable, Sendable, Codable {
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         sourceRelativePath = try container.decode(String.self, forKey: .sourceRelativePath)
-        destinationRelativePath = try container.decode(String.self, forKey: .destinationRelativePath)
+        destinationRelativePath =
+            try container.decode(String.self, forKey: .destinationRelativePath)
         strategy = try container.decodeIfPresent(MoveStrategy.self, forKey: .strategy) ?? .move
         isUndone = try container.decodeIfPresent(Bool.self, forKey: .isUndone) ?? false
         replaced = try container.decodeIfPresent(ReplacedItem.self, forKey: .replaced)
@@ -221,11 +222,13 @@ public struct TidyRecord: Hashable, Sendable, Codable, Identifiable {
         id = try container.decode(UUID.self, forKey: .id)
         performedAt = try container.decode(Date.self, forKey: .performedAt)
         sourceFolderID = try container.decode(FolderID.self, forKey: .sourceFolderID)
-        destinationFolderID = try container.decodeIfPresent(FolderID.self, forKey: .destinationFolderID)
-            ?? sourceFolderID
-        sourceFolderName = try container.decodeIfPresent(String.self, forKey: .sourceFolderName) ?? ""
+        destinationFolderID =
+            try container.decodeIfPresent(FolderID.self, forKey: .destinationFolderID) ?? sourceFolderID
+        sourceFolderName =
+            try container.decodeIfPresent(String.self, forKey: .sourceFolderName) ?? ""
         entries = try container.decode([TidyRecordEntry].self, forKey: .entries)
-        createdDirectories = try container.decodeIfPresent([String].self, forKey: .createdDirectories) ?? []
+        createdDirectories =
+            try container.decodeIfPresent([String].self, forKey: .createdDirectories) ?? []
         appVersion = try container.decodeIfPresent(String.self, forKey: .appVersion) ?? ""
     }
 }

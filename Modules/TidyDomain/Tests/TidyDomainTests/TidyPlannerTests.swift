@@ -295,7 +295,10 @@ struct TidyPlannerTests {
         )
 
         let operations = result.operations()
-        #expect(Set(operations.map(\.destinationRelativePath)) == ["Images/photo.png", "Images/photo 2.png"])
+        #expect(
+            Set(operations.map(\.destinationRelativePath))
+                == ["Images/photo.png", "Images/photo 2.png"]
+        )
         #expect(!operations.contains { $0.resolution == .replace })
     }
 
@@ -359,7 +362,9 @@ struct TidyPlannerTests {
         let result = plan(
             [Fixture.file("images/photo.png", type: Fixture.UTI.png)],
             options: TidyOptions(includesSubfolders: true),
-            inventory: DestinationInventory(namesByDirectory: ["Images": ["photo.png"], "images": ["photo.png"]])
+            inventory: DestinationInventory(
+                namesByDirectory: ["Images": ["photo.png"], "images": ["photo.png"]]
+            )
         )
 
         #expect(result.operations().isEmpty)

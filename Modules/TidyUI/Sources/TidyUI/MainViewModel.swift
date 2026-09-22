@@ -486,7 +486,9 @@ public final class MainViewModel {
     public private(set) var isUndoing = false
 
     public func undo() async {
-        guard case let .done(folder, receipt) = state, receipt.isRecorded, !isUndoing else { return }
+        guard case let .done(folder, receipt) = state, receipt.isRecorded, !isUndoing else {
+            return
+        }
         isUndoing = true
         defer { isUndoing = false }
 

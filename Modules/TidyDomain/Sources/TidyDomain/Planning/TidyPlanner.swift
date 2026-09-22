@@ -93,7 +93,8 @@ public struct TidyPlanner: Sendable {
             // "images" is the rule's "Images", and reading it as another folder
             // numbered the file against itself on every tidy.
             if destinationIsSourceFolder,
-               RelativePath.parent(of: candidate.relativePath).lowercased() == directory.lowercased(),
+               RelativePath.parent(of: candidate.relativePath).lowercased()
+                   == directory.lowercased(),
                intendedName == candidate.name {
                 skipped.append(SkippedEntry(candidate: candidate, reason: .alreadyInPlace))
                 continue

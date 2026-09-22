@@ -134,8 +134,11 @@ struct FileSystemMoverTests {
         #expect(try directory.contents(of: "Images/photo.png") == "new")
         #expect(!directory.exists("photo.png"))
         #expect(try trash.trashedContents() == ["old"])
-        #expect(outcome.completed.first?.replacedItem?.deletingLastPathComponent().standardizedFileURL
-            == trash.directory.url.standardizedFileURL)
+        let replaced = outcome.completed.first?.replacedItem
+        #expect(
+            replaced?.deletingLastPathComponent().standardizedFileURL
+                == trash.directory.url.standardizedFileURL
+        )
     }
 
     @Test("Keep-both renaming resolved by the planner is honoured verbatim")

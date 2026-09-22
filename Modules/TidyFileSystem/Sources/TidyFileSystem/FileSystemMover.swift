@@ -39,7 +39,10 @@ public struct FileSystemMover: FileMoving {
         return try await BlockingWork.run { try Self.performSynchronously(request, trash: trash) }
     }
 
-    private static func performSynchronously(_ request: MoveRequest, trash: Trash) throws -> MoveOutcome {
+    private static func performSynchronously(
+        _ request: MoveRequest,
+        trash: Trash
+    ) throws -> MoveOutcome {
         let fileManager = FileManager()
         var completed: [CompletedMove] = []
         var failures: [MoveFailure] = []

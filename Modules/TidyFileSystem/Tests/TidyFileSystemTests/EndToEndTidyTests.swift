@@ -446,7 +446,11 @@ struct EndToEndClashTests {
         let options = TidyOptions(includesSubfolders: true)
 
         for _ in 1...2 {
-            let plan = try await coordinator.preview(folder: folder, rules: RuleSet(), options: options)
+            let plan = try await coordinator.preview(
+                folder: folder,
+                rules: RuleSet(),
+                options: options
+            )
             #expect(plan.operations().isEmpty)
             _ = try await coordinator.execute(plan: plan, folder: folder, options: options)
         }

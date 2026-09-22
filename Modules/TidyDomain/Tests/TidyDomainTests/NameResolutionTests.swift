@@ -19,7 +19,9 @@ struct DestinationInventoryTests {
 
     @Test("Two spellings of one folder are one folder, as they are on the volume")
     func directoryCaseIsFolded() {
-        let inventory = DestinationInventory(namesByDirectory: ["Images": ["a.png"], "images": ["b.png"]])
+        let inventory = DestinationInventory(
+            namesByDirectory: ["Images": ["a.png"], "images": ["b.png"]]
+        )
         #expect(inventory.contains("a.png", in: "images"))
         #expect(inventory.contains("b.png", in: "IMAGES"))
     }

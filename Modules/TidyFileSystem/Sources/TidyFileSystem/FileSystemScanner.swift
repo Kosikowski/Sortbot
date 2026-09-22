@@ -250,7 +250,8 @@ public struct FileSystemScanner: FolderScanning {
             do {
                 let contents = try fileManager.contentsOfDirectory(
                     at: url,
-                    includingPropertiesForKeys: [.isDirectoryKey] + Array(FileFingerprint.resourceKeys),
+                    includingPropertiesForKeys:
+                        [.isDirectoryKey] + Array(FileFingerprint.resourceKeys),
                     options: []
                 )
                 for item in contents {

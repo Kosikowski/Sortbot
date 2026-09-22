@@ -423,7 +423,10 @@ struct MainViewModelTests {
     func severalFoldersDropped() async throws {
         let stub = WorkflowStub(plan: Sample.plan())
         let (viewModel, _) = makeViewModel(stub)
-        let others = [URL(filePath: "/Users/tester/Desktop"), URL(filePath: "/Users/tester/Documents")]
+        let others = [
+            URL(filePath: "/Users/tester/Desktop"),
+            URL(filePath: "/Users/tester/Documents")
+        ]
 
         await viewModel.open(urls: [stub.folder.url] + others, origin: .drop)
 
@@ -456,7 +459,9 @@ struct MainViewModelTests {
             conflict: .existingFile
         )
         let stub = WorkflowStub(
-            plan: TidyPlan(groups: [PlanGroup(ruleID: RuleID("builtin.images"), title: "Images", entries: [clash])])
+            plan: TidyPlan(groups: [
+                PlanGroup(ruleID: RuleID("builtin.images"), title: "Images", entries: [clash])
+            ])
         )
         let (viewModel, _) = makeViewModel(stub)
         await viewModel.open(url: stub.folder.url, origin: .drop)

@@ -327,7 +327,10 @@ struct AppTidyWorkflowGrantTests {
             stateStore: StateStoreSpy(),
             bookmarks: bookmarks
         )
-        let others = [URL(filePath: "/Users/tester/Desktop"), URL(filePath: "/Users/tester/Documents")]
+        let others = [
+            URL(filePath: "/Users/tester/Desktop"),
+            URL(filePath: "/Users/tester/Documents")
+        ]
 
         workflow.setAside(others, origin: .drop)
         workflow.setAside(others, origin: .openPanel)
