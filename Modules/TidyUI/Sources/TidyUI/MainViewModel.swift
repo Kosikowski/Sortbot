@@ -63,6 +63,19 @@ public final class MainViewModel {
     /// category the user has never seen must not arrive already hidden.
     public private(set) var collapsedGroupIDs: Set<RuleID> = []
 
+    /// The files the user unticked, and the clashes they settled by hand.
+    ///
+    /// Kept for the same reason as the folds: a re-plan rebuilds every entry
+    /// ticked and on the default resolution, and a file the user had excluded
+    /// would otherwise be moved by the next Tidy because they accepted a
+    /// suggestion about a different one.
+    private var deselectedEntryIDs: Set<PlanEntry.ID> = []
+    private var chosenResolutions: [PlanEntry.ID: ConflictResolution] = [:]
+
+    /// Counts re-plans, so one that comes back after a later one is dropped
+    /// rather than applied over it.
+    private var replanGeneration = 0
+
     private let workflow: any TidyWorkflowProviding
     private var suggestionTask: Task<Void, Never>?
 
@@ -187,6 +200,8 @@ public final class MainViewModel {
         notice = nil
         destinationFolderName = nil
         collapsedGroupIDs = []
+        deselectedEntryIDs = []
+        chosenResolutions = [:]
     }
 
     /// The only way the remarks change, so the list and its index can never
@@ -225,6 +240,43 @@ public final class MainViewModel {
         return current.id == folder.id
     }
 
+    /// Starts a re-plan and returns its number, to be checked when it returns.
+    private func beginReplan() -> Int {
+        replanGeneration += 1
+        return replanGeneration
+    }
+
+    /// Whether a re-plan that has just returned is still the one to apply: for
+    /// the folder on screen, and not overtaken by a later re-plan of it.
+    private func isCurrentReplan(_ generation: Int, of folder: FolderReference) -> Bool {
+        generation == replanGeneration && isStillPreviewing(folder)
+    }
+
+    /// A re-planned preview, with the user's own ticks and clash choices put
+    /// back on it.
+    ///
+    /// A choice is only put back on an entry that still has a clash. One whose
+    /// clash went away with the re-plan would otherwise stay skipped with no
+    /// menu left on screen to say so or to change it.
+    private func keepingChoices(_ preview: FolderPreview) -> FolderPreview {
+        var plan = preview.plan
+        for entry in plan.allEntries {
+            if deselectedEntryIDs.contains(entry.id) {
+                plan.setSelected(false, entryID: entry.id)
+            }
+            if entry.conflict != nil, let chosen = chosenResolutions[entry.id] {
+                plan.setResolution(chosen, entryID: entry.id)
+            }
+        }
+        return FolderPreview(
+            folder: preview.folder,
+            plan: plan,
+            filing: preview.filing,
+            folderScopedRuleCount: preview.folderScopedRuleCount,
+            destinationFolderName: preview.destinationFolderName
+        )
+    }
+
     /// Takes up one suggestion, which re-plans so the new destination is checked
     /// for conflicts like any other.
     public func accept(_ suggestion: CategorySuggestion) async {
@@ -234,13 +286,16 @@ public final class MainViewModel {
         setSuggestions(suggestions.filter { $0.relativePath != suggestion.relativePath })
 
         let accepted = acceptedSuggestions
+        let generation = beginReplan()
         let preview: FolderPreview
         do {
             preview = try await workflow.reopenFolder(id: folder.id, acceptingSuggestions: accepted)
         } catch {
             // Same rule as an arriving remark: nothing that comes back for a
             // folder the user has left may touch what they are looking at now.
-            guard isStillPreviewing(folder) else { return }
+            // Nor may it undo a later re-plan, which carries this suggestion
+            // too and decides what becomes of it.
+            guard isCurrentReplan(generation, of: folder) else { return }
             // The suggestion is put back rather than silently lost, so the row
             // the user clicked does not simply vanish with nothing to show for it.
             acceptedSuggestions[suggestion.relativePath] = nil
@@ -250,9 +305,11 @@ public final class MainViewModel {
 
         // Cancelling mid-flight leaves `.drop`, and opening another folder
         // leaves that folder previewing; reviving this one over either would
-        // undo a decision the user has already made.
-        guard isStillPreviewing(folder) else { return }
-        show(preview)
+        // undo a decision the user has already made. A second suggestion
+        // accepted while this one ran asked for a plan with both, and an answer
+        // with only this one must not land on top of it.
+        guard isCurrentReplan(generation, of: folder) else { return }
+        show(keepingChoices(preview))
     }
 
     public func dismissNotice() {
@@ -284,6 +341,7 @@ public final class MainViewModel {
         }
 
         let accepted = acceptedSuggestions
+        let generation = beginReplan()
         guard let preview = try? await workflow.reopenFolder(
             id: folder.id,
             acceptingSuggestions: accepted
@@ -291,15 +349,15 @@ public final class MainViewModel {
             // The exclusion is saved either way; only the re-read failed. Saying
             // nothing here would leave the file still listed with no sign that
             // it will not move.
-            guard isStillPreviewing(folder) else { return }
+            guard isCurrentReplan(generation, of: folder) else { return }
             notice = localised("That file will be left alone. Re-open the folder to see the change.")
             return
         }
 
         // Same rule as everywhere else: nothing that comes back for a folder the
-        // user has left may touch what they are looking at now.
-        guard isStillPreviewing(folder) else { return }
-        show(preview)
+        // user has left, or after a later re-plan, may touch what they see now.
+        guard isCurrentReplan(generation, of: folder) else { return }
+        show(keepingChoices(preview))
     }
 
     /// The remark for one file, for the preview to show beside it.
@@ -315,14 +373,28 @@ public final class MainViewModel {
 
     public func setSelected(_ isSelected: Bool, entryID: PlanEntry.ID) {
         mutatePlan { $0.setSelected(isSelected, entryID: entryID) }
+        remember(isSelected, for: [entryID])
     }
 
     public func setSelected(_ isSelected: Bool, groupID: PlanGroup.ID) {
         mutatePlan { $0.setSelected(isSelected, groupID: groupID) }
+        let members = plan?.groups.first { $0.id == groupID }?.entries.map(\.id) ?? []
+        remember(isSelected, for: members)
     }
 
     public func setResolution(_ resolution: ConflictResolution, entryID: PlanEntry.ID) {
         mutatePlan { $0.setResolution(resolution, entryID: entryID) }
+        if let applied = plan?.allEntries.first(where: { $0.id == entryID })?.resolution {
+            chosenResolutions[entryID] = applied
+        }
+    }
+
+    private func remember(_ isSelected: Bool, for entryIDs: [PlanEntry.ID]) {
+        if isSelected {
+            deselectedEntryIDs.subtract(entryIDs)
+        } else {
+            deselectedEntryIDs.formUnion(entryIDs)
+        }
     }
 
     // MARK: Folding groups

@@ -150,6 +150,10 @@ public struct TidyRecord: Hashable, Sendable, Codable, Identifiable {
     /// Reversed because a later move can depend on an earlier one — a file
     /// moved into a place another file had just left — and undoing them in the
     /// order they happened would try to fill that place before it was free.
+    ///
+    /// Skip, because that is what happens when the original place is taken: the
+    /// file stays where the tidy put it and the undo says so. Putting it back
+    /// under another name would restore a folder that never existed.
     public func undoOperations() -> [FileOperation] {
         entries
             .reversed()
@@ -158,7 +162,7 @@ public struct TidyRecord: Hashable, Sendable, Codable, Identifiable {
                 FileOperation(
                     sourceRelativePath: $0.destinationRelativePath,
                     destinationRelativePath: $0.sourceRelativePath,
-                    resolution: .keepBoth
+                    resolution: .skip
                 )
             }
     }

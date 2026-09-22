@@ -169,8 +169,10 @@ public struct FileSystemMover: FileMoving {
                     throw MoveError.replacedFileNotTrashed(destination)
                 }
             case .skip, .keepBoth:
-                // The planner resolves keep-both names up front; arriving here
-                // means the folder changed under us since the preview.
+                // The planner resolves keep-both names up front, and an undo
+                // leaves a file where it is rather than number it back into a
+                // folder: arriving here means the place is taken, so the file
+                // stays put and is reported.
                 throw MoveError.destinationOccupied(destination)
             }
         }
