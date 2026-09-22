@@ -26,17 +26,18 @@ Store Connect — 2880 × 1800, sRGB, no alpha, in upload order.
 | # | Panel | Scene | Look | Caption (English) |
 |---|---|---|---|---|
 | 1 | `01-preview` | Ledger preview of Downloads, with two on-device suggestions | light | See every move before it happens |
-| 2 | `02-before-after` | Before & After preview of Downloads | dark | The mess, and the folder it becomes |
+| 2 | `02-before-after` | Before & After preview of Downloads | light | The mess, and the folder it becomes |
 | 3 | `03-receipt` | The receipt after tidying Downloads | light | One click. Every file in its place. |
-| 4 | `04-history` | History, after that tidy | dark | Undo any tidy, even weeks later |
+| 4 | `04-history` | History, after that tidy | light | Undo any tidy, even weeks later |
 | 5 | `05-menu-bar` | The menu bar's window over the Downloads preview | light | Keeps an eye on the folders you choose |
 | 6 | `06-rules` | The rule editor on the Receipts example | light | Rules that read like sentences |
-| 7 | `07-folder` | Downloads' own settings: watching and a Friday reminder | dark | Every folder, its own way |
+| 7 | `07-folder` | Downloads' own settings: watching and a Friday reminder | light | Every folder, its own way |
 | 8 | `08-private` | The empty window | light | Drop a folder. That is the setup. |
 
-Every scene is captured in both looks, so changing a panel's look is a line in
+Every panel is light. Every scene is captured in both looks all the same, so
+putting one in dark is a line in
 [`scripts/screenshots/panels.json`](../scripts/screenshots/panels.json) and a
-`--compose-only`. The Workbench preview is captured too but is not a panel yet:
+`--compose-only`, with no new run. The Workbench preview is captured too but is not a panel yet:
 see [what the run found](#what-the-first-run-found).
 
 ## How it is built
