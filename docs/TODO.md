@@ -9,13 +9,11 @@ where it belongs.
 Legend: `[x]` delivered · `[ ]` not delivered · `[~]` partly delivered · `[?]` needs a decision from Mateusz
 
 **Status at a glance:** every feature in spec 03 §4 and §5 is built, and the
-third code review is closed — 2 Critical, 4 Major, 10 Minor and 7 Nit, all of
-them. 974 tests pass, both gate scripts are clean, every package is clean under
-the Thread and Undefined Behaviour sanitizers, and the app cold-launches cleanly
-in English and Polish. A fourth review is open —
-[06-code-review-2026-09-22.md](06-code-review-2026-09-22.md), 1 Critical,
-6 Major, 12 Minor and 9 Nit — so there is code left after all, most of it on
-the conflict path. The four things in §4 need Mateusz.
+fourth code review is closed — 1 Critical, 6 Major, 12 Minor and 9 Nit, one of
+them argued rather than obeyed. 1,021 tests, both gate scripts clean, no race
+reported in any package under the Thread Sanitizer, and the app cold-launches
+and quits cleanly in English and Polish. Nothing is left that is code. The four
+things below need Mateusz.
 
 ---
 
@@ -70,40 +68,41 @@ specified and never built. All six are now done, with tests.
   narrow to; changing it on a saved rule moves it, new home written first so a
   failed second write cannot lose it.
 
-## 2. The third code review, closed
+## 2. The fourth code review, closed
 
-2 Critical · 4 Major · 10 Minor · 7 Nit, all closed. Its document is gone with
-it, as the two before it were; what it found that is worth keeping is in the
-code comments where the fix is, and the rest is history. What it turned into:
+1 Critical · 6 Major · 12 Minor · 9 Nit, all closed. Its document is gone with
+it, as the three before it went; what it found that is worth keeping is in the
+code comments where the fix is. What it turned into:
 
-- **Both Criticals were about the preview.** A tidy resolved its destination
-  afresh from the settings as they stood when Tidy was pressed, so changing
-  where tidies file while a preview sat on screen sent the files somewhere the
-  approved plan denied — the preview carries its filing now and hands it back
-  unread. And the preview showed the name a file *has* and never the one it
-  would *get*, so a renaming rule renamed silently and every keep-both conflict
-  under-reported.
+- **The Critical, and two Majors, were one path: the conflict.** Replace could
+  win against a file the same tidy had just moved into place, so two files
+  wanting one name — two same-day screenshots under the dated example is
+  enough — destroyed each other, and undo put the survivor back under the
+  other's name and called the tidy fully undone. The preview's conflict menu
+  changed the label and never the name. And Replace deleted what it displaced,
+  with nothing in the journal to say so. Now Replace is only ever aimed at a
+  file that was there before, an entry carries both its names reserved at
+  planning time, the displaced file goes to the Trash with the journal saying
+  where, undo brings it back or says where it is, and a replace refuses a file
+  that is no longer the one the preview saw. Undo runs last move first.
 
-- **Four Majors.** A dated rule's heading named one folder for a group spanning
-  several. Every settings write waited on a re-scan of every watched folder, and
-  a write still queued at quit was lost after the switch had shown it applied.
-  The destination was inventoried twice per preview and one of the two answers
-  thrown away. And a folder macOS needs left alone could be chosen as a
-  destination, with only the preview — blaming the wrong folder — to refuse it.
+- **The other four Majors were work that arrived late.** A re-plan reset every
+  tick and conflict choice the user had made. A watch refresh that finished
+  after watching was switched off put the folder back on the menu bar for good.
+  A Finder Open With that launched the app was dropped — and because AppKit
+  does not call such a launch a default one, the window never opened either. A
+  forgotten folder's reminder went on firing.
 
-- **The Minors worth naming.** The localisation gate did not reach the app
-  target; extending it found the parameterised Siri phrase missing from the
-  catalog, so a Polish user got English. The FSEvents queue label carried the
-  user's folder path into crash reports, the one place a path escaped this
-  project's own logging rule. `/Volumes/com.apple` matched none of the volumes
-  it names. Remembered paths compared case-sensitively on a case-insensitive
-  volume, so one folder could become two.
+- **The Minors worth naming.** A locked file filed across volumes left its copy
+  behind. A category folder spelt in another case renamed the file in it on
+  every tidy. Two gates could not fail at what they claimed: the smoke test's
+  quit was a SIGTERM that skipped `applicationShouldTerminate`, and the
+  localisation gate saw App Intents strings only through a hand-kept list.
 
-- **What was argued rather than obeyed.** The review listed eight declarations
-  only their tests reached. Six went. Three stayed and say why: two are the
-  vocabulary their tests are written in, and one is an actor's only window onto
-  a value that decides behaviour. Deleting them to clear a list would have made
-  the tests worse.
+- **What was argued rather than obeyed.** `/var`, `/etc` and `/tmp` stay off
+  the protected list: folders reach it from a panel, a drop or a bookmark, all
+  of which hand over the resolved `/private` path, and the end-to-end tests
+  tidy real folders under `/var/folders`. `ProtectedLocationPolicy` says so.
 
 ## 3. The smaller things, and the two kept on purpose
 
@@ -235,15 +234,16 @@ Everything below is built, tested, and verified in the running app.
   failing the build when an arrow turns round.
 - [x] Every package and the app target build in Swift 6 language mode with
   `-warnings-as-errors`, `ExistentialAny` and `InternalImportsByDefault`.
-- [x] `scripts/check-localisation.sh` failing the build when a module asks for a
-  string its catalogs do not carry *(it does not yet cover the app target — §2)*.
+- [x] `scripts/check-localisation.sh` failing the build when a module — the app
+  target included, App Intents declarations and all — asks for a string its
+  catalogs do not carry.
 - [x] `scripts/test-sanitised.sh` running every package under Thread and
   Undefined Behaviour sanitizers; `TestPlans/Sanitised.xctestplan` is the
   scheme's default so a race fails an ordinary run.
 - [x] `scripts/smoke-test.sh` — a cold launch against a throwaway `HOME`, run
   twice, once in each language, because a localised app can die on launch in one
-  language only.
-- [x] 974 tests: 922 across the nine packages, 52 in the app target.
+  language only, then quit through `applicationShouldTerminate` as ⌘Q would.
+- [x] 1,021 tests: 967 across the nine packages, 54 in the app target.
 
 ---
 
@@ -289,3 +289,7 @@ Non-obvious things that cost time once and would cost it again.
   cap.
 - **Inspecting a URL during drag validation voids the sandbox grant.** The
   protected-location check has to run *after* the drop is accepted.
+- **FSEvents delivery can stall for the whole machine.** On 2026-09-22 a
+  standalone stream with no flags at all missed events as often as it saw
+  them, and the `TidyWatch` suite failed on its time limit accordingly. Check a
+  bare stream before suspecting the watcher; a restart has been the cure.
