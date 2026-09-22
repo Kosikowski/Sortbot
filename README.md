@@ -27,6 +27,7 @@ Requires Xcode 26+ and XcodeGen ≥ 2.45.1. Use `xcrun swift` so tests run on th
 Five free tidies, then a one-time £9.99 unlock (spec 03 §6). The store comes from [swift-storekit](https://github.com/Kosikowski/swift-storekit), held to `0.3.x` because its API may still move before 1.0. `Package.resolved` is gitignored, so a fresh clone resolves the newest 0.3 release.
 
 - **Running from Xcode** uses `StoreKit/TidyFolders.storekit`, so purchases are local and free. The scheme sets it; nothing else needs setting up.
+- **Settings › StoreKit**, in a debug build only, uses up or gives back the free tidies, shows what the store says, opens the store package's purchase panel, and picks the store the next launch runs on: the StoreKit file, or a simulated store that is empty, already unlocked, unlocked by Family Sharing, or never answers. On a simulated store the panel refunds, approves Ask to Buy and scripts the next purchase, and the main window's subtitle says *Simulated store*.
 - **In a debug build**, `-PurchaseScenario "owns=com.mateuszkosikowski.TidyFolder.unlock"` starts the app already unlocked, against a simulated store. A release build ignores the argument.
 - The product ID lives in `TidyProducts`; a test fails if the StoreKit file sells something else.
 

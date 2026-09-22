@@ -20,9 +20,14 @@ final class AppComposition {
     let mainViewModel: MainViewModel
     let historyViewModel: HistoryViewModel
     let menuBarViewModel: MenuBarViewModel
-    /// The App Store, or in a debug build given `-PurchaseScenario`, a
-    /// simulated one. Put into every window that can show the unlock.
-    let purchaseStore: PurchaseStore
+    /// The App Store, or in a debug build given a scenario, a simulated one.
+    let storeLaunch: StoreLaunch
+    /// Put into every window that can show the unlock.
+    var purchaseStore: PurchaseStore { storeLaunch.store }
+    #if DEBUG
+    /// Settings › StoreKit.
+    let storeKitTesting: StoreKitTesting
+    #endif
     private let workflow: AppTidyWorkflow
     private let settingsStore: AppSettingsStore
     private let stateStore: AppStateStore
@@ -45,11 +50,19 @@ final class AppComposition {
         let reminders = ReminderScheduler(backend: UserNotificationBackend())
         self.reminders = reminders
 
+        var purchaseEnvironment = ProcessInfo.processInfo.environment
+        #if DEBUG
+        purchaseEnvironment = StoreKitTestStore.launchEnvironment(purchaseEnvironment)
+        #endif
         let purchases = StoreLaunch.make(
             catalogue: TidyProducts.catalogue,
-            logger: OSPurchaseLogger()
+            logger: OSPurchaseLogger(),
+            environment: purchaseEnvironment
         )
-        purchaseStore = purchases.store
+        storeLaunch = purchases
+        if purchases.isSimulated {
+            AppLog.purchases.notice("This launch runs on a simulated store")
+        }
         let accessGate = StoreTidyAccessGate(store: purchases.store, freeTidies: stateStore)
 
         // One policy, shared: the coordinator refuses a folder it is asked to
@@ -119,8 +132,17 @@ final class AppComposition {
             access: SecurityScopedFolderAccess(store: stateStore),
             accessGate: accessGate
         )
-        mainViewModel = MainViewModel(workflow: workflow)
+        let mainViewModel = MainViewModel(workflow: workflow)
+        self.mainViewModel = mainViewModel
         historyViewModel = HistoryViewModel(workflow: workflow)
+        #if DEBUG
+        storeKitTesting = StoreKitTesting(
+            launch: purchases,
+            freeTidies: stateStore,
+            gate: accessGate,
+            changed: { await mainViewModel.refreshAccess() }
+        )
+        #endif
 
         self.stateStore = stateStore
         menuBarViewModel = MenuBarViewModel()

@@ -2,11 +2,16 @@ public import SwiftUI
 internal import AppKit
 internal import TidyDomain
 
-public struct SettingsView: View {
+public struct SettingsView<TestingTab: View>: View {
     @State private var viewModel: SettingsViewModel
+    private let testingTab: TestingTab?
 
-    public init(viewModel: SettingsViewModel) {
+    /// Settings with a StoreKit tab for trying out purchases, which only a debug
+    /// build is given. Its name is not translated: nobody outside development
+    /// ever sees it.
+    public init(viewModel: SettingsViewModel, @ViewBuilder testingTab: () -> TestingTab) {
         self._viewModel = State(initialValue: viewModel)
+        self.testingTab = testingTab()
     }
 
     public var body: some View {
@@ -30,6 +35,17 @@ public struct SettingsView: View {
                 ExclusionsSettingsTab(viewModel: viewModel)
             } label: {
                 Label(module: "Exclusions", systemImage: "nosign")
+            }
+            if let testingTab {
+                Tab {
+                    testingTab
+                } label: {
+                    Label {
+                        Text(verbatim: "StoreKit")
+                    } icon: {
+                        Image(systemName: "hammer")
+                    }
+                }
             }
         }
         .frame(width: 520, height: 420)
@@ -57,6 +73,13 @@ public struct SettingsView: View {
                 .accessibilityHint(Text(module: "Dismisses this message"))
             }
         }
+    }
+}
+
+extension SettingsView where TestingTab == EmptyView {
+    public init(viewModel: SettingsViewModel) {
+        self._viewModel = State(initialValue: viewModel)
+        self.testingTab = nil
     }
 }
 

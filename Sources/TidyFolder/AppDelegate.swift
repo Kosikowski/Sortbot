@@ -134,6 +134,7 @@ final class AppDelegate:
                 viewModel: composition.mainViewModel,
                 historyViewModel: composition.historyViewModel,
                 purchaseStore: composition.purchaseStore,
+                isSimulatedStore: composition.storeLaunch.isSimulated,
                 onClose: { [weak self] in self?.mainWindowDidClose() }
             )
         }
@@ -167,22 +168,6 @@ final class AppDelegate:
         Task { await composition?.openRecentFolder(id: id) }
     }
 
-    /// Waits for the composition root rather than insisting it is already there.
-    ///
-    /// `SettingsLink` is live as soon as the menu bar renders, which can be
-    /// before launch has finished building the root — and the settings window
-    /// already shows a spinner until this returns, which is what a user should
-    /// get instead of a crash. A root that never arrives is one the app has
-    /// already put an alert up about and is terminating over.
-    func makeSettingsViewModel() async -> SettingsViewModel {
-        await compositionWhenReady().makeSettingsViewModel()
-    }
-
-    /// The store the settings window shows the unlock from, once there is one.
-    func purchaseStore() async -> PurchaseStore {
-        await compositionWhenReady().purchaseStore
-    }
-
     /// Reads what is owned again when the app comes forward: the wall clock
     /// may have been changed while it was not, and a purchase made on another
     /// Mac may have arrived.
@@ -191,7 +176,14 @@ final class AppDelegate:
         Task { await composition.purchaseStore.refresh() }
     }
 
-    private func compositionWhenReady() async -> AppComposition {
+    /// Waits for the composition root rather than insisting it is already there.
+    ///
+    /// `SettingsLink` is live as soon as the menu bar renders, which can be
+    /// before launch has finished building the root — and the settings window
+    /// already shows a spinner until this returns, which is what a user should
+    /// get instead of a crash. A root that never arrives is one the app has
+    /// already put an alert up about and is terminating over.
+    func compositionWhenReady() async -> AppComposition {
         if let composition { return composition }
         return await withCheckedContinuation { continuation in
             compositionWaiters.append(continuation)

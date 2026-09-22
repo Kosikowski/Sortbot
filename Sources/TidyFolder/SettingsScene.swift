@@ -1,23 +1,21 @@
-import PurchaseCore
 import PurchaseUI
 import SwiftUI
 import TidyUI
 
-/// Hosts the settings window's view model, which can only be built
-/// asynchronously (it reads persisted state and the live login-item status).
+/// Hosts the settings window, which can only be built once the app's root is:
+/// its view model reads persisted state and the live login-item status, and
+/// the unlock it shows is bought from the root's store.
 struct SettingsHostView: View {
-    let makeViewModel: () async -> SettingsViewModel
-    /// The store the unlock is shown and bought from, once the app has one.
-    let purchaseStore: () async -> PurchaseStore
+    let composition: () async -> AppComposition
 
     @State private var viewModel: SettingsViewModel?
-    @State private var store: PurchaseStore?
+    @State private var root: AppComposition?
 
     var body: some View {
         Group {
-            if let viewModel, let store {
-                SettingsView(viewModel: viewModel)
-                    .purchaseStore(store)
+            if let viewModel, let root {
+                settings(viewModel, root)
+                    .purchaseStore(root.purchaseStore)
             } else {
                 ProgressView()
                     .frame(width: 520, height: 420)
@@ -25,8 +23,22 @@ struct SettingsHostView: View {
         }
         .task {
             guard viewModel == nil else { return }
-            store = await purchaseStore()
-            viewModel = await makeViewModel()
+            let root = await composition()
+            viewModel = await root.makeSettingsViewModel()
+            self.root = root
         }
+    }
+
+    @ViewBuilder
+    private func settings(_ viewModel: SettingsViewModel, _ root: AppComposition) -> some View {
+        #if DEBUG
+        SettingsView(viewModel: viewModel) {
+            StoreKitTestingTab(testing: root.storeKitTesting) {
+                await viewModel.refreshTidyAccess()
+            }
+        }
+        #else
+        SettingsView(viewModel: viewModel)
+        #endif
     }
 }

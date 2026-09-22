@@ -18,6 +18,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         viewModel: MainViewModel,
         historyViewModel: HistoryViewModel,
         purchaseStore: PurchaseStore,
+        isSimulatedStore: Bool,
         onClose: @escaping () -> Void
     ) {
         self.onClose = onClose
@@ -29,6 +30,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             defer: false
         )
         window.title = "Tidy Folders"
+        // Said where it cannot be missed: a debug build left on a simulated
+        // store sells nothing real, and never shows a paywall it should.
+        // Always false in a release build.
+        if isSimulatedStore {
+            window.subtitle = "Simulated store"
+        }
         window.titlebarAppearsTransparent = false
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 560, height: 460)

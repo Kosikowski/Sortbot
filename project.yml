@@ -92,7 +92,8 @@ targets:
       - package: TidyWatch
       # PurchaseLaunch picks this launch's store; in a debug build a
       # -PurchaseScenario argument picks a simulated one, and in release there
-      # is nothing to pick. The simulator itself is linked by none of these.
+      # is nothing to pick. The app names the simulator nowhere: these reach
+      # it in a debug build, and it compiles to nothing in release.
       - package: swift-storekit
         product: PurchaseCore
       - package: swift-storekit
@@ -101,6 +102,10 @@ targets:
         product: PurchaseUI
       - package: swift-storekit
         product: PurchaseLaunch
+      # Settings › StoreKit shows the package's panel. It draws nothing in a
+      # release build, where the simulator it drives does not exist.
+      - package: swift-storekit
+        product: PurchaseDebugUI
     settings:
       base:
         # The same rigour every package is built with. The composition root was
