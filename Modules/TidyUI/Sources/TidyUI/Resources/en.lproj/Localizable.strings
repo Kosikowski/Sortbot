@@ -280,3 +280,4 @@
 "You can also turn this off in System Settings › General › Login Items." = "You can also turn this off in System Settings › General › Login Items.";
 "Your own rules take priority over the categories above." = "Your own rules take priority over the categories above.";
 "Your rules" = "Your rules";
+"TidyFolder tidies one folder at a time, so it opened only “%@”." = "TidyFolder tidies one folder at a time, so it opened only “%@”.";

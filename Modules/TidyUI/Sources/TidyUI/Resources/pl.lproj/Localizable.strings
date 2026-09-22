@@ -280,3 +280,4 @@
 "You can also turn this off in System Settings › General › Login Items." = "Możesz to też wyłączyć w Ustawieniach systemowych › Ogólne › Elementy logowania.";
 "Your own rules take priority over the categories above." = "Twoje własne reguły mają pierwszeństwo przed powyższymi kategoriami.";
 "Your rules" = "Twoje reguły";
+"TidyFolder tidies one folder at a time, so it opened only “%@”." = "TidyFolder porządkuje jeden folder naraz, więc otwarto tylko „%@”.";

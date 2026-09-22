@@ -125,6 +125,14 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
         if let neverMoveError { throw neverMoveError }
         neverMoved.append(relativePath)
     }
+
+    private(set) var setAsideURLs: [URL] = []
+    private(set) var setAsideOrigins: [FolderOrigin] = []
+
+    func setAside(_ urls: [URL], origin: FolderOrigin) {
+        setAsideURLs += urls
+        setAsideOrigins.append(origin)
+    }
 }
 
 private enum Sample {
@@ -409,6 +417,32 @@ struct MainViewModelTests {
 
         #expect(viewModel.plan?.movingCount == 1)
         #expect(viewModel.primaryActionTitle == "Tidy 1 File")
+    }
+
+    @Test("Several folders dropped at once open the first, say so, and let the rest go")
+    func severalFoldersDropped() async throws {
+        let stub = WorkflowStub(plan: Sample.plan())
+        let (viewModel, _) = makeViewModel(stub)
+        let others = [URL(filePath: "/Users/tester/Desktop"), URL(filePath: "/Users/tester/Documents")]
+
+        await viewModel.open(urls: [stub.folder.url] + others, origin: .drop)
+
+        #expect(viewModel.plan != nil)
+        #expect(stub.setAsideURLs == others)
+        #expect(stub.setAsideOrigins == [.drop])
+        let notice = try #require(viewModel.notice)
+        #expect(notice.contains(stub.folder.url.lastPathComponent))
+    }
+
+    @Test("One folder dropped says nothing about the others")
+    func oneFolderDropped() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        let (viewModel, _) = makeViewModel(stub)
+
+        await viewModel.open(urls: [stub.folder.url], origin: .drop)
+
+        #expect(viewModel.notice == nil)
+        #expect(stub.setAsideURLs.isEmpty)
     }
 
     @Test("Changing a conflict resolution is kept in the plan that runs, name and all")

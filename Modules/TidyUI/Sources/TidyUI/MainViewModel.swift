@@ -139,6 +139,25 @@ public final class MainViewModel {
         await load { try await self.workflow.openFolder(at: url, origin: origin) }
     }
 
+    /// Opens the first of several folders handed over at once, and says so.
+    ///
+    /// One folder at a time is the shape of the whole flow, so the rest are
+    /// let go rather than queued — but not in silence: a person who dropped
+    /// three folders and sees one needs telling which, and why.
+    public func open(urls: [URL], origin: FolderOrigin) async {
+        guard let first = urls.first else { return }
+        let rest = Array(urls.dropFirst())
+        if !rest.isEmpty {
+            workflow.setAside(rest, origin: origin)
+        }
+        await open(url: first, origin: origin)
+        if !rest.isEmpty, case .preview = state {
+            notice = localised(
+                "TidyFolder tidies one folder at a time, so it opened only “\(first.lastPathComponent)”."
+            )
+        }
+    }
+
     public func openRecent(_ folder: RecentFolder) async {
         state = .scanning(folderName: folder.displayName)
         await load { try await self.workflow.openRecentFolder(id: folder.id) }

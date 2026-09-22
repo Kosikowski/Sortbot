@@ -319,6 +319,22 @@ struct AppTidyWorkflowGrantTests {
         #expect(picked.balanced.isEmpty)
     }
 
+    @Test("Dropped folders that are set aside still give their scopes back")
+    func setAsideDropsAreBalanced() {
+        let bookmarks = BookmarkSpy()
+        let workflow = Sample.makeWorkflow(
+            coordinator: CoordinatorSpy(),
+            stateStore: StateStoreSpy(),
+            bookmarks: bookmarks
+        )
+        let others = [URL(filePath: "/Users/tester/Desktop"), URL(filePath: "/Users/tester/Documents")]
+
+        workflow.setAside(others, origin: .drop)
+        workflow.setAside(others, origin: .openPanel)
+
+        #expect(bookmarks.balanced == others)
+    }
+
     @Test("A drop whose bookmark cannot be minted is still balanced on the way out")
     func aFailedMintStillBalances() async {
         let bookmarks = BookmarkSpy()

@@ -91,6 +91,15 @@ public protocol TidyWorkflowProviding: Sendable {
     func showInFinder(folderID: FolderID) async -> Bool
     /// Adds a file to the ignore list, so no tidy proposes moving it again.
     func neverMove(relativePath: String) async throws
+    /// Lets go of folders that were handed over and are not being opened.
+    ///
+    /// A dropped URL arrives holding a sandbox scope; one that is set aside
+    /// still has to give it back, or every extra folder in a drop leaks one.
+    func setAside(_ urls: [URL], origin: FolderOrigin)
+}
+
+extension TidyWorkflowProviding {
+    public func setAside(_ urls: [URL], origin: FolderOrigin) {}
 }
 
 /// The filing a preview was built against, carried on the preview and handed

@@ -30,6 +30,12 @@ final class AppDelegate:
 
     private var mainWindowController: MainWindowController?
 
+    /// Folders handed over before the composition root existed.
+    ///
+    /// A Finder Open With that launches the app delivers its folders before
+    /// `applicationDidFinishLaunching`, which is where the root is built.
+    private var pendingOpenURLs: [URL] = []
+
     /// A placeholder until the composition root is built, so the menu bar scene
     /// can be described before the app has finished launching.
     private let placeholderMenuBar = MenuBarViewModel()
@@ -72,8 +78,14 @@ final class AppDelegate:
         composition?.startWatching()
 
         // A login launch stays hidden in the menu bar; a launch the user asked
-        // for opens the window.
-        if !isLoginLaunch(notification) {
+        // for opens the window. A launch that brought folders with it is one
+        // the user asked for, though AppKit does not call it a default launch.
+        if !pendingOpenURLs.isEmpty {
+            let urls = pendingOpenURLs
+            pendingOpenURLs = []
+            showMainWindow()
+            composition?.openFolders(urls)
+        } else if !isLoginLaunch(notification) {
             showMainWindow()
         }
 
@@ -105,9 +117,12 @@ final class AppDelegate:
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
+        guard let composition else {
+            pendingOpenURLs.append(contentsOf: urls)
+            return
+        }
         showMainWindow()
-        guard let url = urls.first else { return }
-        composition?.openFolder(url)
+        composition.openFolders(urls)
     }
 
     func showMainWindow() {

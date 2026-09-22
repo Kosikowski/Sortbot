@@ -239,8 +239,8 @@ final class AppComposition {
         await reminders.apply(scheduled)
     }
 
-    func openFolder(_ url: URL, origin: FolderOrigin = .openPanel) {
-        Task { await mainViewModel.open(url: url, origin: origin) }
+    func openFolders(_ urls: [URL], origin: FolderOrigin = .openPanel) {
+        Task { await mainViewModel.open(urls: urls, origin: origin) }
     }
 
     /// Every folder the app holds a grant for.
@@ -304,6 +304,13 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         self.bookmarks = bookmarks
         self.finder = finder
         self.now = now
+    }
+
+    func setAside(_ urls: [URL], origin: FolderOrigin) {
+        guard origin == .drop else { return }
+        for url in urls {
+            bookmarks.balanceDroppedURL(url)
+        }
     }
 
     func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview {

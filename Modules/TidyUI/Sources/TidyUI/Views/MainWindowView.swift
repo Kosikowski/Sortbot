@@ -37,8 +37,8 @@ public struct MainWindowView: View {
             // The whole window is the drop target; the dashed card is only the
             // affordance that says so.
             .dropDestination(for: URL.self) { urls, _ in
-                guard let url = urls.first else { return false }
-                Task { await viewModel.open(url: url, origin: .drop) }
+                guard !urls.isEmpty else { return false }
+                Task { await viewModel.open(urls: urls, origin: .drop) }
                 return true
             } isTargeted: { isTargeted in
                 viewModel.setDropTargeted(isTargeted)
