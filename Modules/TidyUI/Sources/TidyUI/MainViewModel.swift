@@ -86,6 +86,7 @@ public final class MainViewModel {
 
     private let workflow: any TidyWorkflowProviding
     private var suggestionTask: Task<Void, Never>?
+    private var loadTask: Task<FolderPreview, any Error>?
 
     public init(workflow: any TidyWorkflowProviding) {
         self.workflow = workflow
@@ -182,13 +183,26 @@ public final class MainViewModel {
         await load { try await self.workflow.openRecentFolder(id: folder.id) }
     }
 
-    private func load(_ operation: @Sendable () async throws -> FolderPreview) async {
+    /// Reads a folder into a preview.
+    ///
+    /// Only the newest read may land. A second folder opened while the first is
+    /// still being read, or a return to the drop target, cancels the first —
+    /// which stops its scan — and whatever it still hands back is dropped
+    /// rather than put over the screen the user moved on to.
+    private func load(_ operation: @escaping @Sendable () async throws -> FolderPreview) async {
         clearSuggestions()
+        loadTask?.cancel()
+        let task = Task { try await operation() }
+        loadTask = task
         do {
-            let preview = try await operation()
+            let preview = try await task.value
+            guard loadTask == task else { return }
+            loadTask = nil
             show(preview)
             startReadingFiles(plan: preview.plan, folder: preview.folder)
         } catch {
+            guard loadTask == task else { return }
+            loadTask = nil
             state = .failure(message: FailureMessage.text(for: error))
         }
         await refreshRecentFolders()
@@ -468,7 +482,11 @@ public final class MainViewModel {
         else { return }
         // Reading files the tidy is about to move is wasted work, and a remark
         // arriving after the move would be about a file that has gone.
+        // Where the files are going stays named, for the receipt to say. The
+        // rest of what belonged to the preview goes with it.
+        let destination = destinationFolderName
         clearSuggestions()
+        destinationFolderName = destination
         tidiedPlan = plan
         tidiedFiling = filing
         state = .tidying(folderName: folder.displayName)
@@ -553,6 +571,8 @@ public final class MainViewModel {
     /// identical to the line, and two names for one behaviour is how they stop
     /// being identical without anyone deciding they should.
     public func startOver() {
+        loadTask?.cancel()
+        loadTask = nil
         clearSuggestions()
         state = .drop
     }

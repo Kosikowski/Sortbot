@@ -58,16 +58,21 @@ enum PreviewSamples {
         CategorySuggestion(relativePath: "Invoice 2026-0932.pdf", category: .invoice)
     ].compactMap { $0 }
 
-    static let receipt = TidyReceipt(
-        recordID: UUID(),
-        movedCount: 126,
-        folderCount: 7,
-        failures: [
+    /// Worked out from the plan less the files that failed, so a receipt's
+    /// counts agree with where the files went.
+    static let receipt: TidyReceipt = {
+        let failures = [
             failure("Figma-arm64.dmg", in: "Installers", "It is in use by another app"),
             failure("site-backup.zip", in: "Archives", "It changed while it was being tidied")
-        ],
-        duration: 0.8
-    )
+        ]
+        return TidyReceipt(
+            recordID: UUID(),
+            movedCount: plan.movingCount - failures.count,
+            folderCount: plan.destinationFolderCount,
+            failures: failures,
+            duration: 0.8
+        )
+    }()
 
     static let recentFolders = [
         recent("Downloads", "/Users/preview/Downloads"),
