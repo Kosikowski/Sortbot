@@ -39,20 +39,17 @@ public enum MainWindowLayout: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// The smallest window the layout still works in.
-    public var minimumSize: CGSize {
-        switch self {
-        case .ledger, .classic: CGSize(width: 560, height: 460)
-        case .workbench: CGSize(width: 760, height: 520)
-        case .beforeAfter: CGSize(width: 780, height: 520)
-        }
-    }
+    /// The smallest room under the toolbar that every layout still works in.
+    /// One for all of them, so switching layouts never squeezes the new one
+    /// into a window the old one allowed.
+    public static let minimumSize = CGSize(width: 780, height: 520)
 
-    /// The size it was designed at, which the window grows to when the user
-    /// switches to it and the window is smaller.
+    /// The room under the toolbar it was designed at, which the window grows
+    /// to when the user switches to it and the window is smaller. Never below
+    /// `minimumSize`.
     public var idealSize: CGSize {
         switch self {
-        case .ledger, .classic: CGSize(width: 640, height: 520)
+        case .ledger, .classic: CGSize(width: 780, height: 560)
         case .workbench: CGSize(width: 820, height: 560)
         case .beforeAfter: CGSize(width: 840, height: 560)
         }

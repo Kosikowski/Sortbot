@@ -320,16 +320,16 @@ private struct LedgerCentredScroll<Content: View>: View {
 }
 
 #if DEBUG
-#Preview("Ledger — Done", traits: .fixedLayout(width: 640, height: 520)) {
+#Preview("Ledger — Done", traits: .fixedLayout(width: 780, height: 560)) {
     MainWindowPreview(.done, layout: .ledger)
 }
 
-#Preview("Ledger — Done (dark)", traits: .fixedLayout(width: 640, height: 520)) {
+#Preview("Ledger — Done (dark)", traits: .fixedLayout(width: 780, height: 560)) {
     MainWindowPreview(.done, layout: .ledger)
         .preferredColorScheme(.dark)
 }
 
-#Preview("Ledger — Undone", traits: .fixedLayout(width: 640, height: 520)) {
+#Preview("Ledger — Undone", traits: .fixedLayout(width: 780, height: 560)) {
     MainWindowPreview(.undone, layout: .ledger)
 }
 #endif

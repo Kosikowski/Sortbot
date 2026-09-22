@@ -200,11 +200,11 @@ struct LedgerTidyingView: View {
 }
 
 #if DEBUG
-#Preview("Ledger — Scanning", traits: .fixedLayout(width: 640, height: 520)) {
+#Preview("Ledger — Scanning", traits: .fixedLayout(width: 780, height: 560)) {
     MainWindowPreview(.scanning, layout: .ledger)
 }
 
-#Preview("Ledger — Tidying", traits: .fixedLayout(width: 640, height: 520)) {
+#Preview("Ledger — Tidying", traits: .fixedLayout(width: 780, height: 560)) {
     MainWindowPreview(.tidying, layout: .ledger)
 }
 #endif

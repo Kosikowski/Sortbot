@@ -24,7 +24,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         self.onClose = onClose
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 640, height: 520),
+            contentRect: NSRect(origin: .zero, size: MainWindowLayout.default.idealSize),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -38,23 +38,26 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
         window.titlebarAppearsTransparent = false
         window.isReleasedWhenClosed = false
-        window.minSize = NSSize(width: 560, height: 460)
         let hostingView = NSHostingView(
             rootView: MainWindowView(
                 viewModel: viewModel,
                 historyViewModel: historyViewModel,
-                onLayoutChange: { [weak window] layout, isUserChoice in
-                    window?.makeRoom(for: layout, growingToIdeal: isUserChoice)
+                onLayoutChosen: { [weak window] layout in
+                    window?.makeRoom(for: layout)
                 }
             )
             // The unlock is offered from this window, so the store it buys from
             // has to be in its environment.
             .purchaseStore(purchaseStore)
         )
-        // Stop SwiftUI's intrinsic content size from overriding the window's
-        // persisted frame every time it opens.
-        hostingView.sizingOptions = []
+        // The window's minimum is SwiftUI's, with the toolbar's height added,
+        // so the content is never squeezed under the toolbar. SwiftUI's
+        // intrinsic size is left out: it would override the window's persisted
+        // frame every time it opens.
+        hostingView.sizingOptions = [.minSize]
         window.contentView = hostingView
+        // The toolbar is in place by now, so the room under it can be set.
+        window.makeRoom(for: .default)
 
         super.init(window: window)
         window.delegate = self
@@ -92,21 +95,24 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 }
 
 private extension NSWindow {
-    /// Never smaller than the layout works at. Grown to the size it was
-    /// designed at only when the user has just picked it: on opening, a window
-    /// the user made smaller on purpose is left as they made it.
-    func makeRoom(for layout: MainWindowLayout, growingToIdeal: Bool) {
-        let minimum = layout.minimumSize
-        contentMinSize = minimum
-        let target = growingToIdeal ? layout.idealSize : minimum
-        let content = contentRect(forFrameRect: frame)
-        guard content.width < target.width || content.height < target.height else { return }
+    /// Grown, never shrunk, until the room under the toolbar is the size the
+    /// layout was designed at. The minimum needs no help here: the hosting
+    /// view holds the window to it.
+    func makeRoom(for layout: MainWindowLayout) {
+        let ideal = layout.idealSize
+        let room = contentLayoutRect.size
+        let extraWidth = max(0, ideal.width - room.width)
+        let extraHeight = max(0, ideal.height - room.height)
+        guard extraWidth > 0 || extraHeight > 0 else { return }
 
-        let width = max(content.width, target.width)
-        let height = max(content.height, target.height)
         // Grown downwards and to the right, the way a window keeps its top-left
         // corner when it is resized from the bottom-right.
-        let grown = NSRect(x: content.minX, y: content.maxY - height, width: width, height: height)
-        setFrame(frameRect(forContentRect: grown), display: true, animate: isVisible)
+        let grown = NSRect(
+            x: frame.minX,
+            y: frame.minY - extraHeight,
+            width: frame.width + extraWidth,
+            height: frame.height + extraHeight
+        )
+        setFrame(grown, display: true, animate: isVisible)
     }
 }

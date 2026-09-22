@@ -367,11 +367,11 @@ struct LedgerCountText: View {
 }
 
 #if DEBUG
-#Preview("Ledger — Preview", traits: .fixedLayout(width: 640, height: 520)) {
+#Preview("Ledger — Preview", traits: .fixedLayout(width: 780, height: 560)) {
     MainWindowPreview(.preview, layout: .ledger)
 }
 
-#Preview("Ledger — Preview (dark)", traits: .fixedLayout(width: 640, height: 520)) {
+#Preview("Ledger — Preview (dark)", traits: .fixedLayout(width: 780, height: 560)) {
     MainWindowPreview(.preview, layout: .ledger)
         .preferredColorScheme(.dark)
 }

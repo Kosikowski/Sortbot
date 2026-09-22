@@ -169,15 +169,15 @@ struct FailureView: View {
 }
 
 #if DEBUG
-#Preview("Done", traits: .fixedLayout(width: 640, height: 520)) {
+#Preview("Done", traits: .fixedLayout(width: 780, height: 560)) {
     MainWindowPreview(.done)
 }
 
-#Preview("Done — dark", traits: .fixedLayout(width: 640, height: 520)) {
+#Preview("Done — dark", traits: .fixedLayout(width: 780, height: 560)) {
     MainWindowPreview(.done).preferredColorScheme(.dark)
 }
 
-#Preview("Undone", traits: .fixedLayout(width: 640, height: 520)) {
+#Preview("Undone", traits: .fixedLayout(width: 780, height: 560)) {
     MainWindowPreview(.undone)
 }
 #endif

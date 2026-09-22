@@ -191,15 +191,15 @@ private struct LedgerRefusal: View {
 }
 
 #if DEBUG
-#Preview("Ledger — Drop", traits: .fixedLayout(width: 640, height: 520)) {
+#Preview("Ledger — Drop", traits: .fixedLayout(width: 780, height: 560)) {
     MainWindowPreview(.drop, layout: .ledger)
 }
 
-#Preview("Ledger — Drop, dragging over", traits: .fixedLayout(width: 640, height: 520)) {
+#Preview("Ledger — Drop, dragging over", traits: .fixedLayout(width: 780, height: 560)) {
     MainWindowPreview(.dragging, layout: .ledger)
 }
 
-#Preview("Ledger — Failure", traits: .fixedLayout(width: 640, height: 520)) {
+#Preview("Ledger — Failure", traits: .fixedLayout(width: 780, height: 560)) {
     MainWindowPreview(.failure, layout: .ledger)
 }
 #endif

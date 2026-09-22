@@ -15,27 +15,29 @@ public struct MainWindowView: View {
     @State private var isShowingHistory = false
     @AppStorage(MainWindowLayout.storageKey) private var layout = MainWindowLayout.default
     @Environment(\.purchaseState) private var purchases
-    private let onLayoutChange: LayoutChange
+    private let onLayoutChosen: LayoutChoice
 
-    /// The layout, and whether the user has just picked it.
-    public typealias LayoutChange = @MainActor (MainWindowLayout, _ isUserChoice: Bool) -> Void
+    /// A layout the user has just picked.
+    public typealias LayoutChoice = @MainActor (MainWindowLayout) -> Void
 
-    /// - Parameter onLayoutChange: told the layout when the window appears and
-    ///   whenever the user picks another, so the window can make room for it.
-    ///   The hosting view does not pass SwiftUI's sizes on to the window.
+    /// - Parameter onLayoutChosen: told whenever the user picks another
+    ///   layout, so the window can grow to the size it was designed at.
     public init(
         viewModel: MainViewModel,
         historyViewModel: HistoryViewModel,
-        onLayoutChange: @escaping LayoutChange = { _, _ in }
+        onLayoutChosen: @escaping LayoutChoice = { _ in }
     ) {
         self._viewModel = State(initialValue: viewModel)
         self._historyViewModel = State(initialValue: historyViewModel)
-        self.onLayoutChange = onLayoutChange
+        self.onLayoutChosen = onLayoutChosen
     }
 
     public var body: some View {
         content
-            .frame(minWidth: layout.minimumSize.width, minHeight: layout.minimumSize.height)
+            .frame(
+                minWidth: MainWindowLayout.minimumSize.width,
+                minHeight: MainWindowLayout.minimumSize.height
+            )
             .navigationTitle(title)
             .navigationSubtitle(subtitle)
             .toolbar {
@@ -76,8 +78,7 @@ public struct MainWindowView: View {
             .onChange(of: purchases?.standing) {
                 Task { await viewModel.storeDidChange() }
             }
-            .onAppear { onLayoutChange(layout, false) }
-            .onChange(of: layout) { _, chosen in onLayoutChange(chosen, true) }
+            .onChange(of: layout) { _, chosen in onLayoutChosen(chosen) }
     }
 
     @ViewBuilder
@@ -134,15 +135,15 @@ public struct MainWindowView: View {
 }
 
 #if DEBUG
-#Preview("Scanning", traits: .fixedLayout(width: 640, height: 520)) {
+#Preview("Scanning", traits: .fixedLayout(width: 780, height: 560)) {
     MainWindowPreview(.scanning)
 }
 
-#Preview("Tidying", traits: .fixedLayout(width: 640, height: 520)) {
+#Preview("Tidying", traits: .fixedLayout(width: 780, height: 560)) {
     MainWindowPreview(.tidying)
 }
 
-#Preview("Failure", traits: .fixedLayout(width: 640, height: 520)) {
+#Preview("Failure", traits: .fixedLayout(width: 780, height: 560)) {
     MainWindowPreview(.failure)
 }
 #endif

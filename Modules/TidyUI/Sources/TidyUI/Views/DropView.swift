@@ -88,15 +88,15 @@ struct DropView: View {
 }
 
 #if DEBUG
-#Preview("Drop", traits: .fixedLayout(width: 640, height: 520)) {
+#Preview("Drop", traits: .fixedLayout(width: 780, height: 560)) {
     MainWindowPreview(.drop)
 }
 
-#Preview("Drop — dragging a folder over", traits: .fixedLayout(width: 640, height: 520)) {
+#Preview("Drop — dragging a folder over", traits: .fixedLayout(width: 780, height: 560)) {
     MainWindowPreview(.dragging)
 }
 
-#Preview("Drop — dark", traits: .fixedLayout(width: 640, height: 520)) {
+#Preview("Drop — dark", traits: .fixedLayout(width: 780, height: 560)) {
     MainWindowPreview(.drop).preferredColorScheme(.dark)
 }
 #endif

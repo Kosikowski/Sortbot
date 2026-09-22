@@ -34,7 +34,7 @@ One main window, standard traffic lights, unified toolbar, hidden title (the con
 └──────────────────────────────────────────────────────────────┘
 ```
 
-- **Window:** an `NSWindowController`-owned window (see §9), min 560 × 460 pt, default 640 × 520 pt, resizable (preview state benefits). At the minimum size only the Preview list compresses and scrolls; the summary, destination line, and action bar are fixed-height. (`.windowResizability(.contentMinSize)` derives the minimum from an explicit `frame(minWidth: 560, minHeight: 460)`.) The window drags by its title bar only — `windowBackgroundDragBehavior` is a whole-scene modifier and would make Preview-list drags ambiguous, so it is not used.
+- **Window:** an `NSWindowController`-owned window (see §9), min 780 × 520 pt under the toolbar — one minimum for every layout (`MainWindowLayout.minimumSize`) — resizable (preview state benefits). Each layout has an ideal size the window grows to when the user switches to it; Ledger and Classic open at 780 × 560 pt. At the minimum size only the Preview list compresses and scrolls; the summary, destination line, and action bar are fixed-height. (The hosting view's `sizingOptions = [.minSize]` derives the window's minimum from SwiftUI's `frame(minWidth:minHeight:)` and adds the toolbar's height, so the content is never squeezed under the toolbar.) The window drags by its title bar only — `windowBackgroundDragBehavior` is a whole-scene modifier and would make Preview-list drags ambiguous, so it is not used.
 - **Toolbar:** two trailing items only — History (`clock.arrow.circlepath`) and Settings shortcut (`gearshape`) — separated from nothing else; monochrome; grouped on one glass pod (the macOS 26 default for adjacent items; `ToolbarSpacer` exists to split, which we don't need). No leading toolbar items; `.navigationTitle` shows "Tidy Folders" in the Drop state and the folder name once loaded, with `.navigationSubtitle` ("Downloads · 1,429 items").
 - **Glass layer:** exactly one custom glass element per state (see §4) inside a single `GlassEffectContainer`. Everything else is standard components.
 - **Content background:** default window background (opaque). No full-window material, no glass on content — per HIG.
@@ -283,7 +283,7 @@ than an abstract logo.
 
 | Design element | API |
 |---|---|
-| Window | `NSWindowController` hosting `MainWindowView` in an `NSHostingView`; `minSize` 560 × 460; `show()` = `setActivationPolicy(.regular)` → `showWindow` → `makeKeyAndOrderFront` → `NSApp.activate()`; back to `.accessory` in `windowWillClose`. (Not a `WindowGroup` — an accessory app must control policy and fronting itself; see [05](05-technical-foundations.md) §3.) |
+| Window | `NSWindowController` hosting `MainWindowView` in an `NSHostingView`; minimum 780 × 520 under the toolbar, from SwiftUI's via `sizingOptions = [.minSize]`; `show()` = `setActivationPolicy(.regular)` → `showWindow` → `makeKeyAndOrderFront` → `NSApp.activate()`; back to `.accessory` in `windowWillClose`. (Not a `WindowGroup` — an accessory app must control policy and fronting itself; see [05](05-technical-foundations.md) §3.) |
 | Toolbar pods | `.toolbar { ToolbarItem… }`, monochrome symbols |
 | Folder title/subtitle | `.navigationTitle` / `.navigationSubtitle` |
 | Drop target | `.dropDestination(for: URL.self)` on the root view + `isTargeted` |

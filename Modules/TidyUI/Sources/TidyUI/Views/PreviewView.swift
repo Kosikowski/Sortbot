@@ -470,11 +470,11 @@ struct PreviewView: View {
 }
 
 #if DEBUG
-#Preview("Preview", traits: .fixedLayout(width: 640, height: 520)) {
+#Preview("Preview", traits: .fixedLayout(width: 780, height: 560)) {
     MainWindowPreview(.preview)
 }
 
-#Preview("Preview — dark", traits: .fixedLayout(width: 640, height: 520)) {
+#Preview("Preview — dark", traits: .fixedLayout(width: 780, height: 560)) {
     MainWindowPreview(.preview).preferredColorScheme(.dark)
 }
 #endif
