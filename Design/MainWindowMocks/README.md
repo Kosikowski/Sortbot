@@ -175,8 +175,10 @@ The Xcode canvas never sets the flag and shows the real APIs. Use the PNGs to ju
 
 ## How to view
 
-1. In Xcode, File › Open… and choose `Design/MainWindowMocks/Package.swift`.
-2. Pick **My Mac** as the run destination.
+1. Open `TidyFolder.xcodeproj` (run `xcodegen generate` first if it is not there) — the
+   package is listed under **Packages** as `MainWindowMocks`. Or File › Open… and choose
+   `Design/MainWindowMocks/Package.swift` to open it on its own.
+2. Pick the **MainWindowMocks** scheme and **My Mac** as the run destination.
 3. Open any file under `DirectionA_Ledger/`, `DirectionB_Workbench/` or `DirectionC_BeforeAfter/`. The `…Preview.swift` files are the place to start.
 4. Show the Canvas (⌥⌘↩). Each `#Preview` is a separate tab at the top of the canvas.
 

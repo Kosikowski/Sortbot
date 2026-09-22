@@ -46,6 +46,10 @@ packages:
     path: Modules/TidyUI
   TidyWatch:
     path: Modules/TidyWatch
+  # Design mocks, listed so their SwiftUI previews open from this project.
+  # Linked by no target: nothing in it can reach the app.
+  MainWindowMocks:
+    path: Design/MainWindowMocks
 
 options:
   bundleIdPrefix: com.mateuszkosikowski   # adjust if you use a different reverse-DNS prefix
