@@ -11,7 +11,9 @@ import TidyApplication
 ///         --filter RenderWindowTests
 ///
 /// `TIDYUI_RENDER_LAYOUT=ledger` (a `MainWindowLayout` raw value) renders only
-/// that layout. Skipped, not failed, when `TIDYUI_RENDER_DIR` is unset.
+/// that layout. `TIDYUI_RENDER_SIZE=780x520` renders every layout at that size
+/// instead of the one it was designed at, and adds the size to each file name.
+/// Skipped, not failed, when `TIDYUI_RENDER_DIR` is unset.
 ///
 /// Offscreen capture cannot draw Liquid Glass, so the window is rendered with
 /// `isSnapshotRendering` on, which swaps the glass for a flat stand-in. Judge
@@ -23,6 +25,11 @@ import TidyApplication
 struct RenderWindowTests {
     nonisolated static let directory = ProcessInfo.processInfo.environment["TIDYUI_RENDER_DIR"]
     nonisolated static let onlyLayout = ProcessInfo.processInfo.environment["TIDYUI_RENDER_LAYOUT"]
+    nonisolated static let size: CGSize? = ProcessInfo.processInfo.environment["TIDYUI_RENDER_SIZE"]
+        .flatMap { value in
+            let sides = value.split(separator: "x").compactMap { Double($0) }
+            return sides.count == 2 ? CGSize(width: sides[0], height: sides[1]) : nil
+        }
 
     @Test(
         "Render the main window in every layout and state",
@@ -38,7 +45,8 @@ struct RenderWindowTests {
                 let viewModel = await model(in: stage)
                 for scheme in [ColorScheme.light, .dark] {
                     let appearance = scheme == .dark ? "dark" : "light"
-                    let name = "\(layout.rawValue)-\(index + 1)-\(stage)-\(appearance).png"
+                    let sized = Self.size.map { "-\(Int($0.width))x\(Int($0.height))" } ?? ""
+                    let name = "\(layout.rawValue)\(sized)-\(index + 1)-\(stage)-\(appearance).png"
                     try render(viewModel, layout: layout, scheme: scheme)
                         .write(to: directory.appending(path: name))
                 }
@@ -91,7 +99,7 @@ struct RenderWindowTests {
         layout: MainWindowLayout,
         scheme: ColorScheme
     ) throws -> Data {
-        let size = layout.idealSize
+        let size = Self.size ?? layout.idealSize
         let frame = NSRect(origin: .zero, size: size)
         let defaults = UserDefaults(suiteName: "TidyUI.render.\(layout.rawValue)") ?? .standard
         defaults.set(layout.rawValue, forKey: MainWindowLayout.storageKey)

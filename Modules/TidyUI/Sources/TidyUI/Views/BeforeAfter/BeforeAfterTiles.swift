@@ -205,10 +205,21 @@ struct BeforeAfterTileMetrics: Equatable, Sendable {
     let spacing: CGFloat
     let showsGlyph: Bool
 
-    /// The width of the Now pane, which the tiles are laid out in.
-    static let paneWidth: CGFloat = 330
+    /// The Now pane's share of the width the two panes split: about 330 points
+    /// in a window of the size the layout was designed at, and more in a
+    /// bigger one, so a bigger window shows more of the folder and not only a
+    /// wider tree.
+    static let paneShare: CGFloat = 0.43
+    /// The narrowest the Now pane gets.
+    static let minimumPaneWidth: CGFloat = 300
     /// The field's inset from its rounded ground.
     static let inset: CGFloat = 12
+
+    /// The width of the Now pane, which the tiles are laid out in, out of the
+    /// `width` the two panes split.
+    static func paneWidth(splitting width: CGFloat) -> CGFloat {
+        max(minimumPaneWidth, (width * paneShare).rounded())
+    }
 
     init(count: Int) {
         switch count {

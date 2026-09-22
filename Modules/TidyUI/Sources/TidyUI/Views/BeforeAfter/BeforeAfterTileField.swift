@@ -31,8 +31,7 @@ struct BeforeAfterTileFieldView: View {
     var selection: BeforeAfterSelection?
     /// Lights up every file that is moving, while the tidy runs.
     var highlightsMoving = false
-
-    private static let width = BeforeAfterTileMetrics.paneWidth - 2 * BeforeAfterTileMetrics.inset
+    @Environment(\.beforeAfterPaneWidth) private var paneWidth
 
     var body: some View {
         let metrics = BeforeAfterTileMetrics(count: field.tiles.count)
@@ -46,7 +45,10 @@ struct BeforeAfterTileFieldView: View {
             )
         ]
         let highlight = selection?.shown
-        let height = metrics.contentHeight(for: field.tiles.count, in: Self.width)
+        let height = metrics.contentHeight(
+            for: field.tiles.count,
+            in: paneWidth - 2 * BeforeAfterTileMetrics.inset
+        )
 
         ScrollView {
             LazyVGrid(columns: columns, alignment: .leading, spacing: metrics.spacing) {
@@ -75,6 +77,12 @@ struct BeforeAfterTileFieldView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(summary)
     }
+}
+
+extension EnvironmentValues {
+    /// The width of the Now pane, which `BeforeAfterPanes` sets from the
+    /// window's, for the tile field to lay its rows out across.
+    @Entry var beforeAfterPaneWidth = BeforeAfterTileMetrics.minimumPaneWidth
 }
 
 struct BeforeAfterTileView: View {

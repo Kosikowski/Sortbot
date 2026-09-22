@@ -9,18 +9,23 @@ struct BeforeAfterPanes<Now: View, After: View>: View {
     @ViewBuilder var after: After
 
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            now
-                .frame(width: BeforeAfterTileMetrics.paneWidth)
-                .frame(maxHeight: .infinity, alignment: .top)
-            Image(systemName: "arrow.right")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(.tertiary)
-                .frame(width: 36)
-                .padding(.top, 14)
-                .accessibilityHidden(true)
-            after
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        GeometryReader { proxy in
+            let arrowWidth: CGFloat = 36
+            let nowWidth = BeforeAfterTileMetrics.paneWidth(splitting: proxy.size.width - arrowWidth)
+            HStack(alignment: .top, spacing: 0) {
+                now
+                    .frame(width: nowWidth)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .environment(\.beforeAfterPaneWidth, nowWidth)
+                Image(systemName: "arrow.right")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: arrowWidth)
+                    .padding(.top, 14)
+                    .accessibilityHidden(true)
+                after
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
         }
         .padding(.horizontal, 16)
     }

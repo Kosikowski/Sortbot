@@ -41,7 +41,6 @@ struct BeforeAfterDropView: View {
                     )
                 }
             }
-            .frame(maxHeight: 360)
 
             recentFolders
                 .padding(.horizontal, 16)

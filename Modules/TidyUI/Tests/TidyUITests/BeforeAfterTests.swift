@@ -111,6 +111,18 @@ struct BeforeAfterTileTests {
         #expect(height == CGFloat(11 * 18 + 10 * 4))
         #expect(small.contentHeight(for: 0, in: 306) == 0)
     }
+
+    @Test("The Now pane takes a share of the window, so a bigger one shows more of the folder")
+    func paneFollowsWindow() {
+        // What the panes split: the window less its margins and the arrow.
+        func pane(inWindow width: CGFloat) -> CGFloat {
+            BeforeAfterTileMetrics.paneWidth(splitting: width - 2 * 16 - 36)
+        }
+
+        #expect(abs(pane(inWindow: MainWindowLayout.beforeAfter.idealSize.width) - 330) <= 2)
+        #expect(pane(inWindow: 1_280) > pane(inWindow: 840))
+        #expect(BeforeAfterTileMetrics.paneWidth(splitting: 400) == BeforeAfterTileMetrics.minimumPaneWidth)
+    }
 }
 
 @Suite("Before & After — the After tree")
