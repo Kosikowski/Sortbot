@@ -70,7 +70,9 @@ private final class GatedOpenWorkflow: TidyWorkflowProviding, @unchecked Sendabl
     }
 
     func canSuggestCategories() async -> Bool { false }
-    func suggestions(for plan: TidyPlan, folder: FolderReference) async -> [CategorySuggestion] { [] }
+    func suggestions(for plan: TidyPlan, folder: FolderReference) async -> [CategorySuggestion] {
+        []
+    }
 
     func reopenFolder(
         id: FolderID,
