@@ -236,6 +236,9 @@ struct AppSettingsStore: SettingsStoring {
         try await changingWhatWatchingReads {
             try await state.forgetFolder(id: id)
         }
+        // The folder may have had a reminder, which would otherwise go on
+        // firing with nothing left for a tap on it to open.
+        await onSchedulesChanged()
     }
 
     func folderRules(for id: FolderID) async -> [TidyRule] {

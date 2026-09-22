@@ -134,6 +134,46 @@ struct AppSettingsStoreTests {
     }
 }
 
+/// Records how many folders still wanted a reminder each time the reminders
+/// were re-applied.
+private actor ScheduleSpy {
+    private(set) var scheduledCounts: [Int] = []
+
+    func record(_ count: Int) {
+        scheduledCounts.append(count)
+    }
+}
+
+@Suite("AppSettingsStore — reminders follow the folders")
+struct AppSettingsStoreReminderTests {
+    @MainActor
+    @Test("Forgetting a folder takes its reminder with it")
+    func forgettingAFolderCancelsItsReminder() async throws {
+        let directory = try TemporaryDirectory()
+        let state = try AppStateStore(directory: directory.url)
+        let spy = ScheduleSpy()
+        let store = AppSettingsStore(
+            state: state,
+            loginItem: LoginItemService(backend: QuietLoginItem()),
+            reminders: ReminderScheduler(backend: QuietReminders()),
+            protectedLocations: ProtectedLocationPolicy(homeDirectoryPath: "/Users/tester"),
+            onSchedulesChanged: {
+                await spy.record(await state.currentState().scheduledFolders.count)
+            }
+        )
+        let folder = try await state.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Downloads"),
+            bookmark: Data(),
+            now: Date(timeIntervalSince1970: 0)
+        )
+        try await store.setSchedule(TidySchedule(isEnabled: true), for: folder.id)
+
+        try await store.forgetFolder(id: folder.id)
+
+        #expect(await spy.scheduledCounts == [1, 0])
+    }
+}
+
 /// A directory that removes itself, so a test writing real state leaves none.
 private struct TemporaryDirectory: ~Copyable {
     let url: URL
