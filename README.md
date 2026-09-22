@@ -4,7 +4,7 @@ A simple, modern macOS app that tidies messy folders — files sorted into clean
 
 > Folder Tidy's simplicity and one-time price, a genuine preview-first trust model, and modern macOS 26 design — no subscription, no cloud, no account.
 
-**Status:** Every feature in spec 03 §4 and §5 is built and tested, and three full code reviews are closed — 974 tests, both gate scripts clean, every package clean under the Thread and Undefined Behaviour sanitizers, and a clean cold launch in English and Polish. Nothing is left that is code. What remains before 1.0 needs a person: signing, the accent colour, and a read-through of the Polish UI. [docs/TODO.md](docs/TODO.md) is the feature-by-feature ledger.
+**Status:** Every feature in spec 03 §4 and §5 is built and tested, and three full code reviews are closed. A fourth ([docs/06](docs/06-code-review-2026-09-22.md)) is open — 1 Critical, 6 Major, 12 Minor, 9 Nit — and all of it is code: the conflict path, where *Replace* can destroy one of the user's own files and undo cannot tell, and work that finishes after the state it was started for has gone. Beyond that, what remains before 1.0 needs a person: signing, the accent colour, and a read-through of the Polish UI. [docs/TODO.md](docs/TODO.md) is the feature-by-feature ledger.
 
 ## Build
 
@@ -55,6 +55,7 @@ Read in order:
 | [docs/04-design-spec.md](docs/04-design-spec.md) | Visual design: window anatomy, wireframes for every state, typography, color, motion, app icon, accessibility, API mapping |
 | [docs/05-technical-foundations.md](docs/05-technical-foundations.md) | Sandbox/file-access model, residency & watching architecture, scanning engine, undo journal, on-device AI, testing focus, privacy posture |
 | [docs/TODO.md](docs/TODO.md) | The ledger: every feature in spec 03 §4/§5 audited against the code, what the three closed reviews turned into, and the traps worth remembering |
+| [docs/06-code-review-2026-09-22.md](docs/06-code-review-2026-09-22.md) | Fourth full review — the conflict path, and work that arrives late. **Open.** |
 
 ## The product in one diagram
 

@@ -12,8 +12,10 @@ Legend: `[x]` delivered · `[ ]` not delivered · `[~]` partly delivered · `[?]
 third code review is closed — 2 Critical, 4 Major, 10 Minor and 7 Nit, all of
 them. 974 tests pass, both gate scripts are clean, every package is clean under
 the Thread and Undefined Behaviour sanitizers, and the app cold-launches cleanly
-in English and Polish. Nothing is left that is code. The four things below need
-Mateusz.
+in English and Polish. A fourth review is open —
+[06-code-review-2026-09-22.md](06-code-review-2026-09-22.md), 1 Critical,
+6 Major, 12 Minor and 9 Nit — so there is code left after all, most of it on
+the conflict path. The four things in §4 need Mateusz.
 
 ---
 
