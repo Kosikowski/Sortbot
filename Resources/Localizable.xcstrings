@@ -1,23 +1,6 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "Drop a folder in the window to tidy it.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Drop a folder in the window to tidy it."
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Upuść folder w oknie, aby go uporządkować."
-          }
-        }
-      }
-    },
     "Folder": {
       "extractionState": "manual",
       "localizations": {

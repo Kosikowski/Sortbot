@@ -1,9 +1,13 @@
+import AppKit
 import SwiftUI
 import TidyDomain
 import TidyUI
 
 /// The resident presence: proof the app is running, and the way back to the
 /// window. Deliberately status-plus-one-action; management lives in the window.
+///
+/// With folders listed, each one's Preview is the way in. Only an empty list
+/// offers to open the window, since it has nothing else to offer.
 struct MenuBarContentView: View {
     @Bindable var viewModel: MenuBarViewModel
     let openMainWindow: () -> Void
@@ -16,7 +20,10 @@ struct MenuBarContentView: View {
             Label {
                 Text(verbatim: "Tidy Folders")
             } icon: {
-                Image(systemName: "folder")
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .frame(width: 22, height: 22)
+                    .accessibilityHidden(true)
             }
                 .font(.headline)
 
@@ -36,27 +43,33 @@ struct MenuBarContentView: View {
                         }
                     }
                 }
-            } else {
-                Text("Drop a folder in the window to tidy it.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
             }
 
             Divider()
 
-            Button("Open Tidy Folders", action: openMainWindow)
-                .buttonStyle(.glass)
-
             HStack {
-                SettingsLink {
-                    Text("Settings…")
+                if !viewModel.isWatching {
+                    Button("Open Tidy Folders", action: openMainWindow)
+                        .buttonStyle(.glass)
                 }
-                .buttonStyle(.glass)
 
                 Spacer()
 
-                Button("Quit", action: quit)
-                    .buttonStyle(.glass)
+                SettingsLink {
+                    Label("Settings…", systemImage: "gearshape")
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .help("Settings…")
+
+                Button(action: quit) {
+                    Label("Quit", systemImage: "power")
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .help("Quit")
             }
         }
         .padding(14)
