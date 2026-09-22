@@ -129,11 +129,22 @@ public struct AppState: Codable, Sendable {
     /// Optional so state written before an alternate destination existed still
     /// decodes. A missing key is the default, which is filing in place.
     public var storedDestination: DestinationSetting?
+    /// The tidies that used up one of the free ones, by the id of the record
+    /// each wrote. Optional for the same reason as `storedDestination`.
+    ///
+    /// Ids rather than a count, so a tidy that is undone in full can give its
+    /// one back, and giving it back twice cannot give back two.
+    public var storedFreeTidies: [UUID]?
 
     /// Where tidies file what they move.
     public var destination: DestinationSetting {
         get { storedDestination ?? .inPlace }
         set { storedDestination = newValue == .inPlace ? nil : newValue }
+    }
+
+    /// The free tidies used so far.
+    public var freeTidiesUsed: Set<UUID> {
+        Set(storedFreeTidies ?? [])
     }
 
     public static let currentSchemaVersion = 1
@@ -439,6 +450,26 @@ public actor AppStateStore: BookmarkStoring {
         try update { state in
             guard let index = state.folders.firstIndex(where: { $0.id == id }) else { return }
             state.folders[index].hasLostAccess = true
+        }
+    }
+
+    // MARK: Free tidies
+
+    /// Counts a tidy against the free ones. Recording the same tidy twice
+    /// counts it once.
+    public func recordFreeTidy(_ recordID: UUID) throws {
+        guard !state.freeTidiesUsed.contains(recordID) else { return }
+        try update { state in
+            state.storedFreeTidies = (state.storedFreeTidies ?? []) + [recordID]
+        }
+    }
+
+    /// Gives back the free tidy a tidy used, when it used one: the tidy was
+    /// undone in full, and delivered nothing.
+    public func returnFreeTidy(_ recordID: UUID) throws {
+        guard state.freeTidiesUsed.contains(recordID) else { return }
+        try update { state in
+            state.storedFreeTidies?.removeAll { $0 == recordID }
         }
     }
 

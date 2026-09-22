@@ -1110,3 +1110,48 @@ struct FolderIdentityTests {
         #expect(await store.currentState().folders.count == 2)
     }
 }
+
+@Suite("AppStateStore — free tidies")
+struct FreeTidyTests {
+    @Test("A free tidy used is remembered across launches")
+    func recordedTidiesPersist() async throws {
+        let directory = try TempDirectory()
+        let tidy = UUID()
+        try await AppStateStore(directory: directory.url).recordFreeTidy(tidy)
+
+        let reopened = try AppStateStore(directory: directory.url)
+
+        #expect(await reopened.currentState().freeTidiesUsed == [tidy])
+    }
+
+    @Test("One tidy counts once, and gives back only what it used")
+    func recordingAndReturningAreIdempotent() async throws {
+        let directory = try TempDirectory()
+        let store = try AppStateStore(directory: directory.url)
+        let first = UUID()
+        let second = UUID()
+
+        try await store.recordFreeTidy(first)
+        try await store.recordFreeTidy(first)
+        try await store.recordFreeTidy(second)
+        try await store.returnFreeTidy(first)
+        try await store.returnFreeTidy(first)
+        try await store.returnFreeTidy(UUID())
+
+        #expect(await store.currentState().freeTidiesUsed == [second])
+    }
+
+    @Test("State written before free tidies were counted still loads, with none used")
+    func olderStateHasNoneUsed() async throws {
+        let directory = try TempDirectory()
+        let stateURL = directory.url.appending(path: "state.json")
+        try await AppStateStore(directory: directory.url).update { $0.customRules = [] }
+        let written = try String(contentsOf: stateURL, encoding: .utf8)
+        #expect(!written.contains("storedFreeTidies"))
+
+        let store = try AppStateStore(directory: directory.url)
+
+        #expect(await store.currentState().freeTidiesUsed.isEmpty)
+        #expect(await store.damagedStateFile == nil)
+    }
+}
