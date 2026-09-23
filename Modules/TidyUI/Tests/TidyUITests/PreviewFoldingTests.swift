@@ -50,7 +50,7 @@ struct PreviewFoldingTests {
     func foldSurvivesReplan() async {
         let workflow = FoldingWorkflowStub()
         let model = MainViewModel(workflow: workflow)
-        await model.open(url: URL(fileURLWithPath: "/tmp/Downloads"), origin: .openPanel)
+        await model.open(url: URL(fileURLWithPath: "/tmp/Downloads"), origin: .fileImporter)
 
         model.setExpanded(false, groupID: images)
         await model.neverMove(FileCandidate(relativePath: "a.png"))
@@ -65,10 +65,10 @@ struct PreviewFoldingTests {
     func foldResetsOnAnotherFolder() async {
         let workflow = FoldingWorkflowStub()
         let model = MainViewModel(workflow: workflow)
-        await model.open(url: URL(fileURLWithPath: "/tmp/Downloads"), origin: .openPanel)
+        await model.open(url: URL(fileURLWithPath: "/tmp/Downloads"), origin: .fileImporter)
         model.setExpanded(false, groupID: images)
 
-        await model.open(url: URL(fileURLWithPath: "/tmp/Desktop"), origin: .openPanel)
+        await model.open(url: URL(fileURLWithPath: "/tmp/Desktop"), origin: .fileImporter)
 
         #expect(model.isExpanded(groupID: images))
     }

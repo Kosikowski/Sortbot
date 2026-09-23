@@ -10,21 +10,27 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../TidyDomain"),
-        .package(path: "../TidyApplication")
+        .package(path: "../TidyApplication"),
+        // Bookmarks and security-scoped access. A sibling checkout until it is published.
+        .package(path: "../../../swift-bookmarks")
     ],
     targets: [
         .target(
             name: "TidyFileSystem",
             dependencies: [
                 .product(name: "TidyDomain", package: "TidyDomain"),
-                .product(name: "TidyApplication", package: "TidyApplication")
+                .product(name: "TidyApplication", package: "TidyApplication"),
+                .product(name: "Bookmarks", package: "swift-bookmarks")
             ],
             resources: [.process("Resources")],
             swiftSettings: swiftSettings
         ),
         .testTarget(
             name: "TidyFileSystemTests",
-            dependencies: ["TidyFileSystem"],
+            dependencies: [
+                "TidyFileSystem",
+                .product(name: "BookmarksTesting", package: "swift-bookmarks")
+            ],
             swiftSettings: swiftSettings
         )
     ]

@@ -32,7 +32,7 @@ struct WorkbenchRenderTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
         let viewModel = MainViewModel(workflow: PreviewWorkflow())
-        await viewModel.open(url: PreviewSamples.folder.url, origin: .openPanel)
+        await viewModel.open(url: PreviewSamples.folder.url, origin: .fileImporter)
         while viewModel.isReadingFiles { await Task.yield() }
         let groups = try #require(viewModel.plan?.groups)
 

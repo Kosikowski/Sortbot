@@ -19,12 +19,17 @@ public struct RecentFolder: Hashable, Sendable, Identifiable {
 
 /// How the app came by a folder URL.
 ///
-/// It matters for more than bookkeeping: a dropped URL arrives with its security
-/// scope already started, so it needs one extra stop to stay balanced, while a
-/// URL from the open panel does not.
+/// It matters for more than bookkeeping: whether the system already started the
+/// URL's security scope depends on where it came from, and the grant has to be
+/// balanced accordingly — a stop too many takes access away, one too few leaks
+/// a scope toward the system's cap.
 public enum FolderOrigin: Hashable, Sendable {
+    /// SwiftUI's `dropDestination`.
     case drop
-    case openPanel
+    /// SwiftUI's `fileImporter`, which never starts the scope, even on macOS.
+    case fileImporter
+    /// The Finder, the Dock or a service, through `application(_:open:)`.
+    case finder
 }
 
 /// Everything the UI needs from the rest of the app.

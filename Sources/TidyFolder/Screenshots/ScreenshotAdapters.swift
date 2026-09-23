@@ -244,8 +244,8 @@ struct DemoFolderAccess: FolderAccessing {
 }
 
 struct DemoBookmarks: BookmarkMaking {
-    func makeBookmark(for url: URL) throws -> Data { Data(url.path.utf8) }
-    func balanceDroppedURL(_ url: URL) {}
+    func makeBookmark(for url: URL, origin: FolderOrigin) async throws -> Data { Data(url.path.utf8) }
+    func setAside(_ url: URL, origin: FolderOrigin) {}
 }
 
 struct DemoFinder: FinderRevealing {

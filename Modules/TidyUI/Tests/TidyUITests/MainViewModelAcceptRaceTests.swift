@@ -134,7 +134,7 @@ struct MainViewModelAcceptRaceTests {
 
         let accepting = Task { await viewModel.accept(suggestion) }
         await waitForReopen(workflow)
-        await viewModel.open(url: workflow.second.url, origin: .openPanel)
+        await viewModel.open(url: workflow.second.url, origin: .fileImporter)
         workflow.releaseReopen()
         await accepting.value
 

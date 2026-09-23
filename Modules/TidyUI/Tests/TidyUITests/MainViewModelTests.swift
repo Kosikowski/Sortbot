@@ -46,7 +46,7 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
     }
 
     func openRecentFolder(id: FolderID) async throws -> FolderPreview {
-        try await openFolder(at: folder.url, origin: .openPanel)
+        try await openFolder(at: folder.url, origin: .fileImporter)
     }
 
     var offeredSuggestions: [CategorySuggestion] = []
@@ -840,9 +840,9 @@ struct MainViewModelTests {
         let (viewModel, _) = makeViewModel(stub)
 
         await viewModel.open(url: stub.folder.url, origin: .drop)
-        await viewModel.open(url: stub.folder.url, origin: .openPanel)
+        await viewModel.open(url: stub.folder.url, origin: .fileImporter)
 
-        #expect(stub.openOrigins == [.drop, .openPanel])
+        #expect(stub.openOrigins == [.drop, .fileImporter])
     }
 
     @Test("A folder with its own rules says so; one without stays quiet")

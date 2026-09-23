@@ -48,6 +48,9 @@ packages:
     path: Modules/TidyWatch
   # The unlock: StoreKit 2 behind a store that reports facts and holds no
   # opinion about what a purchase unlocks. Up to the next minor until 1.0.
+  # Bookmarks and security-scoped access. A sibling checkout until it is published.
+  swift-bookmarks:
+    path: ../swift-bookmarks
   swift-storekit:
     url: https://github.com/Kosikowski/swift-storekit.git
     minorVersion: 0.3.0
@@ -99,6 +102,9 @@ targets:
       - package: TidyPersistence
       - package: TidyUI
       - package: TidyWatch
+      # The app names a grant's origin; TidyFileSystem does the rest.
+      - package: swift-bookmarks
+        product: Bookmarks
       # PurchaseLaunch picks this launch's store; in a debug build a
       # -PurchaseScenario argument picks a simulated one, and in release there
       # is nothing to pick. The app names the simulator nowhere: these reach

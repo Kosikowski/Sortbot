@@ -1,10 +1,12 @@
 import AppKit
+import Bookmarks
 import Foundation
 import TidyApplication
 import TidyDomain
 import TidyFileSystem
 import TidyIntelligence
 import TidyPersistence
+import TidyUI
 
 /// The seams `AppTidyWorkflow` is built on.
 ///
@@ -103,19 +105,35 @@ extension CategorySuggestionService: SuggestionProviding {}
 /// Turning a URL the user just handed us into a grant that outlives the launch.
 ///
 /// A seam because both halves touch the sandbox: minting reaches for a
-/// security-scoped bookmark, and balancing stops a scope the drop opened. A test
-/// that could do neither could not reach anything either method guards.
+/// security-scoped bookmark, and giving a URL back stops whatever scope the
+/// system started for it. A test that could do neither could not reach anything
+/// either method guards.
 protocol BookmarkMaking: Sendable {
-    func makeBookmark(for url: URL) throws -> Data
-    func balanceDroppedURL(_ url: URL)
+    /// Mints a bookmark and gives the URL's grant back, whether or not the
+    /// mint worked.
+    func makeBookmark(for url: URL, origin: FolderOrigin) async throws -> Data
+    /// Gives back the grant of a URL that will not be kept.
+    func setAside(_ url: URL, origin: FolderOrigin)
 }
 
 struct SecurityScopedBookmarks: BookmarkMaking {
-    func makeBookmark(for url: URL) throws -> Data {
-        try BookmarkFactory.makeBookmark(for: url)
+    private let grants = FolderGrants()
+
+    func makeBookmark(for url: URL, origin: FolderOrigin) async throws -> Data {
+        try await grants.makeBookmark(for: Grant(url: url, origin: origin.grantOrigin))
     }
 
-    func balanceDroppedURL(_ url: URL) {
-        BookmarkFactory.balanceDroppedURL(url)
+    func setAside(_ url: URL, origin: FolderOrigin) {
+        grants.relinquish(Grant(url: url, origin: origin.grantOrigin))
+    }
+}
+
+private extension FolderOrigin {
+    var grantOrigin: Grant.Origin {
+        switch self {
+        case .drop: .swiftUIDrop
+        case .fileImporter: .fileImporter
+        case .finder: .finderOpen
+        }
     }
 }

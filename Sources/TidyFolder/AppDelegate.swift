@@ -86,7 +86,7 @@ final class AppDelegate:
             let urls = pendingOpenURLs
             pendingOpenURLs = []
             showMainWindow()
-            composition?.openFolders(urls)
+            composition?.openFolders(urls, origin: .finder)
         } else if !isLoginLaunch(notification) {
             showMainWindow()
         }
@@ -124,7 +124,7 @@ final class AppDelegate:
             return
         }
         showMainWindow()
-        composition.openFolders(urls)
+        composition.openFolders(urls, origin: .finder)
     }
 
     func showMainWindow() {

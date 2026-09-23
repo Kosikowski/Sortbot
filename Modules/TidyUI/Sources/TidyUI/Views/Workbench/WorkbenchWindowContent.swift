@@ -36,7 +36,7 @@ struct WorkbenchWindowContent: View {
             // The open panel is itself the permission grant — no dialog of ours
             // needs to ask for access first.
             guard case let .success(url) = result else { return }
-            Task { await viewModel.open(url: url, origin: .openPanel) }
+            Task { await viewModel.open(url: url, origin: .fileImporter) }
         }
         .onChange(of: previewedFolderID) { _, folder in
             // Forgotten when the plan goes, so the next one starts on its own

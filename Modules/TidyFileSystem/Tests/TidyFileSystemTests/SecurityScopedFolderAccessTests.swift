@@ -1,3 +1,5 @@
+import Bookmarks
+import BookmarksTesting
 import Foundation
 import Synchronization
 import Testing
@@ -6,63 +8,6 @@ import TidyDomain
 @testable import TidyFileSystem
 
 // MARK: Doubles
-
-/// The system calls, scripted and recorded. A real security-scoped bookmark can
-/// be neither minted nor resolved outside the sandbox, which is what this seam
-/// exists for.
-private final class BookmarkBackendSpy: BookmarkBackend {
-    enum Call: Equatable {
-        case resolve(Data)
-        case start(URL)
-        case stop(URL)
-        case mint(URL)
-    }
-
-    private struct State {
-        var calls: [Call] = []
-    }
-
-    private let state = Mutex(State())
-    /// What each blob resolves to, and whether macOS calls it stale. A blob
-    /// with no answer here does not resolve at all.
-    private let answers: [Data: ResolvedBookmark]
-    /// URLs the system refuses to open a scope for.
-    private let refuses: Set<URL>
-    private let mintFails: Bool
-
-    init(
-        answers: [Data: ResolvedBookmark],
-        refuses: Set<URL> = [],
-        mintFails: Bool = false
-    ) {
-        self.answers = answers
-        self.refuses = refuses
-        self.mintFails = mintFails
-    }
-
-    var calls: [Call] { state.withLock { $0.calls } }
-
-    func resolve(_ data: Data) throws -> ResolvedBookmark {
-        state.withLock { $0.calls.append(.resolve(data)) }
-        guard let answer = answers[data] else { throw TestFailure.scripted }
-        return answer
-    }
-
-    func startAccess(to url: URL) -> Bool {
-        state.withLock { $0.calls.append(.start(url)) }
-        return !refuses.contains(url)
-    }
-
-    func stopAccess(to url: URL) {
-        state.withLock { $0.calls.append(.stop(url)) }
-    }
-
-    func makeBookmark(for url: URL) throws -> Data {
-        state.withLock { $0.calls.append(.mint(url)) }
-        if mintFails { throw TestFailure.scripted }
-        return Data("fresh:\(url.path)".utf8)
-    }
-}
 
 private final class BookmarkStoreSpy: BookmarkStoring {
     private struct State {
@@ -107,14 +52,26 @@ private enum TestFailure: Error {
     case scripted
 }
 
-private enum Sample {
-    static let downloadsBlob = Data("downloads".utf8)
-    static let desktopBlob = Data("desktop".utf8)
-    static let downloadsURL = URL(filePath: "/Users/tester/Downloads", directoryHint: .isDirectory)
-    static let desktopURL = URL(filePath: "/Users/tester/Desktop", directoryHint: .isDirectory)
+/// A sandboxed Mac in memory: folders, grants and every start and stop counted.
+private struct Sandbox {
+    static let downloads = "/Users/tester/Downloads"
+    static let desktop = "/Users/tester/Desktop"
 
-    static func folder(_ url: URL, id: FolderID = FolderID()) -> FolderReference {
-        FolderReference(id: id, url: url)
+    let engine = FakeBookmarkEngine()
+    var service: BookmarkService { BookmarkService(engine: engine) }
+
+    init() {
+        engine.addItem(at: Self.downloads)
+        engine.addItem(at: Self.desktop)
+    }
+
+    /// A bookmark minted the way the app mints one from the file importer.
+    func bookmark(_ path: String) async throws -> Data {
+        try await FolderGrants(service: service).makeBookmark(for: engine.grant(path, origin: .fileImporter))
+    }
+
+    func folder(_ path: String) -> FolderReference {
+        FolderReference(id: FolderID(), url: URL(filePath: path, directoryHint: .isDirectory))
     }
 }
 
@@ -122,69 +79,105 @@ private enum Sample {
 
 @Suite("SecurityScopedFolderAccess")
 struct SecurityScopedFolderAccessTests {
-    @Test("Every grant is opened once and closed again")
+    @Test("Every grant is open while the work runs, and closed again after")
     func opensAndClosesEachGrant() async throws {
-        let downloads = Sample.folder(Sample.downloadsURL)
-        let desktop = Sample.folder(Sample.desktopURL)
-        let bookmarks = BookmarkBackendSpy(answers: [
-            Sample.downloadsBlob: ResolvedBookmark(url: Sample.downloadsURL, isStale: false),
-            Sample.desktopBlob: ResolvedBookmark(url: Sample.desktopURL, isStale: false)
-        ])
+        let sandbox = Sandbox()
+        let downloads = sandbox.folder(Sandbox.downloads)
+        let desktop = sandbox.folder(Sandbox.desktop)
         let access = SecurityScopedFolderAccess(
             store: BookmarkStoreSpy(bookmarks: [
-                downloads.id: Sample.downloadsBlob,
-                desktop.id: Sample.desktopBlob
+                downloads.id: try await sandbox.bookmark(Sandbox.downloads),
+                desktop.id: try await sandbox.bookmark(Sandbox.desktop)
             ]),
-            bookmarks: bookmarks
+            service: sandbox.service
         )
 
-        let urls = try await access.withAccess(to: [downloads, desktop]) { $0 }
+        let (paths, openDuringWork) = try await access.withAccess(to: [downloads, desktop]) { urls in
+            (
+                urls.mapValues { $0.path(percentEncoded: false) },
+                sandbox.engine.isAccessing(Sandbox.downloads) && sandbox.engine.isAccessing(Sandbox.desktop)
+            )
+        }
 
-        #expect(urls == [downloads.id: Sample.downloadsURL, desktop.id: Sample.desktopURL])
-        // Both scopes were open while the work ran, and neither outlived it.
-        #expect(bookmarks.calls.suffix(2) == [.stop(Sample.downloadsURL), .stop(Sample.desktopURL)])
+        #expect(paths[downloads.id]?.hasPrefix(Sandbox.downloads) == true)
+        #expect(paths[desktop.id]?.hasPrefix(Sandbox.desktop) == true)
+        #expect(openDuringWork)
+        #expect(sandbox.engine.isBalanced, "\(sandbox.engine.balanceReport)")
     }
 
     @Test("A folder listed twice is opened once")
     func duplicateFoldersAreOpenedOnce() async throws {
-        let downloads = Sample.folder(Sample.downloadsURL)
-        let bookmarks = BookmarkBackendSpy(
-            answers: [Sample.downloadsBlob: ResolvedBookmark(url: Sample.downloadsURL, isStale: false)]
-        )
+        let sandbox = Sandbox()
+        let downloads = sandbox.folder(Sandbox.downloads)
         let access = SecurityScopedFolderAccess(
-            store: BookmarkStoreSpy(bookmarks: [downloads.id: Sample.downloadsBlob]),
-            bookmarks: bookmarks
+            store: BookmarkStoreSpy(bookmarks: [downloads.id: try await sandbox.bookmark(Sandbox.downloads)]),
+            service: sandbox.service
         )
+        let resolutionsBefore = sandbox.engine.calls.resolutions
 
         // A tidy that files in place names the same folder as source and
         // destination; opening its scope twice would be one closer to the cap
         // for nothing.
         _ = try await access.withAccess(to: [downloads, downloads]) { $0 }
 
-        #expect(bookmarks.calls.filter { $0 == .start(Sample.downloadsURL) }.count == 1)
+        #expect(sandbox.engine.calls.resolutions - resolutionsBefore == 1)
+        #expect(sandbox.engine.isBalanced, "\(sandbox.engine.balanceReport)")
+    }
+
+    @Test("Stored bookmarks are resolved as security-scoped, and may mount their volume")
+    func resolvesTheWayBookmarksWereAlwaysResolved() async throws {
+        let sandbox = Sandbox()
+        let downloads = sandbox.folder(Sandbox.downloads)
+        let access = SecurityScopedFolderAccess(
+            store: BookmarkStoreSpy(bookmarks: [downloads.id: try await sandbox.bookmark(Sandbox.downloads)]),
+            service: sandbox.service
+        )
+
+        _ = try await access.withAccess(to: [downloads]) { $0 }
+
+        // The bytes in state.json were minted with a security scope; resolving
+        // them as anything else would lose every grant on the first launch.
+        let options = try #require(sandbox.engine.resolutionRequests.last?.options)
+        #expect(options.contains(.withSecurityScope))
+        #expect(options.contains(.withoutUI))
+        #expect(!options.contains(.withoutMounting))
     }
 
     @Test("A folder with no bookmark is refused before anything is opened")
     func noBookmarkIsRefused() async {
-        let folder = Sample.folder(Sample.downloadsURL)
-        let bookmarks = BookmarkBackendSpy(answers: [:])
-        let access = SecurityScopedFolderAccess(
-            store: BookmarkStoreSpy(bookmarks: [:]),
-            bookmarks: bookmarks
-        )
+        let sandbox = Sandbox()
+        let folder = sandbox.folder(Sandbox.downloads)
+        let access = SecurityScopedFolderAccess(store: BookmarkStoreSpy(bookmarks: [:]), service: sandbox.service)
 
         await #expect(throws: FolderAccessError.notGranted(folder.id)) {
             _ = try await access.withAccess(to: [folder]) { $0 }
         }
-        #expect(bookmarks.calls.isEmpty)
+        #expect(sandbox.engine.calls.resolutions == 0)
+        #expect(sandbox.engine.calls.starts == 0)
     }
 
     @Test("A bookmark that no longer resolves is a lost grant")
-    func anUnresolvableBookmarkIsLost() async {
-        let folder = Sample.folder(Sample.downloadsURL)
+    func anUnresolvableBookmarkIsLost() async throws {
+        let sandbox = Sandbox()
+        let folder = sandbox.folder(Sandbox.downloads)
         let access = SecurityScopedFolderAccess(
-            store: BookmarkStoreSpy(bookmarks: [folder.id: Sample.downloadsBlob]),
-            bookmarks: BookmarkBackendSpy(answers: [:])
+            store: BookmarkStoreSpy(bookmarks: [folder.id: try await sandbox.bookmark(Sandbox.downloads)]),
+            service: sandbox.service
+        )
+        sandbox.engine.removeItem(at: Sandbox.downloads)
+
+        await #expect(throws: FolderAccessError.accessLost(folder.id)) {
+            _ = try await access.withAccess(to: [folder]) { $0 }
+        }
+    }
+
+    @Test("A blob that is not a bookmark at all is a lost grant")
+    func aDamagedBlobIsLost() async {
+        let sandbox = Sandbox()
+        let folder = sandbox.folder(Sandbox.downloads)
+        let access = SecurityScopedFolderAccess(
+            store: BookmarkStoreSpy(bookmarks: [folder.id: Data("not a bookmark".utf8)]),
+            service: sandbox.service
         )
 
         await #expect(throws: FolderAccessError.accessLost(folder.id)) {
@@ -193,193 +186,202 @@ struct SecurityScopedFolderAccessTests {
     }
 
     @Test("A scope the system refuses is a lost grant, and what was open is closed")
-    func aRefusedScopeIsLost() async {
-        let downloads = Sample.folder(Sample.downloadsURL)
-        let desktop = Sample.folder(Sample.desktopURL)
-        let bookmarks = BookmarkBackendSpy(
-            answers: [
-                Sample.downloadsBlob: ResolvedBookmark(url: Sample.downloadsURL, isStale: false),
-                Sample.desktopBlob: ResolvedBookmark(url: Sample.desktopURL, isStale: false)
-            ],
-            refuses: [Sample.desktopURL]
-        )
+    func aRefusedScopeIsLost() async throws {
+        let sandbox = Sandbox()
+        let downloads = sandbox.folder(Sandbox.downloads)
+        let desktop = sandbox.folder(Sandbox.desktop)
         let access = SecurityScopedFolderAccess(
             store: BookmarkStoreSpy(bookmarks: [
-                downloads.id: Sample.downloadsBlob,
-                desktop.id: Sample.desktopBlob
+                downloads.id: try await sandbox.bookmark(Sandbox.downloads),
+                desktop.id: try await sandbox.bookmark(Sandbox.desktop)
             ]),
-            bookmarks: bookmarks
+            service: sandbox.service
         )
+        sandbox.engine.refuseAccess(to: Sandbox.desktop)
 
         await #expect(throws: FolderAccessError.accessLost(desktop.id)) {
             _ = try await access.withAccess(to: [downloads, desktop]) { $0 }
         }
         // The one that did open is not left open because a later one did not.
-        #expect(bookmarks.calls.last == .stop(Sample.downloadsURL))
+        #expect(!sandbox.engine.isAccessing(Sandbox.downloads))
+        #expect(sandbox.engine.isBalanced, "\(sandbox.engine.balanceReport)")
     }
 
     @Test("A scope is closed even when the work throws")
-    func failingWorkStillClosesTheScope() async {
-        let folder = Sample.folder(Sample.downloadsURL)
-        let bookmarks = BookmarkBackendSpy(
-            answers: [Sample.downloadsBlob: ResolvedBookmark(url: Sample.downloadsURL, isStale: false)]
-        )
+    func failingWorkStillClosesTheScope() async throws {
+        let sandbox = Sandbox()
+        let folder = sandbox.folder(Sandbox.downloads)
         let access = SecurityScopedFolderAccess(
-            store: BookmarkStoreSpy(bookmarks: [folder.id: Sample.downloadsBlob]),
-            bookmarks: bookmarks
+            store: BookmarkStoreSpy(bookmarks: [folder.id: try await sandbox.bookmark(Sandbox.downloads)]),
+            service: sandbox.service
         )
 
         await #expect(throws: TestFailure.self) {
             try await access.withAccess(to: [folder]) { _ in throw TestFailure.scripted }
         }
-        #expect(bookmarks.calls.last == .stop(Sample.downloadsURL))
+        #expect(sandbox.engine.isBalanced, "\(sandbox.engine.balanceReport)")
     }
 
-    @Test("A stale bookmark is minted again inside the open scope, and written back")
+    @Test("A stale bookmark is minted again inside the scope, and written back")
     func aStaleBookmarkIsRefreshed() async throws {
-        let folder = Sample.folder(Sample.downloadsURL)
-        let bookmarks = BookmarkBackendSpy(
-            answers: [Sample.downloadsBlob: ResolvedBookmark(url: Sample.downloadsURL, isStale: true)]
-        )
-        let store = BookmarkStoreSpy(bookmarks: [folder.id: Sample.downloadsBlob])
-        let access = SecurityScopedFolderAccess(store: store, bookmarks: bookmarks)
+        let sandbox = Sandbox()
+        let folder = sandbox.folder(Sandbox.downloads)
+        let blob = try await sandbox.bookmark(Sandbox.downloads)
+        let store = BookmarkStoreSpy(bookmarks: [folder.id: blob])
+        let access = SecurityScopedFolderAccess(store: store, service: sandbox.service)
+        sandbox.engine.reportStale(Sandbox.downloads)
+        let creationsBefore = sandbox.engine.calls.creations
 
         _ = try await access.withAccess(to: [folder]) { $0 }
 
-        // Minting outside the scope is the one way it cannot work.
-        #expect(bookmarks.calls == [
-            .resolve(Sample.downloadsBlob),
-            .start(Sample.downloadsURL),
-            .mint(Sample.downloadsURL),
-            .stop(Sample.downloadsURL)
-        ])
-        #expect(store.stored.map(\.data) == [Data("fresh:\(Sample.downloadsURL.path)".utf8)])
+        // The fake engine refuses to mint outside a scope, as the sandbox does,
+        // so a fresh blob on record is proof it was minted inside one.
+        #expect(sandbox.engine.calls.creations - creationsBefore == 1)
+        #expect(store.stored.count == 1)
+        #expect(store.stored.first?.id == folder.id)
+        #expect(store.stored.first?.data != blob)
+        #expect(sandbox.engine.isBalanced, "\(sandbox.engine.balanceReport)")
     }
 
     @Test("A stale bookmark that cannot be minted again leaves the old one, and still opens")
     func aFailedRefreshDoesNotStopTheFolderOpening() async throws {
-        let folder = Sample.folder(Sample.downloadsURL)
-        let store = BookmarkStoreSpy(bookmarks: [folder.id: Sample.downloadsBlob])
-        let access = SecurityScopedFolderAccess(
-            store: store,
-            bookmarks: BookmarkBackendSpy(
-                answers: [Sample.downloadsBlob: ResolvedBookmark(url: Sample.downloadsURL, isStale: true)],
-                mintFails: true
-            )
-        )
+        let sandbox = Sandbox()
+        let folder = sandbox.folder(Sandbox.downloads)
+        let store = BookmarkStoreSpy(bookmarks: [folder.id: try await sandbox.bookmark(Sandbox.downloads)])
+        let access = SecurityScopedFolderAccess(store: store, service: sandbox.service)
+        sandbox.engine.reportStale(Sandbox.downloads)
+        sandbox.engine.failCreation(of: Sandbox.downloads, with: FakeErrors.unexpected)
 
         let urls = try await access.withAccess(to: [folder]) { $0 }
 
         // The grant is open and the folder readable; the blob stands for
         // another try rather than the operation being refused over it.
-        #expect(urls[folder.id] == Sample.downloadsURL)
+        #expect(urls[folder.id] != nil)
         #expect(store.stored.isEmpty)
     }
 
     @Test("A refreshed bookmark that cannot be written fails the operation")
-    func anUnwritableRefreshFailsTheOperation() async {
-        let folder = Sample.folder(Sample.downloadsURL)
-        let bookmarks = BookmarkBackendSpy(
-            answers: [Sample.downloadsBlob: ResolvedBookmark(url: Sample.downloadsURL, isStale: true)]
-        )
+    func anUnwritableRefreshFailsTheOperation() async throws {
+        let sandbox = Sandbox()
+        let folder = sandbox.folder(Sandbox.downloads)
         let access = SecurityScopedFolderAccess(
-            store: BookmarkStoreSpy(bookmarks: [folder.id: Sample.downloadsBlob], setBookmarkFails: true),
-            bookmarks: bookmarks
+            store: BookmarkStoreSpy(
+                bookmarks: [folder.id: try await sandbox.bookmark(Sandbox.downloads)],
+                setBookmarkFails: true
+            ),
+            service: sandbox.service
         )
+        sandbox.engine.reportStale(Sandbox.downloads)
 
         // Going on would leave on record the blob macOS has said to replace.
         await #expect(throws: TestFailure.self) {
             _ = try await access.withAccess(to: [folder]) { $0 }
         }
-        #expect(bookmarks.calls.last == .stop(Sample.downloadsURL))
+        #expect(sandbox.engine.isBalanced, "\(sandbox.engine.balanceReport)")
     }
 
     @Test("Every resolve tells the store where the folder is now")
     func everyResolveIsRecorded() async throws {
-        let folder = Sample.folder(URL(filePath: "/Users/tester/Downloads", directoryHint: .isDirectory))
-        let renamed = URL(filePath: "/Users/tester/Inbox", directoryHint: .isDirectory)
-        let store = BookmarkStoreSpy(bookmarks: [folder.id: Sample.downloadsBlob])
-        let access = SecurityScopedFolderAccess(
-            store: store,
-            // Not stale: macOS does not promise to say so for a rename, which
-            // is why where it resolved is said every time.
-            bookmarks: BookmarkBackendSpy(
-                answers: [Sample.downloadsBlob: ResolvedBookmark(url: renamed, isStale: false)]
-            )
-        )
+        let sandbox = Sandbox()
+        let folder = sandbox.folder(Sandbox.downloads)
+        let store = BookmarkStoreSpy(bookmarks: [folder.id: try await sandbox.bookmark(Sandbox.downloads)])
+        let access = SecurityScopedFolderAccess(store: store, service: sandbox.service)
+        let renamed = "/Users/tester/Inbox"
+        sandbox.engine.moveItem(from: Sandbox.downloads, to: renamed)
 
         _ = try await access.withAccess(to: [folder]) { $0 }
 
         #expect(store.resolvedAt.count == 1)
         #expect(store.resolvedAt.first?.id == folder.id)
-        #expect(store.resolvedAt.first?.path == renamed.standardizedFileURL.path)
-        #expect(store.stored.isEmpty)
+        #expect(store.resolvedAt.first?.path == renamed)
     }
 
     @Test("Bookkeeping that cannot be written does not cost the user the operation")
     func anUnwritableNoteIsAbsorbed() async throws {
-        let folder = Sample.folder(Sample.downloadsURL)
+        let sandbox = Sandbox()
+        let folder = sandbox.folder(Sandbox.downloads)
         let access = SecurityScopedFolderAccess(
-            store: BookmarkStoreSpy(bookmarks: [folder.id: Sample.downloadsBlob], markResolvedFails: true),
-            bookmarks: BookmarkBackendSpy(
-                answers: [Sample.downloadsBlob: ResolvedBookmark(url: Sample.downloadsURL, isStale: false)]
-            )
+            store: BookmarkStoreSpy(
+                bookmarks: [folder.id: try await sandbox.bookmark(Sandbox.downloads)],
+                markResolvedFails: true
+            ),
+            service: sandbox.service
         )
 
         // The folder is open. Refusing to read it because a flag could not be
         // cleared would be the tail wagging the dog.
         let urls = try await access.withAccess(to: [folder]) { $0 }
 
-        #expect(urls[folder.id] == Sample.downloadsURL)
+        #expect(urls[folder.id] != nil)
+    }
+
+    @Test("A resolve nobody waits for any more is cancelled, not a lost grant")
+    func cancellationIsNotALostGrant() async throws {
+        let sandbox = Sandbox()
+        let folder = sandbox.folder(Sandbox.downloads)
+        let access = SecurityScopedFolderAccess(
+            store: BookmarkStoreSpy(bookmarks: [folder.id: try await sandbox.bookmark(Sandbox.downloads)]),
+            service: sandbox.service
+        )
+        let gate = sandbox.engine.holdResolution(of: Sandbox.downloads)
+
+        let task = Task { try await access.withAccess(to: [folder]) { $0 } }
+        await gate.waitUntilReached()
+        task.cancel()
+
+        // Flagging the folder as lost here would ask the user to grant again a
+        // folder that is fine, because they opened another one meanwhile.
+        await #expect(throws: CancellationError.self) { _ = try await task.value }
+        gate.open()
     }
 }
 
-@Suite("BookmarkFactory")
-struct BookmarkFactoryTests {
-    @Test("A mint opens the scope it needs, and closes it again")
-    func closesAScopeItOpened() {
-        let opened = Mutex(0)
-        let closed = Mutex(0)
+@Suite("FolderGrants")
+struct FolderGrantsTests {
+    @Test(
+        "Minting balances the grant, whichever way it arrived",
+        arguments: [Grant.Origin.fileImporter, .swiftUIDrop, .finderOpen, .openPanel]
+    )
+    func mintingBalancesTheGrant(origin: Grant.Origin) async throws {
+        let sandbox = Sandbox()
 
-        let data = BookmarkFactory.mintingInsideScope(
-            start: { opened.withLock { $0 += 1 }; return true },
-            stop: { closed.withLock { $0 += 1 } },
-            mint: { Data("minted".utf8) }
-        )
+        let data = try await FolderGrants(service: sandbox.service)
+            .makeBookmark(for: sandbox.engine.grant(Sandbox.downloads, origin: origin))
 
-        #expect(data == Data("minted".utf8))
-        #expect(opened.withLock { $0 } == 1)
-        #expect(closed.withLock { $0 } == 1)
+        #expect(!data.isEmpty)
+        #expect(sandbox.engine.isBalanced, "\(sandbox.engine.balanceReport)")
     }
 
-    @Test("A scope that was already open is left exactly as it was found")
-    func leavesAnOpenScopeAlone() {
-        let closed = Mutex(0)
+    @Test("A folder is minted as a security-scoped, read-write bookmark")
+    func mintsTheKindStateJSONHolds() async throws {
+        let sandbox = Sandbox()
 
-        // A dropped URL arrives open, answers false, and is balanced by
-        // whoever took the drop. Closing it here would take that scope away
-        // from the caller mid-operation.
-        _ = BookmarkFactory.mintingInsideScope(
-            start: { false },
-            stop: { closed.withLock { $0 += 1 } },
-            mint: { Data() }
-        )
+        _ = try await sandbox.bookmark(Sandbox.downloads)
 
-        #expect(closed.withLock { $0 } == 0)
+        #expect(sandbox.engine.creationRequests.last?.options == [.withSecurityScope])
     }
 
-    @Test("A mint that fails still closes the scope it opened")
-    func closesTheScopeOnFailure() {
-        let closed = Mutex(0)
+    @Test("A grant whose mint fails is still given back")
+    func aFailedMintStillBalances() async {
+        let sandbox = Sandbox()
+        sandbox.engine.failCreation(of: Sandbox.downloads, with: FakeErrors.unexpected)
+        let grant = sandbox.engine.grant(Sandbox.downloads, origin: .finderOpen)
 
-        #expect(throws: TestFailure.self) {
-            _ = try BookmarkFactory.mintingInsideScope(
-                start: { true },
-                stop: { closed.withLock { $0 += 1 } },
-                mint: { throw TestFailure.scripted }
-            )
+        // The system's own error, not the library's wrapper, reaches the user.
+        await #expect(throws: NSError.self) {
+            _ = try await FolderGrants(service: sandbox.service).makeBookmark(for: grant)
         }
+        #expect(grant.isConsumed)
+        #expect(sandbox.engine.isBalanced, "\(sandbox.engine.balanceReport)")
+    }
 
-        #expect(closed.withLock { $0 } == 1)
+    @Test("A grant that is let go gives back what the system started for it")
+    func relinquishingBalances() {
+        let sandbox = Sandbox()
+
+        FolderGrants(service: sandbox.service)
+            .relinquish(sandbox.engine.grant(Sandbox.downloads, origin: .finderOpen))
+
+        #expect(sandbox.engine.isBalanced, "\(sandbox.engine.balanceReport)")
     }
 }

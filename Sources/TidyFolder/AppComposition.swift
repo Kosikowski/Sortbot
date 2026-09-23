@@ -114,6 +114,7 @@ final class AppComposition {
             reminders: reminders,
             protectedLocations: protectedLocations,
             accessGate: accessGate,
+            bookmarks: adapters.bookmarks,
             onSchedulesChanged: { [stateStore] in
                 await Self.applyReminders(stateStore: stateStore, reminders: reminders)
             },
@@ -294,7 +295,7 @@ final class AppComposition {
         await reminders.apply(scheduled)
     }
 
-    func openFolders(_ urls: [URL], origin: FolderOrigin = .openPanel) {
+    func openFolders(_ urls: [URL], origin: FolderOrigin) {
         Task { await mainViewModel.open(urls: urls, origin: origin) }
     }
 
@@ -374,22 +375,15 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
     }
 
     func setAside(_ urls: [URL], origin: FolderOrigin) {
-        guard origin == .drop else { return }
         for url in urls {
-            bookmarks.balanceDroppedURL(url)
+            bookmarks.setAside(url, origin: origin)
         }
     }
 
     func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview {
-        // Only a dropped URL arrives with its scope already started; balancing a
-        // panel URL that was never started would be an unbalanced stop.
-        defer {
-            if origin == .drop {
-                bookmarks.balanceDroppedURL(url)
-            }
-        }
-
-        let bookmark = try bookmarks.makeBookmark(for: url)
+        // The grant is given back inside, balanced by where it came from, so
+        // from here on only the bookmark is used.
+        let bookmark = try await bookmarks.makeBookmark(for: url, origin: origin)
         let remembered = try await stateStore.remember(
             url: url,
             bookmark: bookmark,

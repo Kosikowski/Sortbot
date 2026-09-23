@@ -66,30 +66,30 @@ struct RenderWindowTests {
             return viewModel
         case .scanning:
             let viewModel = MainViewModel(workflow: PreviewWorkflow(stall: .opening))
-            Task { await viewModel.open(url: folder, origin: .openPanel) }
+            Task { await viewModel.open(url: folder, origin: .fileImporter) }
             while case .drop = viewModel.state { await Task.yield() }
             return viewModel
         case .preview:
             let viewModel = MainViewModel(workflow: PreviewWorkflow())
-            await viewModel.open(url: folder, origin: .openPanel)
+            await viewModel.open(url: folder, origin: .fileImporter)
             while viewModel.isReadingFiles { await Task.yield() }
             return viewModel
         case .tidying:
             let viewModel = MainViewModel(workflow: PreviewWorkflow(stall: .tidying))
-            await viewModel.open(url: folder, origin: .openPanel)
+            await viewModel.open(url: folder, origin: .fileImporter)
             Task { await viewModel.tidy() }
             while case .preview = viewModel.state { await Task.yield() }
             return viewModel
         case .done, .undone:
             let viewModel = MainViewModel(workflow: PreviewWorkflow())
-            await viewModel.open(url: folder, origin: .openPanel)
+            await viewModel.open(url: folder, origin: .fileImporter)
             await viewModel.tidy()
             if stage == .undone { await viewModel.undo() }
             return viewModel
         case .failure:
             let workflow = PreviewWorkflow(failure: TidyError.folderRefused(.systemLocation))
             let viewModel = MainViewModel(workflow: workflow)
-            await viewModel.open(url: folder, origin: .openPanel)
+            await viewModel.open(url: folder, origin: .fileImporter)
             return viewModel
         }
     }

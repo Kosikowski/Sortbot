@@ -21,6 +21,9 @@ struct AppSettingsStore: SettingsStoring {
     /// that actually is. Refusing at the panel says which.
     private let protectedLocations: ProtectedLocationPolicy
     private let accessGate: any TidyAccessGating
+    /// The same minting the window's own folders go through, so a destination
+    /// picked in settings is balanced exactly as a folder opened to tidy is.
+    private let bookmarks: any BookmarkMaking
     private let onSchedulesChanged: @Sendable () async -> Void
     private let onWatchedConfigurationChanged: @Sendable () async -> Void
 
@@ -30,6 +33,7 @@ struct AppSettingsStore: SettingsStoring {
         reminders: ReminderScheduler,
         protectedLocations: ProtectedLocationPolicy,
         accessGate: any TidyAccessGating,
+        bookmarks: any BookmarkMaking = SecurityScopedBookmarks(),
         onSchedulesChanged: @escaping @Sendable () async -> Void = {},
         onWatchedConfigurationChanged: @escaping @Sendable () async -> Void = {}
     ) {
@@ -38,6 +42,7 @@ struct AppSettingsStore: SettingsStoring {
         self.reminders = reminders
         self.protectedLocations = protectedLocations
         self.accessGate = accessGate
+        self.bookmarks = bookmarks
         self.onSchedulesChanged = onSchedulesChanged
         self.onWatchedConfigurationChanged = onWatchedConfigurationChanged
     }
@@ -220,7 +225,7 @@ struct AppSettingsStore: SettingsStoring {
     func setDestinationFolder(at url: URL) async throws {
         try refuseProtected(url)
         try await changingWhatWatchingReads {
-            let bookmark = try BookmarkFactory.makeBookmark(for: url)
+            let bookmark = try await bookmarks.makeBookmark(for: url, origin: .fileImporter)
             let remembered = try await state.remember(url: url, bookmark: bookmark, now: Date())
             try await state.update { current in
                 // The dated wrapper is kept across a change of folder: it is a
@@ -359,7 +364,7 @@ struct AppSettingsStore: SettingsStoring {
     func setFolderDestinationFolder(at url: URL, for id: FolderID) async throws {
         try refuseProtected(url)
         try await changingWhatWatchingReads {
-            let bookmark = try BookmarkFactory.makeBookmark(for: url)
+            let bookmark = try await bookmarks.makeBookmark(for: url, origin: .fileImporter)
             let remembered = try await state.remember(url: url, bookmark: bookmark, now: Date())
             try await state.updateProfile(for: id) { profile in
                 // The dated wrapper survives a change of folder, exactly as it

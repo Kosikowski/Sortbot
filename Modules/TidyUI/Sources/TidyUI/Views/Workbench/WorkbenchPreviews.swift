@@ -69,7 +69,7 @@ private struct WorkbenchSelectionPreview: View {
                 height: MainWindowLayout.workbench.idealSize.height
             )
             .task {
-                await viewModel.open(url: PreviewSamples.folder.url, origin: .openPanel)
+                await viewModel.open(url: PreviewSamples.folder.url, origin: .fileImporter)
             }
     }
 }

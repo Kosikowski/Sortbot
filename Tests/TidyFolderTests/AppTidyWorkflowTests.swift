@@ -217,21 +217,30 @@ private struct NoSuggestions: SuggestionProviding {
     ) async -> [CategorySuggestion] { [] }
 }
 
-/// Stands in for the sandbox: mints a fixed blob and counts the balancing stops.
+/// Stands in for the sandbox: mints a fixed blob and records every grant it
+/// was handed, and where from.
 private final class BookmarkSpy: BookmarkMaking, @unchecked Sendable {
-    private let lock = NSLock()
-    private var _balanced: [URL] = []
+    struct Handed: Equatable {
+        let url: URL
+        let origin: FolderOrigin
+    }
 
-    var balanced: [URL] { lock.withLock { _balanced } }
+    private let lock = NSLock()
+    private var _minted: [Handed] = []
+    private var _setAside: [Handed] = []
+
+    var minted: [Handed] { lock.withLock { _minted } }
+    var setAside: [Handed] { lock.withLock { _setAside } }
     var mintError: (any Error)?
 
-    func makeBookmark(for url: URL) throws -> Data {
+    func makeBookmark(for url: URL, origin: FolderOrigin) async throws -> Data {
+        lock.withLock { _minted.append(Handed(url: url, origin: origin)) }
         if let mintError { throw mintError }
         return Data("bookmark:\(url.path)".utf8)
     }
 
-    func balanceDroppedURL(_ url: URL) {
-        lock.withLock { _balanced.append(url) }
+    func setAside(_ url: URL, origin: FolderOrigin) {
+        lock.withLock { _setAside.append(Handed(url: url, origin: origin)) }
     }
 }
 
@@ -318,7 +327,7 @@ struct AppTidyWorkflowGrantTests {
             bookmarks: bookmarks
         )
 
-        _ = try await workflow.openFolder(at: Sample.url, origin: .openPanel)
+        _ = try await workflow.openFolder(at: Sample.url, origin: .fileImporter)
 
         #expect(stateStore.remembered.count == 1)
         #expect(stateStore.remembered.first?.url == Sample.url)
@@ -332,35 +341,28 @@ struct AppTidyWorkflowGrantTests {
         let foldersChanged = FolderChangeSpy()
         let workflow = Sample.makeWorkflow(stateStore: StateStoreSpy(), foldersChanged: foldersChanged)
 
-        _ = try await workflow.openFolder(at: Sample.url, origin: .openPanel)
+        _ = try await workflow.openFolder(at: Sample.url, origin: .fileImporter)
 
         #expect(await foldersChanged.count == 1)
     }
 
-    @Test("A dropped folder has its scope balanced; one from the panel does not")
-    func onlyADropIsBalanced() async throws {
-        let dropped = BookmarkSpy()
+    @Test("A folder is minted with the origin it arrived from", arguments: [FolderOrigin.drop, .fileImporter, .finder])
+    func theOriginReachesTheMint(origin: FolderOrigin) async throws {
+        let bookmarks = BookmarkSpy()
         _ = try await Sample.makeWorkflow(
             coordinator: CoordinatorSpy(),
             stateStore: StateStoreSpy(),
-            bookmarks: dropped
-        ).openFolder(at: Sample.url, origin: .drop)
+            bookmarks: bookmarks
+        ).openFolder(at: Sample.url, origin: origin)
 
-        let picked = BookmarkSpy()
-        _ = try await Sample.makeWorkflow(
-            coordinator: CoordinatorSpy(),
-            stateStore: StateStoreSpy(),
-            bookmarks: picked
-        ).openFolder(at: Sample.url, origin: .openPanel)
-
-        // A drop arrives access-started; the panel does not. Stopping a scope
-        // nobody started is what would go one under the system's cap.
-        #expect(dropped.balanced == [Sample.url])
-        #expect(picked.balanced.isEmpty)
+        // Whether the system started the scope depends on the origin, and the
+        // grant is balanced by it: a stop too many takes access away.
+        #expect(bookmarks.minted == [.init(url: Sample.url, origin: origin)])
+        #expect(bookmarks.setAside.isEmpty)
     }
 
-    @Test("Dropped folders that are set aside still give their scopes back")
-    func setAsideDropsAreBalanced() {
+    @Test("Folders that are set aside still give their grants back")
+    func setAsideFoldersAreGivenBack() {
         let bookmarks = BookmarkSpy()
         let workflow = Sample.makeWorkflow(
             coordinator: CoordinatorSpy(),
@@ -373,27 +375,29 @@ struct AppTidyWorkflowGrantTests {
         ]
 
         workflow.setAside(others, origin: .drop)
-        workflow.setAside(others, origin: .openPanel)
+        workflow.setAside(others, origin: .finder)
 
-        #expect(bookmarks.balanced == others)
+        #expect(bookmarks.setAside == others.map { .init(url: $0, origin: .drop) }
+            + others.map { .init(url: $0, origin: .finder) })
     }
 
-    @Test("A drop whose bookmark cannot be minted is still balanced on the way out")
-    func aFailedMintStillBalances() async {
+    @Test("A folder whose bookmark cannot be minted is not remembered")
+    func aFailedMintIsNotRemembered() async {
         let bookmarks = BookmarkSpy()
         bookmarks.mintError = TestFailure.scripted
+        let stateStore = StateStoreSpy()
         let workflow = Sample.makeWorkflow(
             coordinator: CoordinatorSpy(),
-            stateStore: StateStoreSpy(),
+            stateStore: stateStore,
             bookmarks: bookmarks
         )
 
         await #expect(throws: TestFailure.self) {
             _ = try await workflow.openFolder(at: Sample.url, origin: .drop)
         }
-        // The scope was opened by the drop whether or not the minting worked,
-        // so it has to be given back either way.
-        #expect(bookmarks.balanced == [Sample.url])
+        // Giving the grant back is the mint's own business, failure or not;
+        // what is left here is to keep no record of a folder with no grant.
+        #expect(stateStore.remembered.isEmpty)
     }
 }
 
@@ -815,7 +819,7 @@ struct AppTidyWorkflowHistoryTests {
         let store = StateStoreSpy(state: state)
         let workflow = Sample.makeWorkflow(coordinator: coordinator, stateStore: store)
 
-        let preview = try await workflow.openFolder(at: Sample.url, origin: .openPanel)
+        let preview = try await workflow.openFolder(at: Sample.url, origin: .fileImporter)
 
         // Moved on afterwards, and ignored: the preview is the contract.
         var later = await store.currentState()
@@ -852,7 +856,7 @@ struct AppTidyWorkflowDestinationTests {
             stateStore: StateStoreSpy(state: state(destination: .inPlace, folders: []))
         )
 
-        _ = try await workflow.openFolder(at: Sample.url, origin: .openPanel)
+        _ = try await workflow.openFolder(at: Sample.url, origin: .fileImporter)
 
         #expect(coordinator.previews.first?.destination == nil)
         #expect(coordinator.previews.first?.options.destinationPrefix == "")
@@ -872,7 +876,7 @@ struct AppTidyWorkflowDestinationTests {
             )
         )
 
-        let preview = try await workflow.openFolder(at: Sample.url, origin: .openPanel)
+        let preview = try await workflow.openFolder(at: Sample.url, origin: .fileImporter)
 
         #expect(coordinator.previews.first?.destination?.id == archive.id)
         #expect(coordinator.previews.first?.destination?.url.path == "/Users/tester/Archive")
@@ -895,7 +899,7 @@ struct AppTidyWorkflowDestinationTests {
             )
         )
 
-        _ = try await workflow.openFolder(at: Sample.url, origin: .openPanel)
+        _ = try await workflow.openFolder(at: Sample.url, origin: .fileImporter)
 
         let expected = DestinationSetting.folder(id: archive.id, isDated: true)
             .wrapperDirectory(on: Sample.now)
@@ -922,7 +926,7 @@ struct AppTidyWorkflowDestinationTests {
             )
         )
 
-        let preview = try await workflow.openFolder(at: Sample.url, origin: .openPanel)
+        let preview = try await workflow.openFolder(at: Sample.url, origin: .fileImporter)
         _ = try await workflow.execute(
             plan: preview.plan,
             folder: preview.folder,
@@ -944,7 +948,7 @@ struct AppTidyWorkflowDestinationTests {
         )
 
         await #expect(throws: FolderAccessError.self) {
-            _ = try await workflow.openFolder(at: Sample.url, origin: .openPanel)
+            _ = try await workflow.openFolder(at: Sample.url, origin: .fileImporter)
         }
 
         // Quietly filing in place would move a user's files somewhere they did
@@ -1174,7 +1178,7 @@ struct PreviewedFilingTests {
         state.destination = .folder(id: archive.id, isDated: false)
 
         let preview = try await workflow(CoordinatorSpy(), StateStoreSpy(state: state))
-            .openFolder(at: Sample.url, origin: .openPanel)
+            .openFolder(at: Sample.url, origin: .fileImporter)
 
         #expect(preview.filing.destination?.id == archive.id)
     }
@@ -1188,7 +1192,7 @@ struct PreviewedFilingTests {
 
         // 1. Previewed while tidies file in place.
         let preview = try await workflow(coordinator, store)
-            .openFolder(at: Sample.url, origin: .openPanel)
+            .openFolder(at: Sample.url, origin: .fileImporter)
         #expect(preview.filing.destination == nil)
 
         // 2. The user picks another folder in Settings, without re-previewing.
@@ -1221,7 +1225,7 @@ struct PreviewedFilingTests {
         let store = StateStoreSpy(state: state)
 
         let preview = try await workflow(coordinator, store)
-            .openFolder(at: Sample.url, origin: .openPanel)
+            .openFolder(at: Sample.url, origin: .fileImporter)
 
         var backInPlace = await store.currentState()
         backInPlace.destination = .inPlace
@@ -1249,7 +1253,7 @@ struct PreviewedFilingTests {
         let store = StateStoreSpy(state: state)
 
         let preview = try await workflow(coordinator, store)
-            .openFolder(at: Sample.url, origin: .openPanel)
+            .openFolder(at: Sample.url, origin: .fileImporter)
         _ = try await workflow(coordinator, store).execute(
             plan: preview.plan,
             folder: preview.folder,

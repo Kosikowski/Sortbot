@@ -24,6 +24,8 @@ The app is called **Tidy Folders**. The Xcode project, target, scheme, Swift mod
 
 Requires Xcode 26+ and XcodeGen ≥ 2.45.1. Use `xcrun swift` so tests run on the same toolchain as Xcode.
 
+Bookmarks and security-scoped access come from [swift-bookmarks](../swift-bookmarks), which is not published yet: clone it next to this repository, as `../swift-bookmarks`.
+
 ### Payments
 
 Five free tidies, then a one-time £9.99 unlock (spec 03 §6). The store comes from [swift-storekit](https://github.com/Kosikowski/swift-storekit), held to `0.3.x` because its API may still move before 1.0. `Package.resolved` is gitignored, so a fresh clone resolves the newest 0.3 release.

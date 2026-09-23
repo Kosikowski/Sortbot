@@ -276,7 +276,7 @@ final class PreviewWorkflow: TidyWorkflowProviding, @unchecked Sendable {
     }
 
     func openRecentFolder(id: FolderID) async throws -> FolderPreview {
-        try await openFolder(at: PreviewSamples.folder.url, origin: .openPanel)
+        try await openFolder(at: PreviewSamples.folder.url, origin: .fileImporter)
     }
 
     func execute(
@@ -360,12 +360,12 @@ struct MainWindowPreview: View {
         case .dragging:
             viewModel.setDropTargeted(true)
         case .scanning, .preview, .failure:
-            await viewModel.open(url: downloads, origin: .openPanel)
+            await viewModel.open(url: downloads, origin: .fileImporter)
         case .tidying, .done:
-            await viewModel.open(url: downloads, origin: .openPanel)
+            await viewModel.open(url: downloads, origin: .fileImporter)
             await viewModel.tidy()
         case .undone:
-            await viewModel.open(url: downloads, origin: .openPanel)
+            await viewModel.open(url: downloads, origin: .fileImporter)
             await viewModel.tidy()
             await viewModel.undo()
         }
