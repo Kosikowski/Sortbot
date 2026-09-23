@@ -489,7 +489,7 @@ struct AppStateStoreTests {
         #expect(await store.currentState().folders.isEmpty)
     }
 
-    @Test("A refreshed stale bookmark is written back and clears the lost flag")
+    @Test("A bookmark minted afresh replaces the stored one")
     func refreshBookmark() async throws {
         let directory = try TempDirectory()
         let store = try makeStore(directory)
@@ -498,21 +498,48 @@ struct AppStateStoreTests {
             bookmark: Data("stale".utf8),
             now: Sample.now
         )
-        try await store.markAccessLost(id: folder.id)
 
-        try await store.setBookmark(
-            Data("fresh".utf8),
-            resolvedPath: "/Users/tester/Inbox",
-            for: folder.id
-        )
+        try await store.setBookmark(Data("fresh".utf8), for: folder.id)
 
         #expect(await store.bookmark(for: folder.id) == Data("fresh".utf8))
+    }
+
+    @Test("A folder that resolves again stops being flagged unreachable")
+    func resolvingClearsTheLostFlag() async throws {
+        let directory = try TempDirectory()
+        let store = try makeStore(directory)
+        let folder = try await store.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Downloads"),
+            bookmark: Data("bookmark".utf8),
+            now: Sample.now
+        )
+        try await store.markAccessLost(id: folder.id)
+
+        // A disk unplugged for an afternoon would otherwise go on asking to be
+        // granted again for the rest of the app's life.
+        try await store.markResolved(id: folder.id, at: "/Users/tester/Downloads")
+
         #expect(await store.currentState().folders.first?.hasLostAccess == false)
-        // A refreshed bookmark means the folder moved or was renamed; the
-        // remembered path has to follow it, or later moves aim at the old place.
+    }
+
+    @Test("A folder that has moved has its remembered path and name follow it")
+    func resolvingFollowsARename() async throws {
+        let directory = try TempDirectory()
+        let store = try makeStore(directory)
+        let folder = try await store.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Downloads"),
+            bookmark: Data("bookmark".utf8),
+            now: Sample.now
+        )
+
+        try await store.markResolved(id: folder.id, at: "/Users/tester/Inbox")
+
+        // The grant follows the folder; the name in the chips, the settings and
+        // every record written afterwards has to follow it too.
         #expect(await store.currentState().folders.first?.lastKnownPath == "/Users/tester/Inbox")
         #expect(await store.currentState().folders.first?.displayName == "Inbox")
     }
+
 
     @Test("A lost grant is recorded so the UI can offer to re-open the folder")
     func markAccessLost() async throws {
@@ -944,6 +971,31 @@ struct FailingSaveTests {
         #expect(await store.currentState().options.includesSubfolders == false)
     }
 
+    @Test("A folder that resolves where it always has is not written down again")
+    func resolvingWritesNothingWhenNothingChanged() async throws {
+        let temp = try TempDirectory()
+        let storeDirectory = temp.url.appending(path: "state", directoryHint: .isDirectory)
+        let store = try AppStateStore(directory: storeDirectory)
+        let folder = try await store.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Downloads"),
+            bookmark: Data("bookmark".utf8),
+            now: Sample.now
+        )
+        try blockStoreDirectory(storeDirectory)
+
+        // Every resolve says where the folder is — every preview, every tidy,
+        // every watch refresh — so a save each time would be the state file
+        // rewritten for nothing. A store that cannot write at all must still
+        // be able to hear it.
+        try await store.markResolved(id: folder.id, at: "/Users/tester/Downloads")
+
+        // A folder that has actually moved is a different matter, and that
+        // write is reported.
+        await #expect(throws: (any Error).self) {
+            try await store.markResolved(id: folder.id, at: "/Users/tester/Inbox")
+        }
+    }
+
     @Test("A bookmark refresh that could not be saved is reported, not swallowed")
     func failedBookmarkRefreshIsReported() async throws {
         let temp = try TempDirectory()
@@ -957,17 +1009,12 @@ struct FailingSaveTests {
         try blockStoreDirectory(storeDirectory)
 
         await #expect(throws: (any Error).self) {
-            try await store.setBookmark(
-                Data("fresh".utf8),
-                resolvedPath: "/Users/tester/Inbox",
-                for: folder.id
-            )
+            try await store.setBookmark(Data("fresh".utf8), for: folder.id)
         }
 
-        // A refresh nobody managed to write leaves the old path on record, and
-        // the next launch aims every operation at where the folder used to be.
+        // A refresh nobody managed to write leaves on record the very blob
+        // macOS has already said to replace.
         #expect(await store.bookmark(for: folder.id) == Data("bookmark".utf8))
-        #expect(await store.currentState().folders.first?.lastKnownPath == "/Users/tester/Downloads")
     }
 }
 

@@ -9,9 +9,18 @@ public import TidyDomain
 /// `startAccessingSecurityScopedResource()` simply returns `false`.
 public struct SecurityScopedFolderAccess: FolderAccessing {
     private let store: any BookmarkStoring
+    private let bookmarks: any BookmarkBackend
 
     public init(store: any BookmarkStoring) {
+        self.init(store: store, bookmarks: SystemBookmarkBackend())
+    }
+
+    /// Takes the system calls as a seam, so everything around them can be
+    /// tested: which grants are opened, which are refreshed, what is stopped on
+    /// the way out, and what the store is told.
+    init(store: any BookmarkStoring, bookmarks: any BookmarkBackend) {
         self.store = store
+        self.bookmarks = bookmarks
     }
 
     public func withAccess<T: Sendable>(
@@ -20,8 +29,9 @@ public struct SecurityScopedFolderAccess: FolderAccessing {
     ) async throws -> T {
         var resolved: [FolderID: URL] = [:]
         var started: [URL] = []
+        let bookmarks = self.bookmarks
         defer {
-            for url in started { url.stopAccessingSecurityScopedResource() }
+            for url in started { bookmarks.stopAccess(to: url) }
         }
 
         for folder in folders where resolved[folder.id] == nil {
@@ -29,41 +39,107 @@ public struct SecurityScopedFolderAccess: FolderAccessing {
                 throw FolderAccessError.notGranted(folder.id)
             }
 
-            var isStale = false
-            guard let url = try? URL(
-                resolvingBookmarkData: data,
-                options: [.withSecurityScope],
-                relativeTo: nil,
-                bookmarkDataIsStale: &isStale
-            ) else {
+            guard let opened = Self.open(data, using: bookmarks) else {
+                // The grant did not resolve, or resolved and would not open —
+                // the scope cap, or a grant revoked since. Both mean the folder
+                // cannot be read for this operation, and going on regardless
+                // would run every file through the sandbox unscoped: a pile of
+                // permission errors in place of the one thing that went wrong.
                 throw FolderAccessError.accessLost(folder.id)
             }
+            started.append(opened.url)
 
-            guard url.startAccessingSecurityScopedResource() else {
-                // The grant resolved but will not open — the scope cap, or a
-                // grant revoked since. Both mean the folder cannot be read for
-                // this operation, and going on regardless would run every file
-                // through the sandbox unscoped: a pile of permission errors in
-                // place of the one thing that actually went wrong.
-                throw FolderAccessError.accessLost(folder.id)
-            }
-            started.append(url)
-
-            // Stale-but-resolvable is routine after a rename or a move. Refresh
-            // the blob *and* the remembered path: leaving the old path behind is
-            // how a renamed folder ends up with moves aimed outside its grant.
-            if isStale, let refreshed = try? BookmarkFactory.makeBookmark(for: url) {
-                try await store.setBookmark(
-                    refreshed,
-                    resolvedPath: url.standardizedFileURL.path,
-                    for: folder.id
-                )
+            // Stale-but-resolvable is routine after a rename or a move, and the
+            // fresh blob is worth having even though the path below is kept in
+            // step separately: the stale one is what macOS has already said to
+            // replace.
+            if let refreshed = opened.refreshed {
+                try await store.setBookmark(refreshed, for: folder.id)
             }
 
-            resolved[folder.id] = url
+            // Said after every resolve, not only a stale one: a folder that
+            // opens again stops being flagged unreachable, and a renamed folder
+            // has its remembered path follow it whether or not macOS called the
+            // bookmark stale. Not thrown on — the folder is open, and this is
+            // bookkeeping that must not cost the user the operation.
+            try? await store.markResolved(id: folder.id, at: opened.url.standardizedFileURL.path)
+
+            resolved[folder.id] = opened.url
         }
 
         return try await perform(resolved)
+    }
+
+    /// One grant, resolved and open, with a fresh blob when the old one is stale.
+    private struct OpenGrant: Sendable {
+        let url: URL
+        /// Minted while the scope is open, which is the only place minting
+        /// works; nil when the stored bookmark is current, or when the mint
+        /// failed and the old blob stands for another try.
+        let refreshed: Data?
+    }
+
+    /// Resolves the blob and opens its scope, or answers nil for a grant that
+    /// does neither.
+    private static func open(
+        _ data: Data,
+        using bookmarks: any BookmarkBackend
+    ) -> OpenGrant? {
+        guard let resolved = try? bookmarks.resolve(data),
+              bookmarks.startAccess(to: resolved.url) else { return nil }
+
+        return OpenGrant(
+            url: resolved.url,
+            refreshed: resolved.isStale ? try? bookmarks.makeBookmark(for: resolved.url) : nil
+        )
+    }
+}
+
+/// A bookmark as macOS resolved it.
+struct ResolvedBookmark: Sendable {
+    let url: URL
+    /// True when macOS says the blob should be minted again. It does not
+    /// promise this for a rename, so it is a reason to refresh and never a
+    /// test of whether the folder has moved.
+    let isStale: Bool
+}
+
+/// The system calls a grant is opened with.
+///
+/// A seam, because a security-scoped bookmark can be neither minted nor
+/// resolved outside the sandbox: a package test can exercise none of these, and
+/// everything built on them would go untested with them.
+protocol BookmarkBackend: Sendable {
+    func resolve(_ data: Data) throws -> ResolvedBookmark
+    /// False when the system refuses the scope — the cap, or a grant revoked
+    /// since — and false, too, for a URL whose scope is already open.
+    func startAccess(to url: URL) -> Bool
+    func stopAccess(to url: URL)
+    func makeBookmark(for url: URL) throws -> Data
+}
+
+struct SystemBookmarkBackend: BookmarkBackend {
+    func resolve(_ data: Data) throws -> ResolvedBookmark {
+        var isStale = false
+        let url = try URL(
+            resolvingBookmarkData: data,
+            options: [.withSecurityScope],
+            relativeTo: nil,
+            bookmarkDataIsStale: &isStale
+        )
+        return ResolvedBookmark(url: url, isStale: isStale)
+    }
+
+    func startAccess(to url: URL) -> Bool {
+        url.startAccessingSecurityScopedResource()
+    }
+
+    func stopAccess(to url: URL) {
+        url.stopAccessingSecurityScopedResource()
+    }
+
+    func makeBookmark(for url: URL) throws -> Data {
+        try BookmarkFactory.makeBookmark(for: url)
     }
 }
 

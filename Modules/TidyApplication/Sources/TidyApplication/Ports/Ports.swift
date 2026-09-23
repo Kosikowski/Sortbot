@@ -368,13 +368,24 @@ public enum FolderAccessError: Error, Equatable, Sendable {
 /// to conform to it — an arrow the layering forbids.
 public protocol BookmarkStoring: Sendable {
     func bookmark(for id: FolderID) async -> Data?
-    /// Stores a refreshed bookmark together with where it now resolves to, so a
-    /// renamed folder does not keep a stale path on record.
+    /// Stores a bookmark minted afresh because macOS called the stored one stale.
     ///
     /// Throwing rather than absorbing a write failure: a refresh that is not
-    /// persisted leaves the old path on record, and the next launch aims every
-    /// operation at where the folder used to be.
-    func setBookmark(_ data: Data, resolvedPath: String, for id: FolderID) async throws
+    /// persisted leaves on record the very blob the system has said to replace.
+    func setBookmark(_ data: Data, for id: FolderID) async throws
+    /// Records that a grant resolved, and where to.
+    ///
+    /// Both halves matter. A folder flagged unreachable that opens again has to
+    /// stop being flagged, or a disk unplugged for an afternoon goes on asking
+    /// to be granted again for ever. And a folder that has been renamed or
+    /// moved has to have its remembered path follow it, or its name in the
+    /// chips, in the settings and in every record written afterwards is the one
+    /// it used to have — macOS does not promise to call a bookmark stale for a
+    /// rename, so refreshing cannot be relied on to notice.
+    ///
+    /// Said after every resolve, so an implementation writes nothing when
+    /// nothing has changed.
+    func markResolved(id: FolderID, at path: String) async throws
 }
 
 /// Grants security-scoped access to a folder for the duration of one operation.

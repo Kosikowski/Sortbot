@@ -479,19 +479,30 @@ public actor AppStateStore: BookmarkStoring {
         state.folders.first { $0.id == id }?.bookmark
     }
 
-    public func setBookmark(_ data: Data, resolvedPath: String, for id: FolderID) async throws {
+    public func setBookmark(_ data: Data, for id: FolderID) async throws {
         try update { state in
             guard let index = state.folders.firstIndex(where: { $0.id == id }) else { return }
             state.folders[index].bookmark = data
+        }
+    }
+
+    /// Clears the unreachable flag and keeps the remembered path in step with
+    /// where the folder now is — a rename otherwise leaves the old name in the
+    /// chips and in every record written afterwards.
+    ///
+    /// Writes nothing when neither has changed: this is said after every
+    /// resolve, and a save per preview would be a file rewritten for no reason.
+    public func markResolved(id: FolderID, at path: String) throws {
+        guard let folder = state.folders.first(where: { $0.id == id }) else { return }
+        let hasMoved = !path.isEmpty && folder.lastKnownPath != path
+        guard folder.hasLostAccess || hasMoved else { return }
+
+        try update { state in
+            guard let index = state.folders.firstIndex(where: { $0.id == id }) else { return }
             state.folders[index].hasLostAccess = false
-            // Keep the remembered path in step with where the folder now is,
-            // otherwise a rename leaves every later operation aimed at the old
-            // location — outside the grant.
-            if !resolvedPath.isEmpty {
-                state.folders[index].lastKnownPath = resolvedPath
-                state.folders[index].displayName = URL(fileURLWithPath: resolvedPath)
-                    .lastPathComponent
-            }
+            guard hasMoved else { return }
+            state.folders[index].lastKnownPath = path
+            state.folders[index].displayName = URL(fileURLWithPath: path).lastPathComponent
         }
     }
 }
