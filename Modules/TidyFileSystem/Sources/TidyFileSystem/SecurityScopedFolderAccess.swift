@@ -159,11 +159,33 @@ public enum BookmarkFactory {
     /// Mint only from URLs the user handed us through an open panel or a drop:
     /// a constructed `URL(fileURLWithPath:)` carries no access to preserve.
     public static func makeBookmark(for url: URL) throws -> Data {
-        try url.bookmarkData(
-            options: [.withSecurityScope],
-            includingResourceValuesForKeys: nil,
-            relativeTo: nil
-        )
+        try mintingInsideScope(
+            start: { url.startAccessingSecurityScopedResource() },
+            stop: { url.stopAccessingSecurityScopedResource() }
+        ) {
+            try url.bookmarkData(
+                options: [.withSecurityScope],
+                includingResourceValuesForKeys: nil,
+                relativeTo: nil
+            )
+        }
+    }
+
+    /// Mints inside a scope, and closes only a scope this call opened.
+    ///
+    /// The URLs reaching here arrive in two states. One from the file importer
+    /// is security-scoped and closed, and Apple's own guidance is to open it
+    /// before touching it; one from a drop arrives already open, and its extra
+    /// stop is the caller's to make. Opening tells the two apart: a URL that is
+    /// already open answers false, and is left exactly as it was found.
+    static func mintingInsideScope(
+        start: () -> Bool,
+        stop: () -> Void,
+        mint: () throws -> Data
+    ) rethrows -> Data {
+        let opened = start()
+        defer { if opened { stop() } }
+        return try mint()
     }
 
     /// Balances the implicit scope that a dropped URL arrives with.

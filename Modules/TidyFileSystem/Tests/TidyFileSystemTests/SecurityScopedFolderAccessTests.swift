@@ -333,3 +333,53 @@ struct SecurityScopedFolderAccessTests {
         #expect(urls[folder.id] == Sample.downloadsURL)
     }
 }
+
+@Suite("BookmarkFactory")
+struct BookmarkFactoryTests {
+    @Test("A mint opens the scope it needs, and closes it again")
+    func closesAScopeItOpened() {
+        let opened = Mutex(0)
+        let closed = Mutex(0)
+
+        let data = BookmarkFactory.mintingInsideScope(
+            start: { opened.withLock { $0 += 1 }; return true },
+            stop: { closed.withLock { $0 += 1 } },
+            mint: { Data("minted".utf8) }
+        )
+
+        #expect(data == Data("minted".utf8))
+        #expect(opened.withLock { $0 } == 1)
+        #expect(closed.withLock { $0 } == 1)
+    }
+
+    @Test("A scope that was already open is left exactly as it was found")
+    func leavesAnOpenScopeAlone() {
+        let closed = Mutex(0)
+
+        // A dropped URL arrives open, answers false, and is balanced by
+        // whoever took the drop. Closing it here would take that scope away
+        // from the caller mid-operation.
+        _ = BookmarkFactory.mintingInsideScope(
+            start: { false },
+            stop: { closed.withLock { $0 += 1 } },
+            mint: { Data() }
+        )
+
+        #expect(closed.withLock { $0 } == 0)
+    }
+
+    @Test("A mint that fails still closes the scope it opened")
+    func closesTheScopeOnFailure() {
+        let closed = Mutex(0)
+
+        #expect(throws: TestFailure.self) {
+            _ = try BookmarkFactory.mintingInsideScope(
+                start: { true },
+                stop: { closed.withLock { $0 += 1 } },
+                mint: { throw TestFailure.scripted }
+            )
+        }
+
+        #expect(closed.withLock { $0 } == 1)
+    }
+}
