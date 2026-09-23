@@ -24,11 +24,13 @@ public struct RecentFolder: Hashable, Sendable, Identifiable {
 /// balanced accordingly — a stop too many takes access away, one too few leaks
 /// a scope toward the system's cap.
 public enum FolderOrigin: Hashable, Sendable {
-    /// SwiftUI's `dropDestination`.
+    /// SwiftUI's `dropDestination`. Arrives started, cannot be started again
+    /// on top, and owes one stop — checked in a sandboxed build.
     case drop
     /// SwiftUI's `fileImporter`, which never starts the scope, even on macOS.
     case fileImporter
     /// The Finder, the Dock or a service, through `application(_:open:)`.
+    /// Arrives started, and owes one stop.
     case finder
 }
 
