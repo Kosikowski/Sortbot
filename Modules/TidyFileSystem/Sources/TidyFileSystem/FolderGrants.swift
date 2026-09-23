@@ -1,5 +1,6 @@
 public import Bookmarks
 public import Foundation
+import TidyApplication
 
 /// Turns a URL the system just handed over into bookmark bytes that outlive
 /// the launch.
@@ -26,14 +27,23 @@ public struct FolderGrants: Sendable {
     /// access for is stopped once, and one it did not is started only around
     /// the mint. Given back whether or not the mint worked, so a failed drop
     /// does not leak a scope toward the system's cap.
+    ///
+    /// Throws the system's own error when there is one, since that is what
+    /// reads well to the person who handed the folder over, and a
+    /// ``FolderGrantError`` when there is not.
     public func makeBookmark(for grant: Grant) async throws -> Data {
         defer { service.relinquish(grant) }
         do {
             return try await service.create(for: grant, kind: Self.kind).rawValue
         } catch {
-            // The system's own error, when there is one, is what reads well
-            // to the person who handed the folder over.
-            throw error.underlying ?? error
+            switch error.failure {
+            case .cancelled:
+                throw CancellationError()
+            case .volumeUnavailable, .timedOut:
+                throw FolderGrantError.unreachable
+            default:
+                throw error.underlying ?? FolderGrantError.notKept
+            }
         }
     }
 

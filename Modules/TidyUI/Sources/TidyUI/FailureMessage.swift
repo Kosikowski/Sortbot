@@ -48,6 +48,14 @@ public enum FailureMessage {
             localised(
                 "Tidy Folders has lost access to that folder. Open it again to restore access."
             )
+        // Not a grant problem, so not sent to re-open the folder: the disk is
+        // what is missing, and plugging it back in is all it takes.
+        case FolderAccessError.unreachable, FolderGrantError.unreachable:
+            localised(
+                "Tidy Folders can't reach that folder right now. If it's on an external or network disk, connect it and try again."
+            )
+        case FolderGrantError.notKept:
+            localised("Tidy Folders couldn't keep access to that folder. Try choosing it again.")
         // The window offers the unlock before a tidy gets this far; this is
         // for the rare tidy that reaches the last gate anyway.
         case TidyAccessError.unlockRequired:

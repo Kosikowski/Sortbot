@@ -403,6 +403,12 @@ public actor FolderWatchService {
                 exclusions: watched.exclusions,
                 options: watched.filingOptions(on: moment)
             )
+        } catch FolderAccessError.unreachable {
+            // A disk that is unplugged or asleep: the grant still stands, and
+            // the next event or mount tries again. Flagging it would ask the
+            // user to re-grant a folder that needs nothing but its disk back.
+            ApplicationLog.watch.notice("Watched folder is out of reach for now")
+            return
         } catch let error as FolderAccessError {
             // The interactive path records this so the folder's chip can offer
             // to re-open it. A background refresh that swallowed it would leave

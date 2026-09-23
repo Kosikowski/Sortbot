@@ -245,6 +245,8 @@
 "Tidy Folders can't tidy your home folder — choose a folder inside it, like Downloads." = "Tidy Folders can't tidy your home folder — choose a folder inside it, like Downloads.";
 "Tidy Folders could not read %@, and could not move it aside either. Move it somewhere safe by hand and Tidy Folders will start again." = "Tidy Folders could not read %@, and could not move it aside either. Move it somewhere safe by hand and Tidy Folders will start again.";
 "Tidy Folders couldn’t read %@. Anything inside is left out of this plan." = "Tidy Folders couldn’t read %@. Anything inside is left out of this plan.";
+"Tidy Folders can't reach that folder right now. If it's on an external or network disk, connect it and try again." = "Tidy Folders can't reach that folder right now. If it's on an external or network disk, connect it and try again.";
+"Tidy Folders couldn't keep access to that folder. Try choosing it again." = "Tidy Folders couldn't keep access to that folder. Try choosing it again.";
 "Tidy Folders doesn't have access to that folder. Open it once to grant access." = "Tidy Folders doesn't have access to that folder. Open it once to grant access.";
 "Tidy Folders has lost access to that folder. Open it again to restore access." = "Tidy Folders has lost access to that folder. Open it again to restore access.";
 "Tidy Folders has to be running to watch a folder or remind you about one. Open it at login?" = "Tidy Folders has to be running to watch a folder or remind you about one. Open it at login?";

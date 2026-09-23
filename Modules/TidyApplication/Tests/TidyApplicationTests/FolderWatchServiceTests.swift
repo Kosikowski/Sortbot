@@ -118,12 +118,13 @@ private func rules(filingImagesInto subpath: String) -> RuleSet {
 /// Refuses every folder, standing in for a grant that no longer resolves.
 private struct LostAccessStub: FolderAccessing {
     let folderID: FolderID
+    var error: FolderAccessError?
 
     func withAccess<T: Sendable>(
         to folders: [FolderReference],
         perform: sending ([FolderID: URL]) async throws -> T
     ) async throws -> T {
-        throw FolderAccessError.accessLost(folderID)
+        throw error ?? FolderAccessError.accessLost(folderID)
     }
 }
 
@@ -599,6 +600,29 @@ struct WatchAccessLossTests {
         // folder; the background path had been swallowing it whole.
         #expect(await recorder.folderIDs == [folder.id])
         #expect(await service.status(for: folder.id)?.hasLostAccess == true)
+    }
+
+    @Test("A folder whose disk is out of reach is not flagged for a re-grant")
+    func anUnreachableFolderIsNotLost() async {
+        let folder = TestFixture.folder()
+        let recorder = AccessLossRecorder()
+        let service = FolderWatchService(
+            observer: ObserverStub(),
+            coordinator: makeCoordinator(
+                scanner: ScannerStub(),
+                access: LostAccessStub(folderID: folder.id, error: .unreachable(folder.id))
+            ),
+            access: AccessSpy(),
+            now: { TestFixture.now },
+            onAccessLost: { await recorder.record($0) }
+        )
+
+        await service.setWatchedFolders([watched(folder)])
+
+        // The grant is fine and the disk will be back; flagging it would send
+        // the user to re-open a folder that needs nothing of them.
+        #expect(await recorder.folderIDs.isEmpty)
+        #expect(await service.status(for: folder.id)?.hasLostAccess != true)
     }
 
     @Test("A folder nobody can read is not offered as one with work waiting")

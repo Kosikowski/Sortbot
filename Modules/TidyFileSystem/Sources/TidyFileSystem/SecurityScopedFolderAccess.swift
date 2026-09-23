@@ -24,11 +24,25 @@ public struct SecurityScopedFolderAccess: FolderAccessing {
         to folders: [FolderReference],
         perform: sending ([FolderID: URL]) async throws -> T
     ) async throws -> T {
-        var resolved: [FolderID: URL] = [:]
         var leases: [AccessLease] = []
-        defer {
-            for lease in leases { lease.end() }
+        do {
+            let result = try await open(folders, into: &leases, then: perform)
+            await Self.close(leases)
+            return result
+        } catch {
+            await Self.close(leases)
+            throw error
         }
+    }
+
+    /// Opens each folder once, appending its lease as it goes so the caller
+    /// can close whatever was opened however this ends, then runs the work.
+    private func open<T: Sendable>(
+        _ folders: [FolderReference],
+        into leases: inout [AccessLease],
+        then perform: sending ([FolderID: URL]) async throws -> T
+    ) async throws -> T {
+        var resolved: [FolderID: URL] = [:]
 
         for folder in folders where resolved[folder.id] == nil {
             guard let data = await store.bookmark(for: folder.id) else {
@@ -36,13 +50,11 @@ public struct SecurityScopedFolderAccess: FolderAccessing {
             }
 
             let bookmark = try await resolve(data, for: folder.id)
-            let lease = bookmark.beginAccess()
-            guard lease.didStartScope else {
+            guard let lease = try await Self.beginAccess(to: bookmark) else {
                 // Resolved and would not open — the scope cap, or a grant
                 // revoked since. Going on regardless would run every file
                 // through the sandbox unscoped: a pile of permission errors in
                 // place of the one thing that went wrong.
-                lease.end()
                 throw FolderAccessError.accessLost(folder.id)
             }
             leases.append(lease)
@@ -80,12 +92,43 @@ public struct SecurityScopedFolderAccess: FolderAccessing {
                 kind: FolderGrants.kind,
                 policy: .allowingMount
             )
-        } catch where error.failure == .cancelled {
-            // Nobody is waiting for this folder any more, which says nothing
-            // about whether its grant still works.
-            throw CancellationError()
         } catch {
-            throw FolderAccessError.accessLost(id)
+            switch error.failure {
+            case .cancelled:
+                // Nobody is waiting for this folder any more, which says
+                // nothing about whether its grant still works.
+                throw CancellationError()
+            case .volumeUnavailable, .timedOut:
+                // The grant stands; its disk is what is missing. Called lost,
+                // the folder would be flagged for a re-grant it does not need.
+                throw FolderAccessError.unreachable(id)
+            default:
+                throw FolderAccessError.accessLost(id)
+            }
+        }
+    }
+
+    /// Opens the resolved folder's scope, or answers nil when the system
+    /// refuses it.
+    ///
+    /// Off the cooperative pool, as resolving is: opening and closing a scope
+    /// are synchronous system calls, and nothing promises they return quickly.
+    private static func beginAccess(to bookmark: ResolvedBookmark) async throws -> AccessLease? {
+        try await BlockingWork.run {
+            let lease = bookmark.beginAccess()
+            guard lease.didStartScope else {
+                lease.end()
+                return nil
+            }
+            return lease
+        }
+    }
+
+    private static func close(_ leases: [AccessLease]) async {
+        guard !leases.isEmpty else { return }
+        // Cannot fail: BlockingWork only rethrows what the work throws.
+        _ = try? await BlockingWork.run {
+            for lease in leases { lease.end() }
         }
     }
 }

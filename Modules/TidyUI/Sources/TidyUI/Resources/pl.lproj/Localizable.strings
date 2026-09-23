@@ -245,6 +245,8 @@
 "Tidy Folders can't tidy your home folder — choose a folder inside it, like Downloads." = "Tidy Folders nie może uporządkować Twojego folderu domowego — wybierz folder wewnątrz niego, na przykład Pobrane.";
 "Tidy Folders could not read %@, and could not move it aside either. Move it somewhere safe by hand and Tidy Folders will start again." = "Tidy Folders nie odczytał pliku %@ ani nie zdołał go odsunąć. Przenieś go ręcznie w bezpieczne miejsce, a Tidy Folders uruchomi się ponownie.";
 "Tidy Folders couldn’t read %@. Anything inside is left out of this plan." = "Tidy Folders nie odczytał %@. Ich zawartość nie jest ujęta w tym planie.";
+"Tidy Folders can't reach that folder right now. If it's on an external or network disk, connect it and try again." = "Tidy Folders nie może teraz dotrzeć do tego folderu. Jeśli jest na dysku zewnętrznym lub sieciowym, podłącz go i spróbuj ponownie.";
+"Tidy Folders couldn't keep access to that folder. Try choosing it again." = "Tidy Folders nie mógł zachować dostępu do tego folderu. Spróbuj wybrać go ponownie.";
 "Tidy Folders doesn't have access to that folder. Open it once to grant access." = "Tidy Folders nie ma dostępu do tego folderu. Otwórz go raz, aby przyznać dostęp.";
 "Tidy Folders has lost access to that folder. Open it again to restore access." = "Tidy Folders utracił dostęp do tego folderu. Otwórz go ponownie, aby przywrócić dostęp.";
 "Tidy Folders has to be running to watch a folder or remind you about one. Open it at login?" = "Tidy Folders musi być uruchomiony, aby obserwować folder lub o nim przypominać. Otwierać go przy logowaniu?";

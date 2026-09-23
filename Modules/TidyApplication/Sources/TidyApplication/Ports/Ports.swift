@@ -354,9 +354,24 @@ public enum RecordStoreError: Error, Equatable, Sendable {
 public enum FolderAccessError: Error, Equatable, Sendable {
     /// No bookmark on file: the folder was never granted, or the grant was deleted.
     case notGranted(FolderID)
-    /// The bookmark no longer resolves — folder deleted, volume gone, or the
-    /// grant revoked. The folder must be re-opened by the user.
+    /// The bookmark no longer resolves — folder deleted, or the grant revoked.
+    /// The folder must be re-opened by the user.
     case accessLost(FolderID)
+    /// The grant is fine, but the folder cannot be reached right now: its disk
+    /// is not connected, or its volume did not answer in time. Asking the user
+    /// to grant it again would send them after the wrong problem.
+    case unreachable(FolderID)
+}
+
+/// Why a folder the user just handed over could not be kept.
+///
+/// Only for failures the system gave no error of its own for; one it did give
+/// says what went wrong better than anything worded here.
+public enum FolderGrantError: Error, Equatable, Sendable {
+    /// The folder did not answer in time: a disk asleep, or across a network.
+    case unreachable
+    /// macOS would not make a lasting grant of the folder.
+    case notKept
 }
 
 /// Stores and returns the bookmark blob for a granted folder.

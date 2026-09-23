@@ -297,6 +297,28 @@ struct FailureWordingTests {
         #expect(!unresolved.contains("FolderAccessFailure"))
     }
 
+    @Test("A folder out of reach is not worded as a lost grant", arguments: [
+        FolderAccessError.unreachable(FolderID()) as any Error,
+        FolderGrantError.unreachable
+    ])
+    func unreachableIsNotLost(error: any Error) {
+        let message = FailureMessage.text(for: error)
+
+        // Sent to re-open the folder, the user would re-grant something that
+        // needs nothing but its disk connected again.
+        #expect(message != FailureMessage.text(for: Sample.lostAccess))
+        #expect(message.contains("connect"))
+        #expect(!message.contains("Error error"))
+    }
+
+    @Test("A folder that could not be kept is explained, not spelled in Swift")
+    func notKeptIsWorded() {
+        let message = FailureMessage.text(for: FolderGrantError.notKept)
+
+        #expect(message.contains("choosing it again"))
+        #expect(!message.contains("FolderGrantError"))
+    }
+
     @Test("Every refusal reason is named rather than numbered", arguments: [
         ProtectedLocationReason.homeRoot,
         .volumeRoot,

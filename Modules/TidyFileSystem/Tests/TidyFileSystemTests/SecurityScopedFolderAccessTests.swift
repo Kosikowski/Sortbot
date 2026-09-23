@@ -57,12 +57,17 @@ private struct Sandbox {
     static let downloads = "/Users/tester/Downloads"
     static let desktop = "/Users/tester/Desktop"
 
+    static let external = "/Volumes/External/Photos"
+
     let engine = FakeBookmarkEngine()
-    var service: BookmarkService { BookmarkService(engine: engine) }
+    var timeout: Duration? = BookmarkService.defaultTimeout
+    var service: BookmarkService { BookmarkService(engine: engine, timeout: timeout) }
 
     init() {
         engine.addItem(at: Self.downloads)
         engine.addItem(at: Self.desktop)
+        engine.mountVolume(at: "/Volumes/External")
+        engine.addItem(at: Self.external)
     }
 
     /// A bookmark minted the way the app mints one from the file importer.
@@ -169,6 +174,42 @@ struct SecurityScopedFolderAccessTests {
         await #expect(throws: FolderAccessError.accessLost(folder.id)) {
             _ = try await access.withAccess(to: [folder]) { $0 }
         }
+    }
+
+    @Test("A folder whose disk is not connected is out of reach, not lost")
+    func anUnmountedVolumeIsUnreachable() async throws {
+        let sandbox = Sandbox()
+        let folder = sandbox.folder(Sandbox.external)
+        let access = SecurityScopedFolderAccess(
+            store: BookmarkStoreSpy(bookmarks: [folder.id: try await sandbox.bookmark(Sandbox.external)]),
+            service: sandbox.service
+        )
+        // Unplugged, rather than merely unmounted: resolving may mount a
+        // volume, and there is none to mount.
+        sandbox.engine.unmountVolume(at: "/Volumes/External")
+        sandbox.engine.failResolution(of: Sandbox.external, with: FakeErrors.noSuchFile)
+
+        // Plugging the disk back in is all it takes; a re-grant is not.
+        await #expect(throws: FolderAccessError.unreachable(folder.id)) {
+            _ = try await access.withAccess(to: [folder]) { $0 }
+        }
+    }
+
+    @Test("A volume that does not answer in time is out of reach, not lost")
+    func aTimeoutIsUnreachable() async throws {
+        var sandbox = Sandbox()
+        sandbox.timeout = .milliseconds(50)
+        let folder = sandbox.folder(Sandbox.downloads)
+        let access = SecurityScopedFolderAccess(
+            store: BookmarkStoreSpy(bookmarks: [folder.id: try await sandbox.bookmark(Sandbox.downloads)]),
+            service: sandbox.service
+        )
+        let gate = sandbox.engine.holdResolution(of: Sandbox.downloads)
+
+        await #expect(throws: FolderAccessError.unreachable(folder.id)) {
+            _ = try await access.withAccess(to: [folder]) { $0 }
+        }
+        gate.open()
     }
 
     @Test("A blob that is not a bookmark at all is a lost grant")
@@ -373,6 +414,33 @@ struct FolderGrantsTests {
         }
         #expect(grant.isConsumed)
         #expect(sandbox.engine.isBalanced, "\(sandbox.engine.balanceReport)")
+    }
+
+    @Test("A mint that does not answer in time says the folder is out of reach")
+    func aMintTimeoutIsUnreachable() async {
+        var sandbox = Sandbox()
+        sandbox.timeout = .milliseconds(50)
+        let gate = sandbox.engine.holdCreation(of: Sandbox.downloads)
+        let grant = sandbox.engine.grant(Sandbox.downloads, origin: .finderOpen)
+
+        // Not the library's own error type, which FailureMessage cannot word.
+        await #expect(throws: FolderGrantError.unreachable) {
+            _ = try await FolderGrants(service: sandbox.service).makeBookmark(for: grant)
+        }
+        gate.open()
+    }
+
+    @Test("A mint that fails with no error of the system's own is worded as not kept")
+    func aMintWithoutASystemErrorIsNotKept() async throws {
+        let sandbox = Sandbox()
+        let grants = FolderGrants(service: sandbox.service)
+        let grant = sandbox.engine.grant(Sandbox.downloads, origin: .fileImporter)
+        _ = try await grants.makeBookmark(for: grant)
+
+        // A grant is used once; a second mint from it has nothing to mint.
+        await #expect(throws: FolderGrantError.notKept) {
+            _ = try await grants.makeBookmark(for: grant)
+        }
     }
 
     @Test("A grant that is let go gives back what the system started for it")

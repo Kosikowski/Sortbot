@@ -46,11 +46,11 @@ packages:
     path: Modules/TidyUI
   TidyWatch:
     path: Modules/TidyWatch
-  # The unlock: StoreKit 2 behind a store that reports facts and holds no
-  # opinion about what a purchase unlocks. Up to the next minor until 1.0.
   # Bookmarks and security-scoped access. A sibling checkout until it is published.
   swift-bookmarks:
     path: ../swift-bookmarks
+  # The unlock: StoreKit 2 behind a store that reports facts and holds no
+  # opinion about what a purchase unlocks. Up to the next minor until 1.0.
   swift-storekit:
     url: https://github.com/Kosikowski/swift-storekit.git
     minorVersion: 0.3.0
