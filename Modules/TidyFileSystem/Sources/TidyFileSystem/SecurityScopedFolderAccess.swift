@@ -39,7 +39,7 @@ public struct SecurityScopedFolderAccess: FolderAccessing {
                 throw FolderAccessError.notGranted(folder.id)
             }
 
-            guard let opened = Self.open(data, using: bookmarks) else {
+            guard let opened = try await Self.open(data, using: bookmarks) else {
                 // The grant did not resolve, or resolved and would not open —
                 // the scope cap, or a grant revoked since. Both mean the folder
                 // cannot be read for this operation, and going on regardless
@@ -81,17 +81,25 @@ public struct SecurityScopedFolderAccess: FolderAccessing {
 
     /// Resolves the blob and opens its scope, or answers nil for a grant that
     /// does neither.
+    ///
+    /// Off the cooperative pool: resolving a bookmark and opening a scope are
+    /// synchronous file-system calls that take as long as the volume does —
+    /// seconds for one that is asleep or across a network — and written into an
+    /// `async` function they hold one of the pool's threads, one per core, for
+    /// all of it.
     private static func open(
         _ data: Data,
         using bookmarks: any BookmarkBackend
-    ) -> OpenGrant? {
-        guard let resolved = try? bookmarks.resolve(data),
-              bookmarks.startAccess(to: resolved.url) else { return nil }
+    ) async throws -> OpenGrant? {
+        try await BlockingWork.run {
+            guard let resolved = try? bookmarks.resolve(data),
+                  bookmarks.startAccess(to: resolved.url) else { return nil }
 
-        return OpenGrant(
-            url: resolved.url,
-            refreshed: resolved.isStale ? try? bookmarks.makeBookmark(for: resolved.url) : nil
-        )
+            return OpenGrant(
+                url: resolved.url,
+                refreshed: resolved.isStale ? try? bookmarks.makeBookmark(for: resolved.url) : nil
+            )
+        }
     }
 }
 
@@ -121,9 +129,13 @@ protocol BookmarkBackend: Sendable {
 struct SystemBookmarkBackend: BookmarkBackend {
     func resolve(_ data: Data) throws -> ResolvedBookmark {
         var isStale = false
+        // No UI: the only panel macOS has for this asks the user to find a
+        // file, which is not a question to put to someone who is watching a
+        // folder rather than opening one. Mounting is left alone, so a folder
+        // on a network volume still resolves.
         let url = try URL(
             resolvingBookmarkData: data,
-            options: [.withSecurityScope],
+            options: [.withSecurityScope, .withoutUI],
             relativeTo: nil,
             bookmarkDataIsStale: &isStale
         )
