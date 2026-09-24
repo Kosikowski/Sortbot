@@ -202,6 +202,235 @@ struct TidyRecordTests {
     }
 }
 
+@Suite("TidyRecord — undoing it")
+struct TidyRecordUndoTests {
+    private let trashed = "/Users/tester/.Trash/report.pdf"
+
+    private func record(_ entries: [TidyRecordEntry]) -> TidyRecord {
+        TidyRecord(
+            performedAt: Fixture.now,
+            sourceFolderID: FolderID(),
+            destinationFolderID: FolderID(),
+            sourceFolderName: "Downloads",
+            entries: entries,
+            appVersion: "1.0"
+        )
+    }
+
+    private func entry(
+        _ source: String,
+        _ destination: String,
+        isUndone: Bool = false,
+        replaced: ReplacedItem? = nil
+    ) -> TidyRecordEntry {
+        TidyRecordEntry(
+            sourceRelativePath: source,
+            destinationRelativePath: destination,
+            strategy: .move,
+            isUndone: isUndone,
+            replaced: replaced
+        )
+    }
+
+    @Test("An undo never overwrites: a place taken since is left for the user")
+    func undoOperationsAlwaysSkip() {
+        let record = record([
+            entry("a.png", "Images/a.png"),
+            entry("b.png", "Images/b.png")
+        ])
+
+        #expect(record.undoOperations().allSatisfy { $0.resolution == .skip })
+        #expect(record.undoOperations().allSatisfy { $0.expectedAtDestination == nil })
+    }
+
+    @Test("The file count is every file the tidy moved, undone or not")
+    func fileCountCountsEveryEntry() {
+        let record = record([
+            entry("a.png", "Images/a.png", isUndone: true),
+            entry("b.png", "Images/b.png")
+        ])
+
+        #expect(record.fileCount == 2)
+    }
+
+    @Test(
+        "An entry is settled only once its file and anything it replaced are both back",
+        arguments: [
+            (false, ReplacedItem?.none, false),
+            (true, ReplacedItem?.none, true),
+            (true, ReplacedItem(trashedPath: "/t"), false),
+            (true, ReplacedItem(trashedPath: "/t", isRestored: true), true),
+            (false, ReplacedItem(trashedPath: "/t", isRestored: true), false)
+        ]
+    )
+    func settledNeedsBothBack(isUndone: Bool, replaced: ReplacedItem?, settled: Bool) {
+        #expect(entry("a", "A/a", isUndone: isUndone, replaced: replaced).isSettled == settled)
+    }
+
+    @Test("A move undone whose replaced file is still in the Trash leaves the record partly undone")
+    func undoneMoveWithTrashedReplacementIsPartial() {
+        let record = record([
+            entry("report.pdf", "PDFs/report.pdf", isUndone: true, replaced: ReplacedItem(trashedPath: trashed)),
+            entry("b.png", "Images/b.png")
+        ])
+
+        #expect(record.undoState == .partiallyUndone)
+    }
+
+    @Test("Undo marks nothing for an operation that restored no entry")
+    func unmatchedOperationMarksNothing() {
+        var record = record([entry("a.png", "Images/a.png")])
+        let before = record
+
+        record.markUndone(by: [
+            FileOperation(sourceRelativePath: "Images/other.png", destinationRelativePath: "a.png", resolution: .skip),
+            // The right destination the wrong way round is not the same move.
+            FileOperation(sourceRelativePath: "a.png", destinationRelativePath: "Images/a.png", resolution: .skip)
+        ])
+
+        #expect(record == before)
+    }
+
+    @Test("Marking every undo operation leaves the record fully undone")
+    func markingEveryOperationFinishesTheUndo() {
+        var record = record([
+            entry("a/report.pdf", "PDFs/report.pdf"),
+            entry("b/report.pdf", "PDFs/report.pdf"),
+            entry("photo.png", "Images/photo.png")
+        ])
+
+        record.markUndone(by: record.undoOperations())
+
+        #expect(record.undoState == .fullyUndone)
+        #expect(record.undoOperations().isEmpty)
+    }
+
+    @Test("Files a tidy replaced come back last move first, and only once")
+    func replacedItemsComeBackInReverse() {
+        var record = record([
+            entry("a.pdf", "PDFs/a.pdf", isUndone: true, replaced: ReplacedItem(trashedPath: "/Trash/a.pdf")),
+            entry("b.pdf", "PDFs/b.pdf", isUndone: true, replaced: ReplacedItem(trashedPath: "/Trash/b.pdf")),
+            entry("c.pdf", "PDFs/c.pdf", isUndone: true)
+        ])
+
+        #expect(record.replacedItemsToRestore.map(\.item.trashedPath) == ["/Trash/b.pdf", "/Trash/a.pdf"])
+
+        record.markReplacedItemRestored(trashedPath: "/Trash/b.pdf")
+
+        #expect(record.replacedItemsToRestore.map(\.destinationRelativePath) == ["PDFs/a.pdf"])
+    }
+
+    @Test("Restoring a file the record never trashed changes nothing")
+    func restoringAnUnknownTrashedFileIsANoOp() {
+        var record = record([
+            entry("report.pdf", "PDFs/report.pdf", isUndone: true, replaced: ReplacedItem(trashedPath: trashed))
+        ])
+        let before = record
+
+        record.markReplacedItemRestored(trashedPath: "/Users/tester/.Trash/other.pdf")
+
+        #expect(record == before)
+    }
+
+    @Test("Sibling folders are removed after their children, whatever order they were made in")
+    func directoryRemovalDeepestFirst() {
+        let record = TidyRecord(
+            performedAt: Fixture.now,
+            sourceFolderID: FolderID(),
+            destinationFolderID: FolderID(),
+            sourceFolderName: "Downloads",
+            entries: [],
+            createdDirectories: ["Images", "Archive", "Archive/2026-08", "Images/Raw", "Archive/2026-09"],
+            appVersion: "1.0"
+        )
+
+        let depths = record.directoriesToRemoveOnUndo.map { RelativePath.components(of: $0).count }
+
+        #expect(depths == depths.sorted(by: >))
+        #expect(Set(record.directoriesToRemoveOnUndo) == Set(record.createdDirectories))
+    }
+}
+
+@Suite("TidyRecord — storage")
+struct TidyRecordStorageTests {
+    @Test("A folder's id is the UUID it was made from")
+    func folderIDKeepsItsUUID() {
+        let uuid = UUID()
+
+        #expect(FolderID(rawValue: uuid).rawValue == uuid)
+        #expect(FolderID(rawValue: uuid) == FolderID(rawValue: uuid))
+        #expect(FolderID() != FolderID())
+    }
+
+    @Test("Everything undo needs survives a round trip, half-undone state included")
+    func fullRecordRoundTrip() throws {
+        let original = TidyRecord(
+            performedAt: Fixture.now,
+            sourceFolderID: FolderID(),
+            destinationFolderID: FolderID(),
+            sourceFolderName: "Pobrane — Zdjęcia",
+            entries: [
+                TidyRecordEntry(
+                    sourceRelativePath: "report.pdf",
+                    destinationRelativePath: "PDFs/report.pdf",
+                    strategy: .copyThenDelete,
+                    isUndone: true,
+                    replaced: ReplacedItem(trashedPath: "/Users/tester/.Trash/report.pdf")
+                ),
+                TidyRecordEntry(
+                    sourceRelativePath: "Cafe\u{301}.png",
+                    destinationRelativePath: "Images/Cafe\u{301} 2.png",
+                    strategy: .move
+                )
+            ],
+            createdDirectories: ["PDFs", "Images"],
+            appVersion: "1.2 (45)"
+        )
+
+        let data = try JSONEncoder().encode(original)
+        let decoded = try JSONDecoder().decode(TidyRecord.self, from: data)
+
+        #expect(decoded == original)
+        #expect(decoded.undoState == .partiallyUndone)
+        #expect(decoded.replacedItemsToRestore.count == 1)
+    }
+
+    /// Going back a version must not cost the user their history either: the
+    /// older build meets keys it has never heard of.
+    @Test("A record written by a newer build, with keys this one does not know, still decodes")
+    func decodesNewerShape() throws {
+        let folder = UUID().uuidString
+        let json = """
+        {"id":"\(UUID().uuidString)","performedAt":0,
+         "sourceFolderID":{"rawValue":"\(folder)"},
+         "destinationFolderID":{"rawValue":"\(folder)"},
+         "sourceFolderName":"Downloads","appVersion":"9.0",
+         "somethingNew":{"nested":[1,2,3]},
+         "entries":[{"sourceRelativePath":"a.png","destinationRelativePath":"Images/a.png",
+                     "strategy":"move","isUndone":false,"alsoNew":true}]}
+        """
+
+        let decoded = try JSONDecoder().decode(TidyRecord.self, from: Data(json.utf8))
+
+        #expect(decoded.entries.map(\.destinationRelativePath) == ["Images/a.png"])
+        #expect(decoded.appVersion == "9.0")
+    }
+
+    @Test("An older record with no name or version decodes with empty ones")
+    func missingNameAndVersionDefaultToEmpty() throws {
+        let json = """
+        {"id":"\(UUID().uuidString)","performedAt":0,
+         "sourceFolderID":{"rawValue":"\(UUID().uuidString)"},"entries":[]}
+        """
+
+        let decoded = try JSONDecoder().decode(TidyRecord.self, from: Data(json.utf8))
+
+        #expect(decoded.sourceFolderName == "")
+        #expect(decoded.appVersion == "")
+        #expect(decoded.undoState == .fullyUndone)
+    }
+}
+
 @Suite("TidyRecord — empty records")
 struct EmptyTidyRecordTests {
     @Test("A record with no entries has nothing left to undo")
