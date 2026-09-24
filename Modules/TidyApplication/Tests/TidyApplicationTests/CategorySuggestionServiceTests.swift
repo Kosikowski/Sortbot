@@ -231,6 +231,129 @@ struct CategorySuggestionServiceTests {
     }
 }
 
+@Suite("Suggesting where a file might belong, at the edges")
+struct CategorySuggestionEdgeTests {
+    private let folder = FolderReference(id: FolderID(), url: URL(filePath: "/tmp/folder"))
+
+    private func plan(unsorted: [FileCandidate]) -> TidyPlan {
+        TidyPlan(groups: [], unsorted: unsorted, skipped: [])
+    }
+
+    private var rules: RuleSet { RuleSet(builtIn: KindRules.defaultRules) }
+
+    @Test(
+        "The service says whether the model can be asked, as the categoriser does",
+        arguments: [IntelligenceAvailability.available, .notEnabled, .modelNotReady]
+    )
+    func availabilityIsTheCategorisers(state: IntelligenceAvailability) async {
+        let service = CategorySuggestionService(
+            access: SuggestionAccessSpy(),
+            extractor: SuggestionExtractorSpy(),
+            categoriser: SuggestionCategoriserStub(availability: state)
+        )
+
+        #expect(await service.availability == state)
+    }
+
+    @Test("A folder in the plan is never read as a document, and does not use up the limit")
+    func foldersAreNotRead() async {
+        let extractor = SuggestionExtractorSpy()
+        let service = CategorySuggestionService(
+            access: SuggestionAccessSpy(),
+            extractor: extractor,
+            categoriser: SuggestionCategoriserStub(),
+            fileLimit: 2
+        )
+
+        _ = await service.suggestions(
+            for: plan(unsorted: [
+                FileCandidate(relativePath: "Projects", isDirectory: true),
+                FileCandidate(relativePath: "Talk.key", isPackage: true, isDirectory: true),
+                FileCandidate(relativePath: "a.pdf", byteSize: 10)
+            ]),
+            rules: rules,
+            folder: folder
+        )
+
+        // A package is one document to the person who made it.
+        #expect(extractor.readPaths == ["Talk.key", "a.pdf"])
+    }
+
+    @Test("A limit of none opens nothing and reads nothing")
+    func zeroLimitDoesNoWork() async {
+        let access = SuggestionAccessSpy()
+        let extractor = SuggestionExtractorSpy()
+        let service = CategorySuggestionService(
+            access: access,
+            extractor: extractor,
+            categoriser: SuggestionCategoriserStub(),
+            fileLimit: 0
+        )
+
+        let suggestions = await service.suggestions(
+            for: plan(unsorted: [FileCandidate(relativePath: "a.pdf", byteSize: 10)]),
+            rules: rules,
+            folder: folder
+        )
+
+        #expect(suggestions.isEmpty)
+        #expect(access.openCount == 0)
+        #expect(extractor.readPaths.isEmpty)
+    }
+
+    @Test(
+        "A folder that cannot be opened, or opens as nothing, yields no suggestions",
+        arguments: [true, false]
+    )
+    func unopenableFolderSuggestsNothing(isRefused: Bool) async {
+        let access = ScriptedAccess()
+        if isRefused {
+            access.failure = FolderAccessError.accessLost(folder.id)
+        } else {
+            access.omitsURLs = true
+        }
+        let extractor = SuggestionExtractorSpy()
+        let service = CategorySuggestionService(
+            access: access,
+            extractor: extractor,
+            categoriser: SuggestionCategoriserStub(categoryByName: ["a.pdf": .invoice])
+        )
+
+        let suggestions = await service.suggestions(
+            for: plan(unsorted: [FileCandidate(relativePath: "a.pdf", byteSize: 10)]),
+            rules: rules,
+            folder: folder
+        )
+
+        // The preview goes on without remarks rather than failing over them.
+        #expect(suggestions.isEmpty)
+        #expect(extractor.readPaths.isEmpty)
+    }
+
+    @Test("Reading stops once nobody is waiting for the answer")
+    func cancelledSuggestionsReadNothing() async {
+        let extractor = SuggestionExtractorSpy()
+        let service = CategorySuggestionService(
+            access: SuggestionAccessSpy(),
+            extractor: extractor,
+            categoriser: SuggestionCategoriserStub()
+        )
+        let candidates = (0 ..< 5).map { FileCandidate(relativePath: "f\($0).pdf", byteSize: 10) }
+
+        let asking = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await service.suggestions(
+                for: plan(unsorted: candidates),
+                rules: rules,
+                folder: folder
+            )
+        }
+
+        #expect(await asking.value.isEmpty)
+        #expect(extractor.readPaths.isEmpty)
+    }
+}
+
 @Suite("Folder names are ordered the way a person reads them")
 struct WatchStatusOrderingTests {
     private func status(_ name: String) -> WatchStatus {
