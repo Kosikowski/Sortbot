@@ -42,6 +42,7 @@ struct UnlockWordingTests {
     }
 
     @Test("The buy button shows the store's own price, or none while it is unknown")
+    @MainActor
     func buyTitle() {
         #expect(UnlockView.buyTitle(price: "£9.99").contains("£9.99"))
         #expect(!UnlockView.buyTitle(price: nil).contains("£"))

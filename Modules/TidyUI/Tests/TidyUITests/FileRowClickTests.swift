@@ -42,6 +42,7 @@ struct FileRowClickTests {
     private enum Layout: CaseIterable {
         case classic, ledger, beforeAfter
 
+        @MainActor
         func row(entry: PlanEntry, group: PlanGroup, viewModel: MainViewModel) -> AnyView {
             switch self {
             case .classic:
