@@ -153,6 +153,7 @@ struct FailureWordingTests {
     @Test("A rule that cannot be saved says so in words, not in error codes")
     func ruleEditorSaveFailure() async {
         let editor = RuleEditorViewModel(store: RefusingStore(error: Sample.lostAccess))
+        editor.update(RuleConditionDraft(id: editor.conditions[0].id, kind: .fileKind))
         editor.destination = "Finance"
 
         let saved = await editor.save()

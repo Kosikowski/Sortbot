@@ -88,6 +88,7 @@ CLASSIFIED: dict[tuple[str, str], bool] = {
     ("SettingsView.swift", "move.folder"): TEXT,
     ("SettingsView.swift", "category.name"): TEXT,
     ("RuleEditorViewModel.swift", "date"): TEXT,
+    ("RuleEditorViewModel.swift", "folder"): TEXT,
     ("RuleEditorViewModel.swift", "draft.fileKind.pluralLabel"): TEXT,
     ("RuleEditorViewModel.swift", "files"): TEXT,
     ("RuleEditorViewModel.swift", "alternatives"): TEXT,

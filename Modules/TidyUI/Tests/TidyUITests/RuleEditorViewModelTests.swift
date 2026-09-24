@@ -180,7 +180,21 @@ struct RuleEditorViewModelTests {
     @Test("An unfinished destination shows as a placeholder, not an empty gap")
     func placeholderDestination() {
         let (viewModel, _) = makeViewModel()
+        condition(viewModel) { $0.kind = .fileKind }
         #expect(viewModel.sentence.hasSuffix("to …"))
+    }
+
+    /// A new rule used to open on "Move images to …", a rule nobody had
+    /// written: the first clause arrived already set to a kind.
+    @Test("A new rule claims nothing until it is written")
+    func newRuleIsBlank() {
+        let (viewModel, _) = makeViewModel()
+
+        #expect(viewModel.conditions.allSatisfy { $0.makeCondition() == nil })
+        #expect(viewModel.sentence == "Choose which files to move, and where to")
+
+        viewModel.destination = "Finance"
+        #expect(viewModel.sentence == "Choose which files to move to Finance")
     }
 
     // MARK: Clause management
@@ -679,6 +693,7 @@ struct RuleScopeTests {
     func newScopedRuleGoesToTheFolder() async throws {
         let store = RuleStoreSpy()
         let editor = try #require(folderEditor(store))
+        editor.update(RuleConditionDraft(id: editor.conditions[0].id, kind: .fileKind))
         editor.destination = "Finance"
 
         #expect(await editor.save())
@@ -691,6 +706,7 @@ struct RuleScopeTests {
     func newWidenedRuleGoesGlobal() async throws {
         let store = RuleStoreSpy()
         let editor = try #require(folderEditor(store))
+        editor.update(RuleConditionDraft(id: editor.conditions[0].id, kind: .fileKind))
         editor.destination = "Finance"
         editor.appliesToFolderOnly = false
 

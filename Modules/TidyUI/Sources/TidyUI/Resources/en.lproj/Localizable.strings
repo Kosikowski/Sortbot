@@ -440,3 +440,5 @@
 "source code files" = "source code files";
 "that are %@" = "that are %@";
 "with extension %@ (and %lld more)" = "with extension %@ (and %lld more)";
+"Choose which files to move, and where to" = "Choose which files to move, and where to";
+"Choose which files to move to %@" = "Choose which files to move to %@";

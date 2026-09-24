@@ -250,7 +250,10 @@ public final class RuleEditorViewModel: Identifiable {
     /// Straight into the destination, or into a subfolder per day, month or
     /// year beneath it.
     public var destinationStyle: DestinationStyle = .fixed
-    public private(set) var conditions: [RuleConditionDraft] = [RuleConditionDraft()]
+    /// A new rule starts with one clause that matches nothing until it is
+    /// filled in. A clause already set to "is an image" had the heading read
+    /// "Move images to …" for a rule nobody had written yet.
+    public private(set) var conditions: [RuleConditionDraft] = [RuleEditorViewModel.blankClause()]
     /// Whether a file has to fit every condition, or any one of them. "Any"
     /// is what a kind needs that is both a type and a list of extensions —
     /// a font is anything macOS calls a font, or a .woff it does not.
@@ -491,7 +494,20 @@ public final class RuleEditorViewModel: Identifiable {
     /// it. Joining whole clauses — "PDFs, and files whose name contains…" —
     /// read as either one would do.
     public var sentence: String {
-        Self.sentence(
+        // Until there is a rule to read back, the heading says what is missing
+        // rather than inventing a sentence out of placeholders.
+        let hasCondition = conditions.contains { $0.makeCondition() != nil }
+        let hasFolder = !destination.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        switch (hasCondition, hasFolder) {
+        case (false, false):
+            return localised("Choose which files to move, and where to")
+        case (false, true):
+            let folder = destination.trimmingCharacters(in: .whitespacesAndNewlines)
+            return localised("Choose which files to move to \(folder)")
+        default:
+            break
+        }
+        return Self.sentence(
             conditions: conditions,
             matchesAny: matchesAny,
             destination: destination,
@@ -563,8 +579,13 @@ public final class RuleEditorViewModel: Identifiable {
             && !conditions.compactMap { $0.makeCondition() }.isEmpty
     }
 
+    /// A clause with nothing chosen: a name test waiting for its text.
+    static func blankClause() -> RuleConditionDraft {
+        RuleConditionDraft(kind: .nameContains)
+    }
+
     public func addCondition() {
-        conditions.append(RuleConditionDraft())
+        conditions.append(Self.blankClause())
     }
 
     public func removeCondition(id: RuleConditionDraft.ID) {
