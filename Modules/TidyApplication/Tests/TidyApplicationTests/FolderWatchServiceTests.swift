@@ -807,11 +807,16 @@ struct WatchDisruptionTests {
         let observer = ObserverStub(finishesImmediately: true)
         let folder = TestFixture.folder()
         let recorder = AccessLossRecorder()
+        // A clock that moves, as a real one does. The first read can finish
+        // after the watch has already given up, and on a stopped clock it
+        // looks no older than the loss, so it overwrote it in about one run
+        // in thirty.
+        let clock = SteppingClock(start: TestFixture.now)
         let service = FolderWatchService(
             observer: observer,
             coordinator: makeCoordinator(scanner: ScannerStub()),
             access: AccessSpy(),
-            now: { TestFixture.now },
+            now: { clock.next() },
             onAccessLost: { await recorder.record($0) }
         )
 
