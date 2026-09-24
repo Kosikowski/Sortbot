@@ -130,28 +130,59 @@ struct CreateRuleFromPlanTests {
 @MainActor
 @Suite("Fill In on a rule drafted from picked files")
 struct SeededFillInTests {
-    private func editor() -> RuleEditorViewModel {
-        RuleEditorViewModel(
-            seed: RuleSeed(
-                drafts: [RuleConditionDraft(kind: .fileExtension, text: "code-off-snippet, gguf, icon")],
-                description: "Files with the extensions code-off-snippet, gguf, icon, named …",
-                checksFirst: false
-            ),
-            store: RecordingSettingsStore(),
-            folderID: FolderID(),
-            folderName: "Downloads"
-        )
+    private static let megabyte: Int64 = 1_000_000
+
+    /// Three files no kind covers, so the seed is their extensions.
+    private func editor(byteSizes: [Int64] = [1, 1, 1]) -> RuleEditorViewModel {
+        let names = ["Qwen3.gguf", "SPS.icon", "Temp.code-off-snippet"]
+        let files = zip(names, byteSizes).map { FileCandidate(relativePath: $0, byteSize: $1) }
+        return editor(RuleSeed.from(files, checksFirst: false))
+    }
+
+    private func editor(_ seed: RuleSeed) -> RuleEditorViewModel {
+        RuleEditorViewModel(seed: seed, store: RecordingSettingsStore(), folderID: FolderID(), folderName: "Downloads")
     }
 
     @Test("The model adds to the files' own clauses; it does not replace them")
     func suggestionIsMerged() {
-        let editor = editor()
+        let big = 200 * Self.megabyte
+        let editor = editor(byteSizes: [big, big, big])
 
         editor.apply(RuleSuggestion(fileExtensions: ["gguf", "bin"], largerThanMegabytes: 100, destination: "Models"))
 
         #expect(editor.conditions.map(\.kind) == [.fileExtension, .largerThan])
         #expect(editor.conditions[0].text == "code-off-snippet, gguf, icon, bin")
         #expect(editor.destination == "Models")
+    }
+
+    @Test("A clause one picked file does not fit is left out, so the rule still takes them all")
+    func clauseNotEveryFileFitsIsLeftOut() {
+        let editor = editor(byteSizes: [200 * Self.megabyte, 200 * Self.megabyte, 1])
+
+        // "code" is in the description, as one file's extension; none of the
+        // files is source code, and none is named with it.
+        editor.apply(RuleSuggestion(
+            fileKind: "code", nameContains: "code", largerThanMegabytes: 100, destination: "Models"
+        ))
+
+        #expect(editor.conditions.map(\.kind) == [.fileExtension])
+        #expect(editor.conditions[0].text == "code-off-snippet, gguf, icon")
+        #expect(editor.destination == "Models")
+    }
+
+    @Test("Over a kind the files share, an extension list is not added")
+    func noExtensionsOverAKind() {
+        let jpeg = FileTypeDescriptor(identifier: "public.jpeg", conformsTo: ["public.jpeg", "public.image", "public.data"])
+        let png = FileTypeDescriptor(identifier: "public.png", conformsTo: ["public.png", "public.image", "public.data"])
+        let editor = editor(RuleSeed.from(
+            [FileCandidate(relativePath: "a.jpg", type: jpeg), FileCandidate(relativePath: "b.png", type: png)],
+            checksFirst: false
+        ))
+
+        editor.apply(RuleSuggestion(fileExtensions: ["jpg"], destination: "Photos"))
+
+        #expect(editor.conditions.map(\.kind) == [.fileKind])
+        #expect(editor.conditions[0].fileKind == .image)
     }
 
     @Test("A suggestion of only a folder fills in the folder")

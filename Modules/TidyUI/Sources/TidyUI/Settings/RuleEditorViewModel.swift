@@ -424,6 +424,7 @@ public final class RuleEditorViewModel: Identifiable {
             conditions = seed.drafts
             seedDrafts = seed.drafts
         }
+        seedFiles = seed.files
         spokenDescription = seed.description
         checksFirst = seed.checksFirst
     }
@@ -431,11 +432,24 @@ public final class RuleEditorViewModel: Identifiable {
     /// The clauses the editor was opened on from picked files, for Fill In to
     /// add to rather than replace while they stand as they were.
     private var seedDrafts: [RuleConditionDraft]?
+    /// The files those clauses were drawn from.
+    private var seedFiles: [FileCandidate] = []
 
-    /// A suggestion's clauses laid over the seed's: extensions joined into the
-    /// seed's list, and any kind of clause the seed lacks added. A clause the
-    /// seed already has of that kind — its file kind, its name start — stays.
-    static func merging(_ suggested: [RuleConditionDraft], into seed: [RuleConditionDraft]) -> [RuleConditionDraft] {
+    /// A suggestion's clauses laid over the seed's, so that every picked file
+    /// still fits the rule: every clause must hold, so one a single file fails
+    /// would leave that file out of the rule made for it.
+    ///
+    /// Extensions are joined into the seed's list, which only widens it. Any
+    /// other kind of clause the seed lacks is added when every file fits it —
+    /// except an extension list over a seeded file kind, which says the same
+    /// thing narrower and would leave out the next .jpeg among the .jpgs. A
+    /// clause the seed already has of that kind stays as it is.
+    static func merging(
+        _ suggested: [RuleConditionDraft],
+        into seed: [RuleConditionDraft],
+        keeping files: [FileCandidate],
+        now: Date = Date()
+    ) -> [RuleConditionDraft] {
         var merged = seed
         for draft in suggested {
             if draft.kind == .fileExtension,
@@ -446,9 +460,14 @@ public final class RuleEditorViewModel: Identifiable {
                 let existing = listed(merged[index].text)
                 let added = listed(draft.text).filter { !$0.isEmpty && !existing.contains($0) }
                 merged[index].text = (existing + added).joined(separator: ", ")
-            } else if !merged.contains(where: { $0.kind == draft.kind }) {
-                merged.append(draft)
+                continue
             }
+            let isNew = !merged.contains { $0.kind == draft.kind }
+            let restatesKind = draft.kind == .fileExtension && merged.contains { $0.kind == .fileKind }
+            guard isNew, !restatesKind, let condition = draft.makeCondition(),
+                  files.allSatisfy({ condition.evaluate($0, now: now) })
+            else { continue }
+            merged.append(draft)
         }
         return merged
     }
@@ -557,7 +576,7 @@ public final class RuleEditorViewModel: Identifiable {
         // are exact about those files: the model adds to them, and does not get
         // to swap six extensions for the one it happened to name.
         if isUntouchedSeed, let seeded = seedDrafts {
-            conditions = Self.merging(drafts, into: seeded)
+            conditions = Self.merging(drafts, into: seeded, keeping: seedFiles)
         } else {
             conditions = drafts
         }

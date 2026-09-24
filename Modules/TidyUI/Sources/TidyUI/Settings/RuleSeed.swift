@@ -20,11 +20,20 @@ public struct RuleSeed: Sendable {
     /// Whether some of the files are already taken by another rule, so the new
     /// one has to be checked ahead of it to take them.
     public let checksFirst: Bool
+    /// The files picked. A rule made from them has to go on taking every one,
+    /// so Fill In may add to the clauses only what all of them fit.
+    public let files: [FileCandidate]
 
-    public init(drafts: [RuleConditionDraft], description: String, checksFirst: Bool) {
+    public init(
+        drafts: [RuleConditionDraft],
+        description: String,
+        checksFirst: Bool,
+        files: [FileCandidate] = []
+    ) {
         self.drafts = drafts
         self.description = description
         self.checksFirst = checksFirst
+        self.files = files
     }
 
     /// The seed for these files. `checksFirst` is the caller's to say: whether
@@ -34,7 +43,8 @@ public struct RuleSeed: Sendable {
         RuleSeed(
             drafts: drafts(for: files),
             description: describe(files),
-            checksFirst: checksFirst
+            checksFirst: checksFirst,
+            files: files
         )
     }
 
