@@ -253,6 +253,174 @@ struct LoginItemServiceTests {
         #expect(!LoginItemStatus.notRegistered.isOn)
         #expect(!LoginItemStatus.requiresApproval.isOn)
         #expect(!LoginItemStatus.notFound.isOn)
+        #expect(!LoginItemStatus.unknown(rawValue: 0).isOn)
+    }
+
+    /// Only the one status that already is what was asked skips the write.
+    /// Anything else — awaiting approval, missing, a code this build does not
+    /// know — is not what was asked, so the system is asked.
+    @Test(
+        "Every status meets every request with a write, unless it already is what was asked",
+        arguments: [
+            (LoginItemStatus.notRegistered, true, 1, LoginItemStatus.enabled),
+            (.enabled, true, 0, .enabled),
+            (.requiresApproval, true, 1, .enabled),
+            (.notFound, true, 1, .enabled),
+            (.unknown(rawValue: 7), true, 1, .enabled),
+            (.notRegistered, false, 0, .notRegistered),
+            (.enabled, false, 1, .notRegistered),
+            (.requiresApproval, false, 1, .notRegistered),
+            (.notFound, false, 1, .notRegistered),
+            (.unknown(rawValue: 7), false, 1, .notRegistered)
+        ]
+    )
+    func everyStatusMeetsEveryRequest(
+        initial: LoginItemStatus,
+        enable: Bool,
+        writes: Int,
+        achieved: LoginItemStatus
+    ) async {
+        let backend = RecordingBackend(initial: initial)
+        let service = LoginItemService(backend: backend)
+
+        let result = await service.setEnabled(enable)
+
+        #expect(backend.registerCount == (enable ? writes : 0))
+        #expect(backend.unregisterCount == (enable ? 0 : writes))
+        #expect(result == achieved)
+        #expect(service.status == achieved)
+        #expect(service.lastError == nil)
+    }
+
+    @Test("An unregistration failure is captured rather than thrown, and the switch stays on")
+    func unregisterFailureIsCaptured() async {
+        let backend = RecordingBackend(initial: .enabled)
+        backend.nextUnregisterError = NSError(
+            domain: "Test",
+            code: 2,
+            userInfo: [NSLocalizedDescriptionKey: "removal refused"]
+        )
+        let service = LoginItemService(backend: backend)
+
+        let achieved = await service.setEnabled(false)
+
+        #expect(backend.unregisterCount == 1)
+        #expect(service.lastError == "removal refused")
+        #expect(achieved == .enabled)
+        #expect(service.status == .enabled)
+    }
+
+    @Test("A write that fails still reports whatever the system was left in")
+    func failedWriteReportsTheRealStatus() async {
+        // The item was switched on in System Settings between the app reading
+        // it and asking, so the request is refused as already done.
+        let backend = RecordingBackend(initial: .notRegistered)
+        backend.nextRegisterError = NSError(domain: "Test", code: 3)
+        backend.statusAfterFailedRegister = .enabled
+        let service = LoginItemService(backend: backend)
+
+        let achieved = await service.setEnabled(true)
+
+        #expect(achieved == .enabled)
+        #expect(service.status == .enabled)
+        #expect(service.lastError != nil)
+    }
+
+    @Test("A refresh leaves the last error standing, since a read says nothing about it")
+    func readsKeepTheError() async {
+        let backend = RecordingBackend(initial: .notRegistered)
+        backend.nextRegisterError = NSError(
+            domain: "Test",
+            code: 1,
+            userInfo: [NSLocalizedDescriptionKey: "registration refused"]
+        )
+        let service = LoginItemService(backend: backend)
+        await service.setEnabled(true)
+
+        service.refresh()
+        await service.refreshOffMain()
+
+        #expect(service.lastError == "registration refused")
+    }
+
+    @Test("Asking for what is already so clears an earlier error")
+    func noOpWriteClearsTheError() async {
+        let backend = RecordingBackend(initial: .notRegistered)
+        backend.nextRegisterError = NSError(domain: "Test", code: 1)
+        let service = LoginItemService(backend: backend)
+        await service.setEnabled(true)
+        #expect(service.lastError != nil)
+
+        // Off is what the item already is, and what was just asked for.
+        await service.setEnabled(false)
+
+        #expect(backend.unregisterCount == 0)
+        #expect(service.lastError == nil)
+        #expect(service.status == .notRegistered)
+    }
+
+    @Test("Once queued work has settled, the synchronous refresh reads again", arguments: [false, true])
+    func refreshResumesAfterAWrite(writeFails: Bool) async {
+        let backend = RecordingBackend(initial: .notRegistered)
+        if writeFails { backend.nextRegisterError = NSError(domain: "Test", code: 1) }
+        let service = LoginItemService(backend: backend)
+        await service.setEnabled(true)
+
+        // A write that had not counted itself settled — failed or not — would
+        // leave the refresh standing aside for the rest of the app's life.
+        backend.simulatedStatus = .requiresApproval
+        service.refresh()
+
+        #expect(service.status == .requiresApproval)
+    }
+
+    @Test("Reading the status off the main actor really is off the main thread")
+    func refreshOffMainStaysOffTheMainThread() async {
+        let backend = RecordingBackend(initial: .enabled)
+        let service = LoginItemService(backend: backend)
+
+        await service.refreshOffMain()
+
+        #expect(!backend.sawMainThread)
+        #expect(backend.statusReads == 1)
+    }
+
+    @Test("Approval given in System Settings is picked up on the next refresh")
+    func approvalIsPickedUp() async {
+        let backend = RecordingBackend(initial: .notRegistered)
+        backend.statusAfterRegister = .requiresApproval
+        let service = LoginItemService(backend: backend)
+        #expect(await service.setEnabled(true) == .requiresApproval)
+        // Awaiting approval is not a failure; it is a step the person takes.
+        #expect(service.lastError == nil)
+
+        backend.simulatedStatus = .enabled
+        await service.refreshOffMain()
+
+        #expect(service.status == .enabled)
+        #expect(service.status.remediation == nil)
+    }
+
+    @Test("Turning off an item still awaiting approval withdraws it")
+    func withdrawingWhileAwaitingApproval() async {
+        let backend = RecordingBackend(initial: .notRegistered)
+        backend.statusAfterRegister = .requiresApproval
+        let service = LoginItemService(backend: backend)
+        await service.setEnabled(true)
+
+        let achieved = await service.setEnabled(false)
+
+        #expect(backend.unregisterCount == 1)
+        #expect(achieved == .notRegistered)
+        #expect(achieved.remediation == nil)
+    }
+
+    @Test("An unknown status names its code, so a report can say which", arguments: [7, -1])
+    func unknownStatusNamesItsCode(code: Int) {
+        #expect(
+            LoginItemStatus.unknown(rawValue: code).remediation
+                == "Login item status unavailable (code \(code))."
+        )
     }
 }
 
@@ -272,6 +440,8 @@ private final class RecordingBackend: LoginItemBackend, @unchecked Sendable {
         var simulatedStatus: LoginItemStatus?
         var statusAfterRegister: LoginItemStatus = .enabled
         var nextRegisterError: (any Error)?
+        var statusAfterFailedRegister: LoginItemStatus?
+        var nextUnregisterError: (any Error)?
     }
 
     private let lock = NSLock()
@@ -307,6 +477,19 @@ private final class RecordingBackend: LoginItemBackend, @unchecked Sendable {
         set { lock.withLock { state.nextRegisterError = newValue } }
     }
 
+    /// If set, a failing `register()` still leaves the status as this — the
+    /// system can refuse a request and change its mind about the item anyway.
+    var statusAfterFailedRegister: LoginItemStatus? {
+        get { lock.withLock { state.statusAfterFailedRegister } }
+        set { lock.withLock { state.statusAfterFailedRegister = newValue } }
+    }
+
+    /// If set, the next `unregister()` throws it and leaves the status alone.
+    var nextUnregisterError: (any Error)? {
+        get { lock.withLock { state.nextUnregisterError } }
+        set { lock.withLock { state.nextUnregisterError = newValue } }
+    }
+
     var currentStatus: LoginItemStatus {
         lock.withLock {
             state.statusReads += 1
@@ -321,6 +504,7 @@ private final class RecordingBackend: LoginItemBackend, @unchecked Sendable {
             noteThread()
             if let error = state.nextRegisterError {
                 state.nextRegisterError = nil
+                if let after = state.statusAfterFailedRegister { state.status = after }
                 throw error
             }
             state.status = state.statusAfterRegister
@@ -328,9 +512,13 @@ private final class RecordingBackend: LoginItemBackend, @unchecked Sendable {
     }
 
     func unregister() throws {
-        lock.withLock {
+        try lock.withLock {
             state.unregisterCount += 1
             noteThread()
+            if let error = state.nextUnregisterError {
+                state.nextUnregisterError = nil
+                throw error
+            }
             state.status = .notRegistered
         }
     }
