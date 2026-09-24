@@ -1460,4 +1460,29 @@ struct AppTidyWorkflowFolderRuleTests {
         #expect(inDesktop.resolutionOrder.contains { $0.id == KindRules.pdfs.id })
         #expect(!inDesktop.resolutionOrder.contains { $0.id == own.id })
     }
+
+    @Test("A folder's own rule switched off is not counted as one its plan uses")
+    func switchedOffRuleIsNotCounted() async throws {
+        var off = TidyRule(
+            id: RuleID("custom.statements"),
+            name: "Bank statements",
+            destinationSubpath: "Finance/Statements",
+            condition: .nameContains("statement")
+        )
+        off.isEnabled = false
+        let downloads = RememberedFolder(
+            bookmark: Data("downloads".utf8),
+            lastKnownPath: "/Users/tester/Downloads",
+            displayName: "Downloads",
+            lastUsedAt: Sample.now,
+            profile: FolderProfile(customRules: [off])
+        )
+        var state = AppState(customRules: ShippedRules.all)
+        state.folders = [downloads]
+        let workflow = Sample.makeWorkflow(coordinator: CoordinatorSpy(), stateStore: StateStoreSpy(state: state))
+
+        let preview = try await workflow.openRecentFolder(id: downloads.id)
+
+        #expect(preview.folderScopedRuleCount == 0)
+    }
 }
