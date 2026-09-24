@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Tidy Folders Privacy Policy</title>
+<meta name="description" content="Tidy Folders works entirely on your Mac. It has no permission to connect to the internet, and it collects no data about you.">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<style>
+:root {
+  --paper: #f5f8fa;
+  --surface: #ffffff;
+  --sunk: #eef3f6;
+  --ink: #0f1d2a;
+  --ink-2: #4c5c69;
+  --ink-3: #7d8b96;
+  --line: #dbe3e9;
+  --mint: #3ebfa5;
+  --mint-strong: #127a64;
+  --mint-wash: #e3f5f0;
+  --todo: #fff1c2;
+  --on-todo: #5a4300;
+
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #0d1216;
+    --surface: #151c22;
+    --sunk: #111820;
+    --ink: #e8eef2;
+    --ink-2: #9dacb7;
+    --ink-3: #6f7e89;
+    --line: #25313a;
+    --mint: #4ad6ba;
+    --mint-strong: #4ad6ba;
+    --mint-wash: #123029;
+    --todo: #4a3b0c;
+    --on-todo: #ffe7a3;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0d1216;
+  --surface: #151c22;
+  --sunk: #111820;
+  --ink: #e8eef2;
+  --ink-2: #9dacb7;
+  --ink-3: #6f7e89;
+  --line: #25313a;
+  --mint: #4ad6ba;
+  --mint-strong: #4ad6ba;
+  --mint-wash: #123029;
+  --todo: #4a3b0c;
+  --on-todo: #ffe7a3;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 1.0625rem/1.65 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--mint-strong); text-underline-offset: 0.18em; }
+a:focus-visible { outline: 3px solid var(--mint); outline-offset: 3px; border-radius: 4px; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; }
+p, ul { margin: 0; }
+code { font-family: var(--mono); font-size: 0.85em; background: var(--sunk); padding: 0.1em 0.35em; border-radius: 5px; overflow-wrap: anywhere; }
+.todo { background: var(--todo); color: var(--on-todo); padding: 0.05em 0.35em; border-radius: 5px; font-weight: 600; }
+
+.top { border-bottom: 1px solid var(--line); }
+.top .inner, .page, .foot .inner { max-width: 46rem; margin-inline: auto; padding-inline: clamp(16px, 4vw, 32px); }
+.top .inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-weight: 650; }
+.brand img { width: 28px; height: 28px; }
+.top nav a { color: var(--ink-2); text-decoration: none; font-size: 0.875rem; }
+.top nav a:hover { color: var(--ink); }
+
+.page { padding-block: clamp(40px, 7vw, 80px) clamp(48px, 7vw, 88px); display: grid; gap: 44px; }
+.title { display: grid; gap: 10px; }
+.title h1 { font-size: clamp(2.2rem, 1.6rem + 2.4vw, 3rem); line-height: 1.05; letter-spacing: -0.03em; font-weight: 750; }
+.title p { color: var(--ink-3); font-size: 0.9375rem; }
+
+.short {
+  background: var(--mint-wash);
+  border-radius: 16px;
+  padding: clamp(20px, 3vw, 28px);
+  display: grid;
+  gap: 14px;
+}
+.short h2 { font-size: 1.125rem; letter-spacing: -0.01em; }
+.short ul { padding-left: 1.2em; display: grid; gap: 6px; }
+
+article { display: grid; gap: 40px; }
+article section { display: grid; gap: 14px; }
+article h2 { font-size: 1.5rem; letter-spacing: -0.02em; line-height: 1.2; }
+article p, article li { color: var(--ink-2); max-width: 65ch; }
+article ul { padding-left: 1.2em; display: grid; gap: 6px; }
+article strong { color: var(--ink); font-weight: 600; }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.9375rem; }
+th, td { text-align: left; vertical-align: top; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+tr:last-child td { border-bottom: 0; }
+th { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-3); background: var(--sunk); }
+td:first-child { font-weight: 600; color: var(--ink); white-space: nowrap; }
+td { color: var(--ink-2); }
+
+.foot { border-top: 1px solid var(--line); padding-block: 32px 48px; font-size: 0.875rem; color: var(--ink-3); }
+.foot .inner { display: flex; flex-wrap: wrap; gap: 12px 24px; }
+.foot nav { display: flex; gap: 20px; margin-left: auto; }
+.foot a { color: var(--ink-2); text-decoration: none; }
+.foot a:hover { color: var(--ink); }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="inner">
+    <a class="brand" href="./"><img src="assets/icon-256.webp" alt="" width="28" height="28">Tidy Folders</a>
+    <nav aria-label="Site"><a href="support.html">Support</a></nav>
+  </div>
+</header>
+
+<main class="page">
+  <div class="title">
+    <h1>Privacy Policy</h1>
+    <p>Effective 24 September 2026</p>
+  </div>
+
+  <div class="short">
+    <h2>In short</h2>
+    <ul>
+      <li>Tidy Folders works entirely on your Mac.</li>
+      <li>The app has no permission to connect to the internet, so it cannot send anything anywhere.</li>
+      <li>We collect no data about you, and there is no account, no analytics and no tracking.</li>
+      <li>What the app remembers is kept on your Mac, and you can delete it at any time.</li>
+    </ul>
+  </div>
+
+  <article>
+    <section>
+      <h2>Who we are</h2>
+      <p>Tidy Folders is made by Mateusz Kosikowski, an independent developer. In this policy, “we” means him. You can reach us at <span class="todo">[contact email]</span>.</p>
+    </section>
+
+    <section>
+      <h2>What the app keeps on your Mac</h2>
+      <p>To do its job, Tidy Folders remembers a few things. All of it is stored inside the app’s own container on your Mac, at <code>~/Library/Containers/com.mateuszkosikowski.TidyFolder</code>. None of it is sent to us or to anyone else.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th scope="col">What</th><th scope="col">Why</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Settings</td><td>Your rules, the files you never want moved, where tidies go, and your choices for each folder.</td></tr>
+            <tr><td>Folders you chose</td><td>Each folder’s name and location, and the permission macOS gives the app to open it again, so you do not have to choose it every time.</td></tr>
+            <tr><td>History</td><td>For each tidy: when it happened, which folder, and each file’s name before and after with where it moved. This is what makes undo work, even after a restart.</td></tr>
+            <tr><td>Free tidies used</td><td>A count of the five free tidies, so the app knows when to offer the unlock.</td></tr>
+            <tr><td>Window layout</td><td>Which way you like to read the plan.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>To delete it:</p>
+      <ul>
+        <li><strong>History:</strong> choose Clear History in the History window.</li>
+        <li><strong>A folder:</strong> forget it in Settings, under Folders. This also removes its permission.</li>
+        <li><strong>Everything:</strong> quit the app and delete the folder above. Deleting the app on its own leaves that folder in place, as macOS does for every app.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>What leaves your Mac</h2>
+      <p>Nothing. The app runs in the macOS App Sandbox and does not ask for permission to use the network, so macOS stops it from connecting to the internet at all. It can only open the folders you choose, by dropping them on it or picking them in a file dialog.</p>
+    </section>
+
+    <section>
+      <h2>Suggestions and Apple Intelligence</h2>
+      <p>On a Mac with Apple Intelligence switched on, Tidy Folders can suggest a better folder for some files, and can fill in a rule from a sentence you type. To do this it reads a file’s name and, for some documents and images, a short piece of the text inside them. It uses Apple’s on-device model and on-device text recognition, and never a server. What it reads is used for that suggestion and is not saved.</p>
+      <p>You can use Tidy Folders without Apple Intelligence. Suggestions are then simply not offered.</p>
+    </section>
+
+    <section>
+      <h2>Reminders</h2>
+      <p>If you ask for a reminder to tidy a folder, the app schedules a notification with macOS on your Mac. The notification names the folder. You can turn reminders off in the app or in System Settings.</p>
+    </section>
+
+    <section>
+      <h2>Buying the unlock</h2>
+      <p>Purchases are made through the Mac App Store and handled by Apple under <a href="https://www.apple.com/legal/privacy/">Apple’s privacy policy</a>. We never see your name, your Apple Account or your payment details. The app asks the App Store, on your Mac, whether the unlock has been bought. Apple gives us sales reports that do not identify you.</p>
+    </section>
+
+    <section>
+      <h2>Crash reports</h2>
+      <p>If you have chosen to share analytics with app developers in System Settings, under Privacy &amp; Security, Apple may send us crash reports and usage statistics for Tidy Folders. Apple makes these anonymous before we receive them, and we use them only to fix problems. If you have not chosen to share, we receive nothing.</p>
+    </section>
+
+    <section>
+      <h2>This website</h2>
+      <p>This website has no cookies, no analytics and no tracking scripts. Like any website, the company that hosts it, <span class="todo">[web host]</span>, may keep standard server logs, such as IP addresses and the pages requested, for security and to keep the site running. We do not use those logs to identify you.</p>
+    </section>
+
+    <section>
+      <h2>When you write to us</h2>
+      <p>If you email us, we receive your email address and whatever you choose to send, such as a description of a problem. We use it only to reply to you, we do not share it, and we delete it when it is no longer needed to help you. You can ask us to delete it sooner.</p>
+    </section>
+
+    <section>
+      <h2>Your rights</h2>
+      <p>Depending on where you live, including under UK and EU data protection law, you have the right to ask what personal data we hold about you, to have it corrected or deleted, and to complain to a data protection authority. Because the app sends us nothing, the only personal data we could hold is an email you sent us. Write to <span class="todo">[contact email]</span> and we will answer within 30 days.</p>
+    </section>
+
+    <section>
+      <h2>Children</h2>
+      <p>Tidy Folders collects no data from anyone, including children.</p>
+    </section>
+
+    <section>
+      <h2>Changes to this policy</h2>
+      <p>If this policy changes, we will update it here and change the date at the top. If a new version of the app ever needed to handle your data differently, the policy would change before that version was released.</p>
+    </section>
+  </article>
+</main>
+
+<footer class="foot">
+  <div class="inner">
+    <span>© 2026 Mateusz Kosikowski</span>
+    <nav aria-label="Site">
+      <a href="./">Tidy Folders</a>
+      <a href="support.html">Support</a>
+    </nav>
+  </div>
+</footer>
+
+</body>
+</html>
