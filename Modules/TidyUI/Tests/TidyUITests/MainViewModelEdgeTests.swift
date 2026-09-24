@@ -681,6 +681,18 @@ struct MainViewModelUnknownIDTests {
         #expect(viewModel.ruleEditor == nil)
     }
 
+    @Test("A row's Create Rule means the picked files it is among; a table's means the rows it names")
+    func createRuleMenuTargets() async {
+        let viewModel = MainViewModel(workflow: EdgeWorkflow())
+        await viewModel.open(url: downloads, origin: .drop)
+        viewModel.pick("Downloads-0.png", .alone)
+        viewModel.pick("Downloads-1.png", .toggle)
+
+        #expect(CreateRuleMenuItem(viewModel: viewModel, path: "Downloads-0.png").targets == ["Downloads-0.png", "Downloads-1.png"])
+        #expect(CreateRuleMenuItem(viewModel: viewModel, path: "other.png").targets == ["other.png"])
+        #expect(CreateRuleMenuItem(viewModel: viewModel, targets: ["Downloads-1.png"]).targets == ["Downloads-1.png"])
+    }
+
     @Test("A remark taken up with no plan on screen asks for no re-plan")
     func acceptWithNoPlan() async throws {
         let workflow = EdgeWorkflow()
