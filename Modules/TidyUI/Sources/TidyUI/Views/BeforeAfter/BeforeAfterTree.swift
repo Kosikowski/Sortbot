@@ -128,6 +128,17 @@ enum BeforeAfterFileNote: Hashable, Sendable {
 }
 
 enum BeforeAfterTree {
+    /// The files the rows show that can be picked, in their order.
+    static func pickableFiles(in rows: [BeforeAfterTreeRow]) -> [String] {
+        rows.compactMap { row in
+            switch row {
+            case let .file(file): file.entry.id
+            case let .unsortedFile(candidate): candidate.relativePath
+            default: nil
+            }
+        }
+    }
+
     /// How many rows a folded run still shows, so a folder is never reduced to
     /// a count alone.
     static let minimumShown = 3

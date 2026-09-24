@@ -165,6 +165,17 @@ struct PreviewView: View {
         }
         .listStyle(.inset)
         .scrollEdgeEffectStyle(.soft, for: .bottom)
+        .environment(
+            \.pickableFiles,
+            viewModel.plan.map { Self.pickableFiles(in: $0, isExpanded: viewModel.isExpanded(groupID:)) } ?? []
+        )
+    }
+
+    /// The files this list shows that can be picked, in its order: those of
+    /// the open groups, then the unsorted.
+    static func pickableFiles(in plan: TidyPlan, isExpanded: (PlanGroup.ID) -> Bool) -> [String] {
+        plan.groups.filter { isExpanded($0.id) }.flatMap { $0.entries.map(\.id) }
+            + plan.unsorted.map(\.relativePath)
     }
 
     private func groupHeader(_ group: PlanGroup) -> some View {

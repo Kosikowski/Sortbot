@@ -108,9 +108,17 @@ extension View {
     }
 }
 
+extension EnvironmentValues {
+    /// The files a layout shows that can be picked for a rule, in the order it
+    /// shows them: what a ⇧-click's run is taken over. Empty, a ⇧-click picks
+    /// the one file, never files nobody can see.
+    @Entry var pickableFiles: [String] = []
+}
+
 private struct PickableForRule: ViewModifier {
     let path: String
     let viewModel: MainViewModel
+    @Environment(\.pickableFiles) private var shown
 
     func body(content: Content) -> some View {
         let isPicked = viewModel.pickedForRule.contains(path)
@@ -126,7 +134,7 @@ private struct PickableForRule: ViewModifier {
                 if flags.contains(.command) {
                     viewModel.pick(path, .toggle)
                 } else if flags.contains(.shift) {
-                    viewModel.pick(path, .extend)
+                    viewModel.pick(path, .extend(over: shown))
                 } else {
                     viewModel.pick(path, .alone)
                 }

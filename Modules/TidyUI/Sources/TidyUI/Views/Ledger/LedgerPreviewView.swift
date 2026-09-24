@@ -40,9 +40,10 @@ struct LedgerPreviewView: View {
     }
 
     private func planList(_ digest: PlanDigest) -> some View {
-        ScrollView {
+        let rows = rows(digest)
+        return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(rows(digest)) { row in
+                ForEach(rows) { row in
                     view(for: row)
                 }
             }
@@ -51,12 +52,13 @@ struct LedgerPreviewView: View {
             .padding(.bottom, 10)
         }
         .scrollEdgeEffectStyle(.soft, for: .bottom)
+        .environment(\.pickableFiles, Self.pickableFiles(in: rows))
     }
 
     // MARK: Rows
 
     /// One flat list, so a group shown in full is as lazy as the rest.
-    private enum Row: Identifiable {
+    enum Row: Identifiable {
         case notice(String)
         case caution(Int, TidyCaution)
         case group(PlanGroup)
@@ -87,16 +89,48 @@ struct LedgerPreviewView: View {
     }
 
     private func rows(_ digest: PlanDigest) -> [Row] {
+        Self.rows(
+            digest,
+            notice: viewModel.notice,
+            isExpanded: viewModel.isExpanded(groupID:),
+            hasSuggestion: { viewModel.suggestion(forCandidate: $0) != nil },
+            showingAll: showingAll,
+            touched: touched,
+            showsAllUnsorted: showsAllUnsorted
+        )
+    }
+
+    /// The files the rows show that can be picked, in their order.
+    static func pickableFiles(in rows: [Row]) -> [String] {
+        rows.compactMap { row in
+            switch row {
+            case let .entry(entry, _): entry.id
+            case let .unsorted(candidate): candidate.relativePath
+            default: nil
+            }
+        }
+    }
+
+    /// The rows, from the plan and how this view is reading it.
+    static func rows(
+        _ digest: PlanDigest,
+        notice: String?,
+        isExpanded: (PlanGroup.ID) -> Bool,
+        hasSuggestion: (FileCandidate) -> Bool,
+        showingAll: Set<PlanGroup.ID>,
+        touched: Set<PlanEntry.ID>,
+        showsAllUnsorted: Bool
+    ) -> [Row] {
         let plan = digest.plan
         var rows: [Row] = []
-        if let notice = viewModel.notice {
+        if let notice {
             rows.append(.notice(notice))
         }
         rows += plan.cautions.enumerated().map { Row.caution($0.offset, $0.element) }
 
         for group in plan.groups {
             rows.append(.group(group))
-            guard viewModel.isExpanded(groupID: group.id) else { continue }
+            guard isExpanded(group.id) else { continue }
             let isShowingAll = showingAll.contains(group.id)
             let fold = LedgerGroupFold(
                 group: group,
@@ -115,7 +149,7 @@ struct LedgerPreviewView: View {
             rows.append(.stayingDivider)
         }
         if !plan.unsorted.isEmpty {
-            rows += unsortedRows(plan.unsorted)
+            rows += unsortedRows(plan.unsorted, hasSuggestion: hasSuggestion, showsAll: showsAllUnsorted)
         }
         if !plan.skipped.isEmpty {
             rows.append(.skippedHeader(count: plan.skipped.count))
@@ -126,12 +160,16 @@ struct LedgerPreviewView: View {
 
     /// Unsorted folds the way a group does: the files with a suggestion are
     /// named on their own, the rest share a line until the user asks for them.
-    private func unsortedRows(_ unsorted: [FileCandidate]) -> [Row] {
-        let rest = unsorted.filter { viewModel.suggestion(forCandidate: $0) == nil }
+    private static func unsortedRows(
+        _ unsorted: [FileCandidate],
+        hasSuggestion: (FileCandidate) -> Bool,
+        showsAll: Bool
+    ) -> [Row] {
+        let rest = unsorted.filter { !hasSuggestion($0) }
         let isFoldable = rest.count >= LedgerGroupFold.minimumHidden
         var rows: [Row] = [.unsortedHeader(count: unsorted.count)]
-        if isFoldable, !showsAllUnsorted {
-            let offered = unsorted.filter { viewModel.suggestion(forCandidate: $0) != nil }
+        if isFoldable, !showsAll {
+            let offered = unsorted.filter(hasSuggestion)
             rows += offered.map(Row.unsorted)
             let names = rest.map(\.name)
             rows.append(

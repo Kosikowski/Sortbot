@@ -930,7 +930,8 @@ struct MainViewModelTests {
 
         // A run goes from the last file clicked — photo2, just ⌘-clicked
         // off — to this one, and adds to what is picked.
-        viewModel.pick("mystery1.xyz", .extend)
+        let shown = ["photo0.png", "photo1.png", "photo2.png", "mystery0.xyz", "mystery1.xyz"]
+        viewModel.pick("mystery1.xyz", .extend(over: shown))
         #expect(viewModel.pickedForRule == ["photo0.png", "photo2.png", "mystery0.xyz", "mystery1.xyz"])
 
         #expect(viewModel.ruleTargets(clicked: "photo2.png") == viewModel.pickedForRule)

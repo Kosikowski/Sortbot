@@ -198,6 +198,7 @@ struct BeforeAfterPlanTree: View {
             }
             .padding(.bottom, 12)
         }
+        .environment(\.pickableFiles, BeforeAfterTree.pickableFiles(in: rows))
     }
 
     @ViewBuilder

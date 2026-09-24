@@ -466,20 +466,17 @@ public final class MainViewModel {
     /// How a click changes the files picked for a rule, the way the Finder's
     /// list does: alone, ⌘ to add or take away one, ⇧ to take in a run.
     public enum PickModifier: Sendable {
-        case alone, toggle, extend
+        case alone, toggle
+        /// A run from the last file clicked to this one, over the files the
+        /// layout shows, in the order it shows them. The plan's own order took
+        /// in files in closed groups and behind "more", picked unseen.
+        case extend(over: [String])
     }
 
     /// Files picked in the plan, by path, to make a rule from — unsorted files
     /// or files in a group alike.
     public var pickedForRule: Set<String> = []
     private var pickAnchor: String?
-
-    /// Every file of the plan in the order it is shown, grouped files first:
-    /// the run a ⇧-click takes in.
-    public var pickableOrder: [String] {
-        guard let plan else { return [] }
-        return plan.allEntries.map(\.id) + plan.unsorted.map(\.relativePath)
-    }
 
     public func pick(_ path: String, _ modifier: PickModifier) {
         switch modifier {
@@ -489,8 +486,7 @@ public final class MainViewModel {
         case .toggle:
             if pickedForRule.remove(path) == nil { pickedForRule.insert(path) }
             pickAnchor = path
-        case .extend:
-            let order = pickableOrder
+        case let .extend(order):
             guard let anchor = pickAnchor,
                   let from = order.firstIndex(of: anchor),
                   let to = order.firstIndex(of: path)
