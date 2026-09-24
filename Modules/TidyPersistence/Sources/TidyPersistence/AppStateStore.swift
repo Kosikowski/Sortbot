@@ -147,7 +147,10 @@ public struct AppState: Codable, Sendable {
         Set(storedFreeTidies ?? [])
     }
 
-    public static let currentSchemaVersion = 1
+    /// Never lowered: a state file already written at a number is refused by
+    /// any build that reads a lower one. 2 marks the kinds becoming rules in
+    /// the list; with nothing released, no migration goes with it.
+    public static let currentSchemaVersion = 2
 
     /// The state a machine that has never run this app starts from.
     ///
