@@ -35,13 +35,22 @@ enum RuleRoundTrip {
         guard let drafts = drafts(for: rule.condition),
               condition(from: drafts) == rule.condition,
               RuleEditorViewModel.offeredRenameStyles.contains(rule.renameStyle),
-              rule.destinationStyle == .fixed,
+              isOffered(rule.destinationStyle),
               // `save()` sanitises the destination, so one stored in another
               // form would be rewritten by the act of saving.
               RelativePath.sanitisedDirectory(rule.destinationSubpath) == rule.destinationSubpath
         else { return nil }
 
         return drafts
+    }
+
+    /// Whether the destination picker has a choice for this style. Every date
+    /// field and granularity is offered today; asked rather than assumed, so
+    /// narrowing the picker later cannot open a rule it would then rewrite.
+    private static func isOffered(_ style: DestinationStyle) -> Bool {
+        guard case let .dated(field, granularity) = style else { return true }
+        return RuleEditorViewModel.offeredDateFields.contains(field)
+            && RuleEditorViewModel.offeredGranularities.contains(granularity)
     }
 
     /// The condition a set of clauses builds, or `nil` when none of them is
@@ -117,9 +126,23 @@ enum RuleRoundTrip {
         case let .hasTag(tag):
             return RuleConditionDraft(kind: .hasTag, text: tag)
 
+        case let .nameMatchesGlob(pattern):
+            return RuleConditionDraft(kind: .nameMatches, text: pattern)
+
+        // "Any of these patterns" is the one alternative the builder holds, as
+        // one clause listing them. A pattern with a comma in it comes back as
+        // two, and the equality check refuses the rule.
+        case let .any(conditions):
+            let patterns = conditions.compactMap { condition -> String? in
+                guard case let .nameMatchesGlob(pattern) = condition else { return nil }
+                return pattern
+            }
+            guard patterns.count == conditions.count, patterns.count > 1 else { return nil }
+            return RuleConditionDraft(kind: .nameMatches, text: patterns.joined(separator: ", "))
+
         // No clause offers these, and approximating any of them would change
         // what the rule matches.
-        case .nameMatchesGlob, .isPackage, .all, .any, .not:
+        case .isPackage, .all, .not:
             return nil
         }
     }

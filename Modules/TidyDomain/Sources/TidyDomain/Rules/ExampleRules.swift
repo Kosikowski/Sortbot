@@ -12,15 +12,10 @@ internal import Foundation
 /// what makes them its documentation: a person can open one, see the shape, and
 /// copy it. When a clause is added to the builder, an example should follow it.
 ///
-/// Three of them reach past what the builder can express: a glob
-/// (`cameraImports`), a nested `.any` of globs plus a dated destination
-/// (`datedScreenshots`), and a byte count that is not a whole number of
-/// megabytes (`largeFiles`). That is not an oversight — the rule algebra is
-/// wider than the editor's ten clauses, and these are here to show what a rule
-/// can be — and it is why those three have no Edit button while the others
-/// do. `RuleRoundTrip.editableDrafts(for:)` offers one only where decomposing a
-/// rule and compiling it back yields the very same rule, so an editor that
-/// cannot hold something is never given the chance to write it back changed.
+/// Every one of them opens in the editor. `RuleRoundTrip.editableDrafts(for:)`
+/// offers an Edit button only where decomposing a rule and compiling it back
+/// yields the very same rule, and an example that failed that would be
+/// documentation nobody could open — the example tests hold them to it.
 public enum ExampleRules {
     /// Seeded on a first run only. Localised at that moment rather than looked
     /// up on every read, because unlike a built-in category these become the
@@ -103,7 +98,9 @@ public enum ExampleRules {
         rule(
             "large-files",
             destination: "Large Files",
-            condition: .largerThan(bytes: 1_000_000_000)
+            // 1024 MB, not a decimal billion bytes: the editor counts whole
+            // megabytes, and a size it cannot show is a rule it cannot open.
+            condition: .largerThan(bytes: 1_073_741_824)
         )
     }
 
@@ -115,9 +112,7 @@ public enum ExampleRules {
             destination: "Images/Small",
             condition: .all([
                 .conformsToType("public.image"),
-                // A whole megabyte, so the sentence builder can hold it and a
-                // person can open this to see the shape. `largeFiles` is the
-                // one that deliberately cannot be opened.
+                // A whole megabyte, so the sentence builder can hold it.
                 .smallerThan(bytes: 1_048_576)
             ])
         )

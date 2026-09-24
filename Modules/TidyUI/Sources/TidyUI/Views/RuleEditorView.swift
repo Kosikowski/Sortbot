@@ -79,6 +79,32 @@ struct RuleEditorView: View {
                 Section {
                     TextField(module: "Folder, e.g. Finance/Invoices", text: $viewModel.destination)
                         .labelsHidden()
+
+                    Picker(module: "Inside it", selection: $viewModel.destinationStyle) {
+                        Text(module: "Straight into that folder").tag(DestinationStyle.fixed)
+                        ForEach(RuleEditorViewModel.offeredGranularities, id: \.self) { granularity in
+                            Text(Self.label(for: granularity))
+                                .tag(DestinationStyle.dated(field: datedField, granularity: granularity))
+                        }
+                    }
+
+                    if case let .dated(field, granularity) = viewModel.destinationStyle {
+                        Picker(
+                            module: "Using the date",
+                            selection: Binding(
+                                get: { field },
+                                set: { viewModel.destinationStyle = .dated(field: $0, granularity: granularity) }
+                            )
+                        ) {
+                            ForEach(RuleEditorViewModel.offeredDateFields, id: \.self) { field in
+                                Text(RuleEditorViewModel.describeAsDate(field)).tag(field)
+                            }
+                        }
+                    }
+
+                    Text(module: "The folder is made inside the folder you tidy if it isn't there yet.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 } header: {
                     Text(module: "Move them to")
                 }
@@ -158,6 +184,23 @@ struct RuleEditorView: View {
     }
 }
 
+extension RuleEditorView {
+    /// The date a granularity choice keeps, so switching from months to years
+    /// does not quietly reset "date added" to the default.
+    private var datedField: DateField {
+        if case let .dated(field, _) = viewModel.destinationStyle { return field }
+        return .created
+    }
+
+    static func label(for granularity: DateGranularity) -> String {
+        switch granularity {
+        case .day: localised("Into a folder for each day")
+        case .month: localised("Into a folder for each month")
+        case .year: localised("Into a folder for each year")
+        }
+    }
+}
+
 private struct ConditionRow: View {
     let condition: RuleConditionDraft
     let canRemove: Bool
@@ -192,7 +235,9 @@ private struct ConditionRow: View {
             }
 
             if condition.kind.usesText {
-                TextField(module: "value", text: binding(\.text))
+                TextField(text: binding(\.text)) {
+                    Text(verbatim: condition.kind.textPlaceholder)
+                }
                     .textFieldStyle(.roundedBorder)
                     .labelsHidden()
             }

@@ -172,15 +172,26 @@ struct RuleRoundTripTests {
 
     // MARK: What it refuses, and why
 
-    @Test("A glob has no clause, so the rule is refused")
-    func aGlobIsRefused() {
-        expectRefused(rule(.nameMatchesGlob("IMG_*")))
+    @Test("A name pattern survives a round trip, alone or as a list")
+    func patternsRoundTrip() {
+        expectRoundTrip(.nameMatchesGlob("IMG_*"))
+        expectRoundTrip(.any([.nameMatchesGlob("Screenshot*"), .nameMatchesGlob("Screen Shot*")]))
+        expectRoundTrip(.all([
+            .conformsToType("public.image"),
+            .any([.nameMatchesGlob("a*"), .nameMatchesGlob("b*")])
+        ]))
+    }
+
+    @Test("A pattern with a comma in it is refused — it would come back as two")
+    func aCommaInAPatternIsRefused() {
+        expectRefused(rule(.nameMatchesGlob("a,b*")))
     }
 
     @Test("A nested condition is refused — the clause list is flat")
     func nestingIsRefused() {
         expectRefused(rule(.all([.conformsToType("public.image"), .any([.nameContains("a")])])))
         expectRefused(rule(.any([.nameContains("a"), .nameContains("b")])))
+        expectRefused(rule(.any([.nameMatchesGlob("a*")])))
         expectRefused(rule(.not(.nameContains("draft"))))
     }
 
@@ -214,14 +225,29 @@ struct RuleRoundTripTests {
         expectRefused(rule(.all([])))
     }
 
-    @Test("A dated destination is refused — no control on this screen holds it")
-    func aDatedDestinationIsRefused() {
-        expectRefused(
-            rule(
-                .nameContains("screenshot"),
-                destinationStyle: .dated(field: .created, granularity: .month)
-            )
+    @Test(
+        "A dated destination opens, whatever it dates by",
+        arguments: DateField.allCases, DateGranularity.allCases
+    )
+    func aDatedDestinationOpens(field: DateField, granularity: DateGranularity) {
+        let dated = rule(
+            .nameContains("screenshot"),
+            destinationStyle: .dated(field: field, granularity: granularity)
         )
+        #expect(RuleRoundTrip.editableDrafts(for: dated) != nil)
+    }
+
+    @Test("A dated destination is saved back as it was")
+    func aDatedDestinationSurvivesSaving() async {
+        let original = rule(
+            .nameContains("screenshot"),
+            destinationStyle: .dated(field: .added, granularity: .year)
+        )
+        let store = RoundTripStoreSpy()
+        let editor = await RuleEditorViewModel(editing: original, store: store)
+
+        #expect(await editor?.save() == true)
+        #expect(store.updatedRules.last == original)
     }
 
     @Test("A renaming style the picker cannot show is refused")
@@ -247,31 +273,14 @@ struct RuleRoundTripTests {
 
     // MARK: The rules this app actually ships
 
-    @Test("Five of the eight example rules are editable")
-    func theRepresentableExamplesAreOffered() {
-        let editable = [
-            ExampleRules.invoices,
-            ExampleRules.receipts,
-            ExampleRules.contracts,
-            ExampleRules.taggedForReview,
-            ExampleRules.oldInstallers
-        ]
-
-        for rule in editable {
+    @Test("Every example rule is editable")
+    func everyExampleIsOffered() {
+        for rule in ExampleRules.all {
             #expect(
                 RuleRoundTrip.editableDrafts(for: rule) != nil,
                 "\(rule.id.rawValue) should be editable"
             )
         }
-    }
-
-    @Test("The other three are refused, each for its own reason")
-    func theUnrepresentableExamplesAreRefused() {
-        // A glob; a nested `.any` of globs plus a dated destination; a byte
-        // count that is not a whole number of megabytes.
-        expectRefused(ExampleRules.cameraImports)
-        expectRefused(ExampleRules.datedScreenshots)
-        expectRefused(ExampleRules.largeFiles)
     }
 
     @Test("The archive sweep is refused, which is the case that would have hurt most")
@@ -444,10 +453,8 @@ struct RuleEditingTests {
     func anUnrepresentableRuleHasNoEditor() {
         // Failable rather than lenient: there is no way to construct an editor
         // that would try to write one of these back.
-        #expect(openEditor(ExampleRules.cameraImports) == nil)
-        #expect(openEditor(ExampleRules.datedScreenshots) == nil)
-        #expect(openEditor(ExampleRules.largeFiles) == nil)
         #expect(openEditor(BuiltInCategories.desktopArchive()) == nil)
+        #expect(openEditor(BuiltInCategories.images) == nil)
     }
 
     @Test("A new rule is still added rather than updated")

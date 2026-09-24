@@ -12,9 +12,8 @@ struct ExampleRuleCoverageTests {
     /// The builder clauses a condition tree uses.
     ///
     /// Read from the condition rather than through `RuleRoundTrip`, which
-    /// answers a different question: three examples are deliberately beyond
-    /// what the editor can hold, and they still demonstrate their clause in the
-    /// rule list.
+    /// answers a different question — whether the editor can open a rule, not
+    /// which clauses it shows.
     private func kinds(in condition: FileCondition) -> Set<RuleConditionDraft.Kind> {
         switch condition {
         case .conformsToType: [.fileKind]
@@ -27,9 +26,9 @@ struct ExampleRuleCoverageTests {
         case .largerThan: [.largerThan]
         case .smallerThan: [.smallerThan]
         case .hasTag: [.hasTag]
-        // No clause offers these, which is why the rules using them have no
-        // Edit button.
-        case .nameMatchesGlob, .isPackage: []
+        case .nameMatchesGlob: [.nameMatches]
+        // No clause offers this.
+        case .isPackage: []
         case let .all(conditions), let .any(conditions):
             conditions.reduce(into: []) { $0.formUnion(kinds(in: $1)) }
         case let .not(condition): kinds(in: condition)
@@ -50,32 +49,14 @@ struct ExampleRuleCoverageTests {
         )
     }
 
-    /// Documentation nobody can open teaches less. The three that cannot be
-    /// opened are deliberate and named; everything else has to round-trip.
-    @Test("Every example the editor can hold opens in it")
-    func editableExamplesOpen() {
-        let beyondTheBuilder: Set<RuleID> = [
-            ExampleRules.cameraImports.id,     // a glob
-            ExampleRules.datedScreenshots.id,  // nested .any, and a dated destination
-            ExampleRules.largeFiles.id         // not a whole number of megabytes
-        ]
-
-        for rule in ExampleRules.all where !beyondTheBuilder.contains(rule.id) {
+    /// Documentation nobody can open teaches less, so none of it is closed.
+    @Test("Every example opens in the editor")
+    func everyExampleOpens() {
+        for rule in ExampleRules.all {
             #expect(
                 RuleRoundTrip.editableDrafts(for: rule) != nil,
-                "\(rule.id.rawValue) should be editable, or be named as one that is not"
+                "\(rule.id.rawValue) should open in the editor"
             )
-        }
-    }
-
-    @Test("The three that cannot be held are still refused rather than approximated")
-    func inexpressibleExamplesAreRefused() {
-        for rule in [
-            ExampleRules.cameraImports,
-            ExampleRules.datedScreenshots,
-            ExampleRules.largeFiles
-        ] {
-            #expect(RuleRoundTrip.editableDrafts(for: rule) == nil)
         }
     }
 

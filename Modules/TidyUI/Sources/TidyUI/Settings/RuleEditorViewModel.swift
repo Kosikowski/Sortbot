@@ -10,6 +10,7 @@ public struct RuleConditionDraft: Identifiable, Hashable, Sendable {
         case nameContains
         case nameBeginsWith
         case nameEndsWith
+        case nameMatches
         case fileExtension
         case olderThan
         case newerThan
@@ -25,6 +26,7 @@ public struct RuleConditionDraft: Identifiable, Hashable, Sendable {
             case .nameContains: localised("whose name contains")
             case .nameBeginsWith: localised("whose name begins with")
             case .nameEndsWith: localised("whose name ends with")
+            case .nameMatches: localised("whose name matches")
             case .fileExtension: localised("with extension")
             case .olderThan: localised("older than")
             case .newerThan: localised("newer than")
@@ -36,8 +38,19 @@ public struct RuleConditionDraft: Identifiable, Hashable, Sendable {
 
         var usesText: Bool {
             switch self {
-            case .nameContains, .nameBeginsWith, .nameEndsWith, .fileExtension, .hasTag: true
+            case .nameContains, .nameBeginsWith, .nameEndsWith, .nameMatches, .fileExtension, .hasTag:
+                true
             default: false
+            }
+        }
+
+        /// What the text field shows before anything is typed, where the clause
+        /// has one — a pattern needs its wildcards shown, not described.
+        var textPlaceholder: String {
+            switch self {
+            case .nameMatches: localised("e.g. IMG_*, DSC_????")
+            case .fileExtension: localised("e.g. pdf, docx")
+            default: localised("value")
             }
         }
 
@@ -108,6 +121,19 @@ public struct RuleConditionDraft: Identifiable, Hashable, Sendable {
         case .nameEndsWith:
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? nil : .nameEndsWith(trimmed)
+        case .nameMatches:
+            // Several patterns are any one of them, which is what a comma in a
+            // list of names says. Split on commas alone: a space is part of a
+            // pattern, as in "Screen Shot*".
+            let patterns = text.split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+                .map(FileCondition.nameMatchesGlob)
+            switch patterns.count {
+            case 0: return nil
+            case 1: return patterns[0]
+            default: return .any(patterns)
+            }
         case .fileExtension:
             // ".pdf, .docx" is the natural way to type these, but a candidate's
             // extension never carries the dot — keeping it would build a rule
@@ -205,6 +231,9 @@ public final class RuleEditorViewModel: Identifiable {
     /// Renaming is off unless asked for: a file's name is the user's, and
     /// changing it is a bigger liberty than moving it.
     public var renameStyle: RenameStyle = .keepOriginal
+    /// Straight into the destination, or into a subfolder per day, month or
+    /// year beneath it.
+    public var destinationStyle: DestinationStyle = .fixed
     public private(set) var conditions: [RuleConditionDraft] = [RuleConditionDraft()]
     public private(set) var validationMessage: String?
 
@@ -286,6 +315,7 @@ public final class RuleEditorViewModel: Identifiable {
         self.conditions = drafts
         self.destination = rule.destinationSubpath
         self.renameStyle = rule.renameStyle
+        self.destinationStyle = rule.destinationStyle
         // Left blank when it is only the destination echoed back, so the field's
         // placeholder ("defaults to the folder name") stays true and the name
         // goes on following the destination if that is edited.
@@ -374,7 +404,12 @@ public final class RuleEditorViewModel: Identifiable {
     /// it. Joining whole clauses — "PDFs, and files whose name contains…" —
     /// read as either one would do.
     public var sentence: String {
-        Self.sentence(conditions: conditions, destination: destination, renameStyle: renameStyle)
+        Self.sentence(
+            conditions: conditions,
+            destination: destination,
+            renameStyle: renameStyle,
+            destinationStyle: destinationStyle
+        )
     }
 
     /// A saved rule read the way the editor would read it, or `nil` when the
@@ -385,14 +420,16 @@ public final class RuleEditorViewModel: Identifiable {
         return sentence(
             conditions: drafts,
             destination: rule.destinationSubpath,
-            renameStyle: rule.renameStyle
+            renameStyle: rule.renameStyle,
+            destinationStyle: rule.destinationStyle
         )
     }
 
     private static func sentence(
         conditions: [RuleConditionDraft],
         destination: String,
-        renameStyle: RenameStyle
+        renameStyle: RenameStyle,
+        destinationStyle: DestinationStyle
     ) -> String {
         let complete = conditions.filter { $0.makeCondition() != nil }
         let kind = complete.first { $0.kind == .fileKind }
@@ -403,7 +440,10 @@ public final class RuleEditorViewModel: Identifiable {
             .joined(separator: localised(" and "))
         let subject = qualifiers.isEmpty ? noun : localised("\(noun) \(qualifiers)")
         let target = destination.trimmingCharacters(in: .whitespacesAndNewlines)
-        let move = localised("Move \(subject) to \(target.isEmpty ? "…" : target)")
+        var move = localised("Move \(subject) to \(target.isEmpty ? "…" : target)")
+        if case .dated = destinationStyle {
+            move = localised("\(move), \(describe(destinationStyle))")
+        }
         guard renameStyle.isRenaming else { return move }
         return localised("\(move), renaming them \(describe(renameStyle))")
     }
@@ -472,11 +512,7 @@ public final class RuleEditorViewModel: Identifiable {
             // the fields this screen happens to draw.
             isBuiltIn: editing?.isBuiltIn ?? false,
             renameStyle: renameStyle,
-            // Carried explicitly. It has no control here, and the default is
-            // `.fixed` — so leaving it out flattened a dated destination the
-            // moment anyone relaxed the round-trip check that currently
-            // refuses to open such a rule at all.
-            destinationStyle: editing?.destinationStyle ?? .fixed
+            destinationStyle: destinationStyle
         )
 
         isSaving = true
@@ -553,6 +589,33 @@ public final class RuleEditorViewModel: Identifiable {
         }
     }
 
+    /// A dated destination in words, as it follows the folder in the sentence.
+    /// Empty for a fixed one, which needs nothing said.
+    static func describe(_ style: DestinationStyle) -> String {
+        guard case let .dated(field, granularity) = style else { return "" }
+        let date = describeAsDate(field)
+        return switch granularity {
+        case .day: localised("one folder per day (\(date))")
+        case .month: localised("one folder per month (\(date))")
+        case .year: localised("one folder per year (\(date))")
+        }
+    }
+
+    /// The date a dated destination files by, named as a date on its own —
+    /// "date created" — where `describe(_: DateField)` is the word that
+    /// finishes a clause.
+    static func describeAsDate(_ field: DateField) -> String {
+        switch field {
+        case .created: localised("date created")
+        case .modified: localised("date modified")
+        case .added: localised("date added")
+        }
+    }
+
+    /// The ways of filing under the destination on offer: straight in, or a
+    /// subfolder per day, month or year.
+    public nonisolated static let offeredGranularities: [DateGranularity] = [.day, .month, .year]
+
     /// The renaming choices offered, in the order they read as increasingly
     /// opinionated.
     ///
@@ -566,7 +629,7 @@ public final class RuleEditorViewModel: Identifiable {
     ]
 
     /// The date fields a clause can measure, in the order they read.
-    public static let offeredDateFields: [DateField] = [.created, .modified, .added]
+    public nonisolated static let offeredDateFields: [DateField] = [.created, .modified, .added]
 
     /// The date a rule reads, in words. The enum's raw value is an identifier,
     /// not English, and putting it on screen leaks it into every language.
@@ -592,6 +655,8 @@ public final class RuleEditorViewModel: Identifiable {
             return localised("whose name begins with “\(draft.text)”")
         case .nameEndsWith:
             return localised("whose name ends with “\(draft.text)”")
+        case .nameMatches:
+            return localised("whose name matches “\(draft.text)”")
         case .fileExtension:
             return localised("with extension \(draft.text)")
         case .olderThan:

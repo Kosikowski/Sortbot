@@ -329,10 +329,13 @@ private struct CustomRuleRow: View {
             ) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(rule.name)
-                    Text(RuleEditorViewModel.sentence(for: rule)
-                        ?? localised("Moves the files it matches to \(rule.destinationSubpath)"))
+                    // Two lines at most: a list of name patterns can run to
+                    // twenty, and the whole sentence is a hover away.
+                    Text(summary)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .help(summary)
                 }
             }
             .toggleStyle(.checkbox)
@@ -348,6 +351,11 @@ private struct CustomRuleRow: View {
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
         }
+    }
+
+    private var summary: String {
+        RuleEditorViewModel.sentence(for: rule)
+            ?? localised("Moves the files it matches to \(rule.destinationSubpath)")
     }
 }
 
