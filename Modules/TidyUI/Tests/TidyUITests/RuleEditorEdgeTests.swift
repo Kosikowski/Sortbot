@@ -783,3 +783,56 @@ struct RuleRoundTripEdgeTests {
         #expect(!opens(.nameContains("a"), destination: destination))
     }
 }
+
+/// A rule made from picked files is for those files: every clause the seed
+/// drafts has to hold for every one of them, however their names are cased,
+/// composed or tagged.
+@Suite("RuleSeed — the draft takes every file it was made from")
+struct RuleSeedEdgeTests {
+    private static let image = FileTypeDescriptor(identifier: "public.jpeg", conformsTo: ["public.image", "public.data"])
+
+    static let picks: [(String, [FileCandidate])] = [
+        ("cased apart", [
+            FileCandidate(relativePath: "IMG_4404.JPG", type: image),
+            FileCandidate(relativePath: "img_4409.jpg", type: image)
+        ]),
+        ("composed apart", [
+            FileCandidate(relativePath: "Zdjęcie 1.png"),
+            FileCandidate(relativePath: "Zdje\u{0328}cie 2.png")
+        ]),
+        ("tagged apart", [
+            FileCandidate(relativePath: "a.pdf", tags: ["Taxes"]),
+            FileCandidate(relativePath: "b.pdf", tags: ["taxes", "Red"])
+        ]),
+        ("extensions cased apart", [
+            FileCandidate(relativePath: "Report.PDF"),
+            FileCandidate(relativePath: "summary.pdf")
+        ]),
+        ("double extensions", [
+            FileCandidate(relativePath: "logs.tar.gz"),
+            FileCandidate(relativePath: "site.tgz")
+        ]),
+        ("in subfolders", [
+            FileCandidate(relativePath: "2025/Invoice-01.pdf"),
+            FileCandidate(relativePath: "2026/Q1/Invoice-02.pdf")
+        ])
+    ]
+
+    @Test("Every picked file fits the drafted rule", arguments: picks.indices)
+    func everyPickFits(index: Int) throws {
+        let (name, files) = Self.picks[index]
+        let drafts = RuleSeed.drafts(for: files)
+        let condition = try #require(RuleRoundTrip.condition(from: drafts), "\(name) drafted nothing")
+
+        for file in files {
+            #expect(condition.evaluate(file, now: Date(timeIntervalSince1970: 0)), "\(name): \(file.relativePath) is left out")
+        }
+    }
+
+    @Test("Files with nothing in common the editor can say draft no clause at all")
+    func nothingInCommon() {
+        #expect(RuleSeed.drafts(for: [FileCandidate(relativePath: "README"), FileCandidate(relativePath: "LICENSE")]).isEmpty)
+        #expect(RuleSeed.drafts(for: [FileCandidate(relativePath: ".bashrc"), FileCandidate(relativePath: ".zshrc")]).isEmpty)
+        #expect(RuleSeed.drafts(for: []).isEmpty)
+    }
+}
