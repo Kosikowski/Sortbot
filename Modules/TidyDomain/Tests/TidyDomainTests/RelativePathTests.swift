@@ -63,6 +63,31 @@ struct RelativePathTests {
         #expect(RelativePath.components(of: "a/b/c.txt") == ["a", "b", "c.txt"])
         #expect(RelativePath.components(of: "").isEmpty)
     }
+
+    @Test("Doubled and trailing separators make no empty components")
+    func componentsSkipEmptyRuns() {
+        #expect(RelativePath.components(of: "/a//b/") == ["a", "b"])
+    }
+
+    @Test(
+        "Extension and base name at the edges of what a name can be",
+        arguments: [
+            ("report.", "", "report"),
+            (".env.local", "local", ".env"),
+            ("archive.TAR.GZ", "GZ", "archive.TAR"),
+            ("Cafe\u{301}.pdf", "pdf", "Cafe\u{301}")
+        ]
+    )
+    func extensionAndBaseName(name: String, pathExtension: String, baseName: String) {
+        #expect(RelativePath.pathExtension(of: name) == pathExtension)
+        #expect(RelativePath.baseName(of: name) == baseName)
+    }
+
+    @Test("A folder is not a descendant of a file inside it")
+    func descendantIsOneWay() {
+        #expect(!RelativePath.isDescendant("Images", of: "Images/a.png"))
+        #expect(RelativePath.isDescendant("Images/Raw/a.png", of: "Images"))
+    }
 }
 
 @Suite("RelativePath — destination sanitising")
@@ -86,8 +111,16 @@ struct RelativePathSanitisingTests {
             ("../Elsewhere", nil),
             ("Finance/../../etc", nil),
             ("./Finance", nil),
+            ("Finance/./Invoices", nil),
             ("", nil),
-            ("   ", nil)
+            ("   ", nil),
+            ("/", nil),
+            // Doubled separators name no folder of their own.
+            ("Finance//Invoices", "Finance/Invoices"),
+            // Tabs and newlines are whitespace as much as spaces are.
+            ("Finance\t/\nInvoices\n", "Finance/Invoices"),
+            // Three dots are a name, not a step up.
+            ("...", "...")
         ]
     )
     func sanitising(input: String, expected: String?) {
@@ -104,6 +137,7 @@ struct RelativePathComponentTests {
         #expect(RelativePath.sanitisedComponents("./Finance") == ["Finance"])
         #expect(RelativePath.sanitisedComponents("..").isEmpty)
         #expect(RelativePath.sanitisedComponents("").isEmpty)
+        #expect(RelativePath.sanitisedComponents("Finance/./Invoices//") == ["Finance", "Invoices"])
     }
 
     @Test("A dot inside a name is ordinary, as it is on disk")

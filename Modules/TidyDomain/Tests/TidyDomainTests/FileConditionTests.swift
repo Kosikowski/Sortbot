@@ -130,6 +130,98 @@ struct FileConditionTests {
         #expect(!FileCondition.not(.conformsToType("public.image")).evaluate(file, now: Fixture.now))
     }
 
+    /// Exactly thirty days old is not yet older than thirty days, and still
+    /// newer — so the two clauses split every file between them, with no file
+    /// both and no file neither.
+    @Test(
+        "Older-than and newer-than meet exactly at the boundary",
+        arguments: [
+            (-1.0, false, true),
+            (0.0, false, true),
+            (1.0, true, false)
+        ]
+    )
+    func ageBoundary(secondsPastThirtyDays: Double, isOlder: Bool, isNewer: Bool) {
+        let created = Fixture.daysAgo(30).addingTimeInterval(-secondsPastThirtyDays)
+        let file = Fixture.file("a.txt", created: created)
+
+        #expect(FileCondition.olderThan(days: 30, field: .created).evaluate(file, now: Fixture.now) == isOlder)
+        #expect(FileCondition.newerThan(days: 30, field: .created).evaluate(file, now: Fixture.now) == isNewer)
+    }
+
+    @Test("A file dated in the future counts as new, never as old")
+    func futureDateIsNew() {
+        let file = Fixture.file("a.txt", modified: Fixture.now.addingTimeInterval(3_600))
+
+        #expect(FileCondition.newerThan(days: 1, field: .modified).evaluate(file, now: Fixture.now))
+        #expect(!FileCondition.olderThan(days: 0, field: .modified).evaluate(file, now: Fixture.now))
+    }
+
+    @Test("An extension is the last one, and a leading dot is not one")
+    func extensionEdges() {
+        let gz = FileCondition.pathExtensionIn(["gz"])
+        let tar = FileCondition.pathExtensionIn(["tar"])
+        let png = FileCondition.pathExtensionIn(["png"])
+
+        #expect(gz.evaluate(Fixture.file("backup.tar.gz"), now: Fixture.now))
+        #expect(!tar.evaluate(Fixture.file("backup.tar.gz"), now: Fixture.now))
+        #expect(!png.evaluate(Fixture.file(".png"), now: Fixture.now))
+    }
+
+    @Test("Characters a pattern language would treat specially are plain text in a name test")
+    func nameFragmentsAreLiteral() {
+        let copy = Fixture.file("report (1).pdf")
+
+        #expect(FileCondition.nameContains("(1)").evaluate(copy, now: Fixture.now))
+        #expect(FileCondition.nameContains(".").evaluate(copy, now: Fixture.now))
+        #expect(!FileCondition.nameContains("report.*").evaluate(copy, now: Fixture.now))
+        #expect(FileCondition.nameBeginsWith("~$").evaluate(Fixture.file("~$budget.xlsx"), now: Fixture.now))
+    }
+
+    @Test("Name tests treat a composed and a decomposed letter as one")
+    func nameTestsIgnoreNormalisation() {
+        let decomposed = Fixture.file("Cafe\u{301} Menu.pdf")
+
+        #expect(FileCondition.nameContains("caf\u{E9}").evaluate(decomposed, now: Fixture.now))
+        #expect(FileCondition.nameBeginsWith("CAF\u{C9}").evaluate(decomposed, now: Fixture.now))
+        #expect(FileCondition.nameMatchesGlob("caf\u{E9} *").evaluate(decomposed, now: Fixture.now))
+    }
+
+    @Test("A suffix that is the whole name still ends it")
+    func suffixCanBeTheWholeName() {
+        #expect(FileCondition.nameEndsWith("readme").evaluate(Fixture.file("README"), now: Fixture.now))
+        #expect(FileCondition.nameBeginsWith("readme").evaluate(Fixture.file("README"), now: Fixture.now))
+    }
+
+    @Test("A file with no tags matches no tag")
+    func untaggedFile() {
+        #expect(!FileCondition.hasTag("Pinned").evaluate(Fixture.file("a.txt"), now: Fixture.now))
+    }
+
+    @Test("Every clause survives a round trip through storage")
+    func everyClauseRoundTrips() throws {
+        let condition = FileCondition.all([
+            .conformsToType("public.image"),
+            .pathExtensionIn(["png", "jpg"]),
+            .nameContains("invoice"),
+            .nameBeginsWith("Scan"),
+            .nameEndsWith("-draft"),
+            .nameMatchesGlob("IMG_*"),
+            .olderThan(days: 90, field: .added),
+            .newerThan(days: 7, field: .created),
+            .largerThan(bytes: 1_073_741_824),
+            .smallerThan(bytes: 1_048_576),
+            .hasTag("Review"),
+            .isPackage,
+            .any([.not(.isPackage), .all([])]),
+            .not(.any([]))
+        ])
+
+        let data = try JSONEncoder().encode(condition)
+
+        #expect(try JSONDecoder().decode(FileCondition.self, from: data) == condition)
+    }
+
     @Test("Conditions round-trip through Codable so rules can be persisted")
     func codableRoundTrip() throws {
         let condition = FileCondition.all([

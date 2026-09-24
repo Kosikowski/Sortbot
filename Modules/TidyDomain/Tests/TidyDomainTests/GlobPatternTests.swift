@@ -41,4 +41,57 @@ struct GlobPatternTests {
         #expect(GlobPattern.matches(pattern: "", name: ""))
         #expect(!GlobPattern.matches(pattern: "", name: "a"))
     }
+
+    @Test("A star may match nothing at all; a question mark must match something")
+    func starAndQuestionMarkAtTheEdges() {
+        #expect(GlobPattern.matches(pattern: "*", name: ""))
+        #expect(GlobPattern.matches(pattern: "**", name: "a"))
+        #expect(GlobPattern.matches(pattern: "a**", name: "a"))
+        #expect(!GlobPattern.matches(pattern: "?", name: ""))
+        #expect(!GlobPattern.matches(pattern: "*?", name: ""))
+        #expect(GlobPattern.matches(pattern: "*?", name: "a"))
+        #expect(!GlobPattern.matches(pattern: "report.pdf?", name: "report.pdf"))
+    }
+
+    @Test(
+        "Backtracking finds a match wherever one exists, and only then",
+        arguments: [
+            ("*ana", "banana", true),
+            ("*a*a*a", "banana", true),
+            ("*a*a*a*a", "banana", false),
+            ("b*n*", "banana", true),
+            ("*.tar.gz", "backup.tar.gz.tar.gz", true),
+            ("*.tar.gz", "backup.tar.gz.bak", false)
+        ]
+    )
+    func backtracking(pattern: String, name: String, matches: Bool) {
+        #expect(GlobPattern.matches(pattern: pattern, name: name) == matches)
+    }
+
+    /// Unlike a shell, which keeps `*` off a leading dot: an exclusion of "*"
+    /// means every file, hidden ones included.
+    @Test("A star matches a leading dot too")
+    func starMatchesDotfiles() {
+        #expect(GlobPattern.matches(pattern: "*", name: ".env"))
+        #expect(GlobPattern.matches(pattern: "*.env", name: ".env"))
+    }
+
+    @Test("Brackets are ordinary characters, not a character class")
+    func bracketsAreLiteral() {
+        #expect(GlobPattern.matches(pattern: "[draft]*", name: "[Draft] notes.txt"))
+        #expect(!GlobPattern.matches(pattern: "[abc].txt", name: "a.txt"))
+    }
+
+    @Test("A composed pattern matches a decomposed name, as the volume would")
+    func unicodeNormalisation() {
+        #expect(GlobPattern.matches(pattern: "caf\u{E9}*", name: "Cafe\u{301} menu.pdf"))
+        #expect(GlobPattern.matches(pattern: "cafe\u{301}*", name: "CAF\u{C9} MENU.PDF"))
+    }
+
+    @Test("A question mark stands for one character as a reader sees it")
+    func questionMarkIsOneGrapheme() {
+        #expect(GlobPattern.matches(pattern: "caf?.txt", name: "cafe\u{301}.txt"))
+        #expect(GlobPattern.matches(pattern: "?.png", name: "\u{1F1F5}\u{1F1F1}.png"))
+        #expect(!GlobPattern.matches(pattern: "??.png", name: "\u{1F1F5}\u{1F1F1}.png"))
+    }
 }
