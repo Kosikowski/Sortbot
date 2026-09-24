@@ -126,3 +126,54 @@ struct CreateRuleFromPlanTests {
         #expect(store.customRules.last?.destinationSubpath == "Finance")
     }
 }
+
+@MainActor
+@Suite("Fill In on a rule drafted from picked files")
+struct SeededFillInTests {
+    private func editor() -> RuleEditorViewModel {
+        RuleEditorViewModel(
+            seed: RuleSeed(
+                drafts: [RuleConditionDraft(kind: .fileExtension, text: "code-off-snippet, gguf, icon")],
+                description: "Files with the extensions code-off-snippet, gguf, icon, named …",
+                checksFirst: false
+            ),
+            store: RecordingSettingsStore(),
+            folderID: FolderID(),
+            folderName: "Downloads"
+        )
+    }
+
+    @Test("The model adds to the files' own clauses; it does not replace them")
+    func suggestionIsMerged() {
+        let editor = editor()
+
+        editor.apply(RuleSuggestion(fileExtensions: ["gguf", "bin"], largerThanMegabytes: 100, destination: "Models"))
+
+        #expect(editor.conditions.map(\.kind) == [.fileExtension, .largerThan])
+        #expect(editor.conditions[0].text == "code-off-snippet, gguf, icon, bin")
+        #expect(editor.destination == "Models")
+    }
+
+    @Test("A suggestion of only a folder fills in the folder")
+    func folderOnly() {
+        let editor = editor()
+
+        editor.apply(RuleSuggestion(destination: "Tools"))
+
+        #expect(editor.destination == "Tools")
+        #expect(editor.conditions[0].text == "code-off-snippet, gguf, icon")
+        #expect(editor.suggestionMessage == nil)
+    }
+
+    @Test("Once the person has changed the clauses, a suggestion replaces them as usual")
+    func changedSeedIsReplaced() {
+        let editor = editor()
+        var changed = editor.conditions[0]
+        changed.text = "gguf"
+        editor.update(changed)
+
+        editor.apply(RuleSuggestion(fileKind: "pdf", destination: "Docs"))
+
+        #expect(editor.conditions.map(\.kind) == [.fileKind])
+    }
+}

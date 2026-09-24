@@ -12,8 +12,10 @@ public struct RuleSeed: Sendable {
     /// The clauses, all of which a file must fit. Empty when the files share
     /// nothing the editor has a clause for.
     public let drafts: [RuleConditionDraft]
-    /// The files named, for the editor's "Describe it" field, so Apple
-    /// Intelligence can be asked about them in one click.
+    /// The files described in full, for the editor's "Describe it" field, so
+    /// Apple Intelligence can be asked about them in one click — every
+    /// extension and every name, since the model can only propose what it was
+    /// shown, and a suggestion is checked against the text it came from.
     public let description: String
     /// Whether some of the files are already taken by another rule, so the new
     /// one has to be checked ahead of it to take them.
@@ -97,11 +99,13 @@ public struct RuleSeed: Sendable {
         return result
     }
 
-    /// Up to four extensions between them, sorted — more than that is not a
-    /// kind of file any more, it is a list of whatever was picked.
+    /// Every extension among them, sorted. However many there are: the files
+    /// were picked to be filed together, and their extensions are what they
+    /// have in common when nothing else is. Capped once, at four, and a pick
+    /// of six kinds of file opened on an empty rule.
     static func sharedExtensions(of files: [FileCandidate]) -> [String]? {
         let extensions = Set(files.map { $0.pathExtension.lowercased() }.filter { !$0.isEmpty })
-        guard (1 ... 4).contains(extensions.count) else { return nil }
+        guard !extensions.isEmpty else { return nil }
         return extensions.sorted()
     }
 
@@ -116,17 +120,21 @@ public struct RuleSeed: Sendable {
         }
     }
 
-    /// "Files like “a.pdf”, “b.pdf” and 3 more" — what the model is asked
-    /// about when the person clicks Fill In.
+    /// What the model is asked about when the person clicks Fill In: the
+    /// extensions first, then every name.
+    ///
+    /// Everything, and the extensions ahead of the names. Three names and "and
+    /// 3 more" left the model three files to go on, and a suggestion is kept
+    /// only as far as the text it was drafted from bears it out — so the
+    /// extensions of the files it was never shown were always thrown away. The
+    /// model reads a bounded amount; if the names run past it, the extensions
+    /// are already in.
     static func describe(_ files: [FileCandidate]) -> String {
-        let names = files.prefix(3).map { "“\($0.name)”" }
-        let more = files.count - 3
-        guard more > 0 else {
-            let shown = names.formatted(.list(type: .and))
-            return localised("Files like \(shown)")
+        let names = files.map { "“\($0.name)”" }.joined(separator: ", ")
+        guard let extensions = sharedExtensions(of: files) else {
+            return localised("Files named \(names)")
         }
-        // Commas only, so "and" is said once, before the count.
-        let shown = names.joined(separator: ", ")
-        return localised("Files like \(shown) and \(more) more")
+        let listed = extensions.joined(separator: ", ")
+        return localised("Files with the extensions \(listed), named \(names)")
     }
 }

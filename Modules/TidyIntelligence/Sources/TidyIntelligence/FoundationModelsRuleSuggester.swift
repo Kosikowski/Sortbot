@@ -17,7 +17,11 @@ public struct FoundationModelsRuleSuggester: RuleSuggesting {
     /// with, and the model's context is finite: spending it on the rest makes
     /// the rule worse rather than better. Cut rather than refused, because a
     /// long description is a person being thorough, not a mistake.
-    public static let usefulDescriptionLength = 500
+    ///
+    /// Room for a description of files picked in the plan, too — every
+    /// extension, then the names — which at 500 characters was cut after a
+    /// dozen names.
+    public static let usefulDescriptionLength = 2_000
 
     private let locale: Locale
 

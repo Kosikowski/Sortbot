@@ -228,3 +228,19 @@ struct SuggestionGroundingTests {
         #expect(grounded.nameContains == nil)
     }
 }
+
+@Suite("A suggestion about files picked in the plan")
+struct PickedFilesSuggestionTests {
+    /// The description the plan writes for picked files names every extension
+    /// up front, so none the model proposes is thrown away as unfounded — which
+    /// is what happened to every extension of a file it was never shown.
+    @Test("Every extension named in the description survives grounding")
+    func everyExtensionSurvives() {
+        let description = "Files with the extensions code-off-snippet, gguf, icon, named “Qwen3-0.6B-Q4_K_M.gguf”, “SPS.icon”, “Temp.code-off-snippet”"
+        let suggestion = RuleSuggestion(fileExtensions: ["gguf", "icon", "code-off-snippet"], destination: "Tools")
+
+        let grounded = suggestion.grounded(in: description)
+
+        #expect(grounded.fileExtensions == ["gguf", "icon", "code-off-snippet"])
+    }
+}

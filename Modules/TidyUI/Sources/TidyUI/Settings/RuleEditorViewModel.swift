@@ -422,9 +422,35 @@ public final class RuleEditorViewModel: Identifiable {
         )
         if !seed.drafts.isEmpty {
             conditions = seed.drafts
+            seedDrafts = seed.drafts
         }
         spokenDescription = seed.description
         checksFirst = seed.checksFirst
+    }
+
+    /// The clauses the editor was opened on from picked files, for Fill In to
+    /// add to rather than replace while they stand as they were.
+    private var seedDrafts: [RuleConditionDraft]?
+
+    /// A suggestion's clauses laid over the seed's: extensions joined into the
+    /// seed's list, and any kind of clause the seed lacks added. A clause the
+    /// seed already has of that kind — its file kind, its name start — stays.
+    static func merging(_ suggested: [RuleConditionDraft], into seed: [RuleConditionDraft]) -> [RuleConditionDraft] {
+        var merged = seed
+        for draft in suggested {
+            if draft.kind == .fileExtension,
+               let index = merged.firstIndex(where: { $0.kind == .fileExtension }) {
+                let listed = { (text: String) in
+                    text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+                }
+                let existing = listed(merged[index].text)
+                let added = listed(draft.text).filter { !$0.isEmpty && !existing.contains($0) }
+                merged[index].text = (existing + added).joined(separator: ", ")
+            } else if !merged.contains(where: { $0.kind == draft.kind }) {
+                merged.append(draft)
+            }
+        }
+        return merged
     }
 
     /// Whether a new rule goes to the top of its list rather than the end:
@@ -517,14 +543,24 @@ public final class RuleEditorViewModel: Identifiable {
 
     func apply(_ suggestion: RuleSuggestion) {
         let drafts = suggestion.conditionDrafts
-        guard !drafts.isEmpty else {
+        let isUntouchedSeed = seedDrafts.map { conditions == $0 } ?? false
+        // Picked files already have their clauses; a suggestion that brings
+        // only a folder for them is still an answer.
+        guard !drafts.isEmpty || (isUntouchedSeed && !suggestion.destination.isEmpty) else {
             suggestionMessage = localised(
                 "That didn't come through. Try naming what to move and where."
             )
             return
         }
 
-        conditions = drafts
+        // Opened on files picked in the plan and not changed since, the clauses
+        // are exact about those files: the model adds to them, and does not get
+        // to swap six extensions for the one it happened to name.
+        if isUntouchedSeed, let seeded = seedDrafts {
+            conditions = Self.merging(drafts, into: seeded)
+        } else {
+            conditions = drafts
+        }
         // A description names one set of files and narrows it, so its clauses
         // all hold. A leftover "any of these" would turn "PDFs over 10 MB" into
         // every PDF and every file over 10 MB.

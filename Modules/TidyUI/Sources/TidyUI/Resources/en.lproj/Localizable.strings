@@ -452,7 +452,7 @@
 "Checked from the top, ahead of the main list. Drag a rule to change its place." = "Checked from the top, ahead of the main list. Drag a rule to change its place.";
 "Using: global rules + %@ for %@, with %@ changed" = "Using: global rules + %@ for %@, with %@ changed";
 "Using: global rules, with %@ changed for %@" = "Using: global rules, with %@ changed for %@";
-"Files like %@" = "Files like %@";
-"Files like %@ and %lld more" = "Files like %@ and %lld more";
 "Create Rule from “%@”…" = "Create Rule from “%@”…";
 "Create Rule from These Files…" = "Create Rule from These Files…";
+"Files named %@" = "Files named %@";
+"Files with the extensions %@, named %@" = "Files with the extensions %@, named %@";

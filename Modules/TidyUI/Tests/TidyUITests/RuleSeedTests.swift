@@ -77,12 +77,34 @@ struct RuleSeedTests {
         #expect(drafts.allSatisfy { $0.makeCondition() != nil })
     }
 
-    @Test("The description names three files and counts the rest")
-    func description() {
-        let few = RuleSeed.describe([file("a.pdf"), file("b.pdf")])
-        let many = RuleSeed.describe((1 ... 5).map { file("f\($0).pdf") })
+    @Test("However many extensions the files have, they are all the rule's")
+    func manyExtensions() {
+        let drafts = RuleSeed.drafts(for: [
+            file("Qwen3-0.6B-Q4_K_M.gguf"), file("SPS.icon"), file("Temp.code-off-snippet"),
+            file("a.sketch"), file("b.fig"), file("c.xd")
+        ])
 
-        #expect(few == "Files like “a.pdf” and “b.pdf”")
-        #expect(many == "Files like “f1.pdf”, “f2.pdf”, “f3.pdf” and 2 more")
+        #expect(drafts.map(\.kind) == [.fileExtension])
+        #expect(drafts[0].text == "code-off-snippet, fig, gguf, icon, sketch, xd")
+        #expect(drafts[0].makeCondition() == .pathExtensionIn(["code-off-snippet", "fig", "gguf", "icon", "sketch", "xd"]))
+    }
+
+    @Test("The description gives every extension, then every name — no \"and 3 more\"")
+    func descriptionIsComplete() {
+        let files = (1 ... 6).map { file("model\($0).gguf") } + [file("SPS.icon")]
+
+        let description = RuleSeed.describe(files)
+
+        #expect(description.hasPrefix("Files with the extensions gguf, icon, named "))
+        for index in 1 ... 6 {
+            #expect(description.contains("“model\(index).gguf”"))
+        }
+        #expect(description.contains("“SPS.icon”"))
+        #expect(!description.contains("more"))
+    }
+
+    @Test("Files without extensions are described by name alone")
+    func descriptionWithoutExtensions() {
+        #expect(RuleSeed.describe([file("README"), file("LICENSE")]) == "Files named “README”, “LICENSE”")
     }
 }
