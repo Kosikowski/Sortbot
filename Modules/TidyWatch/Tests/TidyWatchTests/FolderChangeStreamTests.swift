@@ -1,5 +1,6 @@
 import CoreServices
 import Foundation
+import Synchronization
 import Testing
 import TidyApplication
 @testable import TidyWatch
@@ -39,6 +40,29 @@ private func firstEvent(
             return nil
         }
         let result = await group.next() ?? nil
+        group.cancelAll()
+        return result
+    }
+}
+
+/// Reads until an event carries `disruption`, or gives up.
+private func disruption(
+    _ disruption: FolderWatchDisruption,
+    arrivesIn stream: AsyncStream<FolderWatchEvent>,
+    timeout: Duration = .seconds(10)
+) async -> Bool {
+    await withTaskGroup(of: Bool.self) { group in
+        group.addTask {
+            for await event in stream where event.disruptions.contains(disruption) {
+                return true
+            }
+            return false
+        }
+        group.addTask {
+            try? await Task.sleep(for: timeout)
+            return false
+        }
+        let result = await group.next() ?? false
         group.cancelAll()
         return result
     }
@@ -100,13 +124,13 @@ struct FolderChangeStreamTests {
         #expect(event?.change.observedAt == fixed)
     }
 
-    @Test("Watching a folder that does not exist ends rather than hanging")
+    @Test("Watching a folder that does not exist reports nothing, and crashes nothing")
     func missingFolderFinishes() async {
         let missing = "/nonexistent-\(UUID().uuidString)"
         let stream = observer.events(forPath: missing)
 
-        // No events can ever arrive; the point is that nothing crashes and the
-        // caller is not left waiting forever on a folder that is not there.
+        // The stream stays open rather than ending — the folder turning up
+        // later is reported — so only the timeout ends this wait.
         let event = await firstEvent(in: stream, timeout: .milliseconds(600))
 
         #expect(event == nil)
@@ -129,6 +153,53 @@ struct FolderChangeStreamTests {
 
         // The stream finishes rather than leaving an FSEvents stream running.
         _ = await task.value
+    }
+
+    @Test("Cancelling a watch twice ends it once, without harm")
+    func cancellingTwice() async throws {
+        let directory = try TempDirectory()
+
+        let task = Task {
+            var count = 0
+            for await _ in observer.events(forPath: directory.url.path) {
+                count += 1
+            }
+            return count
+        }
+        task.cancel()
+        task.cancel()
+
+        #expect(await task.value == 0)
+    }
+
+    @Test("A watch dropped before it was ever read leaves the folder free to watch again")
+    func droppedUnreadWatch() async throws {
+        let directory = try TempDirectory()
+        // Dropping the stream is what ends it, and so what tears down its
+        // FSEvents stream; a teardown that went wrong would take the next
+        // watch of the same folder, or the process, with it.
+        _ = observer.events(forPath: directory.url.path)
+
+        let stream = observer.events(forPath: directory.url.path)
+        try await Task.sleep(for: .milliseconds(300))
+        try directory.makeFile("arrived.png")
+
+        #expect(await firstEvent(in: stream) != nil)
+    }
+
+    @Test("Two watches of one folder each hear about the same change")
+    func twoWatchesOfOneFolder() async throws {
+        let directory = try TempDirectory()
+        let first = observer.events(forPath: directory.url.path)
+        let second = observer.events(forPath: directory.url.path)
+        try await Task.sleep(for: .milliseconds(300))
+
+        try directory.makeFile("arrived.png")
+
+        async let heardFirst = firstEvent(in: first)
+        async let heardSecond = firstEvent(in: second)
+        #expect(await heardFirst != nil)
+        #expect(await heardSecond != nil)
     }
 }
 
@@ -205,6 +276,35 @@ struct FolderWatchEventStreamTests {
 
         #expect(disruptions.contains(.rootChanged))
     }
+
+    @Test("Deleting the watched folder is reported rather than passed over in silence")
+    func deletingTheWatchedFolder() async throws {
+        let directory = try TempDirectory()
+        let stream = observer.events(forPath: directory.url.path)
+        try await Task.sleep(for: .milliseconds(300))
+
+        try FileManager.default.removeItem(at: directory.url)
+
+        // A deleted folder has no later event coming, so this one is the
+        // only chance the app gets to stop watching nothing.
+        #expect(await disruption(.rootChanged, arrivesIn: stream))
+    }
+
+    /// Watching a path that is not there does not end the watch: FSEvents
+    /// holds it open, and the folder turning up is reported as the root
+    /// changing, which is what makes the app read it and rebuild the watch.
+    @Test("A folder that turns up after watching began is reported")
+    func folderThatTurnsUpLater() async throws {
+        let later = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appending(path: "TidyWatchTests-later-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: later) }
+        let stream = observer.events(forPath: later.path)
+        try await Task.sleep(for: .milliseconds(300))
+
+        try FileManager.default.createDirectory(at: later, withIntermediateDirectories: true)
+
+        #expect(await disruption(.rootChanged, arrivesIn: stream))
+    }
 }
 
 @Suite("FSEvents flags")
@@ -228,6 +328,29 @@ struct FolderWatchDisruptionTests {
         #expect(Set(fsEventFlags: flags(kFSEventStreamEventFlagUserDropped)) == [.eventsDropped])
         // Coalescing a subtree away loses the same account as an overflow does.
         #expect(Set(fsEventFlags: flags(kFSEventStreamEventFlagMustScanSubDirs)) == [.eventsDropped])
+    }
+
+    @Test(
+        "Changes to what is inside the folder disrupt nothing",
+        arguments: [
+            kFSEventStreamEventFlagNone,
+            kFSEventStreamEventFlagItemCreated,
+            kFSEventStreamEventFlagItemRemoved,
+            kFSEventStreamEventFlagItemRenamed,
+            kFSEventStreamEventFlagItemModified,
+            kFSEventStreamEventFlagItemInodeMetaMod,
+            kFSEventStreamEventFlagItemFinderInfoMod,
+            kFSEventStreamEventFlagItemChangeOwner,
+            kFSEventStreamEventFlagItemXattrMod,
+            kFSEventStreamEventFlagItemIsDir,
+            kFSEventStreamEventFlagItemIsSymlink,
+            kFSEventStreamEventFlagItemIsHardlink,
+            kFSEventStreamEventFlagItemCloned,
+            kFSEventStreamEventFlagOwnEvent
+        ]
+    )
+    func contentChangesDisruptNothing(flag: Int) {
+        #expect(Set(fsEventFlags: flags(flag)).isEmpty)
     }
 
     @Test("The watched folder moving out from under the watch is reported")
@@ -315,5 +438,106 @@ struct FolderWatchEventBufferingTests {
         let event = await iterator.next()
 
         #expect(event?.disruptions == [.rootChanged, .eventsDropped])
+    }
+
+    /// As `makeStream`, but with the continuation, so a test can end the
+    /// stream and then read everything it was left holding.
+    private func makeEndableStream(
+        now: @escaping @Sendable () -> Date = { Date(timeIntervalSince1970: 0) }
+    ) -> (AsyncStream<FolderWatchEvent>, StreamBox, AsyncStream<FolderWatchEvent>.Continuation) {
+        let (stream, continuation) = AsyncStream<FolderWatchEvent>.makeStream(
+            bufferingPolicy: .bufferingNewest(1)
+        )
+        let box = StreamBox(path: "/watched", now: now) { event in
+            FSEventsFolderObserver.yieldMergingDisruptions(into: continuation, event)
+        }
+        return (stream, box, continuation)
+    }
+
+    private func everything(in stream: AsyncStream<FolderWatchEvent>) async -> [FolderWatchEvent] {
+        var events: [FolderWatchEvent] = []
+        for await event in stream {
+            events.append(event)
+        }
+        return events
+    }
+
+    @Test("A thousand changes while nobody is reading leave exactly one event to read")
+    func burstLeavesOneEvent() async {
+        let (stream, box, continuation) = makeEndableStream()
+
+        for _ in 0 ..< 1_000 {
+            box.report(flags: [FSEventStreamEventFlags(kFSEventStreamEventFlagItemCreated)])
+        }
+        continuation.finish()
+
+        let events = await everything(in: stream)
+        #expect(events.count == 1)
+        #expect(events.first?.disruptions.isEmpty == true)
+    }
+
+    @Test("A disruption in the middle of a burst is in the one event left at the end")
+    func disruptionInsideABurst() async {
+        let (stream, box, continuation) = makeEndableStream()
+        let ordinary = [FSEventStreamEventFlags(kFSEventStreamEventFlagItemModified)]
+
+        for _ in 0 ..< 500 { box.report(flags: ordinary) }
+        box.report(flags: [FSEventStreamEventFlags(kFSEventStreamEventFlagUnmount)])
+        for _ in 0 ..< 500 { box.report(flags: ordinary) }
+        continuation.finish()
+
+        let events = await everything(in: stream)
+        #expect(events.count == 1)
+        #expect(events.first?.disruptions == [.volumeUnmounted])
+    }
+
+    @Test("The event left after a burst is stamped with the latest change, not the first")
+    func burstCarriesTheLatestTime() async {
+        let tick = Mutex(0)
+        let (stream, box, continuation) = makeEndableStream(now: {
+            Date(timeIntervalSince1970: TimeInterval(tick.withLock { count in
+                count += 1
+                return count
+            }))
+        })
+
+        box.report(flags: [FSEventStreamEventFlags(kFSEventStreamEventFlagRootChanged)])
+        box.report(flags: [FSEventStreamEventFlags(kFSEventStreamEventFlagItemCreated)])
+        box.report(flags: [FSEventStreamEventFlags(kFSEventStreamEventFlagItemCreated)])
+        continuation.finish()
+
+        let event = await everything(in: stream).first
+        #expect(event?.change.observedAt == Date(timeIntervalSince1970: 3))
+        #expect(event?.disruptions == [.rootChanged])
+    }
+
+    @Test("One callback carrying several events is one report, with every disruption among them")
+    func oneCallbackManyEvents() async {
+        let (stream, box, continuation) = makeEndableStream()
+
+        box.report(flags: [
+            FSEventStreamEventFlags(kFSEventStreamEventFlagItemCreated),
+            FSEventStreamEventFlags(kFSEventStreamEventFlagMustScanSubDirs),
+            FSEventStreamEventFlags(kFSEventStreamEventFlagItemRemoved),
+            FSEventStreamEventFlags(kFSEventStreamEventFlagRootChanged)
+        ])
+        continuation.finish()
+
+        let events = await everything(in: stream)
+        #expect(events.count == 1)
+        #expect(events.first?.disruptions == [.eventsDropped, .rootChanged])
+    }
+
+    /// FSEvents can call back after the consumer has gone. A yield into a
+    /// finished stream reports that it was not taken, and the merging loop
+    /// must read that as the end rather than as a reason to try again.
+    @Test("A change reported after the watch has ended goes nowhere, and does not spin")
+    func reportAfterTheEnd() async {
+        let (stream, box, continuation) = makeEndableStream()
+        continuation.finish()
+
+        box.report(flags: [FSEventStreamEventFlags(kFSEventStreamEventFlagRootChanged)])
+
+        #expect(await everything(in: stream).isEmpty)
     }
 }
