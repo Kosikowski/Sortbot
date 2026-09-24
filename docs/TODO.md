@@ -172,13 +172,15 @@ Everything below is built, tested, and verified in the running app.
 ### Phase 1 (spec 03 §4)
 
 - [x] **§4.1 Scanning & categorization.** Direct `FileManager` enumeration, never
-  Spotlight. All 16 built-in categories, priority-ordered with the UTType
-  conformance traps pinned by ordering tests (Design outranks Images and PDFs;
-  Code and Spreadsheets outrank Documents; Ebooks, 3D and Installers outrank
-  Archives). Packages counted as files and never descended into. Subfolder names
-  editable, nested paths allowed, built-ins toggleable and reorderable but not
-  deletable. Recursion and loose-folder sorting are both options.
-- [x] **§4.2 Preview** — grouped plan, per-category and per-file checkboxes, the
+  Spotlight. All 16 kind rules (`KindRules`) ship in the rule list, in an order
+  that resolves the UTType conformance traps, pinned by ordering tests (Design
+  outranks Images and PDFs; Code and Spreadsheets outrank Documents; Ebooks, 3D
+  and Installers outrank Archives). They are ordinary rules — editable,
+  reorderable, deletable, put back by Restore Default Rules. Packages counted as
+  files and never descended into. Recursion and loose-folder sorting are both
+  options.
+- [x] **§4.2 Preview** — a plan grouped by destination folder (rules sharing a
+  folder share a group), per-group and per-file checkboxes, the
   Unsorted group always visible, conflict resolution offered per file, a Skipped
   section with reasons, and the summary bar. 
 - [x] **§4.3 Destination** — in place by default; an alternate folder chosen
@@ -200,20 +202,24 @@ Everything below is built, tested, and verified in the running app.
 - [x] **§4.6 Exclusions** — an ignore list that takes drops and a file picker and
   has a way back off, "Never Move This" in the preview's context menu, a pinned
   Finder tag, and glob name patterns.
-- [x] **§4.7 Custom rules** — the sentence builder, all ten clauses (kind,
-  extension, name contains/begins/ends, older/newer than with a choice of date
-  field, larger/smaller than, tag), AND-composed, outranking built-ins, drag to
-  reorder. Eight example rules ship switched off, seeded on a first run only.
-  A saved rule can be edited, gated on a round trip that must come back equal —
-  where it cannot, there is no Edit button and a note says why.
+- [x] **§4.7 Custom rules** — one ordered list, first match wins, drag to
+  reorder. The sentence builder has eleven clauses (kind, extension, name
+  contains/begins/ends/matches a pattern list, older/newer than with a choice of
+  date field, larger/smaller than, tag), composed as all-of or any-of, and a
+  folder per day, month or year. Every shipped rule opens in it — the twelve
+  examples, switched off, and the sixteen kinds — gated on a round trip that must
+  come back equal. The destination field suggests folders in use, moving a
+  rule's folder offers to take along rules sharing it, and Restore Default
+  Rules puts the shipped list back.
 - [x] **§4.8 App shape** — menu-bar resident, `.accessory` policy with the Dock
   icon appearing only while the window is open, login launches starting hidden,
   launch-at-login backed by `SMAppService` with remediation copy for
   `.requiresApproval` and `.notFound`, Finder drop and "Open With", the
   Shortcuts action over a `RememberedFolderEntity`, and English + Polish
   throughout.
-- [x] **§4.9 Settings** — General, Rules, Folders and Exclusions tabs, every
-  control wired to the engine. No accounts, licence or update tab.
+- [x] **§4.9 Settings** — General, Rules, Folders, Exclusions and Pro tabs,
+  every control wired to the engine; the StoreKit testing tab exists only in
+  Debug. No accounts or update tab.
 - [x] **§4.10 Guardrails** — system folders, the home root, volume roots,
   `Library` and the inside of a package are refused with a friendly
   explanation, judged after the drop is accepted; an `.xcodeproj` in the root
@@ -228,8 +234,8 @@ Everything below is built, tested, and verified in the running app.
 - [x] **§5.2 Gentle watch mode** — FSEvents watching, a grace period, learned
   exceptions from dragging a file back, per-folder settings, and menu-bar
   status. It counts; it never moves.
-- [x] **§5.3 Folder profiles** — per-folder rules and category overrides layered
-  over the global set, keyed by a stable folder UUID, with the preview naming
+- [x] **§5.3 Folder profiles** — per-folder rules, and per-folder changes to any
+  rule of the main list (switched off, or filing elsewhere), layered over it, keyed by a stable folder UUID, with the preview naming
   its rule sources. 
 - [x] **§5.4 On-device smart categorization** — filename plus Vision OCR plus
   the on-device model, proposing a category beside a file in the preview,
