@@ -360,17 +360,6 @@ private enum EditorSample {
         destinationSubpath: "PDFs",
         condition: .nameContains("invoice")
     )
-
-    /// One clause of every kind the editor offers, each filled in.
-    static let everyClause: [RuleConditionDraft] = RuleConditionDraft.Kind.allCases.map { kind in
-        RuleConditionDraft(
-            kind: kind,
-            text: kind == .fileExtension ? "pdf, docx" : "report",
-            number: 12,
-            fileKind: .pdf,
-            dateField: .added
-        )
-    }
 }
 
 /// The editor as a sheet shows it, and a flag for whether it asked to go.
@@ -460,7 +449,10 @@ struct RuleEditorRenderSmokeTests {
 
         #expect(stage.count { $0.label == "What to match" && $0.value == kind.label } == 1)
         #expect(stage.count { $0.label == "Kind of file" } == (kind.usesFileKind ? 1 : 0))
-        #expect(stage.count { $0.role == NSAccessibility.Role.textField.rawValue && $0.label == kind.textPlaceholder } == (kind.usesText ? 1 : 0))
+        let textFields = stage.count {
+            $0.role == NSAccessibility.Role.textField.rawValue && $0.label == kind.textPlaceholder
+        }
+        #expect(textFields == (kind.usesText ? 1 : 0))
         #expect(stage.count { $0.label == "Amount" } == (kind.usesNumber ? 1 : 0))
         #expect(stage.count { $0.label == "Which date" } == (kind.usesDateField ? 1 : 0))
         let screen = stage.read()
@@ -485,7 +477,10 @@ struct RuleEditorRenderSmokeTests {
         let screen = sheet.stage.read()
         #expect(screen.contains("A file must fit"))
         #expect(screen.contains(matchesAny ? "Any of these" : "All of these"))
-        #expect(screen.contains(matchesAny ? "Move files that are images or larger than 5 MB to Big" : "Move images larger than 5 MB to Big"))
+        let sentence = matchesAny
+            ? "Move files that are images or larger than 5 MB to Big"
+            : "Move images larger than 5 MB to Big"
+        #expect(screen.contains(sentence))
         #expect(sheet.stage.count { $0.label == "Remove" } == 2)
     }
 
@@ -557,6 +552,7 @@ struct RuleEditorRenderSmokeTests {
 
         #expect(await stage.press("Add Rule"))
         await stage.settle(until: { sheet.dismissed })
+        #expect(store.added.count == 1)
         let added = try #require(store.added.first)
         #expect(added.destinationSubpath == "Finance/Receipts")
         #expect(added.condition == .nameContains("receipt"))
@@ -745,8 +741,9 @@ struct RuleNavigationRenderTests {
         #expect(navigator.tab == .folders)
         #expect(navigator.pendingFolder == PreviewSamples.folder.id)
 
+        let notPreviewing = MainViewModel(workflow: PreviewWorkflow())
         let plain = await stage(
-            RuleSourcesButton(viewModel: MainViewModel(workflow: PreviewWorkflow())) { Text(verbatim: "Using: global rules") },
+            RuleSourcesButton(viewModel: notPreviewing) { Text(verbatim: "Using: global rules") },
             navigator: SettingsNavigator()
         )
         defer { plain.close() }

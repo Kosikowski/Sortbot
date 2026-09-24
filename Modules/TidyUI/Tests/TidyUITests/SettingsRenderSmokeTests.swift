@@ -343,6 +343,13 @@ private final class SmokeStage {
 
     /// Presses the control `matches` picks out — the `occurrence`th of them,
     /// counting from zero, when there are several.
+    /// Presses the checkbox of a row in a list, which is labelled with the
+    /// row's name and then whatever else the row says.
+    @discardableResult
+    func pressCheckbox(named name: String) async -> Bool {
+        await press { $0.role == NSAccessibility.Role.checkBox.rawValue && ($0.label ?? "").hasPrefix(name) }
+    }
+
     @discardableResult
     func press(occurrence: Int = 0, where matches: (Node) -> Bool) async -> Bool {
         let found = nodes.filter(matches)
@@ -539,6 +546,14 @@ private enum SmokeSample {
         )
     }
 
+    /// A folder tidied files can be filed into.
+    static let archive = FolderSummary(
+        id: FolderID(),
+        displayName: "Sorted",
+        path: "/Volumes/Archive/Sorted",
+        hasLostAccess: false
+    )
+
     /// A rule the sentence builder cannot hold: a glob inside a negation.
     static let unopenable = TidyRule(
         id: RuleID("custom.unopenable"),
@@ -665,7 +680,7 @@ struct SettingsRenderSmokeTests {
 struct GeneralSettingsRenderTests {
     @Test("Filing into another folder names it, and offers each tidy a dated folder")
     func anotherFolder() async {
-        let archive = FolderSummary(id: FolderID(), displayName: "Sorted", path: "/Volumes/Archive/Sorted", hasLostAccess: false)
+        let archive = SmokeSample.archive
         let store = SmokeSettingsStore(
             SmokeSample.snapshot(destination: .folder(id: archive.id, isDated: true), destinationFolder: archive)
         )
@@ -694,7 +709,7 @@ struct GeneralSettingsRenderTests {
 
     @Test("Filing in place again is one press, and forgets the folder")
     func backInPlace() async {
-        let archive = FolderSummary(id: FolderID(), displayName: "Sorted", path: "/Volumes/Archive/Sorted", hasLostAccess: false)
+        let archive = SmokeSample.archive
         let store = SmokeSettingsStore(
             SmokeSample.snapshot(destination: .folder(id: archive.id, isDated: false), destinationFolder: archive)
         )
@@ -825,6 +840,25 @@ struct RulesSettingsRenderTests {
         #expect(stage.isPainted)
     }
 
+    @Test("A long, accented rule reads back whole, however its name was composed")
+    func longAccentedRule() async {
+        let name = "Zdjęcia z wakacji — " + String(repeating: "łąka ", count: 30)
+        let rule = TidyRule(
+            id: RuleID("custom.long"),
+            name: name.decomposedStringWithCanonicalMapping,
+            destinationSubpath: "Zdjęcia/Łąki",
+            condition: .nameContains("łąka")
+        )
+        let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot(rules: [rule])), tab: .rules)
+        defer { stage.close() }
+        await stage.settle(until: { stage.shows("Zdjęcia z wakacji") })
+
+        let screen = stage.read()
+        #expect(screen.shows(name.trimmingCharacters(in: .whitespaces)))
+        #expect(screen.shows("Move files whose name contains “łąka” to Zdjęcia/Łąki"))
+        #expect(screen.count(of: "Edit") == 1)
+    }
+
     @Test("A rule's checkbox switches it, and Delete removes it")
     func switchAndDelete() async {
         let first = SmokeSample.ownRule("First")
@@ -834,7 +868,7 @@ struct RulesSettingsRenderTests {
         defer { stage.close() }
         await stage.settle(until: { stage.shows("Second") })
 
-        #expect(await stage.press { $0.role == NSAccessibility.Role.checkBox.rawValue && ($0.label ?? "").hasPrefix("Second") })
+        #expect(await stage.pressCheckbox(named: "Second"))
         await stage.settle(until: { store.switchedRules[second.id] != nil })
         #expect(store.switchedRules[second.id] == false)
 
@@ -1191,7 +1225,7 @@ struct FolderProfileRenderTests {
         #expect(screen.shows("Checked from the top, ahead of the main list."))
         #expect(screen.count(of: "This rule can't be edited here") == 1)
 
-        #expect(await stage.press { $0.role == NSAccessibility.Role.checkBox.rawValue && ($0.label ?? "").hasPrefix("Statements") })
+        #expect(await stage.pressCheckbox(named: "Statements"))
         await stage.settle(until: { store.ownRuleIsEnabled("Statements", in: downloads) == false })
         #expect(store.ownRuleIsEnabled("Statements", in: downloads) == false)
 
@@ -1215,7 +1249,7 @@ struct FolderProfileRenderTests {
         #expect(screen.count(of: "Use the global setting") == 1)
         #expect(stage.sheetCount == 1)
 
-        #expect(await stage.press { $0.role == NSAccessibility.Role.checkBox.rawValue && $0.label == KindRules.pdfs.name })
+        #expect(await stage.pressCheckbox(named: KindRules.pdfs.name))
         await stage.settle(until: { stage.read().count(of: "Use the global setting") == 2 })
         #expect(stage.read().count(of: "Use the global setting") == 2)
 
