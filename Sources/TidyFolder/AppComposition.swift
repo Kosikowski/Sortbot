@@ -141,8 +141,11 @@ final class AppComposition {
             onWatchedConfigurationChanged: { [stateStore] in
                 await Self.applyWatchedFolders(stateStore: stateStore, watchService: watchService)
                 // Forgetting a folder and choosing where tidies file both come
-                // through here.
+                // through here, and both change the folders the main window
+                // offers as well as the menu bar's: a forgotten one left there
+                // failed on a click, the app no longer holding it.
                 await foldersChanged()
+                await mainViewModel.refreshRecentFolders()
                 // And the plan on screen, which is where a rule someone wants to
                 // change is noticed: it shows the change without the folder
                 // being opened again.

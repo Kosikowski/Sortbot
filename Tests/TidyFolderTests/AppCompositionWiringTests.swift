@@ -366,6 +366,41 @@ struct AppCompositionSettingsWiringTests {
         #expect(try harness.savedState().folders.isEmpty)
     }
 
+    @Test("A folder forgotten in Settings leaves the main window's list of folders")
+    func forgottenFolderLeavesTheMainWindow() async throws {
+        let kept = CompositionHarness.folder(downloads)
+        let forgotten = CompositionHarness.folder(archive)
+        let harness = try CompositionHarness(state: AppState(folders: [kept, forgotten]))
+        let main = harness.composition.mainViewModel
+        await main.refreshRecentFolders()
+        #expect(Set(main.recentFolders.map(\.id)) == [kept.id, forgotten.id])
+
+        let settings = await harness.composition.makeSettingsViewModel()
+        await settings.forgetFolder(id: forgotten.id)
+
+        await harness.until { main.recentFolders.map(\.id) == [kept.id] }
+    }
+
+    /// The Workbench lists the folders beside the plan, so the list has to
+    /// follow Settings while a plan is up too, not only on the drop screen.
+    @Test("A folder forgotten while another folder's plan is on screen leaves the list beside it")
+    func forgottenFolderLeavesTheListBesideAPlan() async throws {
+        let shown = CompositionHarness.folder(downloads)
+        let forgotten = CompositionHarness.folder(archive)
+        let harness = try CompositionHarness(
+            state: AppState(customRules: [report], folders: [shown, forgotten])
+        )
+        let main = harness.composition.mainViewModel
+        await harness.composition.openRecentFolder(id: shown.id)
+        #expect(main.recentFolders.count == 2)
+
+        let settings = await harness.composition.makeSettingsViewModel()
+        await settings.forgetFolder(id: forgotten.id)
+
+        await harness.until { main.recentFolders.map(\.id) == [shown.id] }
+        #expect(main.previewedFolderID == shown.id)
+    }
+
     @Test("A rule made from files in the plan is offered the folders the list already files into")
     func ruleEditorKnowsTheListsFolders() async throws {
         let folder = CompositionHarness.folder(downloads)
