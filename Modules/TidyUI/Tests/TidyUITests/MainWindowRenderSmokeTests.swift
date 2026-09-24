@@ -161,6 +161,92 @@ struct MainWindowRenderSmokeTests {
         #expect(render.shows("Sidebar"))
         staged.finish()
     }
+
+    @Test("A change in where the store stands asks the gate again")
+    func storeStanding() async {
+        let workflow = SmokeWorkflow(access: .unlocked)
+        let staged = await StagedWindow(.drop, workflow: workflow)
+        #expect(staged.viewModel.access == nil)
+        let front = SimulatedStoreFront(catalogue: TidyProducts.catalogue)
+        let store = PurchaseStore(catalogue: TidyProducts.catalogue, front: front)
+        let render = WindowRender(
+            staged.window(layout: .classic).purchaseStore(store),
+            size: MainWindowLayout.classic.idealSize
+        )
+        defer { render.close() }
+
+        // The store's first answer moves it off "unknown".
+        await render.settle(until: { staged.viewModel.access != nil })
+
+        #expect(staged.viewModel.access == .unlocked)
+        staged.finish()
+    }
+
+    @Test("The rule-sources line opens where the plan's rules are kept", arguments: MainWindowLayout.allCases)
+    func ruleSources(layout: MainWindowLayout) async throws {
+        for preview in [PreviewSamples.preview, SmokeFolders.calm] {
+            let staged = await StagedWindow(.preview, workflow: SmokeWorkflow(preview: preview, suggestions: []))
+            let navigator = SettingsNavigator()
+            let render = WindowRender(staged.window(layout: layout).environment(navigator), size: layout.idealSize)
+            defer { render.close() }
+            await staged.settle(render)
+            let summary = try #require(staged.viewModel.ruleSourceSummary)
+
+            try #require(render.press(containing: summary), "\(layout) \(summary)")
+
+            // A folder with rules of its own opens on them; any other, on the
+            // main list.
+            if preview.folderRuleIDs.isEmpty {
+                #expect(navigator.tab == .rules, "\(layout)")
+            } else {
+                #expect(navigator.tab == .folders, "\(layout)")
+                #expect(navigator.pendingFolder == preview.folder.id, "\(layout)")
+            }
+            staged.finish()
+        }
+    }
+
+    @Test("The Xcode previews walk the window into the state each is named for")
+    func previews() async {
+        let expected: [(MainWindowPreview.Stage, String)] = [
+            (.drop, "Drop a folder to tidy"),
+            (.dragging, "Drop a folder to tidy"),
+            (.scanning, "Reading Downloads…"),
+            (.preview, "Tidy 129 Files"),
+            (.tidying, "Tidying Downloads…"),
+            (.done, "Downloads is tidy"),
+            (.undone, "Restored 126 files"),
+            (.failure, FailureMessage.text(for: TidyError.folderRefused(.systemLocation)))
+        ]
+        for (stage, text) in expected {
+            let render = WindowRender(MainWindowPreview(stage), size: MainWindowLayout.classic.idealSize)
+            defer { render.close() }
+
+            // Passing through the plan on the way, whose rows are slow to
+            // read and never say what is waited for.
+            await render.settle(until: { render.shows(text, inRows: false) })
+
+            #expect(render.shows(text), "\(stage)")
+        }
+    }
+
+    @Test("The tidying screen names the folder even without the plan it is moving")
+    func tidyingWithoutAPlan() {
+        let screens: [(String, AnyView)] = [
+            ("ledger", AnyView(LedgerTidyingView(folderName: "Nameless", plan: nil))),
+            ("beforeAfter", AnyView(BeforeAfterTidyingView(folderName: "Nameless", plan: nil))),
+            ("workbench", AnyView(HStack {
+                WorkbenchTidyingSidebar(folderName: "Nameless", plan: nil)
+                WorkbenchTidyingDetail(folderName: "Nameless", plan: nil, destination: nil)
+            }))
+        ]
+        for (name, screen) in screens {
+            let render = WindowRender(screen, size: MainWindowLayout.beforeAfter.idealSize)
+            defer { render.close() }
+
+            #expect(render.shows("Nameless"), "\(name)")
+        }
+    }
 }
 
 @Suite("Every layout draws a plan of any shape", .serialized)
@@ -190,6 +276,35 @@ struct PlanShapeRenderSmokeTests {
             }
             staged.finish()
         }
+    }
+
+    @Test("A folder not read in full names what was left out of the plan", arguments: MainWindowLayout.allCases)
+    func unreadable(layout: MainWindowLayout) async {
+        // Five names, and two: past three the rest become a count.
+        for preview in [SmokeFolders.crowded, SmokeFolders.sweep] {
+            let staged = await StagedWindow(.preview, workflow: SmokeWorkflow(preview: preview, suggestions: []))
+            let render = WindowRender(staged.window(layout: layout), size: layout.idealSize)
+            defer { render.close() }
+            await staged.settle(render)
+
+            for caution in preview.plan.cautions {
+                #expect(render.shows(PreviewView.describe(caution)), "\(layout) \(caution)")
+            }
+            staged.finish()
+        }
+    }
+
+    @Test("A suggestion for a file no rule took is offered beside it", arguments: [MainWindowLayout.ledger, .beforeAfter, .classic])
+    func unsortedSuggestion(layout: MainWindowLayout) async throws {
+        let unsorted = try #require(PreviewSamples.plan.unsorted.last)
+        let suggestion = try #require(CategorySuggestion(relativePath: unsorted.relativePath, category: .letter))
+        let staged = await StagedWindow(.preview, workflow: SmokeWorkflow(suggestions: [suggestion]))
+        let render = WindowRender(staged.window(layout: layout), size: CGSize(width: 1_000, height: 2_400))
+        defer { render.close() }
+        await staged.settle(render)
+
+        #expect(render.shows(suggestion.reading))
+        staged.finish()
     }
 
     @Test("A tidy that could not be written down offers no undo, and says why", arguments: MainWindowLayout.allCases)
@@ -417,6 +532,39 @@ struct MainWindowButtonTests {
         staged.finish()
     }
 
+    @Test("The Ledger's files no rule took unfold under Show All, and fold again")
+    func unsortedShowAll() async throws {
+        let (staged, render) = await open(.preview, in: .ledger, size: CGSize(width: 1_000, height: 2_400))
+        defer { render.close() }
+        let unsorted = try #require(staged.viewModel.plan?.unsorted)
+        let last = try #require(unsorted.last)
+        #expect(!render.shows(last.name))
+
+        try #require(render.press("Show All \(unsorted.count)"))
+        #expect(render.shows(last.name))
+
+        try #require(render.press("Show Fewer"))
+        // The rows fold away with an animation, and are there until it ends.
+        await render.settle(until: { !render.shows(last.name) })
+        #expect(!render.shows(last.name))
+        staged.finish()
+    }
+
+    @Test("A dated folder in the After tree folds, and says what folded away needs a look")
+    func periodFold() async throws {
+        let workflow = SmokeWorkflow(preview: SmokeFolders.allUnticked, suggestions: [])
+        let (staged, render) = await open(.preview, in: .beforeAfter, workflow: workflow, size: CGSize(width: 1_000, height: 1_600))
+        defer { render.close() }
+        #expect(!render.shows("worth a look"))
+
+        try #require(render.press("Hide the files in 2026-09"))
+        #expect(render.shows("7 worth a look"))
+
+        try #require(render.press("Show the files in 2026-09"))
+        #expect(!render.shows("worth a look"))
+        staged.finish()
+    }
+
     @Test("A receipt's failures open to the files and reasons", arguments: [MainWindowLayout.ledger, .classic])
     func failureDetail(layout: MainWindowLayout) async throws {
         let (staged, render) = await open(.done, in: layout)
@@ -491,6 +639,18 @@ struct MainWindowSheetTests {
 
         #expect(staged.viewModel.ruleEditor == nil)
         staged.finish()
+    }
+}
+
+@Suite("Main window layouts — each with a name and a symbol of its own")
+struct MainWindowLayoutNamingTests {
+    @Test("No two layouts share a name or a symbol, and none is blank")
+    func distinct() {
+        let layouts = MainWindowLayout.allCases
+        #expect(Set(layouts.map(\.title)).count == layouts.count)
+        #expect(Set(layouts.map(\.systemImage)).count == layouts.count)
+        #expect(layouts.allSatisfy { !$0.title.isEmpty && $0.id == $0.rawValue })
+        #expect(MainWindowLayout.default == .ledger)
     }
 }
 
@@ -615,6 +775,42 @@ struct WorkbenchRenderSmokeTests {
 
         #expect(render.shows("Move 3 of 3 into 3 folders"))
         #expect(render.shows("2026-03/loose 1.txt"))
+        staged.finish()
+    }
+
+    @Test("Each file left alone says why")
+    func skippedReasons() async {
+        let staged = await StagedWindow(.preview, workflow: SmokeWorkflow(preview: SmokeFolders.nothingMoves, suggestions: []))
+        let render = WindowRender(
+            WorkbenchWindowContent(viewModel: staged.viewModel, selection: .skipped),
+            size: MainWindowLayout.workbench.idealSize
+        )
+        defer { render.close() }
+
+        for reason in [SkipReason.excluded, .dataless, .alreadyInPlace] {
+            #expect(render.shows(WorkbenchSkipReason.describe(reason)), "\(reason)")
+        }
+        staged.finish()
+    }
+
+    @Test("A suggestion squeezed to its symbol beside a clash or a download still says its words to VoiceOver")
+    func squeezedSuggestions() async throws {
+        let clash = try #require(PreviewSamples.plan.allEntries.first { $0.conflict != nil })
+        let cloud = try #require(PreviewSamples.plan.allEntries.first { $0.candidate.cloudStatus != .local })
+        let suggestions = [clash, cloud].compactMap { CategorySuggestion(relativePath: $0.id, category: .report) }
+        let staged = await StagedWindow(.preview, workflow: SmokeWorkflow(suggestions: suggestions))
+        let groups = try #require(staged.viewModel.plan?.groups)
+
+        for entry in [clash, cloud] {
+            let group = try #require(groups.first { $0.entries.contains { $0.id == entry.id } })
+            let render = WindowRender(
+                WorkbenchWindowContent(viewModel: staged.viewModel, selection: .group(group.id)),
+                size: CGSize(width: 820, height: 1_600)
+            )
+            defer { render.close() }
+
+            #expect(render.shows(DocumentCategory.report.reading ?? "?"), "\(entry.id)")
+        }
         staged.finish()
     }
 
@@ -1107,6 +1303,7 @@ private enum SmokeFolders {
         let plan = TidyPlanner().makePlan(
             candidates: files,
             rules: RuleSet(custom: [KindRules.desktopArchive(destination: "")], builtIn: []),
+            unreadableItems: ["Private", "Locked"],
             now: now,
             calendar: utc
         )
@@ -1412,8 +1609,12 @@ private final class WindowRender {
 
     /// Whether anything in the window says `text`. Breadth first, because
     /// what a state says is near the top and a long list's rows are not.
-    func shows(_ text: String, in root: NSView? = nil) -> Bool {
-        first(in: root) { Self.said(by: $0).contains { $0.contains(text) } } != nil
+    ///
+    /// - Parameter inRows: false to leave out the rows of lists and tables,
+    ///   which are made one by one as they are asked for: much the slowest
+    ///   part of the window to read, and read in full on every miss.
+    func shows(_ text: String, in root: NSView? = nil, inRows: Bool = true) -> Bool {
+        first(in: root, intoRows: inRows) { Self.said(by: $0).contains { $0.contains(text) } } != nil
     }
 
     /// The element whose label or title is exactly `label`.
@@ -1455,13 +1656,21 @@ private final class WindowRender {
         return true
     }
 
-    private func first(in root: NSView?, where matches: (NSObject) -> Bool) -> NSObject? {
+    private func first(
+        in root: NSView?,
+        intoRows: Bool = true,
+        where matches: (NSObject) -> Bool
+    ) -> NSObject? {
         var queue: [Any] = [root ?? host]
         var index = 0
         while index < queue.count {
             defer { index += 1 }
             guard let element = queue[index] as? NSObject else { continue }
             if matches(element) { return element }
+            if !intoRows, let role = Self.ask(element, "accessibilityRole") as? String,
+               ["AXOutline", "AXTable", "AXList"].contains(role) {
+                continue
+            }
             queue += (Self.ask(element, "accessibilityChildren") as? [Any]) ?? []
         }
         return nil
