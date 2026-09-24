@@ -14,15 +14,18 @@ private final class EditorSmokeStore: SettingsStoring, @unchecked Sendable {
     private let lock = NSLock()
     private var rules: [TidyRule]
     private var refusesWrites = false
-    private(set) var added: [TidyRule] = []
-    private(set) var updated: [TidyRule] = []
-    private(set) var addedToFolder: [TidyRule] = []
+    private var addedRules: [TidyRule] = []
+    private var updatedRules: [TidyRule] = []
+
+    /// Read under the lock: a test reads these while a save may still be
+    /// landing.
+    var added: [TidyRule] { lock.withLock { addedRules } }
+    var updated: [TidyRule] { lock.withLock { updatedRules } }
 
     init(rules: [TidyRule] = []) {
         self.rules = rules
     }
 
-    var savedRules: [TidyRule] { lock.withLock { rules } }
     func setRefusesWrites(_ value: Bool) { lock.withLock { refusesWrites = value } }
 
     private func write(_ change: () -> Void) throws {
@@ -44,21 +47,19 @@ private final class EditorSmokeStore: SettingsStoring, @unchecked Sendable {
 
     func addCustomRule(_ rule: TidyRule, at placement: RulePlacement) async throws {
         try write {
-            added.append(rule)
+            addedRules.append(rule)
             rules.append(rule)
         }
     }
 
     func updateCustomRule(_ rule: TidyRule) async throws {
         try write {
-            updated.append(rule)
+            updatedRules.append(rule)
             if let index = rules.firstIndex(where: { $0.id == rule.id }) { rules[index] = rule }
         }
     }
 
-    func addFolderRule(_ rule: TidyRule, to id: FolderID, at placement: RulePlacement) async throws {
-        try write { addedToFolder.append(rule) }
-    }
+    func addFolderRule(_ rule: TidyRule, to id: FolderID, at placement: RulePlacement) async throws {}
 
     func setOptions(_ options: TidyOptions) async throws {}
     func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
@@ -178,7 +179,7 @@ private final class EditorStage {
 
     private func pump() {
         for window in windows { window.contentView?.layoutSubtreeIfNeeded() }
-        RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.001))
     }
 
     var windows: [NSWindow] {
