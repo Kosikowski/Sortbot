@@ -43,6 +43,10 @@ public protocol TidyWorkflowProviding: Sendable {
     func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview
     /// Previews a folder the app already has a grant for.
     func openRecentFolder(id: FolderID) async throws -> FolderPreview
+    /// What a plan of this folder would be made from now, or nil when that
+    /// cannot be said — the folder forgotten, or where it files unresolved —
+    /// and the folder has to be read again to find out.
+    func planInputs(forFolder id: FolderID) async -> PlanInputs?
     /// Runs a plan against the filing it was previewed with.
     ///
     /// The filing is a parameter rather than something this reads for itself:
@@ -113,6 +117,30 @@ public protocol TidyWorkflowProviding: Sendable {
 
 extension TidyWorkflowProviding {
     public func setAside(_ urls: [URL], origin: FolderOrigin) {}
+
+    /// Not known, so every settings change reads the folder again.
+    public func planInputs(forFolder id: FolderID) async -> PlanInputs? { nil }
+}
+
+/// What a plan was made from besides the files in the folder: the rules as
+/// the folder sees them, what is left alone, and how and where it files.
+///
+/// Compared before a settings change reads the folder on screen again. A
+/// change that leaves these as they were — watching another folder, a
+/// reminder — cannot alter the plan, and a folder read in full for every
+/// click of such a switch was a disk scan per click.
+public struct PlanInputs: Hashable, Sendable {
+    let rules: RuleSet
+    let exclusions: ExclusionPolicy
+    let destination: FolderReference?
+    let options: TidyOptions
+
+    public init(rules: RuleSet, exclusions: ExclusionPolicy, destination: FolderReference?, options: TidyOptions) {
+        self.rules = rules
+        self.exclusions = exclusions
+        self.destination = destination
+        self.options = options
+    }
 }
 
 /// The filing a preview was built against, carried on the preview and handed
@@ -151,6 +179,9 @@ public struct FolderPreview: Sendable {
     /// switched off, or sent elsewhere. Said for the same reason: a folder can
     /// differ from the rest without a rule of its own.
     public let changedListRuleCount: Int
+    /// What the plan was made from, when the workflow says. Nil is not known,
+    /// and every settings change then reads the folder again.
+    public let inputs: PlanInputs?
     /// The folder these files are filed into, when it is not the folder being
     /// tidied. Nil is the default and means in place.
     ///
@@ -165,6 +196,7 @@ public struct FolderPreview: Sendable {
         filing: PreviewedFiling = PreviewedFiling(destination: nil, options: .standard),
         folderRuleIDs: Set<RuleID> = [],
         changedListRuleCount: Int = 0,
+        inputs: PlanInputs? = nil,
         destinationFolderName: String? = nil
     ) {
         self.folder = folder
@@ -172,6 +204,7 @@ public struct FolderPreview: Sendable {
         self.filing = filing
         self.folderRuleIDs = folderRuleIDs
         self.changedListRuleCount = changedListRuleCount
+        self.inputs = inputs
         self.destinationFolderName = destinationFolderName
     }
 }

@@ -41,6 +41,10 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
     var changedListRuleCount = 0
     /// Set when the tidy files into a folder other than the one being read.
     var destinationFolderName: String?
+    /// What every preview is made from, and what the settings say now.
+    var inputs: PlanInputs?
+
+    func planInputs(forFolder id: FolderID) async -> PlanInputs? { inputs }
 
     func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview {
         lock.withLock { openOrigins.append(origin) }
@@ -50,6 +54,7 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
             plan: plan,
             folderRuleIDs: folderRuleIDs,
             changedListRuleCount: changedListRuleCount,
+            inputs: inputs,
             destinationFolderName: destinationFolderName
         )
     }
@@ -84,6 +89,7 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
             plan: replannedPlan ?? plan,
             folderRuleIDs: folderRuleIDs,
             changedListRuleCount: changedListRuleCount,
+            inputs: inputs,
             destinationFolderName: destinationFolderName
         )
     }
@@ -1100,6 +1106,46 @@ struct MainViewModelTests {
         let plan = try #require(viewModel.plan)
         #expect(plan.allEntries.count == 3)
         #expect(plan.allEntries.first { $0.id == "photo0.png" }?.isSelected == false)
+    }
+
+    private static func inputs(ignoring paths: Set<String> = []) -> PlanInputs {
+        var exclusions = ExclusionPolicy.standard
+        exclusions.ignoredRelativePaths = paths
+        return PlanInputs(
+            rules: RuleSet(folderScoped: [], custom: [], builtIn: []),
+            exclusions: exclusions,
+            destination: nil,
+            options: .standard
+        )
+    }
+
+    @Test("A settings change that leaves this plan's inputs as they were reads nothing again")
+    func unrelatedChangeDoesNotReplan() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
+        stub.inputs = Self.inputs()
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+
+        stub.replannedPlan = Sample.plan(imageCount: 3)
+        await viewModel.planInputsChanged()
+
+        #expect(stub.acceptedByReopen.isEmpty)
+        #expect(viewModel.plan?.allEntries.count == 2)
+    }
+
+    @Test("A settings change to what this plan was made from plans it again")
+    func relatedChangeReplans() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
+        stub.inputs = Self.inputs()
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+
+        stub.inputs = Self.inputs(ignoring: ["photo0.png"])
+        stub.replannedPlan = Sample.plan(imageCount: 3)
+        await viewModel.planInputsChanged()
+
+        #expect(stub.acceptedByReopen.count == 1)
+        #expect(viewModel.plan?.allEntries.count == 3)
     }
 
     @Test("A settings change with no preview on screen plans nothing")

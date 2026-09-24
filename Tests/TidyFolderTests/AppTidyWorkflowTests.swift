@@ -1461,6 +1461,48 @@ struct AppTidyWorkflowFolderRuleTests {
         #expect(!inDesktop.resolutionOrder.contains { $0.id == own.id })
     }
 
+    @Test("What a plan is made from changes with its own settings, and only with them")
+    func planInputsFollowOnlyThisFolder() async throws {
+        let downloads = RememberedFolder(
+            bookmark: Data("downloads".utf8),
+            lastKnownPath: "/Users/tester/Downloads",
+            displayName: "Downloads",
+            lastUsedAt: Sample.now
+        )
+        let desktop = RememberedFolder(
+            bookmark: Data("desktop".utf8),
+            lastKnownPath: "/Users/tester/Desktop",
+            displayName: "Desktop",
+            lastUsedAt: Sample.now
+        )
+        var state = AppState(customRules: ShippedRules.all)
+        state.folders = [downloads, desktop]
+        let store = StateStoreSpy(state: state)
+        let workflow = Sample.makeWorkflow(coordinator: CoordinatorSpy(), stateStore: store)
+
+        let preview = try await workflow.openRecentFolder(id: downloads.id)
+        let made = try #require(preview.inputs)
+        #expect(await workflow.planInputs(forFolder: downloads.id) == made)
+
+        // Another folder watched: nothing this plan was made from.
+        var watched = await store.currentState()
+        watched.folders[1].profile.watchPolicy = WatchPolicy(isEnabled: true, gracePeriodSeconds: 3600)
+        store.replaceState(watched)
+        #expect(await workflow.planInputs(forFolder: downloads.id) == made)
+
+        // A file of this folder on the ignore list: something it was.
+        var ignoring = await store.currentState()
+        ignoring.exclusions.ignoredRelativePaths.insert("report.pdf")
+        store.replaceState(ignoring)
+        #expect(await workflow.planInputs(forFolder: downloads.id) != made)
+
+        // Forgotten: nothing to compare, so the folder is read again.
+        var forgotten = await store.currentState()
+        forgotten.folders.removeAll { $0.id == downloads.id }
+        store.replaceState(forgotten)
+        #expect(await workflow.planInputs(forFolder: downloads.id) == nil)
+    }
+
     @Test("A folder's own rule switched off is not counted as one its plan uses")
     func switchedOffRuleIsNotCounted() async throws {
         var off = TidyRule(

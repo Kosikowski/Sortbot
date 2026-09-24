@@ -467,6 +467,25 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
 
     /// The folder's changes to rules still in the main list. One left behind
     /// by a rule since deleted changes nothing, and is not counted.
+    func planInputs(forFolder id: FolderID) async -> PlanInputs? {
+        let state = await stateStore.currentState()
+        guard state.folders.contains(where: { $0.id == id }),
+              let filing = try? Filing.resolve(from: state, forFolder: id, now: now())
+        else { return nil }
+        return Self.planInputs(rules: state.ruleSet(forFolder: id), state: state, filing: filing)
+    }
+
+    /// The one mapping from what a preview is planned with to what it is
+    /// compared by, so the two cannot come to differ.
+    private static func planInputs(rules: RuleSet, state: AppState, filing: Filing) -> PlanInputs {
+        PlanInputs(
+            rules: rules,
+            exclusions: state.exclusions,
+            destination: filing.destination,
+            options: filing.options
+        )
+    }
+
     static func changedListRuleCount(in state: AppState, forFolder id: FolderID) -> Int {
         let listed = Set(state.customRules.map(\.id))
         let profile = state.folders.first { $0.id == id }?.profile ?? .empty
@@ -505,6 +524,7 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
                 // nothing, and the plan must not say it is using it.
                 folderRuleIDs: Set(rules.folderScoped.filter(\.isEnabled).map(\.id)),
                 changedListRuleCount: Self.changedListRuleCount(in: state, forFolder: folderID),
+                inputs: Self.planInputs(rules: rules, state: state, filing: filing),
                 destinationFolderName: filing.destination?.displayName
             )
         } catch FolderAccessError.accessLost {

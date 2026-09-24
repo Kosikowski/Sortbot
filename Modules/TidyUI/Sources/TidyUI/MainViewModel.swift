@@ -135,6 +135,8 @@ public final class MainViewModel {
     /// How many rules of the main list the folder on screen has changed for
     /// itself, as its preview said.
     private var changedListRuleCount = 0
+    /// What the plan on screen was made from, as its preview said.
+    private var shownInputs: PlanInputs?
 
     /// Where the rule-sources line leads: the folder's own settings when it
     /// differs from the rest in any way, the main list otherwise.
@@ -343,6 +345,7 @@ public final class MainViewModel {
     private func show(_ preview: FolderPreview) {
         destinationFolderName = preview.destinationFolderName
         changedListRuleCount = preview.changedListRuleCount
+        shownInputs = preview.inputs
         state = .preview(
             folder: preview.folder,
             plan: preview.plan,
@@ -393,6 +396,7 @@ public final class MainViewModel {
             filing: preview.filing,
             folderRuleIDs: preview.folderRuleIDs,
             changedListRuleCount: preview.changedListRuleCount,
+            inputs: preview.inputs,
             destinationFolderName: preview.destinationFolderName
         )
     }
@@ -443,6 +447,12 @@ public final class MainViewModel {
     /// change overtook, is dropped.
     public func planInputsChanged() async {
         guard case let .preview(folder, _, _, _) = state else { return }
+        // A change that cannot alter this plan is not worth reading every file
+        // in the folder again for.
+        if let shown = shownInputs, await workflow.planInputs(forFolder: folder.id) == shown {
+            return
+        }
+        guard isStillPreviewing(folder) else { return }
         let accepted = acceptedSuggestions
         let generation = beginReplan()
         do {
