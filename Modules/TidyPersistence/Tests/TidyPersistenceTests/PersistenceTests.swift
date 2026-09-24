@@ -413,6 +413,112 @@ struct AppStateStoreTests {
         #expect(await store.currentState().folders.first?.identity == "volume:7")
     }
 
+    @Test("Two folders that swapped names are both still remembered, rules and all")
+    func swappedNamesKeepBothFolders() async throws {
+        let directory = try TempDirectory()
+        let store = try makeStore(directory)
+        let downloads = try await store.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Downloads"),
+            bookmark: Data("a".utf8), identity: "volume:1", now: Sample.now
+        )
+        let old = try await store.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Downloads Old"),
+            bookmark: Data("b".utf8), identity: "volume:2", now: Sample.now
+        )
+        let rule = TidyRule(
+            id: RuleID("custom.statements"), name: "Statements",
+            destinationSubpath: "Finance", condition: .nameContains("statement")
+        )
+        try await store.updateProfile(for: old.id) { $0.customRules = [rule] }
+        try await store.update { $0.destination = .folder(id: old.id, isDated: true) }
+
+        // The two traded names on disk; the first is handed over at its new one,
+        // which is the path the second was last seen at.
+        let again = try await store.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Downloads Old"),
+            bookmark: Data("c".utf8), identity: "volume:1", now: Sample.now
+        )
+
+        let state = await store.currentState()
+        #expect(again.id == downloads.id)
+        #expect(Set(state.folders.map(\.id)) == [downloads.id, old.id])
+        #expect(state.folders.first { $0.id == old.id }?.profile.customRules == [rule])
+        #expect(await store.bookmark(for: old.id) == Data("b".utf8))
+        #expect(state.destination == .folder(id: old.id, isDated: true))
+    }
+
+    @Test("Another directory at a remembered folder's old path is not taken for it")
+    func differentDirectoryAtOldPathIsNew() async throws {
+        let directory = try TempDirectory()
+        let store = try makeStore(directory)
+        let renamed = try await store.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Downloads"),
+            bookmark: Data("a".utf8), identity: "volume:1", now: Sample.now
+        )
+
+        // Renamed away, and a new folder made under the old name.
+        let newcomer = try await store.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Downloads"),
+            bookmark: Data("b".utf8), identity: "volume:9", now: Sample.now
+        )
+
+        #expect(newcomer.id != renamed.id)
+        #expect(await store.currentState().folders.count == 2)
+        #expect(await store.bookmark(for: renamed.id) == Data("a".utf8))
+    }
+
+    @Test("A folder remembered twice folds into one, keeping what either held")
+    func duplicateFoldsIntoTheMatch() async throws {
+        let directory = try TempDirectory()
+        let store = try makeStore(directory)
+        let known = try await store.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Inbox"),
+            bookmark: Data("a".utf8), identity: "volume:1", now: Sample.now
+        )
+        // The same directory, renamed and then remembered where its identity
+        // could not be read.
+        let twice = try await store.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Archive"),
+            bookmark: Data("b".utf8), now: Sample.now
+        )
+        let rule = TidyRule(
+            id: RuleID("custom.scans"), name: "Scans",
+            destinationSubpath: "Scans", condition: .nameContains("scan")
+        )
+        try await store.updateProfile(for: twice.id) { $0.customRules = [rule] }
+        try await store.update { $0.destination = .folder(id: twice.id, isDated: true) }
+
+        let again = try await store.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Archive"),
+            bookmark: Data("c".utf8), identity: "volume:1", now: Sample.now
+        )
+
+        let state = await store.currentState()
+        #expect(again.id == known.id)
+        #expect(state.folders.map(\.id) == [known.id])
+        #expect(again.profile.customRules == [rule])
+        #expect(state.destination == .folder(id: known.id, isDated: true))
+    }
+
+    @Test("Forgetting a folder another files into sends that one back to the global setting")
+    func forgettingAFoldersOwnDestination() async throws {
+        let directory = try TempDirectory()
+        let store = try makeStore(directory)
+        let downloads = try await store.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Downloads"), bookmark: Data(), now: Sample.now
+        )
+        let archive = try await store.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Archive"), bookmark: Data(), now: Sample.now
+        )
+        try await store.updateProfile(for: downloads.id) {
+            $0.destination = .folder(id: archive.id, isDated: false)
+        }
+
+        try await store.forgetFolder(id: archive.id)
+
+        #expect(await store.profile(for: downloads.id).destination == nil)
+    }
+
     @Test("A granted folder is remembered with its bookmark")
     func remembersFolder() async throws {
         let directory = try TempDirectory()

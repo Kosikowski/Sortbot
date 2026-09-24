@@ -210,6 +210,25 @@ public struct AppState: Codable, Sendable {
         }
     }
 
+    /// Changes every destination that files into one of `ids`, the global one
+    /// and each folder's own, to what `replacement` makes of it. Nil sends the
+    /// global one back to filing in place, and a folder's own back to
+    /// following the global setting.
+    mutating func replaceDestinations(
+        filingInto ids: Set<FolderID>,
+        with replacement: (DestinationSetting) -> DestinationSetting?
+    ) {
+        if let id = destination.folderID, ids.contains(id) {
+            destination = replacement(destination) ?? .inPlace
+        }
+        for index in folders.indices {
+            guard let own = folders[index].profile.destination,
+                  let id = own.folderID, ids.contains(id)
+            else { continue }
+            folders[index].profile.destination = replacement(own)
+        }
+    }
+
     /// The global list as one folder sees it: the folder's own changes to
     /// particular rules — switched off, or filing elsewhere — applied on top.
     public func globalRules(folderOverrides: [RuleOverride] = []) -> [TidyRule] {
@@ -406,9 +425,11 @@ public actor AppStateStore: BookmarkStoring {
         // By path, matched the way the volume matches. The default macOS format
         // is case-insensitive, so opening "~/downloads" after "~/Downloads" made
         // a second remembered folder for one directory — its own id, its own
-        // profile, its own watch, and two rows in the Folders tab.
+        // profile, its own watch, and two rows in the Folders tab. Never a
+        // folder whose identity says it is another directory: its path is only
+        // where it was last seen, and it may since have moved on.
         let match = identity.flatMap { identity in state.folders.first { $0.identity == identity } }
-            ?? state.folders.first { Self.isSameFolder($0.lastKnownPath, path) }
+            ?? state.folders.first { Self.isSameFolder($0, path: path, identity: identity) }
         if var existing = match {
             existing.bookmark = bookmark
             existing.lastUsedAt = now
@@ -430,20 +451,38 @@ public actor AppStateStore: BookmarkStoring {
         }
 
         try update { state in
-            state.folders.removeAll {
-                $0.id == folder.id || Self.isSameFolder($0.lastKnownPath, path)
+            // Anything else remembered here is this directory remembered twice,
+            // and folds into it. What it held is carried over rather than lost:
+            // its profile when this one has none, and every destination that
+            // filed into it, which would otherwise name a folder that is gone.
+            let duplicates = state.folders.filter {
+                $0.id != folder.id && Self.isSameFolder($0, path: path, identity: identity)
             }
-            state.folders.append(folder)
+            var kept = folder
+            if kept.profile.isEmpty, let profile = duplicates.first(where: { !$0.profile.isEmpty })?.profile {
+                kept.profile = profile
+            }
+            let folded = Set(duplicates.map(\.id))
+            state.folders.removeAll { $0.id == kept.id || folded.contains($0.id) }
+            state.folders.append(kept)
+            state.replaceDestinations(filingInto: folded) { .folder(id: kept.id, isDated: $0.isDated) }
         }
-        return folder
+        return state.folders.first { $0.id == folder.id } ?? folder
     }
 
-    /// Whether two remembered paths name the same directory.
+    /// Whether a remembered folder is the directory at `path`, whose identity
+    /// on its volume is `identity`.
     ///
-    /// Case-insensitive, like the volume. `ProtectedLocationPolicy` and
-    /// `DestinationInventory` both fold case for the same reason and say so.
-    private static func isSameFolder(_ one: String, _ other: String) -> Bool {
-        one.compare(other, options: .caseInsensitive) == .orderedSame
+    /// Paths compare case-insensitively, like the volume.
+    /// `ProtectedLocationPolicy` and `DestinationInventory` both fold case for
+    /// the same reason and say so. Two known identities that differ are two
+    /// directories, whatever their paths say.
+    private static func isSameFolder(_ folder: RememberedFolder, path: String, identity: String?) -> Bool {
+        guard folder.lastKnownPath.compare(path, options: .caseInsensitive) == .orderedSame else {
+            return false
+        }
+        guard let identity, let known = folder.identity else { return true }
+        return identity == known
     }
 
     // MARK: Profiles
@@ -470,10 +509,9 @@ public actor AppStateStore: BookmarkStoring {
             // A destination the app no longer has a grant for is not a
             // destination. Left set, every later tidy would fail to resolve it
             // and the user would be told their folder is unreachable rather than
-            // that they forgot the folder they were filing into.
-            if state.destination.folderID == id {
-                state.destination = .inPlace
-            }
+            // that they forgot the folder they were filing into. A folder's own
+            // goes back to following the global setting.
+            state.replaceDestinations(filingInto: [id]) { _ in nil }
         }
     }
 
