@@ -11,8 +11,9 @@ let package = Package(
     dependencies: [
         .package(path: "../TidyDomain"),
         .package(path: "../TidyApplication"),
-        // Bookmarks and security-scoped access. A sibling checkout until it is published.
-        .package(path: "../../../swift-bookmarks")
+        // Bookmarks and security-scoped access. Exactly the release project.yml
+        // names, so the package and the app never resolve two versions.
+        .package(url: "https://github.com/Kosikowski/swift-bookmarks.git", exact: "0.1.0")
     ],
     targets: [
         .target(

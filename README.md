@@ -24,7 +24,7 @@ The app is called **Tidy Folders**. The Xcode project, target, scheme, Swift mod
 
 Requires Xcode 26+ and XcodeGen ≥ 2.45.1. Use `xcrun swift` so tests run on the same toolchain as Xcode.
 
-Bookmarks and security-scoped access come from [swift-bookmarks](../swift-bookmarks), which is not published yet: clone it next to this repository, as `../swift-bookmarks`.
+Bookmarks and security-scoped access come from [swift-bookmarks](https://github.com/Kosikowski/swift-bookmarks), pinned to `0.1.0` in both `project.yml` and `Modules/TidyFileSystem/Package.swift`. Change the two together.
 
 ### Payments
 
