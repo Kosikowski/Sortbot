@@ -356,7 +356,7 @@ public final class RuleEditorViewModel: Identifiable {
     /// The folders rules file into, once each and in the order the Finder would
     /// list them — "pdfs" and "PDFs" are one folder on the volume, so one
     /// suggestion.
-    nonisolated static func knownFolders(in folders: [String]) -> [String] {
+    public nonisolated static func knownFolders(in folders: [String]) -> [String] {
         var seen: Set<String> = []
         return folders
             .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
@@ -399,6 +399,38 @@ public final class RuleEditorViewModel: Identifiable {
         // what the person asked for by opening it there.
         self.appliesToFolderOnly = folderID != nil
     }
+
+    /// Opens the editor on a new rule drafted from files picked in the plan —
+    /// their shared clauses filled in, and their names put in "Describe it" so
+    /// Apple Intelligence can be asked in one click.
+    public convenience init(
+        seed: RuleSeed,
+        store: any SettingsStoring,
+        suggester: (any RuleSuggesting)? = nil,
+        folderID: FolderID?,
+        folderName: String?,
+        knownFolders: [String] = [],
+        onSaved: @escaping @MainActor () async -> Void = {}
+    ) {
+        self.init(
+            store: store,
+            suggester: suggester,
+            folderID: folderID,
+            folderName: folderName,
+            knownFolders: knownFolders,
+            onSaved: onSaved
+        )
+        if !seed.drafts.isEmpty {
+            conditions = seed.drafts
+        }
+        spokenDescription = seed.description
+        checksFirst = seed.checksFirst
+    }
+
+    /// Whether a new rule goes to the top of its list rather than the end:
+    /// made from files another rule already takes, it has to be checked ahead
+    /// of that rule to take them. At the end, it would change nothing.
+    public private(set) var checksFirst = false
 
     /// Opens the editor on a rule that already exists.
     ///
@@ -703,8 +735,16 @@ public final class RuleEditorViewModel: Identifiable {
         guard editing != nil else {
             if let target {
                 try await store.addFolderRule(rule, to: target)
+                if checksFirst {
+                    let others = await store.folderRules(for: target).map(\.id).filter { $0 != rule.id }
+                    try await store.setFolderRuleOrder([rule.id] + others, for: target)
+                }
             } else {
                 try await store.addCustomRule(rule)
+                if checksFirst {
+                    let others = await store.snapshot().customRules.map(\.id).filter { $0 != rule.id }
+                    try await store.setCustomRuleOrder([rule.id] + others)
+                }
             }
             return
         }

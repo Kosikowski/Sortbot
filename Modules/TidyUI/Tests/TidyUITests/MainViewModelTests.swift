@@ -884,6 +884,79 @@ struct MainViewModelTests {
         )
     }
 
+    @Test("Files are picked the Finder's way: alone, ⌘ to add or remove, ⇧ for a run")
+    func pickingFiles() async {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 3, unsorted: 2))
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+
+        viewModel.pick("photo0.png", .alone)
+        viewModel.pick("photo2.png", .toggle)
+        #expect(viewModel.pickedForRule == ["photo0.png", "photo2.png"])
+
+        viewModel.pick("photo2.png", .toggle)
+        #expect(viewModel.pickedForRule == ["photo0.png"])
+
+        // A run goes from the last file clicked — photo2, just ⌘-clicked
+        // off — to this one, and adds to what is picked.
+        viewModel.pick("mystery1.xyz", .extend)
+        #expect(viewModel.pickedForRule == ["photo0.png", "photo2.png", "mystery0.xyz", "mystery1.xyz"])
+
+        #expect(viewModel.ruleTargets(clicked: "photo2.png") == viewModel.pickedForRule)
+        #expect(viewModel.ruleTargets(clicked: "photo1.png") == ["photo1.png"])
+    }
+
+    @Test("Picks do not survive opening another folder")
+    func picksAreForgottenOnOpen() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        viewModel.pick("photo0.png", .alone)
+
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+
+        #expect(viewModel.pickedForRule.isEmpty)
+    }
+
+    @Test("Creating a rule seeds the editor from the picked files, and says whether a rule has them")
+    func createRuleSeedsTheEditor() async throws {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 1, unsorted: 2))
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        var seeds: [RuleSeed] = []
+        var created: (@MainActor () async -> Void)?
+        viewModel.ruleEditorFactory = { seed, folder, onCreated in
+            seeds.append(seed)
+            created = onCreated
+            return RuleEditorViewModel(
+                seed: seed, store: RecordingSettingsStore(), folderID: folder.id, folderName: folder.displayName
+            )
+        }
+
+        await viewModel.createRule(from: ["mystery0.xyz", "mystery1.xyz"])
+        #expect(seeds.last?.checksFirst == false)
+        #expect(seeds.last?.drafts.first?.kind == .nameBeginsWith)
+        #expect(viewModel.ruleEditor != nil)
+
+        viewModel.pick("photo0.png", .alone)
+        await viewModel.createRule(from: ["photo0.png"])
+        #expect(seeds.last?.checksFirst == true)
+
+        await created?()
+        #expect(viewModel.pickedForRule.isEmpty)
+    }
+
+    @Test("Without a way to make rules, the plan offers none")
+    func noFactoryNoRule() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+
+        #expect(!viewModel.canCreateRules)
+        await viewModel.createRule(from: ["photo0.png"])
+        #expect(viewModel.ruleEditor == nil)
+    }
+
     @Test("A settings change re-plans the folder on screen, keeping the user's ticks")
     func settingsChangeReplans() async throws {
         let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))

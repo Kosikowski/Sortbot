@@ -150,6 +150,22 @@ final class AppComposition {
             }
         )
 
+        // The plan can make a rule from files picked in it. The editor saves
+        // through the settings store, whose change re-plans the preview.
+        mainViewModel.ruleEditorFactory = { [settingsStore, ruleSuggester = adapters.ruleSuggester] seed, folder, onCreated in
+            let knownFolders = RuleEditorViewModel.knownFolders(
+                in: await settingsStore.snapshot().customRules.map(\.destinationSubpath)
+            )
+            return RuleEditorViewModel(
+                seed: seed,
+                store: settingsStore,
+                suggester: ruleSuggester,
+                folderID: folder.id,
+                folderName: folder.displayName,
+                knownFolders: knownFolders,
+                onSaved: onCreated
+            )
+        }
         historyViewModel = HistoryViewModel(workflow: workflow)
         #if DEBUG
         storeKitTesting = StoreKitTesting(

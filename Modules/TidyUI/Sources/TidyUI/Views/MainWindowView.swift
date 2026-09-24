@@ -71,6 +71,15 @@ public struct MainWindowView: View {
                 viewModel.setDropTargeted(isTargeted)
             }
             .task { await viewModel.refreshRecentFolders() }
+            // A rule made from files in the plan, over the plan: saving it
+            // re-plans, so the files move into its group before the person
+            // has looked away.
+            .sheet(item: Binding(
+                get: { viewModel.ruleEditor },
+                set: { viewModel.ruleEditor = $0 }
+            )) { editor in
+                RuleEditorView(viewModel: editor) { viewModel.ruleEditor = nil }
+            }
             .sheet(isPresented: $isShowingHistory) {
                 HistoryView(viewModel: historyViewModel) { isShowingHistory = false }
             }

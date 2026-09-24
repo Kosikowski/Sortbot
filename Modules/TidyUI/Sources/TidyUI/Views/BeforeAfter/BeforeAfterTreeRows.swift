@@ -252,6 +252,7 @@ struct BeforeAfterFileRow: View {
         .padding(.leading, Indent.row(depth: file.depth))
         .padding(.vertical, 2)
         .padding(.trailing, 6)
+        .pickableForRule(entry.id, viewModel: viewModel)
         .contextMenu {
             // Unticking keeps a file out of this tidy; this keeps it out of
             // every tidy. Offered here because the preview is where a person
@@ -259,6 +260,7 @@ struct BeforeAfterFileRow: View {
             Button(module: "Never Move This") {
                 Task { await viewModel.neverMove(entry.candidate) }
             }
+            CreateRuleMenuItem(viewModel: viewModel, path: entry.id)
         }
     }
 
@@ -513,6 +515,10 @@ struct BeforeAfterUnsortedFileRow: View {
         }
         .padding(.leading, Indent.row(depth: 1) + Indent.checkbox)
         .padding(.vertical, 2)
+        .pickableForRule(candidate.relativePath, viewModel: viewModel)
+        .contextMenu {
+            CreateRuleMenuItem(viewModel: viewModel, path: candidate.relativePath)
+        }
     }
 }
 

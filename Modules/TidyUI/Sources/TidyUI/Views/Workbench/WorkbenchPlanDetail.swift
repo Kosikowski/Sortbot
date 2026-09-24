@@ -404,6 +404,7 @@ struct WorkbenchGroupTable<Facts: View>: View {
                     Task { await viewModel.neverMove(entry.candidate) }
                 }
             }
+            CreateRuleMenuItem(viewModel: viewModel, targets: ids)
         }
     }
 }
@@ -491,7 +492,9 @@ struct WorkbenchUnsortedList<Facts: View>: View {
                 subtitle: localised("No rule matched these, so they stay where they are.")
             )
             facts
-            List(files) { candidate in
+            // Selectable, the Finder's way, for a rule to be made from the
+            // files picked — which is what a list of files no rule took is for.
+            List(files, selection: $viewModel.pickedForRule) { candidate in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         WorkbenchFileIcon(candidate: candidate)
@@ -511,6 +514,9 @@ struct WorkbenchUnsortedList<Facts: View>: View {
             }
             .listStyle(.inset)
             .scrollEdgeEffectStyle(.soft, for: .bottom)
+            .contextMenu(forSelectionType: String.self) { paths in
+                CreateRuleMenuItem(viewModel: viewModel, targets: paths)
+            }
         }
     }
 }

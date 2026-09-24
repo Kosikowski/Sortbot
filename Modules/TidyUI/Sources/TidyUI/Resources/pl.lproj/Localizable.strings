@@ -452,3 +452,7 @@
 "Checked from the top, ahead of the main list. Drag a rule to change its place." = "Sprawdzane od góry, przed główną listą. Przeciągnij regułę, aby zmienić jej miejsce.";
 "Using: global rules + %@ for %@, with %@ changed" = "Używane: reguły globalne + %@ dla %@, zmienione: %@";
 "Using: global rules, with %@ changed for %@" = "Używane: reguły globalne, zmienione: %@ (dla %@)";
+"Files like %@" = "Pliki takie jak %@";
+"Files like %@ and %lld more" = "Pliki takie jak %@ i jeszcze %lld";
+"Create Rule from “%@”…" = "Utwórz regułę z „%@”…";
+"Create Rule from These Files…" = "Utwórz regułę z tych plików…";

@@ -236,6 +236,9 @@ public final class MainViewModel {
     /// rather than put over the screen the user moved on to.
     private func load(_ operation: @escaping @Sendable () async throws -> FolderPreview) async {
         clearSuggestions()
+        // Picks belong to the folder they were made in.
+        pickedForRule = []
+        pickAnchor = nil
         loadTask?.cancel()
         let task = Task { try await operation() }
         loadTask = task
@@ -439,6 +442,80 @@ public final class MainViewModel {
 
     public func dismissNotice() {
         notice = nil
+    }
+
+    // MARK: A rule from files in the plan
+
+    /// How a click changes the files picked for a rule, the way the Finder's
+    /// list does: alone, ⌘ to add or take away one, ⇧ to take in a run.
+    public enum PickModifier: Sendable {
+        case alone, toggle, extend
+    }
+
+    /// Files picked in the plan, by path, to make a rule from — unsorted files
+    /// or files in a group alike.
+    public var pickedForRule: Set<String> = []
+    private var pickAnchor: String?
+
+    /// Every file of the plan in the order it is shown, grouped files first:
+    /// the run a ⇧-click takes in.
+    public var pickableOrder: [String] {
+        guard let plan else { return [] }
+        return plan.allEntries.map(\.id) + plan.unsorted.map(\.relativePath)
+    }
+
+    public func pick(_ path: String, _ modifier: PickModifier) {
+        switch modifier {
+        case .alone:
+            pickedForRule = [path]
+            pickAnchor = path
+        case .toggle:
+            if pickedForRule.remove(path) == nil { pickedForRule.insert(path) }
+            pickAnchor = path
+        case .extend:
+            let order = pickableOrder
+            guard let anchor = pickAnchor,
+                  let from = order.firstIndex(of: anchor),
+                  let to = order.firstIndex(of: path)
+            else { return pick(path, .alone) }
+            pickedForRule.formUnion(order[min(from, to) ... max(from, to)])
+        }
+    }
+
+    /// The files a "Create Rule" asked on this file means: everything picked,
+    /// when the file is one of them, or just this one.
+    public func ruleTargets(clicked path: String) -> Set<String> {
+        pickedForRule.contains(path) ? pickedForRule : [path]
+    }
+
+    /// Makes the rule editor, given by the app, which owns the settings it
+    /// saves into. Nil where there is none — in previews — and the menu item
+    /// that would use it is not shown.
+    public var ruleEditorFactory: (@MainActor (RuleSeed, FolderReference, @escaping @MainActor () async -> Void) async -> RuleEditorViewModel)?
+
+    /// The editor open over the plan, when one is.
+    public var ruleEditor: RuleEditorViewModel?
+
+    public var canCreateRules: Bool { ruleEditorFactory != nil }
+
+    /// Opens the editor on a rule drafted from these files.
+    ///
+    /// Whether any of them already sits in a group is passed on, so the rule
+    /// is put ahead of the one that has them. Saving goes through the
+    /// settings, which re-plan this preview, so the files move into the new
+    /// rule's group as soon as it exists.
+    public func createRule(from paths: Set<String>) async {
+        guard case let .preview(folder, plan, _, _) = state, let factory = ruleEditorFactory else { return }
+        let placed = plan.allEntries.filter { paths.contains($0.id) }.map(\.candidate)
+        let unsorted = plan.unsorted.filter { paths.contains($0.relativePath) }
+        let files = placed + unsorted
+        guard !files.isEmpty else { return }
+
+        let seed = RuleSeed.from(files, checksFirst: !placed.isEmpty)
+        ruleEditor = await factory(seed, folder) { [weak self] in
+            self?.pickedForRule = []
+            self?.pickAnchor = nil
+        }
     }
 
     public func dismiss(_ suggestion: CategorySuggestion) {

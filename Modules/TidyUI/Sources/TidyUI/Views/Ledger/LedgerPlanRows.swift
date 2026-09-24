@@ -167,6 +167,7 @@ struct LedgerFileRow: View {
         }
         .padding(.leading, foldGutter)
         .padding(.vertical, 4)
+        .pickableForRule(entry.id, viewModel: viewModel)
         .contextMenu {
             // Unticking keeps a file out of this tidy; this keeps it out of
             // every tidy. Offered here because the plan is where a person
@@ -174,6 +175,7 @@ struct LedgerFileRow: View {
             Button(module: "Never Move This") {
                 Task { await viewModel.neverMove(entry.candidate) }
             }
+            CreateRuleMenuItem(viewModel: viewModel, path: entry.id)
         }
     }
 
@@ -443,6 +445,10 @@ struct LedgerUnsortedRow: View {
         }
         .padding(.leading, foldGutter + glyphColumn)
         .padding(.vertical, 3)
+        .pickableForRule(candidate.relativePath, viewModel: viewModel)
+        .contextMenu {
+            CreateRuleMenuItem(viewModel: viewModel, path: candidate.relativePath)
+        }
     }
 }
 

@@ -1,3 +1,4 @@
+internal import AppKit
 internal import SwiftUI
 internal import TidyDomain
 
@@ -55,5 +56,81 @@ struct RuleEditMenuItems: View {
                 }
             }
         }
+    }
+}
+
+/// "Create Rule…" for a file in the plan: from every file picked, when this
+/// one is among them, or from this one alone. Absent where the app gave the
+/// window no way to make a rule.
+struct CreateRuleMenuItem: View {
+    let viewModel: MainViewModel
+    let targets: Set<String>
+
+    /// For a row the layout draws itself: the picked files if it is one of
+    /// them, or it alone.
+    init(viewModel: MainViewModel, path: String) {
+        self.viewModel = viewModel
+        self.targets = viewModel.ruleTargets(clicked: path)
+    }
+
+    /// For a Table or List that keeps its own selection and says which rows a
+    /// menu is for.
+    init(viewModel: MainViewModel, targets: Set<String>) {
+        self.viewModel = viewModel
+        self.targets = targets
+    }
+
+    var body: some View {
+        if viewModel.canCreateRules, let first = targets.first {
+            Button {
+                Task { await viewModel.createRule(from: targets) }
+            } label: {
+                if targets.count == 1 {
+                    let name = (first as NSString).lastPathComponent
+                    Text(module: "Create Rule from “\(name)”…")
+                } else {
+                    Text(module: "Create Rule from These Files…")
+                }
+            }
+        }
+    }
+}
+
+extension View {
+    /// Makes a file row one that can be picked for a rule — clicked alone, ⌘
+    /// to add or take away, ⇧ for a run — where the layout draws its own rows
+    /// rather than a List or Table that picks by itself.
+    ///
+    /// A plain click on the row, not on its checkbox or menu: those keep their
+    /// own meaning, and a tap here does not reach them.
+    func pickableForRule(_ path: String, viewModel: MainViewModel) -> some View {
+        modifier(PickableForRule(path: path, viewModel: viewModel))
+    }
+}
+
+private struct PickableForRule: ViewModifier {
+    let path: String
+    let viewModel: MainViewModel
+
+    func body(content: Content) -> some View {
+        let isPicked = viewModel.pickedForRule.contains(path)
+        content
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(isPicked ? Color.accentColor.opacity(0.16) : .clear)
+                    .padding(.horizontal, -6)
+            )
+            .contentShape(.rect)
+            .onTapGesture {
+                let flags = NSEvent.modifierFlags
+                if flags.contains(.command) {
+                    viewModel.pick(path, .toggle)
+                } else if flags.contains(.shift) {
+                    viewModel.pick(path, .extend)
+                } else {
+                    viewModel.pick(path, .alone)
+                }
+            }
+            .accessibilityAddTraits(isPicked ? .isSelected : [])
     }
 }

@@ -119,6 +119,11 @@ struct PreviewView: View {
                                     suggestionRow(suggestion)
                                 }
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .pickableForRule(candidate.relativePath, viewModel: viewModel)
+                            .contextMenu {
+                                CreateRuleMenuItem(viewModel: viewModel, path: candidate.relativePath)
+                            }
                         }
                     } header: {
                         Label {
@@ -241,6 +246,8 @@ struct PreviewView: View {
                 suggestionRow(suggestion)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .pickableForRule(entry.id, viewModel: viewModel)
         .help(ruleHelp(entry, in: group))
     }
 
@@ -365,6 +372,7 @@ struct PreviewView: View {
             Button(module: "Never Move This") {
                 Task { await viewModel.neverMove(entry.candidate) }
             }
+            CreateRuleMenuItem(viewModel: viewModel, path: entry.id)
         }
     }
 
