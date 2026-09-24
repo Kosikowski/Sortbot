@@ -108,6 +108,31 @@ struct PlanDigestEdgeTests {
         #expect(digest.candidatesByName.map(\.name) == ["apple.png", "Ärger.txt", "zebra.png"])
     }
 
+    @Test("In a folder two rules fill, each file says which rule took it; in a folder one rule fills, none does")
+    func whichRuleTookIt() throws {
+        let invoices = TidyRule(
+            id: RuleID("custom.invoices"), name: "Invoices", destinationSubpath: "Finance", condition: .nameContains("invoice")
+        )
+        let receipts = TidyRule(
+            id: RuleID("custom.receipts"), name: "Receipts", destinationSubpath: "Finance", condition: .nameContains("receipt")
+        )
+        let files = [FileCandidate(relativePath: "invoice-1.pdf"), FileCandidate(relativePath: "receipt-1.pdf")]
+
+        let shared = try #require(
+            TidyPlanner().makePlan(candidates: files, rules: RuleSet(custom: [invoices, receipts], builtIn: []), now: Date(timeIntervalSince1970: 1_800_000_000))
+                .groups.first
+        )
+        #expect(shared.entries.map { ruleHelp($0, in: shared) } == [
+            "Taken by the rule “Invoices”", "Taken by the rule “Receipts”"
+        ])
+
+        let alone = try #require(
+            TidyPlanner().makePlan(candidates: files, rules: RuleSet(custom: [invoices], builtIn: []), now: Date(timeIntervalSince1970: 1_800_000_000))
+                .groups.first
+        )
+        #expect(alone.entries.map { ruleHelp($0, in: alone) } == [""])
+    }
+
     @Test("A file with every reason is listed once, under the first")
     func everyReasonAtOnce() throws {
         let busy = entry("busy.png", conflict: .existingFile, cloud: .dataless, selected: false)
@@ -219,6 +244,33 @@ struct LayoutPiecesEdgeTests {
         let sections = WorkbenchQueueSection.sections(of: digest)
 
         #expect(sections.map(\.id) == [.nameClash, .unticked])
+    }
+
+    private func typed(_ name: String, _ identifier: String, conformingTo supertypes: Set<String>) -> PlanEntry {
+        PlanEntry(
+            candidate: FileCandidate(
+                relativePath: name,
+                type: FileTypeDescriptor(identifier: identifier, conformsTo: supertypes)
+            ),
+            ruleID: RuleID("custom.mixed"),
+            destinationDirectory: "Mixed",
+            intendedName: name
+        )
+    }
+
+    @Test("A folder of mixed files is drawn as what most of them are, and a tie as the first seen")
+    func symbolByMajority() {
+        let png = { (name: String) in self.typed(name, "public.png", conformingTo: ["public.image"]) }
+        let pdf = { (name: String) in self.typed(name, "com.adobe.pdf", conformingTo: ["public.data"]) }
+
+        let mostlyPictures = group("Mixed", [pdf("a.pdf"), png("b.png"), png("c.png")], rule: "custom.mixed")
+        #expect(WorkbenchSymbol.symbol(for: mostlyPictures) == "photo")
+
+        let tiedPDFFirst = group("Mixed", [pdf("a.pdf"), png("b.png")], rule: "custom.mixed")
+        #expect(WorkbenchSymbol.symbol(for: tiedPDFFirst) == "doc.richtext")
+
+        let tiedPictureFirst = group("Mixed", [png("b.png"), pdf("a.pdf")], rule: "custom.mixed")
+        #expect(WorkbenchSymbol.symbol(for: tiedPictureFirst) == "photo")
     }
 
     @Test("A field still being read is blank tiles, counted as none of the kinds")
@@ -354,6 +406,21 @@ struct MenuBarEdgeTests {
         let row = WatchedFolderStatus(id: FolderID(), displayName: "D", readyCount: 1, waitingCount: 1)
 
         #expect(row.summary == "1 ready, 1 still settling")
+    }
+
+    @Test("A recent folder watching reports twice is listed once, as the first report says")
+    func reportedTwice() {
+        let downloads = RecentFolder(id: FolderID(), displayName: "Downloads", path: "/Users/tester/Downloads", hasLostAccess: false)
+        let viewModel = MenuBarViewModel(
+            statuses: [
+                WatchedFolderStatus(id: downloads.id, displayName: "Downloads", readyCount: 3, waitingCount: 0),
+                WatchedFolderStatus(id: downloads.id, displayName: "Downloads", readyCount: 0, waitingCount: 8)
+            ],
+            recentFolders: [downloads]
+        )
+
+        #expect(viewModel.folders.count == 1)
+        #expect(viewModel.folders.first?.summary == "3 files ready")
     }
 
     @Test("Folders that cannot be opened are left out of the total, and out of the folder count")
