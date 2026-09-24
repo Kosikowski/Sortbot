@@ -201,6 +201,18 @@ public enum BuiltInCategories {
         return Bundle.module.localizedString(forKey: key, value: key, table: nil)
     }
 
+    /// What a built-in category takes, in words, or `nil` for any other rule.
+    ///
+    /// Written out rather than derived from the condition: a list of uniform
+    /// type identifiers is accurate and tells a person nothing.
+    public static func matchSummary(for id: RuleID) -> String? {
+        let prefix = "builtin."
+        guard id.rawValue.hasPrefix(prefix) else { return nil }
+        let key = "category.\(id.rawValue.dropFirst(prefix.count)).matches"
+        let summary = Bundle.module.localizedString(forKey: key, value: key, table: nil)
+        return summary == key ? nil : summary
+    }
+
     private static func rule(
         _ identifier: String,
         name: String,

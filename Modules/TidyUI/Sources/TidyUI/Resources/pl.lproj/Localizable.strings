@@ -76,7 +76,6 @@
 "Dismisses this message" = "Zamyka ten komunikat";
 "Done" = "Gotowe";
 "Download, then move" = "Pobierz, potem przenieś";
-"Drag to reorder. The first rule that claims a file wins." = "Przeciągnij, aby zmienić kolejność. Wygrywa pierwsza reguła, która obejmie plik.";
 "Drop a folder to tidy" = "Upuść folder, aby go uporządkować";
 "e.g. put invoices older than a month in Finance" = "np. faktury starsze niż miesiąc wrzuć do Finanse";
 "Edit" = "Edytuj";
@@ -168,7 +167,6 @@
 "Open at Login" = "Otwieraj przy logowaniu";
 "Open this folder again to restore access" = "Otwórz ten folder ponownie, aby przywrócić dostęp";
 "Optional — defaults to the folder name" = "Opcjonalnie — domyślnie nazwa folderu";
-"Order decides which category claims a file first. Built-in categories can be renamed and switched off, but not edited." = "Kolejność decyduje, która kategoria pierwsza przejmie plik. Kategorie wbudowane można zmienić nazwą i wyłączyć, ale nie edytować.";
 "Past tidies can no longer be undone. The file it was kept in was left beside the new one, in case it can still be read by hand. Your files have not been changed." = "Wcześniejszych porządkowań nie można już cofnąć. Plik, w którym były zapisane, pozostawiono obok nowego, na wypadek gdyby dało się go jeszcze odczytać ręcznie. Twoje pliki nie zostały zmienione.";
 "Past tidies can no longer be undone. Your files are not changed." = "Poprzednich porządkowań nie będzie już można cofnąć. Twoje pliki nie zostaną zmienione.";
 "Pattern, e.g. *.tmp" = "Wzorzec, np. *.tmp";
@@ -279,7 +277,6 @@
 "with extension" = "z rozszerzeniem";
 "with the date in front" = "z datą z przodu";
 "You can also turn this off in System Settings › General › Login Items." = "Możesz to też wyłączyć w Ustawieniach systemowych › Ogólne › Elementy logowania.";
-"Your own rules take priority over the categories above." = "Twoje własne reguły mają pierwszeństwo przed powyższymi kategoriami.";
 "Your rules" = "Twoje reguły";
 "Tidy Folders tidies one folder at a time, so it opened only “%@”." = "Tidy Folders porządkuje jeden folder naraz, więc otwarto tylko „%@”.";
 "Layout" = "Układ";
@@ -398,3 +395,11 @@
 "Unlocked. Thank you for buying Tidy Folders." = "Odblokowano. Dziękujemy za zakup Tidy Folders.";
 "Waiting for approval." = "Czeka na zatwierdzenie.";
 "You’ve used your free tidies. Previews, undo and history stay free." = "Wykorzystano darmowe porządkowania. Podgląd, cofanie i historia pozostają bezpłatne.";
+"Each file is checked against your rules, then the categories, from the top down. The first match decides where it goes, and a file nothing matches stays where it is. A folder with rules of its own checks those first." = "Każdy plik jest sprawdzany najpierw z Twoimi regułami, potem z kategoriami, od góry do dołu. O tym, gdzie trafi, decyduje pierwsze dopasowanie, a plik, do którego nic nie pasuje, zostaje na miejscu. Folder z własnymi regułami sprawdza je jako pierwsze.";
+"No rules of your own yet." = "Nie masz jeszcze własnych reguł.";
+"Drag a rule to change which is checked first." = "Przeciągnij regułę, aby zmienić, która jest sprawdzana pierwsza.";
+"Folder they go into" = "Folder docelowy";
+"For files none of your rules took. Drag a category to change which is checked first; hover over one to see what it takes. The folder is made inside the folder you tidy — changing it moves where the files go, not what the category is called." = "Dla plików, których nie objęła żadna z Twoich reguł. Przeciągnij kategorię, aby zmienić, która jest sprawdzana pierwsza; najedź na nią, aby zobaczyć, jakie pliki obejmuje. Folder powstaje wewnątrz porządkowanego folderu — jego zmiana zmienia miejsce, do którego trafiają pliki, a nie nazwę kategorii.";
+"Moves the files it matches to %@" = "Przenosi pasujące pliki do %@";
+"Folder for %@" = "Folder dla kategorii %@";
+"The folder these files go into, inside the folder you tidy" = "Folder, do którego trafiają te pliki, wewnątrz porządkowanego folderu";

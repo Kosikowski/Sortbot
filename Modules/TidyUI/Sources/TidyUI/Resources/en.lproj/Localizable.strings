@@ -76,7 +76,6 @@
 "Dismisses this message" = "Dismisses this message";
 "Done" = "Done";
 "Download, then move" = "Download, then move";
-"Drag to reorder. The first rule that claims a file wins." = "Drag to reorder. The first rule that claims a file wins.";
 "Drop a folder to tidy" = "Drop a folder to tidy";
 "e.g. put invoices older than a month in Finance" = "e.g. put invoices older than a month in Finance";
 "Edit" = "Edit";
@@ -168,7 +167,6 @@
 "Open at Login" = "Open at Login";
 "Open this folder again to restore access" = "Open this folder again to restore access";
 "Optional — defaults to the folder name" = "Optional — defaults to the folder name";
-"Order decides which category claims a file first. Built-in categories can be renamed and switched off, but not edited." = "Order decides which category claims a file first. Built-in categories can be renamed and switched off, but not edited.";
 "Past tidies can no longer be undone. The file it was kept in was left beside the new one, in case it can still be read by hand. Your files have not been changed." = "Past tidies can no longer be undone. The file it was kept in was left beside the new one, in case it can still be read by hand. Your files have not been changed.";
 "Past tidies can no longer be undone. Your files are not changed." = "Past tidies can no longer be undone. Your files are not changed.";
 "Pattern, e.g. *.tmp" = "Pattern, e.g. *.tmp";
@@ -279,7 +277,6 @@
 "with extension" = "with extension";
 "with the date in front" = "with the date in front";
 "You can also turn this off in System Settings › General › Login Items." = "You can also turn this off in System Settings › General › Login Items.";
-"Your own rules take priority over the categories above." = "Your own rules take priority over the categories above.";
 "Your rules" = "Your rules";
 "Tidy Folders tidies one folder at a time, so it opened only “%@”." = "Tidy Folders tidies one folder at a time, so it opened only “%@”.";
 "Layout" = "Layout";
@@ -398,3 +395,11 @@
 "Unlocked. Thank you for buying Tidy Folders." = "Unlocked. Thank you for buying Tidy Folders.";
 "Waiting for approval." = "Waiting for approval.";
 "You’ve used your free tidies. Previews, undo and history stay free." = "You’ve used your free tidies. Previews, undo and history stay free.";
+"Each file is checked against your rules, then the categories, from the top down. The first match decides where it goes, and a file nothing matches stays where it is. A folder with rules of its own checks those first." = "Each file is checked against your rules, then the categories, from the top down. The first match decides where it goes, and a file nothing matches stays where it is. A folder with rules of its own checks those first.";
+"No rules of your own yet." = "No rules of your own yet.";
+"Drag a rule to change which is checked first." = "Drag a rule to change which is checked first.";
+"Folder they go into" = "Folder they go into";
+"For files none of your rules took. Drag a category to change which is checked first; hover over one to see what it takes. The folder is made inside the folder you tidy — changing it moves where the files go, not what the category is called." = "For files none of your rules took. Drag a category to change which is checked first; hover over one to see what it takes. The folder is made inside the folder you tidy — changing it moves where the files go, not what the category is called.";
+"Moves the files it matches to %@" = "Moves the files it matches to %@";
+"Folder for %@" = "Folder for %@";
+"The folder these files go into, inside the folder you tidy" = "The folder these files go into, inside the folder you tidy";

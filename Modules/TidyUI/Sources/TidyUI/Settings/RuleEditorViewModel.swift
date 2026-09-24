@@ -374,18 +374,38 @@ public final class RuleEditorViewModel: Identifiable {
     /// it. Joining whole clauses — "PDFs, and files whose name contains…" —
     /// read as either one would do.
     public var sentence: String {
+        Self.sentence(conditions: conditions, destination: destination, renameStyle: renameStyle)
+    }
+
+    /// A saved rule read the way the editor would read it, or `nil` when the
+    /// sentence builder cannot hold the rule — a sentence built from clauses
+    /// that do not reproduce it would describe some other rule.
+    static func sentence(for rule: TidyRule) -> String? {
+        guard let drafts = RuleRoundTrip.editableDrafts(for: rule) else { return nil }
+        return sentence(
+            conditions: drafts,
+            destination: rule.destinationSubpath,
+            renameStyle: rule.renameStyle
+        )
+    }
+
+    private static func sentence(
+        conditions: [RuleConditionDraft],
+        destination: String,
+        renameStyle: RenameStyle
+    ) -> String {
         let complete = conditions.filter { $0.makeCondition() != nil }
         let kind = complete.first { $0.kind == .fileKind }
         let noun = kind?.fileKind.pluralLabel ?? localised("files")
         let qualifiers = complete
             .filter { $0.id != kind?.id }
-            .map(Self.qualifier)
+            .map(qualifier)
             .joined(separator: localised(" and "))
         let subject = qualifiers.isEmpty ? noun : localised("\(noun) \(qualifiers)")
         let target = destination.trimmingCharacters(in: .whitespacesAndNewlines)
         let move = localised("Move \(subject) to \(target.isEmpty ? "…" : target)")
         guard renameStyle.isRenaming else { return move }
-        return localised("\(move), renaming them \(Self.describe(renameStyle))")
+        return localised("\(move), renaming them \(describe(renameStyle))")
     }
 
     /// True while a save is on its way to the store. A new rule gets a fresh id

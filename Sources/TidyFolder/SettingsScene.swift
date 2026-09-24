@@ -18,7 +18,7 @@ struct SettingsHostView: View {
                     .purchaseStore(root.purchaseStore)
             } else {
                 ProgressView()
-                    .frame(width: 520, height: 420)
+                    .frame(width: 640, height: 540)
             }
         }
         .task {

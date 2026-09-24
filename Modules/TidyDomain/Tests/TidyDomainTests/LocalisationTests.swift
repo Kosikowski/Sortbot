@@ -159,6 +159,14 @@ struct CategoryNameLocalisationTests {
         #expect(BuiltInCategories.localisedName(identifier) != "category.\(identifier).name")
     }
 
+    @Test("Every category says what it takes")
+    func everyCategoryIsSummarised() {
+        for rule in BuiltInCategories.defaultRules {
+            #expect(BuiltInCategories.matchSummary(for: rule.id) != nil, "no summary for \(rule.id.rawValue)")
+        }
+        #expect(BuiltInCategories.matchSummary(for: RuleID("custom.invoices")) == nil)
+    }
+
     @Test("Polish is actually translated, not just declared")
     func polishResolves() throws {
         let polish = try #require(Self.bundle(for: "pl"))

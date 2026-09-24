@@ -48,7 +48,7 @@ public struct SettingsView<TestingTab: View>: View {
                 }
             }
         }
-        .frame(width: 520, height: 420)
+        .frame(width: 640, height: 540)
         .task { await viewModel.reload() }
         .onReceive(
             NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
@@ -225,91 +225,135 @@ private struct RulesSettingsTab: View {
     @State private var editor: RuleEditorViewModel?
 
     var body: some View {
-        Form {
-            Section(module: "Categories") {
-                List {
+        VStack(alignment: .leading, spacing: 0) {
+            // The one thing both lists below are part of, said once: they are a
+            // single chain, read top to bottom, and the screen is in that order.
+            Text(module: "Each file is checked against your rules, then the categories, from the top down. The first match decides where it goes, and a file nothing matches stays where it is. A folder with rules of its own checks those first.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+
+            // A List rather than a Form: on macOS only a List turns `onMove`
+            // into drag-to-reorder, and both of these orders are priorities.
+            List {
+                Section {
+                    if viewModel.snapshot.customRules.isEmpty {
+                        Text(module: "No rules of your own yet.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(viewModel.snapshot.customRules) { rule in
+                            CustomRuleRow(rule: rule, viewModel: viewModel)
+                        }
+                        .onMove { source, destination in
+                            Task {
+                                await viewModel.moveCustomRules(
+                                    fromOffsets: source,
+                                    toOffset: destination
+                                )
+                            }
+                        }
+                    }
+                } header: {
+                    HStack {
+                        Text(module: "Your rules")
+                        Spacer()
+                        Button {
+                            editor = viewModel.makeRuleEditor()
+                        } label: {
+                            Label(module: "Add Rule…", systemImage: "plus")
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("rules.add")
+                    }
+                } footer: {
+                    if viewModel.snapshot.customRules.count > 1 {
+                        Text(module: "Drag a rule to change which is checked first.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Section {
                     ForEach(viewModel.snapshot.categories) { category in
                         CategoryRow(category: category, viewModel: viewModel)
                     }
                     .onMove { source, destination in
                         Task { await viewModel.moveCategories(fromOffsets: source, toOffset: destination) }
                     }
-                }
-                .frame(minHeight: 200)
-
-                Text(module: "Order decides which category claims a file first. Built-in categories can be renamed and switched off, but not edited.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section(module: "Your rules") {
-                if viewModel.snapshot.customRules.isEmpty {
-                    Text(module: "Your own rules take priority over the categories above.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                } else {
-                    // Reorderable, because order is priority: spec 03 §4.7 asks
-                    // for it, and only the built-in categories above had it.
-                    ForEach(viewModel.snapshot.customRules) { rule in
-                        HStack {
-                            // The example rules ship off, so a rule needs a way
-                            // to be switched on that is not "delete and rewrite".
-                            Toggle(
-                                rule.name,
-                                isOn: Binding(
-                                    get: { rule.isEnabled },
-                                    set: { value in
-                                        Task {
-                                            await viewModel.setCustomRuleEnabled(value, id: rule.id)
-                                        }
-                                    }
-                                )
-                            )
-                            .toggleStyle(.checkbox)
-                            Spacer()
-                            Text(rule.destinationSubpath)
-                                .foregroundStyle(.secondary)
-                            EditRuleButton(rule: rule) { viewModel.makeRuleEditor(editing: rule) }
-                            Button(role: .destructive) {
-                                Task { await viewModel.deleteCustomRule(id: rule.id) }
-                            } label: {
-                                Label(module: "Delete", systemImage: "trash")
-                            }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.borderless)
-                        }
+                } header: {
+                    HStack {
+                        Text(module: "Categories")
+                        Spacer()
+                        // Over the text fields, not their folder icons.
+                        Text(module: "Folder they go into")
+                            .padding(.leading, CategoryFolderField.iconWidth)
+                            .frame(width: CategoryRow.folderColumnWidth, alignment: .leading)
                     }
-                    .onMove { source, destination in
-                        Task {
-                            await viewModel.moveCustomRules(
-                                fromOffsets: source,
-                                toOffset: destination
-                            )
-                        }
-                    }
-
-                    Text(module: "Drag to reorder. The first rule that claims a file wins.")
+                } footer: {
+                    Text(module: "For files none of your rules took. Drag a category to change which is checked first; hover over one to see what it takes. The folder is made inside the folder you tidy — changing it moves where the files go, not what the category is called.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        // A List footer is one line unless told otherwise.
+                        .lineLimit(nil)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-
-                Button {
-                    editor = viewModel.makeRuleEditor()
-                } label: {
-                    Label(module: "Add Rule…", systemImage: "plus")
-                }
-                .buttonStyle(.borderless)
-                .accessibilityIdentifier("rules.add")
             }
+            .listStyle(.inset)
         }
-        .formStyle(.grouped)
         .sheet(item: $editor) { editor in
             RuleEditorView(viewModel: editor) { self.editor = nil }
         }
     }
 }
 
+/// One of the user's own rules: switched on or off by its checkbox, and read
+/// back as the sentence that built it, since its name is often just its folder.
+private struct CustomRuleRow: View {
+    let rule: TidyRule
+    @Bindable var viewModel: SettingsViewModel
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            // The example rules ship off, so a rule needs a way to be switched
+            // on that is not "delete and rewrite".
+            Toggle(
+                isOn: Binding(
+                    get: { rule.isEnabled },
+                    set: { value in
+                        Task { await viewModel.setCustomRuleEnabled(value, id: rule.id) }
+                    }
+                )
+            ) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(rule.name)
+                    Text(RuleEditorViewModel.sentence(for: rule)
+                        ?? localised("Moves the files it matches to \(rule.destinationSubpath)"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .toggleStyle(.checkbox)
+
+            Spacer()
+
+            EditRuleButton(rule: rule) { viewModel.makeRuleEditor(editing: rule) }
+            Button(role: .destructive) {
+                Task { await viewModel.deleteCustomRule(id: rule.id) }
+            } label: {
+                Label(module: "Delete", systemImage: "trash")
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+        }
+    }
+}
+
 private struct CategoryRow: View {
+    static let folderColumnWidth: CGFloat = 200
+
     let category: CategorySetting
     @Bindable var viewModel: SettingsViewModel
     @State private var destination: String = ""
@@ -327,18 +371,17 @@ private struct CategoryRow: View {
                 )
             )
             .toggleStyle(.checkbox)
+            .help(BuiltInCategories.matchSummary(for: category.id) ?? "")
 
             Spacer()
 
-            TextField(module: "Folder", text: $destination)
-                .textFieldStyle(.roundedBorder)
-                .labelsHidden()
-                .frame(width: 160)
-                .focused($isEditing)
-                .onSubmit { commit() }
-                .onChange(of: isEditing) { _, focused in
-                    if !focused { commit() }
-                }
+            CategoryFolderField(
+                destination: $destination,
+                isEditing: $isEditing,
+                categoryName: category.name,
+                commit: commit
+            )
+            .frame(width: Self.folderColumnWidth)
         }
         .onAppear { destination = category.destinationSubpath }
         // The stored value is the truth. A write that fails is undone by
@@ -361,6 +404,38 @@ private struct CategoryRow: View {
             // change for `onChange` above to fire on; the field is put back
             // here instead.
             destination = viewModel.destination(forCategory: category.id) ?? edited
+        }
+    }
+}
+
+/// A category's destination folder, marked as a folder so it does not read as
+/// a second copy of the category's name beside it.
+private struct CategoryFolderField: View {
+    /// The folder glyph and the gap after it, so a column header can sit over
+    /// the text rather than the glyph.
+    static let iconWidth: CGFloat = 24
+
+    @Binding var destination: String
+    var isEditing: FocusState<Bool>.Binding
+    let categoryName: String
+    let commit: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "folder")
+                .foregroundStyle(.secondary)
+                .frame(width: Self.iconWidth - 6)
+                .accessibilityHidden(true)
+            TextField(module: "Folder", text: $destination)
+                .textFieldStyle(.roundedBorder)
+                .labelsHidden()
+                .focused(isEditing)
+                .onSubmit(commit)
+                .onChange(of: isEditing.wrappedValue) { _, focused in
+                    if !focused { commit() }
+                }
+                .accessibilityLabel(Text(module: "Folder for \(categoryName)"))
+                .help(Text(module: "The folder these files go into, inside the folder you tidy"))
         }
     }
 }
@@ -720,7 +795,11 @@ private struct FolderProfileView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } header: {
-                    Text(module: "Categories for this folder only")
+                    HStack {
+                        Text(module: "Categories for this folder only")
+                        Spacer()
+                        Text(module: "Folder they go into")
+                    }
                 }
 
                 Section(module: "Rules for this folder only") {
@@ -774,7 +853,7 @@ private struct FolderProfileView: View {
             }
             .padding(14)
         }
-        .frame(width: 520, height: 400)
+        .frame(width: 600, height: 480)
         .task { await viewModel.load() }
         .fileImporter(
             isPresented: $isChoosingDestination,
@@ -812,18 +891,17 @@ private struct FolderCategoryRow: View {
                 )
             )
             .toggleStyle(.checkbox)
+            .help(BuiltInCategories.matchSummary(for: category.id) ?? "")
 
             Spacer()
 
-            TextField(module: "Folder", text: $destination)
-                .textFieldStyle(.roundedBorder)
-                .labelsHidden()
-                .frame(width: 140)
-                .focused($isEditing)
-                .onSubmit { commit() }
-                .onChange(of: isEditing) { _, focused in
-                    if !focused { commit() }
-                }
+            CategoryFolderField(
+                destination: $destination,
+                isEditing: $isEditing,
+                categoryName: category.setting.name,
+                commit: commit
+            )
+            .frame(width: 180)
 
             // Shown only where there is something to undo: a category this
             // folder has taken over has stopped following the global setting,
