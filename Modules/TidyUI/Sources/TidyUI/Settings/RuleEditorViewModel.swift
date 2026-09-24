@@ -182,6 +182,10 @@ public enum RuleFileKind: String, CaseIterable, Sendable, Identifiable {
     case pdf
     case text
     case archive
+    case font
+    case sourceCode
+    case script
+    case application
 
     public var id: String { rawValue }
 
@@ -193,6 +197,10 @@ public enum RuleFileKind: String, CaseIterable, Sendable, Identifiable {
         case .pdf: localised("PDF")
         case .text: localised("text file")
         case .archive: localised("archive")
+        case .font: localised("font")
+        case .sourceCode: localised("source code file")
+        case .script: localised("script")
+        case .application: localised("app")
         }
     }
 
@@ -207,6 +215,10 @@ public enum RuleFileKind: String, CaseIterable, Sendable, Identifiable {
         case .pdf: localised("PDFs")
         case .text: localised("text files")
         case .archive: localised("archives")
+        case .font: localised("fonts")
+        case .sourceCode: localised("source code files")
+        case .script: localised("scripts")
+        case .application: localised("apps")
         }
     }
 
@@ -218,6 +230,10 @@ public enum RuleFileKind: String, CaseIterable, Sendable, Identifiable {
         case .pdf: "com.adobe.pdf"
         case .text: "public.text"
         case .archive: "public.archive"
+        case .font: "public.font"
+        case .sourceCode: "public.source-code"
+        case .script: "public.shell-script"
+        case .application: "com.apple.application-bundle"
         }
     }
 }
@@ -235,6 +251,10 @@ public final class RuleEditorViewModel: Identifiable {
     /// year beneath it.
     public var destinationStyle: DestinationStyle = .fixed
     public private(set) var conditions: [RuleConditionDraft] = [RuleConditionDraft()]
+    /// Whether a file has to fit every condition, or any one of them. "Any"
+    /// is what a kind needs that is both a type and a list of extensions —
+    /// a font is anything macOS calls a font, or a .woff it does not.
+    public var matchesAny = false
     public private(set) var validationMessage: String?
 
     /// What the user typed in their own words, before it became clauses.
@@ -267,6 +287,52 @@ public final class RuleEditorViewModel: Identifiable {
     /// typed so several rules can share one without retyping it.
     public let knownFolders: [String]
 
+    /// The other rules in the list this one sits in.
+    private let neighbours: [TidyRule]
+
+    /// The rules that file into the folder this rule is being moved away from.
+    ///
+    /// Several rules pointed at one folder were most likely pointed there to
+    /// go together, so moving one is the moment to ask about the rest. Empty
+    /// when nothing is moving, or nothing else was there. Compared without
+    /// regard to case, like the volume: "pdfs" and "PDFs" are one folder.
+    public var rulesLeftBehind: [TidyRule] {
+        guard let editing,
+              let target = Self.sanitisedDestination(
+                  destination.trimmingCharacters(in: .whitespacesAndNewlines)
+              ),
+              target.compare(editing.destinationSubpath, options: .caseInsensitive) != .orderedSame
+        else { return [] }
+        return neighbours.filter {
+            $0.destinationSubpath.compare(editing.destinationSubpath, options: .caseInsensitive)
+                == .orderedSame
+        }
+    }
+
+    /// Saves, then points the rules left behind at the new folder too — each
+    /// keeping everything else about it, and its place in the list.
+    public func saveTakingAlong(_ rules: [TidyRule]) async -> Bool {
+        guard await save() else { return false }
+        guard let target = Self.sanitisedDestination(
+            destination.trimmingCharacters(in: .whitespacesAndNewlines)
+        ) else { return true }
+        for var rule in rules {
+            // A name that was only ever the folder echoed back follows it.
+            if rule.name == rule.destinationSubpath { rule.name = target }
+            rule.destinationSubpath = target
+            do {
+                try await store.updateCustomRule(rule)
+            } catch {
+                validationMessage = localised(
+                    "The rule could not be saved: \(FailureMessage.text(for: error))"
+                )
+                return false
+            }
+        }
+        await onSaved()
+        return true
+    }
+
     /// The known folders that fit what has been typed so far.
     public var folderSuggestions: [String] {
         let typed = destination.trimmingCharacters(in: .whitespaces)
@@ -296,6 +362,7 @@ public final class RuleEditorViewModel: Identifiable {
         self.folderID = folderID
         self.folderName = folderName
         self.knownFolders = knownFolders
+        self.neighbours = []
         self.onSaved = onSaved
         self.editing = nil
         // Opened from a folder, so a new rule starts scoped to it — which is
@@ -316,20 +383,23 @@ public final class RuleEditorViewModel: Identifiable {
         folderID: FolderID? = nil,
         folderName: String? = nil,
         knownFolders: [String] = [],
+        neighbours: [TidyRule] = [],
         onSaved: @escaping @MainActor () async -> Void = {}
     ) {
-        guard let drafts = RuleRoundTrip.editableDrafts(for: rule) else { return nil }
+        guard let form = RuleRoundTrip.editableForm(for: rule) else { return nil }
 
         self.store = store
         self.suggester = suggester
         self.folderID = folderID
         self.folderName = folderName
         self.knownFolders = knownFolders
+        self.neighbours = neighbours.filter { $0.id != rule.id }
         self.onSaved = onSaved
         self.editing = rule
         self.appliesToFolderOnly = folderID != nil
 
-        self.conditions = drafts
+        self.conditions = form.drafts
+        self.matchesAny = form.matchesAny
         self.destination = rule.destinationSubpath
         self.renameStyle = rule.renameStyle
         self.destinationStyle = rule.destinationStyle
@@ -423,6 +493,7 @@ public final class RuleEditorViewModel: Identifiable {
     public var sentence: String {
         Self.sentence(
             conditions: conditions,
+            matchesAny: matchesAny,
             destination: destination,
             renameStyle: renameStyle,
             destinationStyle: destinationStyle
@@ -433,9 +504,10 @@ public final class RuleEditorViewModel: Identifiable {
     /// sentence builder cannot hold the rule — a sentence built from clauses
     /// that do not reproduce it would describe some other rule.
     static func sentence(for rule: TidyRule) -> String? {
-        guard let drafts = RuleRoundTrip.editableDrafts(for: rule) else { return nil }
+        guard let form = RuleRoundTrip.editableForm(for: rule) else { return nil }
         return sentence(
-            conditions: drafts,
+            conditions: form.drafts,
+            matchesAny: form.matchesAny,
             destination: rule.destinationSubpath,
             renameStyle: rule.renameStyle,
             destinationStyle: rule.destinationStyle
@@ -444,18 +516,34 @@ public final class RuleEditorViewModel: Identifiable {
 
     private static func sentence(
         conditions: [RuleConditionDraft],
+        matchesAny: Bool,
         destination: String,
         renameStyle: RenameStyle,
         destinationStyle: DestinationStyle
     ) -> String {
         let complete = conditions.filter { $0.makeCondition() != nil }
-        let kind = complete.first { $0.kind == .fileKind }
-        let noun = kind?.fileKind.pluralLabel ?? localised("files")
-        let qualifiers = complete
-            .filter { $0.id != kind?.id }
-            .map(qualifier)
-            .joined(separator: localised(" and "))
-        let subject = qualifiers.isEmpty ? noun : localised("\(noun) \(qualifiers)")
+        let subject: String
+        if matchesAny, complete.count > 1 {
+            // Any one will do, so no clause is the noun: the sentence names
+            // files, then lists the alternatives.
+            let alternatives = complete
+                .map { draft in
+                    draft.kind == .fileKind
+                        ? localised("that are \(draft.fileKind.pluralLabel)")
+                        : qualifier(draft)
+                }
+                .joined(separator: localised(" or "))
+            let files = localised("files")
+            subject = localised("\(files) \(alternatives)")
+        } else {
+            let kind = complete.first { $0.kind == .fileKind }
+            let noun = kind?.fileKind.pluralLabel ?? localised("files")
+            let qualifiers = complete
+                .filter { $0.id != kind?.id }
+                .map(qualifier)
+                .joined(separator: localised(" and "))
+            subject = qualifiers.isEmpty ? noun : localised("\(noun) \(qualifiers)")
+        }
         let target = destination.trimmingCharacters(in: .whitespacesAndNewlines)
         var move = localised("Move \(subject) to \(target.isEmpty ? "…" : target)")
         if case .dated = destinationStyle {
@@ -498,7 +586,7 @@ public final class RuleEditorViewModel: Identifiable {
             validationMessage = localised("Choose a folder to move matching files into.")
             return false
         }
-        guard let condition = RuleRoundTrip.condition(from: conditions) else {
+        guard let condition = RuleRoundTrip.condition(from: conditions, matchesAny: matchesAny) else {
             validationMessage = localised(
                 "Add at least one condition, so the rule cannot match everything."
             )
@@ -529,10 +617,7 @@ public final class RuleEditorViewModel: Identifiable {
             // the fields this screen happens to draw.
             isBuiltIn: editing?.isBuiltIn ?? false,
             renameStyle: renameStyle,
-            destinationStyle: destinationStyle,
-            // Not on this screen either: the list decides which side of the
-            // built-in rules a rule sits, and a new one starts ahead of them.
-            placement: editing?.placement ?? .beforeBuiltIns
+            destinationStyle: destinationStyle
         )
 
         isSaving = true
@@ -690,7 +775,17 @@ public final class RuleEditorViewModel: Identifiable {
             let more = patterns.count - 2
             return localised("whose name matches “\(shown)” (and \(more) more)")
         case .fileExtension:
-            return localised("with extension \(draft.text)")
+            // A kind like Code lists a score of extensions; the sentence names
+            // a few and counts the rest, as it does for name patterns.
+            let extensions = draft.text.split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+            guard extensions.count > 5 else {
+                return localised("with extension \(draft.text)")
+            }
+            let shown = extensions.prefix(4).joined(separator: ", ")
+            let more = extensions.count - 4
+            return localised("with extension \(shown) (and \(more) more)")
         case .olderThan:
             return localised("\(describe(draft.dateField)) more than \(draft.number) days ago")
         case .newerThan:

@@ -14,7 +14,6 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
     var launchAtLoginThrows = false
 
     private(set) var savedOptions: [TidyOptions] = []
-    private(set) var savedCategories: [CategorySetting] = []
     private(set) var forgottenFolders: [FolderID] = []
     var folderRulesByFolder: [FolderID: [TidyRule]] = [:]
 
@@ -55,22 +54,17 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
         }
     }
 
-    func setCategory(_ setting: CategorySetting) async throws {
-        if failsWrites { throw Failure.scripted }
-        lock.withLock { savedCategories.append(setting) }
-    }
-
 
     func addCustomRule(_ rule: TidyRule) async throws {
         if failsWrites { throw Failure.scripted }
         lock.withLock { stored.customRules.append(rule) }
     }
 
-    private(set) var arrangements: [(before: [RuleID], after: [RuleID])] = []
+    private(set) var savedOrders: [[RuleID]] = []
 
-    func arrangeCustomRules(before: [RuleID], after: [RuleID]) async throws {
+    func setCustomRuleOrder(_ ids: [RuleID]) async throws {
         if failsWrites { throw Failure.scripted }
-        lock.withLock { arrangements.append((before, after)) }
+        lock.withLock { savedOrders.append(ids) }
     }
 
     private(set) var updatedRules: [TidyRule] = []
@@ -217,26 +211,11 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
 
 private enum Sample {
     static func snapshot(
-        categories: [CategorySetting] = [
-            CategorySetting(
-                id: RuleID("builtin.images"),
-                name: "Images",
-                isEnabled: true,
-                destinationSubpath: "Images"
-            ),
-            CategorySetting(
-                id: RuleID("builtin.pdfs"),
-                name: "PDFs",
-                isEnabled: true,
-                destinationSubpath: "PDFs"
-            )
-        ],
         folders: [FolderSummary] = []
     ) -> SettingsSnapshot {
         SettingsSnapshot(
             options: .standard,
             exclusions: .standard,
-            categories: categories,
             customRules: [],
             folders: folders,
             loginItem: .off
@@ -349,49 +328,14 @@ struct SettingsViewModelTests {
         #expect(viewModel.warning != nil)
     }
 
-    // MARK: Categories
+    // MARK: The rule list
 
-    @Test("Switching a category off is persisted")
-    func disableCategory() async {
-        let (viewModel, store) = makeViewModel()
-
-        await viewModel.setCategoryEnabled(false, id: RuleID("builtin.images"))
-
-        #expect(viewModel.snapshot.categories.first?.isEnabled == false)
-        #expect(store.savedCategories.last?.isEnabled == false)
-    }
-
-    @Test("Renaming a category's folder is trimmed and persisted")
-    func renameCategoryDestination() async {
-        let (viewModel, store) = makeViewModel()
-
-        await viewModel.setCategoryDestination("  Media/Pictures  ", id: RuleID("builtin.images"))
-
-        #expect(store.savedCategories.last?.destinationSubpath == "Media/Pictures")
-    }
-
-    @Test("An empty folder name is refused rather than silently moving files to the root")
-    func rejectsEmptyDestination() async {
-        let (viewModel, store) = makeViewModel()
-
-        await viewModel.setCategoryDestination("   ", id: RuleID("builtin.images"))
-
-        #expect(store.savedCategories.isEmpty)
-        #expect(viewModel.warning != nil)
-        #expect(viewModel.snapshot.categories.first?.destinationSubpath == "Images")
-    }
-
-    private func customRule(
-        _ id: String,
-        folder: String = "Somewhere",
-        placement: RulePlacement = .beforeBuiltIns
-    ) -> TidyRule {
+    private func customRule(_ id: String, folder: String = "Somewhere") -> TidyRule {
         TidyRule(
             id: RuleID(id),
             name: id,
             destinationSubpath: folder,
-            condition: .nameContains(id),
-            placement: placement
+            condition: .nameContains(id)
         )
     }
 
@@ -401,68 +345,17 @@ struct SettingsViewModelTests {
         return snapshot
     }
 
-    @Test("The list is the order files are checked in, built-in rules as one row")
-    func rowsFollowResolutionOrder() {
-        let (viewModel, _) = makeViewModel(withRules([
-            customRule("big", placement: .afterBuiltIns),
-            customRule("invoices")
-        ]))
-
-        #expect(viewModel.ruleRows.map(\.id) == ["invoices", "builtins", "big"])
-    }
-
-    @Test("Dragging a rule below the built-in ones makes it catch only leftovers")
-    func draggingPastTheBlockChangesSides() async {
+    @Test("Dragging a rule persists the whole list's new order")
+    func reorderRules() async {
         let (viewModel, store) = makeViewModel(withRules([
-            customRule("invoices"),
-            customRule("big")
+            customRule("design"),
+            customRule("images")
         ]))
 
-        // invoices, big, builtins → invoices, builtins, big
-        await viewModel.moveRuleRows(fromOffsets: IndexSet(integer: 1), toOffset: 3)
+        await viewModel.moveCustomRules(fromOffsets: IndexSet(integer: 1), toOffset: 0)
 
-        #expect(viewModel.ruleRows.map(\.id) == ["invoices", "builtins", "big"])
-        #expect(viewModel.snapshot.customRules.last?.placement == .afterBuiltIns)
-        #expect(store.arrangements.last?.before == [RuleID("invoices")])
-        #expect(store.arrangements.last?.after == [RuleID("big")])
-    }
-
-    @Test("Dragging the built-in block moves the rules it passes to the other side")
-    func draggingTheBlockMovesRulesAcross() async {
-        let (viewModel, store) = makeViewModel(withRules([
-            customRule("a"),
-            customRule("b")
-        ]))
-
-        // a, b, builtins → builtins, a, b
-        await viewModel.moveRuleRows(fromOffsets: IndexSet(integer: 2), toOffset: 0)
-
-        #expect(store.arrangements.last?.before == [])
-        #expect(store.arrangements.last?.after == [RuleID("a"), RuleID("b")])
-    }
-
-    @Test("Rules sharing a folder are found whatever its case")
-    func rulesSharingAFolder() {
-        let (viewModel, _) = makeViewModel(withRules([
-            customRule("invoices", folder: "pdfs"),
-            customRule("other", folder: "Elsewhere")
-        ]))
-
-        #expect(viewModel.rulesSharingFolder("PDFs").map(\.id) == [RuleID("invoices")])
-    }
-
-    @Test("Moving rules to a folder changes only their folder, and a name that echoed it")
-    func movingRulesKeepsTheRest() async {
-        var echoed = customRule("PDFs", folder: "PDFs")
-        echoed.isEnabled = false
-        let (viewModel, store) = makeViewModel(withRules([echoed]))
-
-        await viewModel.moveRules([echoed.id], toFolder: "Docs/PDF")
-
-        let saved = store.updatedRules.last
-        #expect(saved?.destinationSubpath == "Docs/PDF")
-        #expect(saved?.name == "Docs/PDF")
-        #expect(saved?.isEnabled == false)
+        #expect(viewModel.snapshot.customRules.map(\.id.rawValue) == ["images", "design"])
+        #expect(store.savedOrders.last == [RuleID("images"), RuleID("design")])
     }
 
     @Test("The editor is offered every folder already in use, once each")
@@ -472,7 +365,7 @@ struct SettingsViewModelTests {
             customRule("b", folder: "Finance/Invoices")
         ]))
 
-        #expect(viewModel.knownFolders == ["Finance/Invoices", "Images", "PDFs"])
+        #expect(viewModel.knownFolders == ["Finance/Invoices", "images"])
     }
 
     @Test("Restoring the default rules asks the store, then shows what it kept")
@@ -491,15 +384,6 @@ struct SettingsViewModelTests {
 
         #expect(store.resetCount == 1)
         #expect(viewModel.snapshot.customRules == [shipped])
-    }
-
-    @Test("Editing an unknown category is ignored")
-    func unknownCategoryIgnored() async {
-        let (viewModel, store) = makeViewModel()
-
-        await viewModel.setCategoryEnabled(false, id: RuleID("builtin.nonexistent"))
-
-        #expect(store.savedCategories.isEmpty)
     }
 
     // MARK: Exclusions
@@ -594,7 +478,6 @@ struct SettingsExclusionTests {
         let snapshot = SettingsSnapshot(
             options: .standard,
             exclusions: .standard,
-            categories: [],
             customRules: [],
             folders: [],
             loginItem: .off
@@ -685,7 +568,6 @@ struct IgnoreListTests {
         let snapshot = SettingsSnapshot(
             options: .standard,
             exclusions: ExclusionPolicy(ignoredRelativePaths: ignored),
-            categories: [],
             customRules: [],
             folders: folders,
             loginItem: .off
@@ -793,71 +675,6 @@ struct IgnoreListTests {
     }
 }
 
-/// The category field keeps a local copy of what is being typed, and has to
-/// return to the stored value the moment an edit is refused — otherwise it goes
-/// on offering something the app has already rejected.
-@MainActor
-@Suite("What a category field reads back after an edit")
-struct CategoryDestinationTruthTests {
-    private let images = RuleID("builtin.images")
-
-    private func makeViewModel() -> (SettingsViewModel, SettingsStoreSpy) {
-        let snapshot = Sample.snapshot()
-        let store = SettingsStoreSpy(snapshot: snapshot)
-        return (SettingsViewModel(store: store, snapshot: snapshot), store)
-    }
-
-    @Test("An accepted edit is what the field reads back")
-    func acceptedEditIsStored() async {
-        let (viewModel, _) = makeViewModel()
-
-        await viewModel.setCategoryDestination("Pictures/Scans", id: images)
-
-        #expect(viewModel.destination(forCategory: images) == "Pictures/Scans")
-    }
-
-    @Test("An empty folder name is refused, and the stored one is unchanged")
-    func emptyEditIsRefused() async {
-        let (viewModel, _) = makeViewModel()
-
-        await viewModel.setCategoryDestination("   ", id: images)
-
-        #expect(viewModel.destination(forCategory: images) == "Images")
-        #expect(viewModel.warning != nil)
-    }
-
-    @Test("A folder that steps outside is refused, and the stored one is unchanged")
-    func escapingEditIsRefused() async {
-        let (viewModel, _) = makeViewModel()
-
-        await viewModel.setCategoryDestination("../../etc", id: images)
-
-        #expect(viewModel.destination(forCategory: images) == "Images")
-        #expect(viewModel.warning != nil)
-    }
-
-    /// The write is applied optimistically, so a failure has to be undone by the
-    /// reload — and the field is only honest if it can see that.
-    @Test("A write that fails is rolled back, and the stored folder comes back")
-    func failedWriteIsRolledBack() async {
-        let (viewModel, store) = makeViewModel()
-        store.failsWrites = true
-
-        await viewModel.setCategoryDestination("Pictures/Scans", id: images)
-
-        #expect(viewModel.destination(forCategory: images) == "Images")
-        #expect(viewModel.warning != nil)
-    }
-
-    @Test("A category that is not there has no folder to read back")
-    func unknownCategoryHasNothing() {
-        let (viewModel, _) = makeViewModel()
-
-        #expect(viewModel.destination(forCategory: RuleID("builtin.nothing")) == nil)
-    }
-}
-
-
 @MainActor
 @Suite("SettingsViewModel — where tidied files go")
 struct SettingsDestinationTests {
@@ -867,7 +684,6 @@ struct SettingsDestinationTests {
         let snapshot = SettingsSnapshot(
             options: .standard,
             exclusions: .standard,
-            categories: [],
             customRules: rules,
             folders: [],
             loginItem: .off

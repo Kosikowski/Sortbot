@@ -19,9 +19,8 @@ private final class RefusingStore: SettingsStoring, @unchecked Sendable {
     func snapshot() async -> SettingsSnapshot { lock.withLock { kept } }
     func setOptions(_ options: TidyOptions) async throws { throw error }
     func setExclusions(_ exclusions: ExclusionPolicy) async throws { throw error }
-    func setCategory(_ setting: CategorySetting) async throws { throw error }
     func addCustomRule(_ rule: TidyRule) async throws { throw error }
-    func arrangeCustomRules(before: [RuleID], after: [RuleID]) async throws { throw error }
+    func setCustomRuleOrder(_ ids: [RuleID]) async throws { throw error }
     func deleteCustomRule(id: RuleID) async throws { throw error }
     func updateCustomRule(_ rule: TidyRule) async throws { throw error }
     func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws { throw error }
@@ -99,14 +98,6 @@ private enum Sample {
     static let snapshot = SettingsSnapshot(
         options: .standard,
         exclusions: .standard,
-        categories: [
-            CategorySetting(
-                id: RuleID("builtin.images"),
-                name: "Images",
-                isEnabled: true,
-                destinationSubpath: "Images"
-            )
-        ],
         customRules: [],
         folders: [],
         loginItem: .off
@@ -407,9 +398,8 @@ private final class PermissiveStore: SettingsStoring, @unchecked Sendable {
     func snapshot() async -> SettingsSnapshot { Sample.snapshot }
     func setOptions(_ options: TidyOptions) async throws {}
     func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
-    func setCategory(_ setting: CategorySetting) async throws {}
     func addCustomRule(_ rule: TidyRule) async throws {}
-    func arrangeCustomRules(before: [RuleID], after: [RuleID]) async throws {}
+    func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
     func deleteCustomRule(id: RuleID) async throws {}
     func updateCustomRule(_ rule: TidyRule) async throws {}
     func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {}

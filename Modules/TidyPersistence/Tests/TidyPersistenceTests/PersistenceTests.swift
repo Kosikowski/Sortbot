@@ -166,22 +166,24 @@ struct AppStateStoreTests {
         #expect(state.destination == .inPlace)
     }
 
-    @Test("A first run arrives with the example rules, every one of them off")
+    @Test("A first run arrives with the shipped list: the kinds on, every example off")
     func firstRunSeedsExamples() async throws {
         let directory = try TempDirectory()
         let state = await (try makeStore(directory)).currentState()
 
-        #expect(state.customRules.map(\.id) == ExampleRules.all.map(\.id))
+        #expect(state.customRules.map(\.id) == ShippedRules.all.map(\.id))
         // Off is the whole point: an example that did something would be the app
         // filing a user's files by a rule they never wrote.
-        #expect(state.customRules.allSatisfy { !$0.isEnabled })
+        let exampleIDs = Set(ExampleRules.all.map(\.id))
+        #expect(state.customRules.filter { exampleIDs.contains($0.id) }.allSatisfy { !$0.isEnabled })
+        #expect(state.customRules.filter { !exampleIDs.contains($0.id) }.allSatisfy { $0.isEnabled })
     }
 
     @Test("Examples are seeded once, not put back after the user deletes them")
     func examplesAreNotReseeded() async throws {
         let directory = try TempDirectory()
         let store = try makeStore(directory)
-        for rule in ExampleRules.all {
+        for rule in ShippedRules.all {
             try await store.update { $0.customRules.removeAll { $0.id == rule.id } }
         }
 
@@ -321,55 +323,72 @@ struct AppStateStoreTests {
         #expect(await store.currentState().options.includesSubfolders)
     }
 
-    @Test("Category overrides rename and disable built-ins without reordering them")
-    func categoryOverrides() async throws {
+    /// Schema 1 kept the sixteen kinds beside the list, with switches and
+    /// folders of their own. Moving them in must not lose either, and must put
+    /// them where they were checked: after the user's rules.
+    @Test("Schema 1 settings move the kinds into the list, keeping what was changed")
+    func schemaOneMovesKindsIntoTheList() async throws {
         let directory = try TempDirectory()
-        let store = try makeStore(directory)
+        let invoices = TidyRule(
+            id: RuleID("custom.invoices"),
+            name: "Invoices",
+            destinationSubpath: "Finance",
+            condition: .nameContains("invoice")
+        )
+        try JSONDocumentStore<AppState>(url: directory.url.appending(path: "state.json")).save(
+            AppState(
+                schemaVersion: 1,
+                customRules: [invoices, ExampleRules.largeFiles],
+                categoryOverrides: [
+                    BuiltInCategoryOverride(
+                        ruleID: BuiltInCategories.images.id,
+                        isEnabled: false,
+                        destinationSubpath: "Media/Pictures"
+                    )
+                ]
+            )
+        )
 
-        try await store.update { state in
-            state.categoryOverrides = [
-                BuiltInCategoryOverride(
-                    ruleID: RuleID("builtin.images"),
-                    isEnabled: false,
-                    destinationSubpath: "Media/Pictures"
-                )
-            ]
-        }
+        let state = await (try makeStore(directory)).currentState()
 
-        let rules = await store.currentState().effectiveBuiltInRules
-        let images = try #require(rules.first { $0.id == RuleID("builtin.images") })
+        let kinds = BuiltInCategories.defaultRules.map(\.id)
+        #expect(state.schemaVersion == 2)
+        #expect(
+            state.customRules.map(\.id)
+                == [invoices.id] + kinds + [ExampleRules.largeFiles.id]
+        )
+        let images = try #require(state.customRules.first { $0.id == BuiltInCategories.images.id })
         #expect(!images.isEnabled)
         #expect(images.destinationSubpath == "Media/Pictures")
-        #expect(rules.count == BuiltInCategories.defaultRules.count)
+        #expect(!images.isBuiltIn)
+        #expect(state.categoryOverrides.isEmpty)
     }
 
-    /// The built-in rules' order is what keeps a .psd out of Images, so an
-    /// order saved when it could still be dragged is not read back.
-    @Test("A category order saved by an earlier version is ignored")
-    func savedCategoryOrderIsIgnored() async throws {
-        let directory = try TempDirectory()
-        let stateURL = directory.url.appending(path: "state.json")
-        try Data("""
-        {"schemaVersion": 1, "options": {"includesSubfolders": false, \
-        "movesFolders": false, "removesEmptiedFolders": false, \
-        "defaultConflictResolution": "keepBoth", "datalessPolicy": "skip", \
-        "destinationPrefix": ""}, "exclusions": {"ignoredRelativePaths": [], \
-        "ignoredNameGlobs": [], "skipsHiddenFiles": true, "skipsSymbolicLinks": true}, \
-        "customRules": [], "categoryOverrides": [], \
-        "categoryOrder": ["builtin.archives", "builtin.images"], \
-        "folders": [], "launchAtLoginEnabled": false}
-        """.utf8).write(to: stateURL)
+    @Test("Moving the kinds in happens once, however often the state is read")
+    func migrationIsIdempotent() {
+        let once = AppState(schemaVersion: 1).movingKindsIntoTheList()
+        let twice = once.movingKindsIntoTheList()
 
-        let store = try makeStore(directory)
+        #expect(twice.customRules.map(\.id) == once.customRules.map(\.id))
+    }
 
-        #expect(await store.damagedStateFile == nil)
-        #expect(
-            await store.currentState().effectiveBuiltInRules.map(\.id)
-                == BuiltInCategories.defaultRules.map(\.id)
+    @Test("A folder's changes to a rule in the list apply to that folder only")
+    func folderOverridesApplyToAnyRule() {
+        let state = AppState(customRules: ShippedRules.all)
+        let override = BuiltInCategoryOverride(
+            ruleID: ExampleRules.invoices.id,
+            isEnabled: true,
+            destinationSubpath: "Bills"
         )
+
+        let here = state.globalRules(folderOverrides: [override])
+        let invoices = here.first { $0.id == ExampleRules.invoices.id }
+        #expect(invoices?.isEnabled == true)
+        #expect(invoices?.destinationSubpath == "Bills")
+        #expect(state.globalRules().first { $0.id == ExampleRules.invoices.id }?.isEnabled == false)
     }
 
-    @Test("Custom rules outrank built-ins in the assembled rule set")
+    @Test("The assembled rule set is the list, in its order, and nothing else")
     func ruleSetLayering() async throws {
         let directory = try TempDirectory()
         let store = try makeStore(directory)
@@ -383,7 +402,7 @@ struct AppStateStoreTests {
         try await store.update { $0.customRules = [custom] }
 
         let ruleSet = await store.currentState().ruleSet
-        #expect(ruleSet.resolutionOrder.first?.id == RuleID("custom.invoices"))
+        #expect(ruleSet.resolutionOrder.map(\.id) == [RuleID("custom.invoices")])
     }
 
     // MARK: Remembered folders
@@ -760,29 +779,26 @@ struct FolderProfileTests {
         }
 
         let state = await store.currentState()
-        let scoped = state.ruleSet(forFolder: id).builtIn
+        let scoped = state.ruleSet(forFolder: id).custom
             .first { $0.id == RuleID("builtin.images") }
-        let global = state.ruleSet.builtIn
+        let global = state.ruleSet.custom
             .first { $0.id == RuleID("builtin.images") }
 
         #expect(scoped?.destinationSubpath == "Photos")
         #expect(global?.destinationSubpath == "Images")
     }
 
-    @Test("A folder override layers on top of a global one, it does not replace it")
+    @Test("A folder override layers on top of the global list, it does not replace it")
     func folderOverrideLayersOverGlobal() async throws {
         let directory = try TempDirectory()
         let store = try makeStore(directory)
         let id = try await rememberFolder(store)
 
-        try await store.update {
-            $0.categoryOverrides = [
-                BuiltInCategoryOverride(
-                    ruleID: RuleID("builtin.pdfs"),
-                    isEnabled: false,
-                    destinationSubpath: "PDFs"
-                )
-            ]
+        // Switched off in the list itself, for every folder.
+        try await store.update { state in
+            if let index = state.customRules.firstIndex(where: { $0.id == RuleID("builtin.pdfs") }) {
+                state.customRules[index].isEnabled = false
+            }
         }
         try await store.updateProfile(for: id) {
             $0.categoryOverrides = [
@@ -794,7 +810,7 @@ struct FolderProfileTests {
             ]
         }
 
-        let rules = await store.currentState().ruleSet(forFolder: id).builtIn
+        let rules = await store.currentState().ruleSet(forFolder: id).custom
         // The global change still applies; the folder's change is added to it.
         #expect(rules.first { $0.id == RuleID("builtin.pdfs") }?.isEnabled == false)
         #expect(rules.first { $0.id == RuleID("builtin.images") }?.isEnabled == false)
@@ -1111,7 +1127,7 @@ struct SchemaMigrationTests {
 
         // Age is not damage: treating it as damage discards every rule and
         // folder grant the user has built up.
-        #expect(await store.currentState().customRules.map(\.id) == [rule.id])
+        #expect(await store.currentState().customRules.first?.id == rule.id)
         #expect(await store.damagedStateFile == nil)
         // And it is written back at the current number, so it migrates once.
         #expect(try schemaVersion(of: stateURL) == AppState.currentSchemaVersion)

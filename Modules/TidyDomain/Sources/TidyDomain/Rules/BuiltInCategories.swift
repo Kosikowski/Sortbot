@@ -12,6 +12,31 @@ internal import Foundation
 ///     Archives.
 /// Changing this order changes where files land; the ordering tests guard it.
 public enum BuiltInCategories {
+    /// The prefix every one of these rules' ids carries, in the fixed set and
+    /// in the editable copies the user's list starts with — which is how a
+    /// file placed by one is told from a file placed by a rule the user wrote.
+    public static let idPrefix = "builtin."
+
+    /// The sixteen rules as the user's list starts with them: the same ids,
+    /// names, folders and conditions, but ordinary rules the user can edit,
+    /// reorder and delete.
+    ///
+    /// Named at this moment, in the language the user reads, like the example
+    /// rules — once written down they are the user's to rename.
+    public static var editableRules: [TidyRule] {
+        defaultRules.map { rule in
+            TidyRule(
+                id: rule.id,
+                name: rule.name,
+                destinationSubpath: rule.destinationSubpath,
+                condition: rule.condition,
+                isEnabled: rule.isEnabled,
+                renameStyle: rule.renameStyle,
+                destinationStyle: rule.destinationStyle
+            )
+        }
+    }
+
     public static let defaultRules: [TidyRule] = [
         screenshots,
         design,
@@ -115,7 +140,10 @@ public enum BuiltInCategories {
         "applications",
         name: localisedName("applications"),
         destination: "Apps",
-        condition: .all([.isPackage, .pathExtensionIn(["app"])])
+        // The type, not "a package named .app": an application bundle is what
+        // the uniform type says it is, and it is a condition the rule editor
+        // can show — which is what lets this rule be edited like any other.
+        condition: .conformsToType("com.apple.application-bundle")
     )
 
     public static let spreadsheets = rule(

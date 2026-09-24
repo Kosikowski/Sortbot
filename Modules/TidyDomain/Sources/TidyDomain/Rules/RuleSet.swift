@@ -20,22 +20,12 @@ public struct RuleSet: Hashable, Sendable, Codable {
     }
 
     /// Every rule, in resolution order and regardless of whether it is enabled.
-    ///
-    /// The built-in rules are one block, and each of the user's rules sits
-    /// either before it or after it. On each side a folder's own rules come
-    /// before the global ones, so a folder's differences stay additive.
     private var layered: [TidyRule] {
-        let before = { (rule: TidyRule) in rule.placement == .beforeBuiltIns }
-        return folderScoped.filter(before)
-            + custom.filter(before)
-            + builtIn
-            + folderScoped.filter { !before($0) }
-            + custom.filter { !before($0) }
+        folderScoped + custom + builtIn
     }
 
-    /// Every enabled rule in resolution order: the user's rules placed before
-    /// the built-in ones, then the built-in ones, then the user's rules placed
-    /// after them — a folder's own ahead of the global ones on each side.
+    /// Every enabled rule in resolution order: a folder's own rules, then the
+    /// user's list, then any fixed defaults the set was built with.
     ///
     /// One rule per `RuleID`, the highest-priority occurrence winning. The id
     /// identifies the rule everywhere downstream — a plan groups its entries by

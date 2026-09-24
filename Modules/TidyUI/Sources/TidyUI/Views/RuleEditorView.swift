@@ -7,6 +7,10 @@ struct RuleEditorView: View {
     @Bindable var viewModel: RuleEditorViewModel
     let dismiss: () -> Void
 
+    /// The rules sharing the folder this one is leaving, while the question of
+    /// whether they come along is on screen.
+    @State private var leftBehind: [TidyRule] = []
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
@@ -60,6 +64,14 @@ struct RuleEditorView: View {
                 }
 
                 Section {
+                    // Only where there is a choice: one condition is fitted or
+                    // not, whichever this says.
+                    if viewModel.conditions.count > 1 {
+                        Picker(module: "A file must fit", selection: $viewModel.matchesAny) {
+                            Text(module: "All of these").tag(false)
+                            Text(module: "Any of these").tag(true)
+                        }
+                    }
                     ForEach(viewModel.conditions) { condition in
                         ConditionRow(
                             condition: condition,
@@ -174,6 +186,13 @@ struct RuleEditorView: View {
                     .buttonStyle(.glass)
 
                 Button {
+                    // Asked before anything is written, so "Cancel" there
+                    // leaves the rule as it was.
+                    let sharing = viewModel.rulesLeftBehind
+                    guard sharing.isEmpty else {
+                        leftBehind = sharing
+                        return
+                    }
                     Task { if await viewModel.save() { dismiss() } }
                 } label: {
                     if viewModel.isEditing {
@@ -189,6 +208,29 @@ struct RuleEditorView: View {
             .padding(14)
         }
         .frame(width: 540, height: 460)
+        .confirmationDialog(
+            Text(verbatim: leavingQuestion),
+            isPresented: Binding(
+                get: { !leftBehind.isEmpty },
+                set: { if !$0 { leftBehind = [] } }
+            )
+        ) {
+            Button(module: "Move Them Too") {
+                let rules = leftBehind
+                Task { if await viewModel.saveTakingAlong(rules) { dismiss() } }
+            }
+            Button(module: "Only This Rule") {
+                Task { if await viewModel.save() { dismiss() } }
+            }
+            Button(module: "Cancel", role: .cancel) {}
+        } message: {
+            Text(leftBehind.map(\.name).formatted(.list(type: .and)))
+        }
+    }
+
+    private var leavingQuestion: String {
+        let target = viewModel.destination.trimmingCharacters(in: .whitespacesAndNewlines)
+        return localised("\(leftBehind.count) other rules also file into this folder. Move them to “\(target)” too?")
     }
 }
 

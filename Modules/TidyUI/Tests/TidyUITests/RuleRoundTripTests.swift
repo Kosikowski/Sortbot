@@ -18,7 +18,6 @@ private final class RoundTripStoreSpy: SettingsStoring, @unchecked Sendable {
         SettingsSnapshot(
             options: .standard,
             exclusions: .standard,
-            categories: [],
             customRules: lock.withLock { updated + added },
             folders: [],
             loginItem: .off
@@ -36,8 +35,7 @@ private final class RoundTripStoreSpy: SettingsStoring, @unchecked Sendable {
 
     func setOptions(_ options: TidyOptions) async throws {}
     func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
-    func setCategory(_ setting: CategorySetting) async throws {}
-    func arrangeCustomRules(before: [RuleID], after: [RuleID]) async throws {}
+    func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
     func deleteCustomRule(id: RuleID) async throws {}
     func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws {}
     func resetRulesToShipped() async throws {}
@@ -92,11 +90,14 @@ struct RuleRoundTripTests {
     /// The property the whole design rests on: decompose, recompile, and the
     /// condition is the one you started with.
     private func expectRoundTrip(_ condition: FileCondition, _ comment: Comment? = nil) {
-        guard let drafts = RuleRoundTrip.editableDrafts(for: rule(condition)) else {
+        guard let form = RuleRoundTrip.editableForm(for: rule(condition)) else {
             Issue.record("refused a rule it should hold: \(condition)")
             return
         }
-        #expect(RuleRoundTrip.condition(from: drafts) == condition, comment)
+        #expect(
+            RuleRoundTrip.condition(from: form.drafts, matchesAny: form.matchesAny) == condition,
+            comment
+        )
     }
 
     private func expectRefused(_ rule: TidyRule, _ comment: Comment? = nil) {
@@ -190,16 +191,15 @@ struct RuleRoundTripTests {
     @Test("A nested condition is refused — the clause list is flat")
     func nestingIsRefused() {
         expectRefused(rule(.all([.conformsToType("public.image"), .any([.nameContains("a")])])))
-        expectRefused(rule(.any([.nameContains("a"), .nameContains("b")])))
         expectRefused(rule(.any([.nameMatchesGlob("a*")])))
         expectRefused(rule(.not(.nameContains("draft"))))
     }
 
     @Test("A uniform type the builder has no word for is refused")
     func anUnofferedTypeIsRefused() {
-        // `public.source-code` is a built-in category's condition, and the
-        // sentence builder offers six kinds, none of them this.
-        expectRefused(rule(.conformsToType("public.source-code")))
+        // `public.data` is true of nearly every file, and the sentence builder
+        // has no word for it.
+        expectRefused(rule(.conformsToType("public.data")))
     }
 
     @Test("`isPackage` has no clause, so the rule is refused")
@@ -237,15 +237,33 @@ struct RuleRoundTripTests {
         #expect(RuleRoundTrip.editableDrafts(for: dated) != nil)
     }
 
-    @Test("A rule placed after the built-in ones stays there when edited")
-    func placementSurvivesSaving() async {
-        var original = rule(.largerThan(bytes: 1_024 * 1_048_576))
-        original.placement = .afterBuiltIns
+    @Test("\"Any of these\" survives a round trip, a pattern list inside it too")
+    func anyOfRoundTrips() {
+        expectRoundTrip(.any([
+            .conformsToType("public.font"),
+            .pathExtensionIn(["ttf", "woff"])
+        ]))
+        expectRoundTrip(.any([.nameContains("a"), .nameContains("b")]))
+        expectRoundTrip(.any([
+            .nameContains("invoice"),
+            .any([.nameMatchesGlob("INV-*"), .nameMatchesGlob("BILL-*")])
+        ]))
+    }
+
+    @Test("An \"any\" rule opens as one, and is saved back as one")
+    func anyOfIsSavedAsAny() async {
+        let original = rule(.any([.conformsToType("public.source-code"), .pathExtensionIn(["json"])]))
         let store = RoundTripStoreSpy()
         let editor = await RuleEditorViewModel(editing: original, store: store)
 
+        #expect(await editor?.matchesAny == true)
         #expect(await editor?.save() == true)
         #expect(store.updatedRules.last == original)
+    }
+
+    @Test("Every rule the list ships with opens in the editor", arguments: ShippedRules.all)
+    func everyShippedRuleOpens(rule: TidyRule) {
+        #expect(RuleRoundTrip.editableDrafts(for: rule) != nil, "\(rule.id.rawValue) does not open")
     }
 
     @Test("A dated destination is saved back as it was")
@@ -301,7 +319,7 @@ struct RuleRoundTripTests {
         expectRefused(BuiltInCategories.desktopArchive())
     }
 
-    @Test("No built-in category is editable through the sentence builder")
+    @Test("The fixed rules planners and previews use are never editable")
     func noBuiltInCategoryIsEditable() {
         for rule in BuiltInCategories.defaultRules {
             #expect(
@@ -466,6 +484,35 @@ struct RuleEditingTests {
         // that would try to write one of these back.
         #expect(openEditor(BuiltInCategories.desktopArchive()) == nil)
         #expect(openEditor(BuiltInCategories.images) == nil)
+    }
+
+    @Test("Moving a rule's folder names the rules left sharing the old one")
+    func movingAFolderFindsNeighbours() async throws {
+        let pdfs = BuiltInCategories.editableRules.first { $0.id == BuiltInCategories.pdfs.id }!
+        let invoices = TidyRule(
+            id: RuleID("custom.invoices"),
+            name: "Invoices",
+            destinationSubpath: "pdfs",
+            condition: .nameContains("invoice")
+        )
+        let unrelated = TidyRule(
+            id: RuleID("custom.other"),
+            name: "Other",
+            destinationSubpath: "Elsewhere",
+            condition: .nameContains("other")
+        )
+        let store = RoundTripStoreSpy()
+        let editor = try #require(
+            RuleEditorViewModel(editing: pdfs, store: store, neighbours: [pdfs, invoices, unrelated])
+        )
+
+        #expect(editor.rulesLeftBehind.isEmpty, "nothing moves until the folder changes")
+        editor.destination = "Docs/PDF"
+        #expect(editor.rulesLeftBehind.map(\.id) == [invoices.id])
+
+        #expect(await editor.saveTakingAlong(editor.rulesLeftBehind))
+        #expect(store.updatedRules.map(\.destinationSubpath) == ["Docs/PDF", "Docs/PDF"])
+        #expect(store.updatedRules.last?.name == "Invoices")
     }
 
     @Test("A new rule is still added rather than updated")

@@ -237,20 +237,14 @@ private struct RulesSettingsTab: View {
                 .padding(.vertical, 12)
 
             // A List rather than a Form: on macOS only a List turns `onMove`
-            // into drag-to-reorder. The built-in rules are one row in it, so a
-            // rule dragged past them changes which side of them it is on.
+            // into drag-to-reorder.
             List {
                 Section {
-                    ForEach(viewModel.ruleRows) { row in
-                        switch row {
-                        case let .rule(rule):
-                            CustomRuleRow(rule: rule, viewModel: viewModel)
-                        case .builtIns:
-                            BuiltInRulesBlock(viewModel: viewModel)
-                        }
+                    ForEach(viewModel.snapshot.customRules) { rule in
+                        CustomRuleRow(rule: rule, viewModel: viewModel)
                     }
                     .onMove { source, destination in
-                        Task { await viewModel.moveRuleRows(fromOffsets: source, toOffset: destination) }
+                        Task { await viewModel.moveCustomRules(fromOffsets: source, toOffset: destination) }
                     }
                 } header: {
                     HStack {
@@ -265,7 +259,7 @@ private struct RulesSettingsTab: View {
                         .accessibilityIdentifier("rules.add")
                     }
                 } footer: {
-                    Text(module: "Drag your rules to change their order. Above the built-in rules, a rule is checked before them; below, it only catches files none of them took.")
+                    Text(module: "Drag a rule to change its place. Put a narrow rule above a broad one that also fits its files — a .psd is an image too, so Design sits above Images.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         // A List footer is one line unless told otherwise.
@@ -300,86 +294,13 @@ private struct RulesSettingsTab: View {
             }
             Button(module: "Cancel", role: .cancel) {}
         } message: {
-            Text(module: "Your own rules are deleted and the example rules come back, switched off. Every built-in rule is switched back on and files into its own folder again. Rules you gave a single folder are kept, and no files are moved.")
+            Text(module: "The list goes back to the rules Tidy Folders came with, in their original order and folders: the kinds switched on, the examples switched off. Rules you wrote are deleted. Rules you gave a single folder are kept, and no files are moved.")
         }
     }
 }
 
-/// The built-in rules as the one row they are in the order: folded to a line
-/// that says what they are, opened to switch each on or off and choose its
-/// folder.
-///
-/// Their order inside the block is fixed and never offered for dragging. It is
-/// what sends a .psd to Design rather than Images, and a list that let it be
-/// changed would let that break without a word.
-private struct BuiltInRulesBlock: View {
-    @Bindable var viewModel: SettingsViewModel
-    @State private var isExpanded = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                withAnimation(.snappy) { isExpanded.toggle() }
-            } label: {
-                HStack(alignment: .firstTextBaseline) {
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(module: "Built-in rules")
-                        Text(summary)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Image(systemName: "lock")
-                        .foregroundStyle(.tertiary)
-                        .help(Text(module: "What these match and their order are fixed. Switch any off, or change its folder."))
-                }
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityValue(isExpanded ? Text(module: "Expanded") : Text(module: "Collapsed"))
-
-            if isExpanded {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(module: "Sorts files by kind")
-                        Spacer()
-                        Text(module: "Folder they go into")
-                            .padding(.leading, CategoryFolderField.iconWidth)
-                            .frame(width: CategoryRow.folderColumnWidth, alignment: .leading)
-                    }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                    ForEach(viewModel.snapshot.categories) { category in
-                        CategoryRow(category: category, viewModel: viewModel)
-                    }
-
-                    Text(module: "Checked in this order, so a file that fits two goes to the more specific one — a .psd to Design, not Images. Hover over one to see what it takes. Each folder is made inside the folder you tidy.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.leading, 18)
-            }
-        }
-        .padding(10)
-        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 8))
-        .padding(.vertical, 2)
-    }
-
-    private var summary: String {
-        let on = viewModel.snapshot.categories.filter(\.isEnabled).count
-        return localised("\(on) of \(viewModel.snapshot.categories.count) on — images, videos, PDFs, documents and more")
-    }
-}
-
-/// One of the user's own rules: switched on or off by its checkbox, and read
-/// back as the sentence that built it, since its name is often just its folder.
+/// One rule in the list: switched on or off by its checkbox, and read back as
+/// the sentence that built it, since its name is often just its folder.
 private struct CustomRuleRow: View {
     let rule: TidyRule
     @Bindable var viewModel: SettingsViewModel
@@ -428,111 +349,8 @@ private struct CustomRuleRow: View {
     }
 }
 
-private struct CategoryRow: View {
-    static let folderColumnWidth: CGFloat = 200
-
-    let category: CategorySetting
-    @Bindable var viewModel: SettingsViewModel
-    @State private var destination: String = ""
-    @State private var pendingMove: PendingFolderMove?
-    @FocusState private var isEditing: Bool
-
-    var body: some View {
-        HStack {
-            Toggle(
-                category.name,
-                isOn: Binding(
-                    get: { category.isEnabled },
-                    set: { value in
-                        Task { await viewModel.setCategoryEnabled(value, id: category.id) }
-                    }
-                )
-            )
-            .toggleStyle(.checkbox)
-            .help(BuiltInCategories.matchSummary(for: category.id) ?? "")
-
-            Spacer()
-
-            CategoryFolderField(
-                destination: $destination,
-                isEditing: $isEditing,
-                categoryName: category.name,
-                commit: commit
-            )
-            .frame(width: Self.folderColumnWidth)
-        }
-        .onAppear { destination = category.destinationSubpath }
-        // The stored value is the truth. A write that fails is undone by
-        // `reload()`, and without this the field would go on offering the
-        // rejected edit for as long as the window stayed open. Skipped while
-        // the field has focus, so a resync never overwrites live typing.
-        .onChange(of: category.destinationSubpath) { _, stored in
-            guard !isEditing else { return }
-            destination = stored
-        }
-        .confirmationDialog(
-            Text(verbatim: pendingMove.map { move in
-                localised("\(move.rules.count) of your rules also file into “\(category.destinationSubpath)”. Move them to “\(move.folder)” too?")
-            } ?? ""),
-            isPresented: Binding(
-                get: { pendingMove != nil },
-                set: { if !$0 { pendingMove = nil } }
-            ),
-            presenting: pendingMove
-        ) { move in
-            Button(module: "Move Them Too") { apply(move.folder, alsoMoving: move.rules) }
-            Button(module: "Only \(category.name)") { apply(move.folder, alsoMoving: []) }
-            Button(module: "Cancel", role: .cancel) {
-                destination = category.destinationSubpath
-            }
-        } message: { move in
-            Text(move.rules.map(\.name).formatted(.list(type: .and)))
-        }
-    }
-
-    @MainActor
-    private func commit() {
-        let edited = destination
-        guard edited != category.destinationSubpath else { return }
-        // Rules pointed at the same folder were most likely pointed there to
-        // join this one, so they are offered along — asked, never assumed.
-        let sharing = viewModel.rulesSharingFolder(category.destinationSubpath)
-        guard sharing.isEmpty else {
-            pendingMove = PendingFolderMove(folder: edited, rules: sharing)
-            return
-        }
-        apply(edited, alsoMoving: [])
-    }
-
-    @MainActor
-    private func apply(_ edited: String, alsoMoving rules: [TidyRule]) {
-        let previous = category.destinationSubpath
-        Task {
-            await viewModel.setCategoryDestination(edited, id: category.id)
-            // Only once the built-in rule's own change landed: a refused folder
-            // name leaves it where it was, and the others stay with it.
-            if !rules.isEmpty,
-               let stored = viewModel.destination(forCategory: category.id),
-               stored != previous {
-                await viewModel.moveRules(rules.map(\.id), toFolder: stored)
-            }
-            // A refusal leaves the stored value untouched, so there is no
-            // change for `onChange` above to fire on; the field is put back
-            // here instead.
-            destination = viewModel.destination(forCategory: category.id) ?? edited
-        }
-    }
-}
-
-/// A folder change waiting on whether the rules sharing the old folder should
-/// follow it.
-private struct PendingFolderMove {
-    let folder: String
-    let rules: [TidyRule]
-}
-
-/// A category's destination folder, marked as a folder so it does not read as
-/// a second copy of the category's name beside it.
+/// A rule's folder, marked as a folder so it does not read as a second copy of
+/// the rule's name beside it.
 private struct CategoryFolderField: View {
     /// The folder glyph and the gap after it, so a column header can sit over
     /// the text rather than the glyph.
@@ -642,7 +460,7 @@ private struct FolderRow: View {
             parts.append(localised("\(folder.ownRuleCount) own rules"))
         }
         if folder.ownCategoryOverrideCount > 0 {
-            parts.append(localised("\(folder.ownCategoryOverrideCount) category changes"))
+            parts.append(localised("\(folder.ownCategoryOverrideCount) changes to the main list"))
         }
         return parts.joined(separator: ", ")
     }
@@ -914,12 +732,12 @@ private struct FolderProfileView: View {
                     ForEach(viewModel.categories) { category in
                         FolderCategoryRow(category: category, viewModel: viewModel)
                     }
-                    Text(module: "Changing a built-in rule here leaves every other folder as it is. Untouched ones follow the global setting, including changes made to it later.")
+                    Text(module: "Switch a rule off here, or send its files somewhere else, without changing it for other folders. Untouched rules follow the main list, including changes made to it later.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } header: {
                     HStack {
-                        Text(module: "Built-in rules for this folder only")
+                        Text(module: "The main list, in this folder")
                         Spacer()
                         Text(module: "Folder they go into")
                     }

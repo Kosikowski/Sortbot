@@ -27,28 +27,30 @@ struct RuleSetTests {
         #expect(set.firstMatch(for: file, now: Fixture.now)?.id == RuleID("invoices"))
     }
 
-    @Test("A rule placed after the built-in ones catches only what they left")
-    func afterBuiltInsCatchesLeftovers() {
-        var everything = rule("everything", destination: "Leftovers", condition: .nameContains("."))
-        everything.placement = .afterBuiltIns
-        let set = RuleSet(custom: [everything])
+    @Test("The shipped list is the examples, then the sixteen kinds, then Large files")
+    func shippedOrder() {
+        let ids = ShippedRules.all.map(\.id)
+        let kinds = BuiltInCategories.defaultRules.map(\.id)
 
-        let pdf = Fixture.file("report.pdf", type: Fixture.UTI.pdf)
-        let unknown = Fixture.file("notes.xyz", type: nil)
-        #expect(set.firstMatch(for: pdf, now: Fixture.now)?.id == BuiltInCategories.pdfs.id)
-        #expect(set.firstMatch(for: unknown, now: Fixture.now)?.id == RuleID("everything"))
+        #expect(ids.last == ExampleRules.largeFiles.id)
+        #expect(Array(ids.dropLast().suffix(kinds.count)) == kinds)
+        #expect(Set(ids).count == ids.count)
     }
 
-    @Test("On each side of the built-in block, a folder's rules come first")
-    func folderRulesLeadOnEachSide() {
-        var globalAfter = rule("global-after", destination: "G", condition: .nameContains("."))
-        globalAfter.placement = .afterBuiltIns
-        var localAfter = rule("local-after", destination: "L", condition: .nameContains("."))
-        localAfter.placement = .afterBuiltIns
-        let set = RuleSet(folderScoped: [localAfter], custom: [globalAfter])
+    @Test("The kinds the list starts with are ordinary, editable rules")
+    func shippedKindsAreEditable() {
+        #expect(BuiltInCategories.editableRules.allSatisfy { !$0.isBuiltIn && $0.isEnabled })
+        #expect(
+            BuiltInCategories.editableRules.map(\.condition)
+                == BuiltInCategories.defaultRules.map(\.condition)
+        )
+    }
 
-        let unknown = Fixture.file("notes.xyz", type: nil)
-        #expect(set.firstMatch(for: unknown, now: Fixture.now)?.id == RuleID("local-after"))
+    @Test("Planned with the shipped list, a .psd still goes to Design")
+    func shippedListKeepsTheOrderThatMatters() {
+        let set = RuleSet(custom: ShippedRules.all, builtIn: [])
+        let psd = Fixture.file("mockup.psd", type: Fixture.UTI.photoshop)
+        #expect(set.firstMatch(for: psd, now: Fixture.now)?.id == BuiltInCategories.design.id)
     }
 
     @Test("A folder-scoped rule outranks a global user rule")

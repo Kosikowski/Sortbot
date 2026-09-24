@@ -66,7 +66,7 @@ A single window with three states. No wizard, no steps counter.
 
 ### 4.1 Scanning & categorization
 - **Direct enumeration** via `FileManager`/`NSDirectoryEnumerator` with UTType-based classification. No Spotlight dependency (Folder Tidy's documented silent-failure mode).
-- **16 built-in rules** (shown as one block in the rule list), enabled by default, in a fixed priority order (first match wins). The order is not user-editable: it is what resolves the overlaps below, and a list that let it be dragged would let a `.psd` silently land in Images:
+- **16 kind rules ship in the rule list**, enabled, in a priority order (first match wins) that resolves the overlaps below. They are ordinary rules: editable, reorderable, deletable, restored by Restore Default Rules. The shipped order is the one that keeps a `.psd` out of Images; a user who reorders them takes that on, which is why the list says so:
 
   | # | Category | Matches (examples) | Default subfolder |
   |---|---|---|---|
@@ -94,9 +94,8 @@ A single window with three states. No wizard, no steps counter.
     - `.epub` and `.usdz` are zip containers → **Ebooks, 3D Models and Installers outrank Archives**.
     - `.ipynb` has no registered UTType and is caught by the extension-fallback layer.
   - Packages (`isPackageKey == true` — `.app` and friends) count as *files* for the move rule; enumeration uses `.skipsPackageDescendants` (never descends into bundles, §4.4).
-  - Each built-in rule's folder is editable; nested paths allowed (`Media/Images`). Changing it offers to take along the user's rules that file into the same folder.
-  - Built-ins can be toggled off but not deleted (Folder Tidy's proven model).
-  - There is no separate "category" concept: a built-in rule and a user rule are the same thing — conditions → a folder — and several rules may share one folder.
+  - Every rule's folder is editable; nested paths allowed (`Media/Images`). Moving a rule's folder offers to take along the other rules that file into the same folder.
+  - There is no separate "category" concept: every rule is conditions → a folder, and several rules may share one folder.
 - **Folders inside the source are not moved by default** (only loose files). An option enables recursive tidying of files inside subfolders.
 
 ### 4.2 Preview (the differentiator)
@@ -134,9 +133,10 @@ A single window with three states. No wizard, no steps counter.
 - A rule is a sentence, built from menus — not a predicate editor:
   > Move **[PDFs ▾]** **[whose name contains ▾]** "**invoice**" **[older than ▾]** **[30 days ▾]** to **[Finance/Invoices]**
 - Conditions: kind, extension, name contains/begins/ends, date created/modified/added (relative), size, Finder tag. Multiple condition rows = AND; that's the ceiling (no nested OR groups in 1.0).
-- One ordered list, first match wins. The user's rules are dragged above the built-in block (checked before it — the default for a new rule) or below it (they only catch what no built-in rule took, e.g. "anything over 1 GB" without taking the videos).
+- One ordered list, first match wins, holding the shipped kinds, the example rules and the user's own alike; drag to reorder. The shipped list puts the (disabled) specific examples first, the kinds next, and "Large files" last, so it only catches what no kind took.
+- Conditions are all-of by default; "A file must fit: any of these" makes them any-of — what a kind like Fonts needs (a font type, or one of a list of extensions).
 - Ships with 2–3 disabled example rules users can enable or copy.
-- **Designed for scoping from day one:** the engine resolves rules through a profile layer — folder rules then global rules above the built-in block, the built-in block, then folder rules then global rules below it — so per-folder profiles (§5.3) are purely additive.
+- **Designed for scoping from day one:** the engine resolves rules through a profile layer — a folder's own rules, then the global list with that folder's changes to it (a rule switched off or sent elsewhere there) — so per-folder profiles (§5.3) are purely additive.
 
 ### 4.8 App shape & system integration
 - **Menu-bar resident from 1.0.** The app lives in the menu bar via `MenuBarExtra` — **the icon is visible whenever the app is running** (watching adds a badge); removing the icon (⌘-drag) or choosing Quit stops everything. It runs with the `.accessory` activation policy; the Dock icon appears dynamically (`NSApp.setActivationPolicy(.regular)`) only while the main window is open. Architecture rationale (including why not a separate helper agent or XPC service) in [05-technical-foundations.md](05-technical-foundations.md) §3.
@@ -149,7 +149,7 @@ A single window with three states. No wizard, no steps counter.
 
 ### 4.9 Settings (⌘,)
 - **General:** destination mode, subfolder recursion, empty-folder cleanup, conflict default, iCloud dataless policy, launch-at-login toggle (default off, backed by `SMAppService.mainApp.status`).
-- **Rules:** one ordered list — the user's rules around a fixed, collapsible block of built-in rules (toggle, change folder) — plus Restore Default Rules.
+- **Rules:** one ordered list of every rule, shipped and the user's own — toggle, edit, drag, delete — plus Restore Default Rules.
 - **Folders:** remembered folders, each with its profile — per-folder rule overrides (Phase 2), watch mode, grace period, schedules, learned exceptions.
 - **Exclusions:** ignore list, pinned tag, name patterns.
 - No accounts, no license tab (MAS), no update tab (MAS).
@@ -165,7 +165,7 @@ Built after Phase 1 is stable, but **1.0 does not ship without them** (release p
 
 1. **Tidy again, on a schedule** — "Re-tidy Downloads every Friday at 5 pm": a notification with `[Preview]` — *never* an unattended move. Runs in the resident app on bookmarked folders. Notification authorization (a TCC prompt) is requested the first time a schedule or watch notification is configured, with a one-line pre-prompt explanation; a denial gets inline recovery guidance to System Settings, never a dead end.
 2. **Gentle watch mode (opt-in, per folder)** — FSEvents watching from the resident app; grace period (1 h – 3 days, steal Sparkle's "Recents" insight) before a file is eligible; dragging a file back out teaches a permanent exception. Menu-bar icon state + menu ("Desktop: 34 new files — Preview") is the visibility surface.
-3. **Folder profiles (per-folder rules)** — every folder uses the global rule set by default; a remembered folder can layer overrides on top: toggle built-in rules on/off, change their folders, change destination mode, and add custom rules scoped to just that folder. Custom sentence rules gain one extra selector: *applies to* **[All folders / only Downloads]**. The preview always names its rule sources ("Using: Global + 2 Downloads rules") so per-folder differences are never mysterious. Global-by-default deliberately avoids Hazel's blank-slate problem — per-folder depth exists only where the user asks for it. A profile is keyed by a stable folder UUID (the security-scoped bookmark is stored as a value — bookmark data mutates on refresh and can't serve as a key) and also holds that folder's watch/schedule settings (Settings → Folders).
+3. **Folder profiles (per-folder rules)** — every folder uses the global rule set by default; a remembered folder can layer overrides on top: switch rules in the global list off or give them another folder there, change destination mode, and add custom rules scoped to just that folder. Custom sentence rules gain one extra selector: *applies to* **[All folders / only Downloads]**. The preview always names its rule sources ("Using: Global + 2 Downloads rules") so per-folder differences are never mysterious. Global-by-default deliberately avoids Hazel's blank-slate problem — per-folder depth exists only where the user asks for it. A profile is keyed by a stable folder UUID (the security-scoped bookmark is stored as a value — bookmark data mutates on refresh and can't serve as a key) and also holds that folder's watch/schedule settings (Settings → Folders).
 4. **On-device smart categorization** — filename + Vision OCR + on-device models propose categories ("Looks like a receipt → Finance/Receipts"), always as *suggestions in the preview*, never forced. Explicitly local — the anti-Sparkle privacy story. Implementation path: the same Foundation Models guided-generation approach as rule creation (below) — feed filenames/OCR text in, get a typed category suggestion out.
 5. **Natural-language rule creation** — type "put invoices older than a month in Finance"; it compiles into a visible, editable sentence rule (transparency > magic). Implementation path: the **Foundation Models framework** (macOS 26, on-device Apple Intelligence LLM) with guided generation — a `@Generable` draft-rule type constrains the model's output to the app's closed rule vocabulary, so the result is always a valid, typed rule rendered in the standard sentence-builder UI for confirmation. The AI is an *input method*; the visible rule remains the contract. Requires an availability check with fallback to the manual builder. **Language decision:** Foundation Models does not support Polish (verified Sept 2026), so NL rule creation is unavailable in the Polish localization — Polish users get the manual sentence builder; gate on `supportsLocale`. Details in [05-technical-foundations.md](05-technical-foundations.md) §7.
 6. **Smart renaming per rule** — date prefixes, `Screenshot 2026-09-02 at…` → `2026-09-02 Screenshot`.

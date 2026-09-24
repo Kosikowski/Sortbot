@@ -113,7 +113,8 @@ public struct FolderSummary: Identifiable, Hashable, Sendable {
 public struct SettingsSnapshot: Sendable {
     public var options: TidyOptions
     public var exclusions: ExclusionPolicy
-    public var categories: [CategorySetting]
+    /// The whole list, in the order files are checked against it — the kinds
+    /// the app shipped with and the rules the user wrote alike.
     public var customRules: [TidyRule]
     public var folders: [FolderSummary]
     public var loginItem: LoginItemState
@@ -126,7 +127,6 @@ public struct SettingsSnapshot: Sendable {
     public init(
         options: TidyOptions,
         exclusions: ExclusionPolicy,
-        categories: [CategorySetting],
         customRules: [TidyRule],
         folders: [FolderSummary],
         loginItem: LoginItemState,
@@ -135,7 +135,6 @@ public struct SettingsSnapshot: Sendable {
     ) {
         self.options = options
         self.exclusions = exclusions
-        self.categories = categories
         self.customRules = customRules
         self.folders = folders
         self.loginItem = loginItem
@@ -149,13 +148,11 @@ public protocol SettingsStoring: Sendable {
     func snapshot() async -> SettingsSnapshot
     func setOptions(_ options: TidyOptions) async throws
     func setExclusions(_ exclusions: ExclusionPolicy) async throws
-    func setCategory(_ setting: CategorySetting) async throws
     func addCustomRule(_ rule: TidyRule) async throws
-    /// Puts the user's own rules in this order, either side of the built-in
-    /// block. Order is priority: the first rule to claim a file wins, so this is
-    /// how a user says which of two overlapping rules they meant — and whether
-    /// a rule goes ahead of the built-in ones or only catches what they leave.
-    func arrangeCustomRules(before: [RuleID], after: [RuleID]) async throws
+    /// Puts the list in this order. Order is priority: the first rule to claim a
+    /// file wins, so this is how a user says which of two overlapping rules
+    /// they meant.
+    func setCustomRuleOrder(_ ids: [RuleID]) async throws
     /// Replaces a rule the user has edited.
     ///
     /// Keyed by the rule's own id, and it keeps its place in the list: order is
@@ -166,10 +163,10 @@ public protocol SettingsStoring: Sendable {
     /// Switches one of the user's own rules on or off. The example rules ship
     /// off, so this is how they are taken up.
     func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws
-    /// Puts the global rules back as the app ships them: the example rules,
-    /// switched off, in place of the user's own, and every category on, in its
-    /// own folder and its original place. A folder's own rules are left alone —
-    /// they belong to that folder's profile, not to this list.
+    /// Puts the list back as the app ships it: the example rules, switched off,
+    /// and the sixteen kinds, on, in their original order and folders. A
+    /// folder's own rules are left alone — they belong to that folder's
+    /// profile, not to this list.
     func resetRulesToShipped() async throws
     /// Files tidies into the folder being tidied, the default.
     func setDestinationInPlace() async throws
@@ -181,14 +178,15 @@ public protocol SettingsStoring: Sendable {
     func forgetFolder(id: FolderID) async throws
     /// The rules that apply to one folder alone.
     func folderRules(for id: FolderID) async -> [TidyRule]
-    /// The built-in categories as one folder sees them: the global settings with
-    /// that folder's own layered on top, each saying which it is.
+    /// The global list as one folder sees it: each rule switched on or off and
+    /// filing where it does here, with the folder's own changes layered on top,
+    /// each saying which it is.
     func folderCategories(for id: FolderID) async -> [FolderCategorySetting]
-    /// Changes a category for this folder alone, leaving every other folder as
-    /// it was.
+    /// Changes a rule in the global list for this folder alone, leaving every
+    /// other folder as it was.
     func setFolderCategory(_ setting: CategorySetting, for id: FolderID) async throws
-    /// Drops this folder's override, so the category follows the global setting
-    /// again — including changes made to it later.
+    /// Drops this folder's change, so the rule follows the global list again —
+    /// including changes made to it later.
     func clearFolderCategory(_ ruleID: RuleID, for id: FolderID) async throws
     func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws
     func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws

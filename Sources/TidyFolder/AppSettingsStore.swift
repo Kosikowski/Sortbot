@@ -81,14 +81,6 @@ struct AppSettingsStore: SettingsStoring {
         return SettingsSnapshot(
             options: current.options,
             exclusions: current.exclusions,
-            categories: current.effectiveBuiltInRules.map {
-                CategorySetting(
-                    id: $0.id,
-                    name: $0.name,
-                    isEnabled: $0.isEnabled,
-                    destinationSubpath: $0.destinationSubpath
-                )
-            },
             customRules: current.customRules,
             folders: current.recentFolders.map {
                 FolderSummary(
@@ -133,55 +125,31 @@ struct AppSettingsStore: SettingsStoring {
         }
     }
 
-    func setCategory(_ setting: CategorySetting) async throws {
-        try await changingWhatWatchingReads {
-            try await state.update { state in
-                state.categoryOverrides.removeAll { $0.ruleID == setting.id }
-                state.categoryOverrides.append(
-                    BuiltInCategoryOverride(
-                        ruleID: setting.id,
-                        isEnabled: setting.isEnabled,
-                        destinationSubpath: setting.destinationSubpath
-                    )
-                )
-            }
-        }
-    }
-
     func addCustomRule(_ rule: TidyRule) async throws {
         try await changingWhatWatchingReads {
             try await state.update { $0.customRules.append(rule) }
         }
     }
 
-    /// Reorders the user's rules and sets which side of the built-in block
-    /// each is on. Written as an explicit arrangement rather than a move, so a
+    /// Reorders the list. Written as an explicit order rather than a move, so a
     /// list the window has since reloaded cannot apply an offset to the wrong
     /// rule.
-    func arrangeCustomRules(before: [RuleID], after: [RuleID]) async throws {
+    func setCustomRuleOrder(_ ids: [RuleID]) async throws {
         try await changingWhatWatchingReads {
             try await state.update { state in
-                let ids = before + after
                 let position = Dictionary(
                     ids.enumerated().map { ($1, $0) },
                     uniquingKeysWith: { first, _ in first }
                 )
-                let afterBuiltIns = Set(after)
                 // Anything the window did not know about keeps its place at the
-                // end, and its side, rather than vanishing: the arrangement
-                // arrives from a snapshot, and a rule added since is not in it.
+                // end rather than vanishing: the order arrives from a snapshot,
+                // and a rule added since is not in it.
                 state.customRules = state.customRules.enumerated().sorted { left, right in
                     let leftPosition = position[left.element.id] ?? (ids.count + left.offset)
                     let rightPosition = position[right.element.id] ?? (ids.count + right.offset)
                     return leftPosition < rightPosition
                 }
-                .map { entry in
-                    var rule = entry.element
-                    if position[rule.id] != nil {
-                        rule.placement = afterBuiltIns.contains(rule.id) ? .afterBuiltIns : .beforeBuiltIns
-                    }
-                    return rule
-                }
+                .map(\.element)
             }
         }
     }
@@ -270,17 +238,17 @@ struct AppSettingsStore: SettingsStoring {
         await state.profile(for: id).customRules
     }
 
-    /// The categories as one folder sees them.
+    /// The main list as one folder sees it.
     ///
-    /// The same layering the planner uses — global overrides first, then the
-    /// folder's own — so what the settings window shows is what a tidy of that
+    /// The same layering the planner uses — the list, then the folder's own
+    /// changes to it — so what the settings window shows is what a tidy of that
     /// folder will actually do.
     func folderCategories(for id: FolderID) async -> [FolderCategorySetting] {
         let current = await state.currentState()
         let profile = current.folders.first { $0.id == id }?.profile ?? .empty
         let overridden = Set(profile.categoryOverrides.map(\.ruleID))
 
-        return current.effectiveBuiltInRules(folderOverrides: profile.categoryOverrides).map {
+        return current.globalRules(folderOverrides: profile.categoryOverrides).map {
             FolderCategorySetting(
                 setting: CategorySetting(
                     id: $0.id,

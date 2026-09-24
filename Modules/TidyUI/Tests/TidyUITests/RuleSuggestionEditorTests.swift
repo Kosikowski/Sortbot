@@ -204,7 +204,6 @@ private final class SuggestionStoreSpy: SettingsStoring, @unchecked Sendable {
         SettingsSnapshot(
             options: .standard,
             exclusions: .standard,
-            categories: [],
             customRules: addedRules,
             folders: [],
             loginItem: .off
@@ -215,11 +214,10 @@ private final class SuggestionStoreSpy: SettingsStoring, @unchecked Sendable {
         lock.withLock { addedRules.append(rule) }
     }
 
-    func arrangeCustomRules(before: [RuleID], after: [RuleID]) async throws {}
+    func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
 
     func setOptions(_ options: TidyOptions) async throws {}
     func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
-    func setCategory(_ setting: CategorySetting) async throws {}
     func deleteCustomRule(id: RuleID) async throws {}
     func updateCustomRule(_ rule: TidyRule) async throws {}
     func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {}

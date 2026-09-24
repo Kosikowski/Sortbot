@@ -50,7 +50,7 @@ struct DemoMac {
     // MARK: What the app remembers
 
     var state: AppState {
-        var rules = ExampleRules.all
+        var rules = ShippedRules.all
         for index in rules.indices where
             [ExampleRules.datedScreenshots.id, ExampleRules.oldInstallers.id].contains(rules[index].id) {
             rules[index].isEnabled = true

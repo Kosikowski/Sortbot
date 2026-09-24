@@ -28,12 +28,25 @@ enum RuleRoundTrip {
     /// one, and a dated destination has no control at all and would come back
     /// `.fixed`.
     static func editableDrafts(for rule: TidyRule) -> [RuleConditionDraft]? {
-        // A built-in's conditions are fixed by design — it can be switched off,
-        // renamed and pointed elsewhere, never rewritten.
+        editableForm(for: rule)?.drafts
+    }
+
+    /// A rule as the editor holds it: its clauses, and whether a file must fit
+    /// all of them or any one.
+    struct EditableForm {
+        let drafts: [RuleConditionDraft]
+        let matchesAny: Bool
+    }
+
+    /// The editor's form of this rule, or `nil` when the editor cannot hold it
+    /// exactly — see `editableDrafts(for:)`.
+    static func editableForm(for rule: TidyRule) -> EditableForm? {
+        // The app's own machinery — the archive sweep, a suggestion's stand-in —
+        // is fixed by design. Every rule in the user's list is not.
         guard !rule.isBuiltIn else { return nil }
 
-        guard let drafts = drafts(for: rule.condition),
-              condition(from: drafts) == rule.condition,
+        guard let form = form(for: rule.condition),
+              condition(from: form.drafts, matchesAny: form.matchesAny) == rule.condition,
               RuleEditorViewModel.offeredRenameStyles.contains(rule.renameStyle),
               isOffered(rule.destinationStyle),
               // `save()` sanitises the destination, so one stored in another
@@ -41,7 +54,7 @@ enum RuleRoundTrip {
               RelativePath.sanitisedDirectory(rule.destinationSubpath) == rule.destinationSubpath
         else { return nil }
 
-        return drafts
+        return form
     }
 
     /// Whether the destination picker has a choice for this style. Every date
@@ -56,21 +69,33 @@ enum RuleRoundTrip {
     /// The condition a set of clauses builds, or `nil` when none of them is
     /// complete. The one place the editor's output shape is decided, so
     /// `save()` and the check above cannot disagree about it.
-    static func condition(from drafts: [RuleConditionDraft]) -> FileCondition? {
+    static func condition(
+        from drafts: [RuleConditionDraft],
+        matchesAny: Bool = false
+    ) -> FileCondition? {
         let usable = drafts.compactMap { $0.makeCondition() }
         guard !usable.isEmpty else { return nil }
-        return usable.count == 1 ? usable[0] : .all(usable)
+        guard usable.count > 1 else { return usable[0] }
+        return matchesAny ? .any(usable) : .all(usable)
     }
 
-    /// The clauses a condition decomposes into, or `nil` for a shape the editor
-    /// has no clause for.
-    private static func drafts(for condition: FileCondition) -> [RuleConditionDraft]? {
-        // The editor produces a single clause or a flat `.all` of them, and
-        // nothing else — so anything nested is out of reach.
-        guard case let .all(conditions) = condition else {
-            return draft(for: condition).map { [$0] }
+    /// The clauses a condition decomposes into, and whether they are all
+    /// required, or `nil` for a shape the editor has no form for.
+    private static func form(for condition: FileCondition) -> EditableForm? {
+        // The editor produces a single clause, or a flat `.all` or `.any` of
+        // them — so anything nested deeper is out of reach. One nesting is
+        // allowed because it is a clause of its own: a list of name patterns.
+        switch condition {
+        case let .all(conditions):
+            return form(for: conditions, matchesAny: false)
+        case let .any(conditions) where !isPatternList(conditions):
+            return form(for: conditions, matchesAny: true)
+        default:
+            return draft(for: condition).map { EditableForm(drafts: [$0], matchesAny: false) }
         }
+    }
 
+    private static func form(for conditions: [FileCondition], matchesAny: Bool) -> EditableForm? {
         var drafts: [RuleConditionDraft] = []
         for condition in conditions {
             guard let draft = draft(for: condition) else { return nil }
@@ -79,7 +104,16 @@ enum RuleRoundTrip {
         // `.all([])` matches everything — the archive sweep's shape. Decomposed
         // it is no clauses at all, which the editor would show as its default
         // and save as a rule about images.
-        return drafts.isEmpty ? nil : drafts
+        return drafts.isEmpty ? nil : EditableForm(drafts: drafts, matchesAny: matchesAny)
+    }
+
+    /// Two or more name patterns, which is the one `.any` a single clause
+    /// holds: "whose name matches a*, b*".
+    private static func isPatternList(_ conditions: [FileCondition]) -> Bool {
+        conditions.count > 1 && conditions.allSatisfy {
+            if case .nameMatchesGlob = $0 { return true }
+            return false
+        }
     }
 
     private static func draft(for condition: FileCondition) -> RuleConditionDraft? {
@@ -133,11 +167,11 @@ enum RuleRoundTrip {
         // one clause listing them. A pattern with a comma in it comes back as
         // two, and the equality check refuses the rule.
         case let .any(conditions):
+            guard isPatternList(conditions) else { return nil }
             let patterns = conditions.compactMap { condition -> String? in
                 guard case let .nameMatchesGlob(pattern) = condition else { return nil }
                 return pattern
             }
-            guard patterns.count == conditions.count, patterns.count > 1 else { return nil }
             return RuleConditionDraft(kind: .nameMatches, text: patterns.joined(separator: ", "))
 
         // No clause offers these, and approximating any of them would change

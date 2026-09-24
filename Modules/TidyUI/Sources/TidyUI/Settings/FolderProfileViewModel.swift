@@ -191,7 +191,7 @@ public final class FolderProfileViewModel: Identifiable {
         // move files to the folder root, and one that climbs out of the folder
         // being tidied can never be honoured.
         guard !trimmed.isEmpty else {
-            message = localised("A built-in rule needs a folder name.")
+            message = localised("A rule needs a folder name.")
             return
         }
         guard let sanitised = RelativePath.sanitisedDirectory(trimmed) else {

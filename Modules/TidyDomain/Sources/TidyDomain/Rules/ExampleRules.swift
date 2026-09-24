@@ -16,6 +16,19 @@ internal import Foundation
 /// offers an Edit button only where decomposing a rule and compiling it back
 /// yields the very same rule, and an example that failed that would be
 /// documentation nobody could open — the example tests hold them to it.
+/// The list a first run starts with, and what Restore Default Rules puts back:
+/// the specific example rules, switched off, ahead of the sixteen kinds they
+/// narrow, and Large files after them — so, when switched on, it takes only the
+/// big files no kind claimed and a long film still goes to Videos.
+public enum ShippedRules {
+    public static var all: [TidyRule] {
+        let examples = ExampleRules.all
+        let catchAll = examples.filter { $0.id == ExampleRules.largeFiles.id }
+        let specific = examples.filter { $0.id != ExampleRules.largeFiles.id }
+        return specific + BuiltInCategories.editableRules + catchAll
+    }
+}
+
 public enum ExampleRules {
     /// Seeded on a first run only. Localised at that moment rather than looked
     /// up on every read, because unlike a built-in category these become the
@@ -100,10 +113,7 @@ public enum ExampleRules {
             destination: "Large Files",
             // 1024 MB, not a decimal billion bytes: the editor counts whole
             // megabytes, and a size it cannot show is a rule it cannot open.
-            condition: .largerThan(bytes: 1_073_741_824),
-            // After the built-in rules, so a long film still goes to Videos:
-            // this catches the big files nothing else claims.
-            placement: .afterBuiltIns
+            condition: .largerThan(bytes: 1_073_741_824)
         )
     }
 
@@ -168,8 +178,7 @@ public enum ExampleRules {
         destination: String,
         condition: FileCondition,
         renameStyle: RenameStyle = .keepOriginal,
-        destinationStyle: DestinationStyle = .fixed,
-        placement: RulePlacement = .beforeBuiltIns
+        destinationStyle: DestinationStyle = .fixed
     ) -> TidyRule {
         TidyRule(
             id: RuleID("example.\(identifier)"),
@@ -178,8 +187,7 @@ public enum ExampleRules {
             condition: condition,
             isEnabled: false,
             renameStyle: renameStyle,
-            destinationStyle: destinationStyle,
-            placement: placement
+            destinationStyle: destinationStyle
         )
     }
 

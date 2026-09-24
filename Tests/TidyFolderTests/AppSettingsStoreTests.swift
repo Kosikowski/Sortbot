@@ -179,7 +179,7 @@ struct AppSettingsStoreReminderTests {
 
 @Suite("AppSettingsStore — restoring the rules the app ships")
 struct RestoreDefaultRulesTests {
-    @Test("The global rules and categories go back; a folder's own rules stay")
+    @Test("The list goes back as shipped; a folder's own rules stay")
     func restoresGlobalRulesOnly() async throws {
         let directory = try TemporaryDirectory()
         let state = try AppStateStore(directory: directory.url)
@@ -204,31 +204,18 @@ struct RestoreDefaultRulesTests {
         try await store.addCustomRule(own)
         try await store.deleteCustomRule(id: ExampleRules.invoices.id)
         try await store.addFolderRule(own, to: folder.id)
-        try await store.setCategory(
-            CategorySetting(
-                id: BuiltInCategories.images.id,
-                name: "Images",
-                isEnabled: false,
-                destinationSubpath: "Pictures"
-            )
-        )
-        try await store.arrangeCustomRules(before: [], after: [own.id])
+        try await store.setCustomRuleEnabled(false, id: BuiltInCategories.images.id)
+        try await store.setCustomRuleOrder([own.id])
 
         try await store.resetRulesToShipped()
 
         let restored = await store.snapshot()
-        #expect(restored.customRules == ExampleRules.all)
-        #expect(restored.categories.map(\.id) == BuiltInCategories.defaultRules.map(\.id))
-        #expect(restored.categories.allSatisfy { $0.isEnabled })
-        #expect(
-            restored.categories.map(\.destinationSubpath)
-                == BuiltInCategories.defaultRules.map(\.destinationSubpath)
-        )
+        #expect(restored.customRules == ShippedRules.all)
         #expect(await store.folderRules(for: folder.id) == [own])
     }
 
-    @Test("An arrangement sets each rule's order and its side of the built-in rules")
-    func arrangementIsStored() async throws {
+    @Test("An order is stored, and a rule it did not know of keeps its place at the end")
+    func orderIsStored() async throws {
         let directory = try TemporaryDirectory()
         let state = try AppStateStore(directory: directory.url)
         let store = await AppSettingsStore(
@@ -244,11 +231,10 @@ struct RestoreDefaultRulesTests {
         let rules = [rule("a"), rule("b"), rule("added-since")]
         try await state.update { $0.customRules = rules }
 
-        try await store.arrangeCustomRules(before: [RuleID("b")], after: [RuleID("a")])
+        try await store.setCustomRuleOrder([RuleID("b"), RuleID("a")])
 
         let arranged = await state.currentState().customRules
         #expect(arranged.map(\.id.rawValue) == ["b", "a", "added-since"])
-        #expect(arranged.map(\.placement) == [.beforeBuiltIns, .afterBuiltIns, .beforeBuiltIns])
     }
 }
 

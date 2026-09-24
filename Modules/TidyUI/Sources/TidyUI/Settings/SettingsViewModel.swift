@@ -98,129 +98,15 @@ public final class SettingsViewModel {
         }
     }
 
-    // MARK: Categories
-
-    public func setCategoryEnabled(_ isEnabled: Bool, id: RuleID) async {
-        guard let index = snapshot.categories.firstIndex(where: { $0.id == id }) else { return }
-        snapshot.categories[index].isEnabled = isEnabled
-        let setting = snapshot.categories[index]
-        await perform { try await self.store.setCategory(setting) }
-    }
-
-    public func setCategoryDestination(_ destination: String, id: RuleID) async {
-        guard let index = snapshot.categories.firstIndex(where: { $0.id == id }) else { return }
-
-        let trimmed = destination.trimmingCharacters(in: .whitespacesAndNewlines)
-        // An empty destination would silently move files to the folder root.
-        guard !trimmed.isEmpty else {
-            warning = localised("A built-in rule needs a folder name.")
-            return
-        }
-        // Editable here as well as in the rule editor, so it needs the same
-        // guard: a folder that steps outside the tidied folder can never be
-        // honoured, and the preview must not promise one.
-        guard let sanitised = RelativePath.sanitisedDirectory(trimmed) else {
-            warning = localised("A folder name can't step outside the folder being tidied.")
-            return
-        }
-        snapshot.categories[index].destinationSubpath = sanitised
-        let setting = snapshot.categories[index]
-        await perform { try await self.store.setCategory(setting) }
-    }
-
-    /// The folder a category stores right now.
-    ///
-    /// A rejected edit leaves the stored value untouched, so the field that was
-    /// typed into has nothing to observe changing; it reads the truth back from
-    /// here instead of going on showing what was refused.
-    public func destination(forCategory id: RuleID) -> String? {
-        snapshot.categories.first { $0.id == id }?.destinationSubpath
-    }
-
-    /// The user's global rules that file into this folder, other than through
-    /// the built-in rule being changed — the ones a person changing that
-    /// folder most likely meant to take along.
-    ///
-    /// Compared without regard to case, like the volume the folders are on:
-    /// "pdfs" and "PDFs" are one folder there.
-    public func rulesSharingFolder(_ folder: String) -> [TidyRule] {
-        snapshot.customRules.filter {
-            $0.destinationSubpath.compare(folder, options: .caseInsensitive) == .orderedSame
-        }
-    }
-
-    /// Points these rules at another folder, leaving everything else about
-    /// them — and their place in the order — as it was.
-    public func moveRules(_ ids: [RuleID], toFolder folder: String) async {
-        guard let sanitised = RelativePath.sanitisedDirectory(folder) else { return }
-        for id in ids {
-            guard let index = snapshot.customRules.firstIndex(where: { $0.id == id }) else { continue }
-            var rule = snapshot.customRules[index]
-            // A name that was only ever the folder echoed back follows it.
-            if rule.name == rule.destinationSubpath { rule.name = sanitised }
-            rule.destinationSubpath = sanitised
-            snapshot.customRules[index] = rule
-            let updated = rule
-            await perform { try await self.store.updateCustomRule(updated) }
-        }
-    }
+    // MARK: The rule list
 
     /// Every folder a rule already files into, for the editor to offer — so
     /// pointing a second rule at "PDFs" is picking it, not retyping it.
     public var knownFolders: [String] {
-        let folders = snapshot.categories.map(\.destinationSubpath)
-            + snapshot.customRules.map(\.destinationSubpath)
         var seen: Set<String> = []
-        return folders
+        return snapshot.customRules.map(\.destinationSubpath)
             .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-    }
-
-    // MARK: The rule list
-
-    /// One row of the Rules tab: one of the user's rules, or the block of
-    /// built-in rules they sit either side of.
-    public enum RuleListRow: Identifiable, Hashable, Sendable {
-        case rule(TidyRule)
-        case builtIns
-
-        public var id: String {
-            switch self {
-            case let .rule(rule): rule.id.rawValue
-            case .builtIns: "builtins"
-            }
-        }
-    }
-
-    /// The whole list in the order files are checked.
-    public var ruleRows: [RuleListRow] {
-        let before = snapshot.customRules.filter { $0.placement == .beforeBuiltIns }
-        let after = snapshot.customRules.filter { $0.placement == .afterBuiltIns }
-        return before.map(RuleListRow.rule) + [.builtIns] + after.map(RuleListRow.rule)
-    }
-
-    /// A drag in the list. The built-in block moves as one row, so dragging a
-    /// rule across it — or it across rules — is what changes which side a
-    /// rule is on.
-    public func moveRuleRows(fromOffsets source: IndexSet, toOffset destination: Int) async {
-        var rows = ruleRows
-        rows.move(fromOffsets: source, toOffset: destination)
-        guard let block = rows.firstIndex(of: .builtIns) else { return }
-
-        func rules(_ slice: ArraySlice<RuleListRow>, _ placement: RulePlacement) -> [TidyRule] {
-            slice.compactMap { row in
-                guard case var .rule(rule) = row else { return nil }
-                rule.placement = placement
-                return rule
-            }
-        }
-        let before = rules(rows[..<block], .beforeBuiltIns)
-        let after = rules(rows[(block + 1)...], .afterBuiltIns)
-        snapshot.customRules = before + after
-
-        let beforeIDs = before.map(\.id)
-        let afterIDs = after.map(\.id)
-        await perform { try await self.store.arrangeCustomRules(before: beforeIDs, after: afterIDs) }
     }
 
     /// Hands the editor the same store, and reloads once a rule is added so the
@@ -234,16 +120,15 @@ public final class SettingsViewModel {
     /// An editor opened on an existing rule, or `nil` when the sentence builder
     /// cannot hold that rule exactly.
     ///
-    /// Nil is a real answer and the row acts on it: a rule using a glob, a
-    /// nested condition or a dated destination has no Edit button at all,
-    /// because an editor that cannot represent it cannot write it back
-    /// unchanged.
+    /// Given the rest of the list, so that moving this rule's folder can offer
+    /// to take along the rules that share it.
     public func makeRuleEditor(editing rule: TidyRule) -> RuleEditorViewModel? {
         RuleEditorViewModel(
             editing: rule,
             store: store,
             suggester: suggester,
-            knownFolders: knownFolders
+            knownFolders: knownFolders,
+            neighbours: snapshot.customRules
         ) { [weak self] in
             await self?.reload()
         }
@@ -257,6 +142,15 @@ public final class SettingsViewModel {
         ) { [weak self] in
             await self?.reload()
         }
+    }
+
+    /// Reorders the list, which is what decides priority between two rules
+    /// that could both claim a file — a .psd fits Design and Images, and goes
+    /// to whichever is higher.
+    public func moveCustomRules(fromOffsets source: IndexSet, toOffset destination: Int) async {
+        snapshot.customRules.move(fromOffsets: source, toOffset: destination)
+        let order = snapshot.customRules.map(\.id)
+        await perform { try await self.store.setCustomRuleOrder(order) }
     }
 
     public func deleteCustomRule(id: RuleID) async {
