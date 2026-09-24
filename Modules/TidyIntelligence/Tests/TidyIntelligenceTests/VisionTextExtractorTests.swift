@@ -112,26 +112,338 @@ struct VisionTextExtractorTests {
         #expect(await extractor.extractText(from: url, limit: 1000) == nil)
     }
 
+    @Test("Words in a picture are recognised")
+    func readsWordsInAPicture() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let url = directory.appending(path: "receipt.png")
+        try writePNG(textImage("INVOICE 2026"), to: url)
+
+        let text = try #require(await extractor.extractText(from: url, limit: 1000))
+        #expect(text.contains("INVOICE"))
+    }
+
+    @Test("Words recognised in a picture are cut to the limit")
+    func boundsRecognisedText() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let url = directory.appending(path: "receipt.png")
+        try writePNG(textImage("INVOICE 2026"), to: url)
+
+        let text = try #require(await extractor.extractText(from: url, limit: 3))
+        #expect(text.count == 3)
+        #expect("INVOICE".hasPrefix(text))
+    }
+
+    @Test("A picture with no words in it has nothing to say")
+    func blankPictureYieldsNothing() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let url = directory.appending(path: "white.png")
+        try writePNG(textImage(""), to: url)
+
+        #expect(await extractor.extractText(from: url, limit: 1000) == nil)
+    }
+
+    /// A camera stores the pixels as the sensor saw them and a tag saying which
+    /// way up they go. Read without the tag, the words lie on their side and
+    /// nothing is recognised at all.
+    @Test("A photo is read the right way up, whichever way the camera was held")
+    func appliesTheOrientationTag() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let url = directory.appending(path: "sideways.png")
+        try writePNG(textImage("INVOICE 2026", onItsSide: true), to: url, orientation: .right)
+
+        let decoded = try #require(VisionTextExtractor.downsampledImage(at: url))
+        #expect(decoded.width > decoded.height)
+        let text = try #require(await extractor.extractText(from: url, limit: 1000))
+        #expect(text.contains("INVOICE"))
+    }
+
+    @Test("A small picture is read at its own size, not blown up")
+    func smallImageIsNotEnlarged() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let url = directory.appending(path: "small.png")
+        try writePNG(textImage("", width: 200, height: 100), to: url)
+
+        let decoded = try #require(VisionTextExtractor.downsampledImage(at: url))
+        #expect(decoded.width == 200)
+        #expect(decoded.height == 100)
+    }
+
+    @Test("A picture too small for any word to fit is nothing, not a failure")
+    func tinyPictureYieldsNothing() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        // Vision refuses anything two pixels or less on a side with an error,
+        // which has to come back as silence like any other unreadable file.
+        let url = directory.appending(path: "dot.png")
+        try writePNG(textImage("", width: 2, height: 2), to: url)
+
+        #expect(await extractor.extractText(from: url, limit: 1000) == nil)
+    }
+
+    @Test(
+        "A file named as a picture or a PDF that is not one is nothing, not a crash",
+        arguments: ["photo.png", "photo.jpg", "photo.heic", "scan.pdf"]
+    )
+    func mislabelledFileYieldsNothing(name: String) async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let garbage = directory.appending(path: name)
+        try Data("not what the name says".utf8).write(to: garbage)
+        let empty = directory.appending(path: "empty-\(name)")
+        try Data().write(to: empty)
+
+        #expect(await extractor.extractText(from: garbage, limit: 1000) == nil)
+        #expect(await extractor.extractText(from: empty, limit: 1000) == nil)
+    }
+
+    @Test(
+        "A file that cannot be opened is nothing, not a crash",
+        arguments: ["notes.txt", "photo.png", "invoice.pdf"]
+    )
+    func unreadableFileYieldsNothing(name: String) async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let url = directory.appending(path: name)
+        switch url.pathExtension {
+        case "png": try writePNG(textImage("INVOICE 2026"), to: url)
+        case "pdf": try makePDF(text: "INVOICE 2026", at: url)
+        default: try "INVOICE 2026".write(to: url, atomically: true, encoding: .utf8)
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+
+        #expect(await extractor.extractText(from: url, limit: 1000) == nil)
+    }
+
+    @Test("A scanned PDF, with no text layer, is read by recognising the page")
+    func readsAScannedPDF() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let url = directory.appending(path: "scan.pdf")
+        try makeScannedPDF(pages: [textImage("RECEIPT 42")], at: url)
+
+        #expect(PDFDocument(url: url)?.page(at: 0)?.string?.isEmpty ?? true)
+        let text = try #require(await extractor.extractText(from: url, limit: 1000))
+        #expect(text.contains("RECEIPT"))
+    }
+
+    @Test("A scanned page with nothing on it has nothing to say")
+    func blankScannedPageYieldsNothing() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let url = directory.appending(path: "blank.pdf")
+        try makeScannedPDF(pages: [textImage("")], at: url)
+
+        #expect(await extractor.extractText(from: url, limit: 1000) == nil)
+    }
+
+    @Test("Only the first page of a PDF is read")
+    func readsOnlyTheFirstPage() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let url = directory.appending(path: "contract.pdf")
+        try makePDF(pages: ["CONTRACT FRONT", "SIGNATURES LAST"], at: url)
+
+        let text = try #require(await extractor.extractText(from: url, limit: 1000))
+        #expect(text.contains("CONTRACT"))
+        #expect(!text.contains("SIGNATURES"))
+    }
+
+    @Test("A PDF's text layer is cut to the limit")
+    func boundsPDFText() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let url = directory.appending(path: "invoice.pdf")
+        try makePDF(text: "INVOICE 2026-0091\nAmount due 1,240.00", at: url)
+
+        #expect(await extractor.extractText(from: url, limit: 7) == "INVOICE")
+    }
+
+    @Test("A folder is not a file with words in it")
+    func folderYieldsNothing() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        #expect(await extractor.extractText(from: directory, limit: 1000) == nil)
+    }
+
+    @Test(
+        "Every kind of plain text is read directly, whatever the extension's case",
+        arguments: ["notes.TXT", "readme.md", "export.csv", "server.log", "main.swift"]
+    )
+    func readsPlainTextKinds(name: String) async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let url = directory.appending(path: name)
+        try "VAT RECEIPT".write(to: url, atomically: true, encoding: .utf8)
+
+        #expect(await extractor.extractText(from: url, limit: 1000) == "VAT RECEIPT")
+    }
+
+    @Test("Rich text is not read as its raw markup")
+    func richTextIsNotRead() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let url = directory.appending(path: "letter.rtf")
+        try #"{\rtf1\ansi{\fonttbl\f0 Helvetica;}\f0 Dear Sir}"#
+            .write(to: url, atomically: true, encoding: .utf8)
+
+        #expect(await extractor.extractText(from: url, limit: 1000) == nil)
+    }
+
+    @Test("Blank lines around the words are trimmed before the limit is counted")
+    func trimsBeforeCutting() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let url = directory.appending(path: "padded.txt")
+        try "\n\n   \tRECEIPT total  \n\n".write(to: url, atomically: true, encoding: .utf8)
+
+        #expect(await extractor.extractText(from: url, limit: 7) == "RECEIPT")
+    }
+
+    /// The limit counts characters but the read counts bytes, four to a
+    /// character. One character can be far longer than four bytes — a family
+    /// emoji is twenty-five — so the read can stop inside a scalar that still
+    /// lands within the limit.
+    @Test("A character longer than the read is cut back to whole scalars, not substituted")
+    func longGraphemeIsNotSubstituted() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let family = "👨‍👩‍👧‍👦 photos"
+        let url = directory.appending(path: "family.txt")
+        try family.write(to: url, atomically: true, encoding: .utf8)
+
+        let text = try #require(await extractor.extractText(from: url, limit: 2))
+        #expect(!text.contains("\u{FFFD}"))
+        #expect(family.unicodeScalars.starts(with: text.unicodeScalars))
+    }
+
+    @Test("Polish text cut to the limit keeps whole letters")
+    func polishTextIsCutByCharacter() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let url = directory.appending(path: "faktura.txt")
+        try "żółć gęślą jaźń".write(to: url, atomically: true, encoding: .utf8)
+
+        #expect(await extractor.extractText(from: url, limit: 4) == "żółć")
+    }
+
     private func makePDF(text: String, at url: URL) throws {
-        let attributed = NSAttributedString(
-            string: text,
-            attributes: [.font: NSFont.systemFont(ofSize: 14)]
-        )
+        try makePDF(pages: [text], at: url)
+    }
+
+    private func makePDF(pages: [String], at url: URL) throws {
         let data = NSMutableData()
         var box = CGRect(x: 0, y: 0, width: 400, height: 400)
         guard let consumer = CGDataConsumer(data: data),
               let context = CGContext(consumer: consumer, mediaBox: &box, nil)
         else { throw CocoaError(.fileWriteUnknown) }
 
-        context.beginPDFPage(nil)
-        let graphics = NSGraphicsContext(cgContext: context, flipped: false)
-        NSGraphicsContext.current = graphics
-        attributed.draw(in: CGRect(x: 20, y: 300, width: 360, height: 80))
-        NSGraphicsContext.current = nil
-        context.endPDFPage()
+        for text in pages {
+            let attributed = NSAttributedString(
+                string: text,
+                attributes: [.font: NSFont.systemFont(ofSize: 14)]
+            )
+            context.beginPDFPage(nil)
+            let graphics = NSGraphicsContext(cgContext: context, flipped: false)
+            NSGraphicsContext.current = graphics
+            attributed.draw(in: CGRect(x: 20, y: 300, width: 360, height: 80))
+            NSGraphicsContext.current = nil
+            context.endPDFPage()
+        }
         context.closePDF()
 
         try (data as Data).write(to: url)
+    }
+
+    /// Pages that are only pictures, as a scanner makes them: no text layer.
+    private func makeScannedPDF(pages: [CGImage], at url: URL) throws {
+        let data = NSMutableData()
+        var box = CGRect(x: 0, y: 0, width: 600, height: 400)
+        guard let consumer = CGDataConsumer(data: data),
+              let context = CGContext(consumer: consumer, mediaBox: &box, nil)
+        else { throw CocoaError(.fileWriteUnknown) }
+
+        for page in pages {
+            context.beginPDFPage(nil)
+            context.draw(page, in: CGRect(x: 0, y: 200, width: page.width, height: page.height))
+            context.endPDFPage()
+        }
+        context.closePDF()
+
+        try (data as Data).write(to: url)
+    }
+
+    /// Black words on white, big enough for the fast recogniser to be sure of.
+    /// On its side, the pixels are stored a quarter turn anticlockwise, which a
+    /// `.right` orientation tag says to turn back.
+    private func textImage(
+        _ text: String,
+        width: Int = 600,
+        height: Int = 120,
+        onItsSide: Bool = false
+    ) throws -> CGImage {
+        let (pixelWidth, pixelHeight) = onItsSide ? (height, width) : (width, height)
+        let context = try #require(CGContext(
+            data: nil,
+            width: pixelWidth,
+            height: pixelHeight,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight))
+        if onItsSide {
+            context.translateBy(x: CGFloat(pixelWidth), y: 0)
+            context.rotate(by: .pi / 2)
+        }
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        NSAttributedString(
+            string: text,
+            attributes: [.font: NSFont.systemFont(ofSize: 48), .foregroundColor: NSColor.black]
+        )
+        .draw(at: CGPoint(x: 20, y: CGFloat(height) / 2 - 24))
+        NSGraphicsContext.current = nil
+        return try #require(context.makeImage())
+    }
+
+    private func writePNG(
+        _ image: CGImage,
+        to url: URL,
+        orientation: CGImagePropertyOrientation? = nil
+    ) throws {
+        let destination = try #require(
+            CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
+        )
+        var properties: [CFString: Any] = [:]
+        if let orientation {
+            properties[kCGImagePropertyOrientation] = orientation.rawValue
+        }
+        CGImageDestinationAddImage(destination, image, properties as CFDictionary)
+        #expect(CGImageDestinationFinalize(destination))
     }
 }
 

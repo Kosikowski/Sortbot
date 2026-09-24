@@ -94,6 +94,179 @@ struct FileCategoriserPromptTests {
         #expect(prompt.contains(String(repeating: "a", count: categoriser.usefulTextLength)))
         #expect(!prompt.contains(String(repeating: "a", count: categoriser.usefulTextLength + 1)))
     }
+
+    @Test("The words are set apart from the name, so the model can tell which is which")
+    func separatesTextFromName() {
+        #expect(
+            categoriser.prompt(for: summary("scan.pdf", text: "VAT RECEIPT"))
+                == "File name: scan.pdf\n\nText in the file:\nVAT RECEIPT"
+        )
+    }
+
+    @Test("Text exactly as long as the limit is sent whole, and one character more is cut")
+    func cutsAtTheLimitExactly() {
+        let limit = categoriser.usefulTextLength
+        let fits = String(repeating: "a", count: limit - 1) + "Z"
+        let over = fits + "Y"
+
+        #expect(categoriser.prompt(for: summary("fits.txt", text: fits)).hasSuffix("aZ"))
+        #expect(categoriser.prompt(for: summary("over.txt", text: over)).hasSuffix("aZ"))
+    }
+
+    @Test("Blank lines before the words do not use up what is sent")
+    func trimsBeforeCutting() {
+        let text = String(repeating: "\n", count: 500) + String(repeating: "a", count: 2_000)
+
+        let prompt = categoriser.prompt(for: summary("padded.txt", text: text))
+
+        #expect(prompt.hasSuffix("\n" + String(repeating: "a", count: categoriser.usefulTextLength)))
+    }
+}
+
+/// Answers each file by name, so one run can hold a mixture of readings.
+private actor ReaderByFileName: DocumentCategoryReading {
+    nonisolated let availability = IntelligenceAvailability.available
+
+    private let answers: [String: String]
+    private(set) var prompts: [String] = []
+
+    init(_ answers: [String: String]) {
+        self.answers = answers
+    }
+
+    func readCategoryName(for prompt: String) async -> String? {
+        prompts.append(prompt)
+        return answers.first { prompt.hasPrefix("File name: \($0.key)") }?.value
+    }
+}
+
+@Suite("Which files the categoriser asks about, and what it keeps")
+struct FileCategoriserLoopTests {
+    @Test("Only the files the model had an opinion about come back, in the order given")
+    func keepsOnlyOpinionsInOrder() async {
+        let reader = ReaderByFileName([
+            "a.pdf": "invoice",
+            "c.pdf": "unknown",
+            "d.pdf": "hologram",
+            "e.pdf": "ticket"
+        ])
+        let categoriser = FoundationModelsFileCategoriser(reader: reader)
+
+        let suggestions = await categoriser.suggestCategories(
+            for: ["a.pdf", "b.pdf", "c.pdf", "d.pdf", "e.pdf"].map { summary($0) }
+        )
+
+        #expect(suggestions.map(\.relativePath) == ["Downloads/a.pdf", "Downloads/e.pdf"])
+        #expect(suggestions.map(\.category) == [.invoice, .ticket])
+        // Silence about one file is not a reason to stop asking about the next.
+        #expect(await reader.prompts.count == 5)
+    }
+
+    @Test("Each file is described by its own prompt, in the order given")
+    func asksWithEachFilesPrompt() async {
+        let reader = ReaderByFileName([:])
+        let categoriser = FoundationModelsFileCategoriser(reader: reader)
+        let files = [summary("scan.pdf", text: "VAT RECEIPT"), summary("notes.txt")]
+
+        _ = await categoriser.suggestCategories(for: files)
+
+        #expect(await reader.prompts == files.map(categoriser.prompt(for:)))
+    }
+
+    @Test(
+        "Every category the app knows is recognised when the model names it",
+        arguments: DocumentCategory.allCases.filter { $0 != .unknown }
+    )
+    func everyCategoryIsRecognised(category: DocumentCategory) async throws {
+        let categoriser = FoundationModelsFileCategoriser(reader: ScriptedReader(answer: category.rawValue))
+
+        let suggestion = try #require(await categoriser.suggestCategories(for: [summary("scan.pdf")]).first)
+
+        #expect(suggestion.category == category)
+        #expect(suggestion.destination == category.destination)
+    }
+
+    @Test(
+        "No more files are asked about than there are, nor than the limit allows",
+        arguments: [(0, 20, 0), (3, 20, 3), (3, 3, 3), (4, 3, 3), (5, 0, 0)]
+    )
+    func asksAboutAtMostTheLimit(fileCount: Int, fileLimit: Int, expected: Int) async {
+        let reader = ScriptedReader(answer: "receipt")
+        let categoriser = FoundationModelsFileCategoriser(reader: reader, fileLimit: fileLimit)
+
+        let suggestions = await categoriser.suggestCategories(
+            for: (0 ..< fileCount).map { summary("receipt-\($0).pdf") }
+        )
+
+        #expect(await reader.readCount == expected)
+        #expect(suggestions.count == expected)
+    }
+
+    @Test("A preview closed before reading began asks the model nothing")
+    func cancelledBeforeStartingAsksNothing() async {
+        let reader = ScriptedReader(answer: "receipt")
+        let categoriser = FoundationModelsFileCategoriser(reader: reader)
+        let begin = Gate()
+
+        let reading = Task {
+            await begin.wait()
+            return await categoriser.suggestCategories(for: [summary("scan.pdf")])
+        }
+        reading.cancel()
+        await begin.open()
+
+        #expect(await reading.value.isEmpty)
+        #expect(await reader.readCount == 0)
+    }
+
+    @Test(
+        "Whatever keeps the model away is reported as it is, and nothing is asked",
+        arguments: [
+            IntelligenceAvailability.deviceNotEligible,
+            .notEnabled,
+            .modelNotReady,
+            .languageNotSupported(languageCode: "pl"),
+            .unknown
+        ]
+    )
+    func unavailableForAnyReason(availability: IntelligenceAvailability) async {
+        let reader = ScriptedReader(answer: "receipt", availability: availability)
+        let categoriser = FoundationModelsFileCategoriser(reader: reader)
+
+        #expect(categoriser.availability == availability)
+        #expect(await categoriser.suggestCategories(for: [summary("scan.pdf")]).isEmpty)
+        #expect(await reader.readCount == 0)
+    }
+}
+
+/// The real model, where this Mac has one; the same gate as the rest of the
+/// package, so a machine without Apple Intelligence passes by having nothing to
+/// say.
+@Suite("Reading a file with the on-device model")
+struct OnDeviceCategoryReaderTests {
+    private let reader = OnDeviceCategoryReader(locale: Locale(identifier: "en_US"))
+
+    /// The model answers from its own list of kinds and the app files by
+    /// another. A name on the first and not the second would be dropped as no
+    /// opinion without a word, so this is where the two lists meet.
+    @Test("The model only ever names a kind the app knows", .timeLimit(.minutes(1)))
+    func namesOnlyKnownKinds() async {
+        guard reader.availability.isAvailable else { return }
+        let categoriser = FoundationModelsFileCategoriser(reader: reader)
+        let prompt = categoriser.prompt(for: summary("Receipt 2026.pdf", text: "VAT RECEIPT\nTotal 2.15"))
+
+        if let answer = await reader.readCategoryName(for: prompt) {
+            #expect(DocumentCategory(rawValue: answer) != nil, "the model named \(answer)")
+        }
+    }
+
+    @Test("A prompt the model cannot hold is no reading, not a failure", .timeLimit(.minutes(1)))
+    func refusalIsNoReading() async {
+        guard reader.availability.isAvailable else { return }
+
+        // Twice the model's context, so it refuses before generating anything.
+        #expect(await reader.readCategoryName(for: String(repeating: "receipt ", count: 8_000)) == nil)
+    }
 }
 
 @Suite("FoundationModelsFileCategoriser")

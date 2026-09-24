@@ -96,6 +96,141 @@ struct FoundationModelsRuleSuggesterTests {
         #expect(FoundationModelsRuleSuggester.promptText(from: "") == nil)
     }
 
+    @Test("A description exactly as long as the model reads is passed on whole")
+    func keepsADescriptionAtTheLimit() {
+        let limit = FoundationModelsRuleSuggester.usefulDescriptionLength
+        let exact = String(repeating: "a", count: limit - 1) + "Z"
+
+        #expect(FoundationModelsRuleSuggester.promptText(from: exact) == exact)
+        #expect(FoundationModelsRuleSuggester.promptText(from: exact + "Y") == exact)
+    }
+
+    @Test("Space before a pasted description does not use up what the model reads")
+    func trimsBeforeCutting() throws {
+        let words = String(repeating: "b", count: FoundationModelsRuleSuggester.usefulDescriptionLength)
+
+        let prompt = try #require(
+            FoundationModelsRuleSuggester.promptText(from: String(repeating: " \n", count: 300) + words)
+        )
+
+        #expect(prompt == words)
+    }
+
+    @Test("Line breaks inside a description are kept, since they separate what was said")
+    func keepsInnerLineBreaks() {
+        #expect(
+            FoundationModelsRuleSuggester.promptText(from: "\ninvoices\nto Finance\n")
+                == "invoices\nto Finance"
+        )
+    }
+
+    @Test("An answer with a condition but no folder is kept, for the editor to finish")
+    func conditionAloneIsKept() throws {
+        let answer = RuleSuggestion(fileExtensions: ["pdf"], destination: "")
+
+        let kept = try FoundationModelsRuleSuggester.kept(answer, groundedIn: "all the pdf files", kinds: .english)
+
+        #expect(kept.fileExtensions == ["pdf"])
+        #expect(kept.destination.isEmpty)
+    }
+
+    @Test("Where nobody has written down the words for kinds, the model's kind is taken on trust")
+    func kindIsTrustedWithoutAVocabulary() throws {
+        let answer = RuleSuggestion(fileKind: "pdf", destination: "Finanse")
+
+        let kept = try FoundationModelsRuleSuggester.kept(
+            answer,
+            groundedIn: "faktury do Finanse",
+            kinds: KindVocabulary.forLanguage(Locale(identifier: "pl_PL"))
+        )
+
+        #expect(kept.fileKind == "pdf")
+    }
+
+    @Test("What the description bears out is kept, even when the rest of the answer is dropped")
+    func ungroundedConditionIsDropped() throws {
+        let answer = RuleSuggestion(
+            fileKind: "pdf",
+            nameContains: "invoice",
+            fileExtensions: ["pdf", "docx"],
+            olderThanDays: 30,
+            destination: "Finance"
+        )
+
+        let kept = try FoundationModelsRuleSuggester.kept(
+            answer,
+            groundedIn: "PDF invoices older than a month to Finance",
+            kinds: .english
+        )
+
+        #expect(kept.fileKind == "pdf")
+        #expect(kept.nameContains == "invoice")
+        #expect(kept.fileExtensions == ["pdf"])
+        #expect(kept.olderThanDays == 30)
+        #expect(kept.destination == "Finance")
+    }
+
+    @Test(
+        "A model kept away for any reason is refused with that reason, before the description is read",
+        arguments: ["pl_PL", "tlh", "", "en_US"]
+    )
+    func unavailableIsRefusedWithTheReason(identifier: String) async {
+        let suggester = FoundationModelsRuleSuggester(locale: Locale(identifier: identifier))
+        let availability = suggester.availability
+        guard !availability.isAvailable else { return }
+
+        // Blank, so that only availability can explain what is thrown.
+        await #expect(throws: RuleSuggestionError.unavailable(availability)) {
+            try await suggester.suggestRule(describedBy: "  ")
+        }
+    }
+
+    /// The cut counts characters and the model counts tokens. An emoji is
+    /// several tokens, so a description well inside the cut can still be
+    /// twice what the model holds, and it refuses before generating anything.
+    @Test("A description too dense for the model is not understood, not a failure", .timeLimit(.minutes(1)))
+    func overlongDescriptionIsNotUnderstood() async throws {
+        let suggester = FoundationModelsRuleSuggester(locale: Locale(identifier: "en_US"))
+        guard suggester.availability.isAvailable else { return }
+        let description = "Move these files to Archive. " + String(repeating: "🌍", count: 1_970)
+        #expect(try #require(FoundationModelsRuleSuggester.promptText(from: description)) == description)
+
+        await #expect(throws: RuleSuggestionError.notUnderstood) {
+            try await suggester.suggestRule(describedBy: description)
+        }
+    }
+
+    /// What the model says varies, so this holds it to what every answer must
+    /// be once it has been through the suggester, rather than to one answer.
+    @Test("A plainly worded rule comes back holding only what the words bear out", .timeLimit(.minutes(1)))
+    func modelAnswerIsGrounded() async throws {
+        let suggester = FoundationModelsRuleSuggester(locale: Locale(identifier: "en_US"))
+        guard suggester.availability.isAvailable else { return }
+        let description = "Move PDF files older than 30 days to Archive"
+        let said = description.lowercased()
+
+        let suggestion: RuleSuggestion
+        do {
+            suggestion = try await suggester.suggestRule(describedBy: description)
+        } catch let error as RuleSuggestionError {
+            // Declining is allowed; any other answer is not.
+            #expect(error == .notUnderstood)
+            return
+        }
+
+        #expect(suggestion.hasAnyCondition || !suggestion.destination.isEmpty)
+        if let kind = suggestion.fileKind {
+            #expect(FoundationModelsRuleSuggester.offeredKinds.contains(kind))
+        }
+        if let word = suggestion.nameContains {
+            #expect(said.contains(word.lowercased()))
+        }
+        #expect(suggestion.fileExtensions.allSatisfy { said.contains($0) })
+        #expect((suggestion.olderThanDays ?? 1) > 0)
+        #expect((suggestion.largerThanMegabytes ?? 1) > 0)
+        #expect(suggestion.destination == suggestion.destination.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
     @Test("The kinds offered to the model are the ones the editor can show")
     func offeredKindsMatchTheEditor() {
         // A kind the editor cannot display would produce a suggestion the user
