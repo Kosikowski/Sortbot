@@ -11,7 +11,7 @@ public import Foundation
 /// to be written down.
 public struct KindVocabulary: Hashable, Sendable {
     public let languageCode: String
-    private let wordsByKind: [String: Set<String>]
+    let wordsByKind: [String: Set<String>]
 
     public init(languageCode: String, wordsByKind: [String: Set<String>]) {
         self.languageCode = languageCode
@@ -55,21 +55,24 @@ public struct KindVocabulary: Hashable, Sendable {
                 "voice", "mp3", "wav", "aiff", "m4a", "flac"
             ],
             "pdf": ["pdf"],
+            // No extension here whose files macOS does not file under the
+            // kind: a kind kept beside it makes a rule those files never fit.
+            // "docx" is not text, "woff" not a font, and "html", "css", ".ts"
+            // and notebooks are not source code.
             "text": [
                 "text", "document", "doc", "note", "letter", "writing", "essay",
-                "report", "txt", "docx", "rtf", "markdown", "md"
+                "report", "txt", "rtf", "markdown", "md"
             ],
             "archive": [
                 "archive", "zip", "tarball", "backup", "compressed",
                 "rar", "tar", "gz", "7z"
             ],
             "font": [
-                "font", "typeface", "typography", "ttf", "otf", "woff", "woff2"
+                "font", "typeface", "typography", "ttf", "otf"
             ],
             "code": [
                 "code", "source", "programming", "swift", "python", "py",
-                "javascript", "js", "typescript", "ts", "java", "kotlin", "kt",
-                "rust", "rs", "cpp", "html", "css", "notebook", "ipynb"
+                "javascript", "js", "java", "kotlin", "kt", "rust", "rs", "cpp"
             ],
             "script": [
                 "script", "shell", "bash", "zsh", "sh", "command"

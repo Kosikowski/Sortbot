@@ -1,5 +1,6 @@
 internal import Foundation
 internal import TidyApplication
+internal import UniformTypeIdentifiers
 
 /// Turns a suggested rule into the clauses the editor already knows how to show.
 ///
@@ -26,10 +27,27 @@ extension RuleSuggestion {
         }
     }
 
+    /// Whether every file with one of these extensions is of this kind.
+    ///
+    /// Every clause must hold, so a kind beside extensions its files are not —
+    /// "woff" fonts, which macOS does not call fonts; "html", which it does
+    /// not call code — makes a rule that matches nothing. The extensions were
+    /// named and the kind inferred, so it is the kind that goes.
+    static func kind(_ kind: RuleFileKind, covers extensions: [String]) -> Bool {
+        guard let kindType = UTType(kind.typeIdentifier) else { return false }
+        return extensions.allSatisfy { ext in
+            // As a bundle as well as a file: ".app" is an application only as
+            // the bundle it always is on disk.
+            [UTType(filenameExtension: ext), UTType(filenameExtension: ext, conformingTo: .package)]
+                .contains { $0?.conforms(to: kindType) == true }
+        }
+    }
+
     var conditionDrafts: [RuleConditionDraft] {
         var drafts: [RuleConditionDraft] = []
 
-        if let fileKind, let kind = Self.editorKind(for: fileKind) {
+        if let fileKind, let kind = Self.editorKind(for: fileKind),
+           Self.kind(kind, covers: fileExtensions) {
             drafts.append(RuleConditionDraft(kind: .fileKind, fileKind: kind))
         }
         if let nameContains, !nameContains.isEmpty {

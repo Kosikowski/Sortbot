@@ -267,3 +267,24 @@ struct NewKindGroundingTests {
         #expect(grounded.fileKind == nil)
     }
 }
+
+@Suite("A kind named only by an extension its files are not")
+struct ForeignExtensionGroundingTests {
+    /// A .woff file is no font to macOS, and HTML, CSS, a .ts file and a
+    /// notebook are no source code, so a kind kept on the strength of their
+    /// extension makes a rule none of those files fits.
+    @Test(
+        "is not kept",
+        arguments: [
+            ("font", "move woff files to Web Fonts", "Web Fonts"),
+            ("code", "html pages to Web", "Web"),
+            ("code", "css and typescript go to Site", "Site"),
+            ("code", "put my notebooks and ipynb files in Analysis", "Analysis"),
+            ("text", "docx files to Word", "Word")
+        ]
+    )
+    func notKept(kind: String, request: String, destination: String) {
+        let grounded = RuleSuggestion(fileKind: kind, destination: destination).grounded(in: request)
+        #expect(grounded.fileKind == nil)
+    }
+}

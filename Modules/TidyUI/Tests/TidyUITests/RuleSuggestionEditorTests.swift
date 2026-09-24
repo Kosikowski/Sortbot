@@ -1,8 +1,9 @@
 import Foundation
 import Testing
-import TidyApplication
+@testable import TidyApplication
 import TidyDomain
 @testable import TidyUI
+import UniformTypeIdentifiers
 
 private struct SuggesterStub: RuleSuggesting {
     var availability: IntelligenceAvailability = .available
@@ -210,6 +211,42 @@ struct RuleSuggestionEditorTests {
         #expect(drafts[0].kind == .fileExtension)
         #expect(drafts[0].text == "psd, ai")
         #expect(drafts[0].makeCondition() == .pathExtensionIn(["psd", "ai"]))
+    }
+
+    @Test("A kind the named extensions are not is dropped, so the rule can still match them")
+    func kindTheExtensionsAreNotIsDropped() {
+        let fonts = RuleSuggestion(fileKind: "font", fileExtensions: ["woff"], destination: "Fonts")
+        let pages = RuleSuggestion(fileKind: "code", fileExtensions: ["html", "swift"], destination: "Web")
+
+        #expect(fonts.conditionDrafts.map(\.kind) == [.fileExtension])
+        #expect(pages.conditionDrafts.map(\.kind) == [.fileExtension])
+    }
+
+    @Test("A kind the named extensions all are is kept beside them")
+    func kindTheExtensionsAreIsKept() {
+        let drafts = RuleSuggestion(fileKind: "image", fileExtensions: ["png", "jpg"], destination: "Pictures")
+            .conditionDrafts
+
+        #expect(drafts.map(\.kind) == [.fileKind, .fileExtension])
+    }
+
+    /// The vocabulary is what lets a kind the model named be kept. A word for
+    /// it that is also an extension its files are not would keep the kind for
+    /// a request about exactly those files. Ordinary words that happen to be
+    /// an extension too — "docs", "notes" — mean the kind, not the extension.
+    @Test("No word the vocabulary counts for a kind is an extension macOS files as something else")
+    func vocabularyExtensionsAreTheirKind() throws {
+        let ordinaryWords: Set<String> = ["doc", "note"]
+        for (kind, words) in KindVocabulary.english.wordsByKind {
+            let editorKind = try #require(RuleSuggestion.editorKind(for: kind))
+            for word in words.subtracting(ordinaryWords) {
+                guard let type = UTType(filenameExtension: word), type.isDeclared else { continue }
+                #expect(
+                    RuleSuggestion.kind(editorKind, covers: [word]),
+                    "“\(word)” counts for \(kind), but a .\(word) file is \(type.identifier)"
+                )
+            }
+        }
     }
 }
 
