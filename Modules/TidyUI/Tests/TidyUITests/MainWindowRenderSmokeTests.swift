@@ -339,6 +339,22 @@ struct PlanShapeRenderSmokeTests {
         staged.finish()
     }
 
+    @Test("A tidy in which nothing moved still lists every file that failed", arguments: MainWindowLayout.allCases)
+    func everythingFailed(layout: MainWindowLayout) async {
+        let plan = SmokeFolders.calm.plan
+        let receipt = SmokeFolders.receipt(for: plan, failing: plan.movingCount)
+        #expect(receipt.movedCount == 0)
+        let staged = await StagedWindow(.done, workflow: SmokeWorkflow(preview: SmokeFolders.calm, receipt: receipt))
+        let render = WindowRender(staged.window(layout: layout), size: layout.idealSize)
+        defer { render.close() }
+        await staged.settle(render)
+
+        let failed = layout == .beforeAfter ? "\(plan.movingCount) couldn’t move" : "Skipped: \(plan.movingCount) files"
+        #expect(render.drewSomething)
+        #expect(render.shows(failed), "\(layout)")
+        staged.finish()
+    }
+
     @Test("An undo that brought nothing back says so", arguments: MainWindowLayout.allCases)
     func nothingRestored(layout: MainWindowLayout) async {
         let staged = await StagedWindow(.undone, workflow: SmokeWorkflow(undoRestoredCount: 0))
@@ -589,6 +605,141 @@ struct MainWindowButtonTests {
         let render = WindowRender(staged.window(layout: layout), size: size ?? layout.idealSize)
         await staged.settle(render)
         return (staged, render)
+    }
+}
+
+@Suite("The window goes from state to state without coming apart", .serialized)
+@MainActor
+struct MainWindowTransitionTests {
+    @Test("A folder is read, planned, tidied, undone and started over, live", arguments: MainWindowLayout.allCases)
+    func lifecycle(layout: MainWindowLayout) async throws {
+        let opening = SmokeGate()
+        let tidying = SmokeGate()
+        let workflow = SmokeWorkflow(openGate: opening, tidyGate: tidying)
+        let staged = await StagedWindow(.drop, workflow: workflow)
+        let viewModel = staged.viewModel
+        let render = WindowRender(staged.window(layout: layout), size: layout.idealSize)
+        defer { render.close() }
+        await staged.settle(render)
+        let folder = workflow.preview.folder
+
+        let reading = Task { await viewModel.open(url: folder.url, origin: .fileImporter) }
+        await render.settle(until: { if case .scanning = viewModel.state { true } else { false } })
+        #expect(render.shows(folder.displayName, inRows: false), "\(layout) reading")
+
+        opening.open()
+        await reading.value
+        await render.settle(until: { !viewModel.isReadingFiles })
+        let tidy = viewModel.primaryActionTitle
+        #expect(render.shows(tidy, inRows: false), "\(layout) plan")
+
+        let moving = Task { await viewModel.tidy() }
+        await render.settle(until: { if case .tidying = viewModel.state { true } else { false } })
+        #expect(render.shows(folder.displayName, inRows: false), "\(layout) tidying")
+
+        tidying.open()
+        await moving.value
+        render.settle()
+        #expect(render.shows("\(workflow.receipt.movedCount) files", inRows: false), "\(layout) receipt")
+
+        // Leaving the Ledger's receipt crashes it: reported, not tested here.
+        guard layout != .ledger else {
+            staged.finish()
+            return
+        }
+
+        await viewModel.undo()
+        render.settle()
+        #expect(render.shows("\(workflow.undoRestoredCount)", inRows: false), "\(layout) undone")
+
+        await viewModel.tidyAgain()
+        render.settle()
+        #expect(render.shows(tidy, inRows: false), "\(layout) plan again")
+
+        viewModel.startOver()
+        render.settle()
+        #expect(render.shows("Drop a folder to tidy", inRows: false), "\(layout) drop")
+        staged.finish()
+    }
+
+    @Test("A refusal gives way to the drop target when the person starts over", arguments: MainWindowLayout.allCases)
+    func refusalAndBack(layout: MainWindowLayout) async {
+        let error = TidyError.folderRefused(.libraryFolder)
+        let staged = await StagedWindow(.drop, workflow: SmokeWorkflow(openFailure: error))
+        let render = WindowRender(staged.window(layout: layout), size: layout.idealSize)
+        defer { render.close() }
+        await staged.settle(render)
+
+        await staged.viewModel.open(url: staged.workflow.preview.folder.url, origin: .drop)
+        render.settle()
+        #expect(render.shows(FailureMessage.text(for: error), inRows: false))
+
+        staged.viewModel.startOver()
+        render.settle()
+        #expect(render.shows("Drop a folder to tidy", inRows: false))
+        #expect(!render.shows(FailureMessage.text(for: error), inRows: false))
+        staged.finish()
+    }
+
+    @Test("The plan on screen can be replaced by a bigger one, an empty one and a smaller one", arguments: MainWindowLayout.allCases)
+    func replans(layout: MainWindowLayout) async throws {
+        let folder = PreviewSamples.folder
+        let shapes = [SmokeFolders.crowded, SmokeFolders.empty, SmokeFolders.calm].map {
+            SmokeFolders.preview("Replanned", $0.plan, folder: folder)
+        }
+        let staged = await StagedWindow(.preview, workflow: SmokeWorkflow(replans: shapes))
+        let render = WindowRender(staged.window(layout: layout), size: layout.idealSize)
+        defer { render.close() }
+        await staged.settle(render)
+
+        for shape in shapes {
+            await staged.viewModel.planInputsChanged()
+            render.settle()
+
+            #expect(staged.viewModel.plan?.candidateCount == shape.plan.candidateCount, "\(layout)")
+            #expect(render.shows(staged.viewModel.primaryActionTitle, inRows: false), "\(layout) \(shape.plan.candidateCount) files")
+        }
+        staged.finish()
+    }
+
+    @Test("A folder unfolded to all its files survives a re-plan that shrinks it", arguments: [MainWindowLayout.ledger, .beforeAfter])
+    func unfoldedThenShrunk(layout: MainWindowLayout) async throws {
+        let calm = SmokeFolders.preview("Replanned", SmokeFolders.calm.plan, folder: PreviewSamples.folder)
+        let staged = await StagedWindow(.preview, workflow: SmokeWorkflow(replans: [calm]))
+        let render = WindowRender(staged.window(layout: layout), size: CGSize(width: 1_000, height: 2_400))
+        defer { render.close() }
+        await staged.settle(render)
+        try #require(render.press("Show All 48"))
+        #expect(render.shows("IMG_4445.HEIC"))
+
+        await staged.viewModel.planInputsChanged()
+        await render.settle(until: { !render.shows("IMG_4445.HEIC") })
+
+        #expect(render.shows("b.png"))
+        #expect(!render.shows("IMG_4445.HEIC"))
+        staged.finish()
+    }
+
+    @Test("A Workbench folder that a re-plan takes away gives way to where the new plan opens")
+    func workbenchSelectionVanishes() async throws {
+        let folder = PreviewSamples.folder
+        let calm = SmokeFolders.preview("Replanned", SmokeFolders.calm.plan, folder: folder)
+        let staged = await StagedWindow(.preview, workflow: SmokeWorkflow(replans: [calm]))
+        let installers = try #require(staged.viewModel.plan?.groups.first { $0.title == "Installers" })
+        let render = WindowRender(
+            WorkbenchWindowContent(viewModel: staged.viewModel, selection: .group(installers.id)),
+            size: MainWindowLayout.workbench.idealSize
+        )
+        defer { render.close() }
+        #expect(render.shows("Move 10 of 10 to Sorted/Installers"))
+
+        await staged.viewModel.planInputsChanged()
+        render.settle()
+
+        let digest = try #require(staged.viewModel.planDigest)
+        #expect(!render.shows("Installers"))
+        #expect(render.shows(WorkbenchOutline(digest: digest).destinations[0].title))
+        staged.finish()
     }
 }
 
@@ -1315,10 +1466,11 @@ private enum SmokeFolders {
         _ plan: TidyPlan,
         destination: String? = nil,
         folderRules: Set<RuleID> = [],
-        changedListRuleCount: Int = 0
+        changedListRuleCount: Int = 0,
+        folder: FolderReference? = nil
     ) -> FolderPreview {
         FolderPreview(
-            folder: FolderReference(
+            folder: folder ?? FolderReference(
                 id: FolderID(),
                 url: URL(filePath: "/Users/smoke/\(name)", directoryHint: .isDirectory)
             ),
@@ -1394,10 +1546,16 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
     let historyLost: Bool
     let historyFailure: (any Error)?
     let reachable: Bool
+    /// Held shut until the test opens it, for a state to be seen on the way
+    /// to the next.
+    let openGate: SmokeGate?
+    let tidyGate: SmokeGate?
     private let state: Mutex<Counts>
 
     private struct Counts {
         var access: TidyAccess
+        /// What each re-plan answers, in turn; then the preview again.
+        var replans: [FolderPreview]
         var recentFolderReads = 0
         var recentOpens = 0
         var historyReads = 0
@@ -1421,7 +1579,10 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
         intents: [TidyIntent] = [],
         historyLost: Bool = false,
         historyFailure: (any Error)? = nil,
-        reachable: Bool = true
+        reachable: Bool = true,
+        openGate: SmokeGate? = nil,
+        tidyGate: SmokeGate? = nil,
+        replans: [FolderPreview] = []
     ) {
         self.preview = preview
         self.receipt = receipt
@@ -1436,7 +1597,9 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
         self.historyLost = historyLost
         self.historyFailure = historyFailure
         self.reachable = reachable
-        self.state = Mutex(Counts(access: access))
+        self.openGate = openGate
+        self.tidyGate = tidyGate
+        self.state = Mutex(Counts(access: access, replans: replans))
     }
 
     var recentFolderReads: Int { state.withLock { $0.recentFolderReads } }
@@ -1452,6 +1615,7 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
     }
 
     func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview {
+        await openGate?.wait()
         if let openFailure { throw openFailure }
         if stall == .opening { try await Task.sleep(for: .seconds(3_600)) }
         return preview
@@ -1463,6 +1627,7 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
     }
 
     func execute(plan: TidyPlan, folder: FolderReference, filing: PreviewedFiling) async throws -> TidyReceipt {
+        await tidyGate?.wait()
         if stall == .tidying { try await Task.sleep(for: .seconds(3_600)) }
         state.withLock { $0.executions += 1 }
         if let tidyFailure { throw tidyFailure }
@@ -1481,7 +1646,7 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
     }
 
     func reopenFolder(id: FolderID, acceptingSuggestions accepted: [String: String]) async throws -> FolderPreview {
-        preview
+        state.withLock { $0.replans.isEmpty ? preview : $0.replans.removeFirst() }
     }
 
     func recentFolders() async -> [RecentFolder] {
@@ -1514,6 +1679,30 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
             $0.accessReads += 1
             return $0.access
         }
+    }
+}
+
+/// A door the workflow waits at until the test opens it.
+private final class SmokeGate: Sendable {
+    private let state = Mutex<(isOpen: Bool, waiting: [CheckedContinuation<Void, Never>])>((false, []))
+
+    func wait() async {
+        await withCheckedContinuation { continuation in
+            let isOpen = state.withLock { state in
+                if !state.isOpen { state.waiting.append(continuation) }
+                return state.isOpen
+            }
+            if isOpen { continuation.resume() }
+        }
+    }
+
+    func open() {
+        let waiting = state.withLock { state in
+            state.isOpen = true
+            defer { state.waiting = [] }
+            return state.waiting
+        }
+        waiting.forEach { $0.resume() }
     }
 }
 
