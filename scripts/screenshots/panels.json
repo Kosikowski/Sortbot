@@ -1,6 +1,6 @@
 {
   "size": [2880, 1800],
-  "locales": ["en", "pl"],
+  "locales": ["en"],
   "panels": [
     { "name": "01-preview", "capture": "preview-workbench", "appearance": "light", "caption": "preview", "footnoteSymbol": "apple.intelligence" },
     { "name": "02-before-after", "capture": "preview-before-after", "appearance": "light", "caption": "beforeAfter" },

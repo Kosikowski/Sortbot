@@ -2,8 +2,10 @@
 
 The Mac App Store listing's panels are made by a pipeline, not by hand: a build
 configuration that describes an invented Mac, a UI test target that walks it into
-each scene, and a composer that turns the captures into panels. A full set —
-English and Polish, light and dark — is one command and about seven minutes.
+each scene, and a composer that turns the captures into panels. The first
+release ships English, light panels only, and that is what one command makes by
+default. Polish and dark still shoot and compose: pass
+`--locales=en,pl --appearances=light,dark`, and add `"pl"` to `panels.json`.
 
 ```sh
 scripts/screenshots.sh                     # shoot everything, then compose

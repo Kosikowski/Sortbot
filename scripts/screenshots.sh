@@ -31,8 +31,11 @@ readonly XCODEBUILD=(xcodebuild -project TidyFolder.xcodeproj -scheme TidyFolder
 
 MODE=all
 ONLY=()
-LOCALES="en pl"
-APPEARANCES="light dark"
+# The first release ships English, light panels only. Polish and dark still
+# shoot and compose — ask for them with --locales=en,pl --appearances=light,dark
+# and add "pl" to panels.json.
+LOCALES="en"
+APPEARANCES="light"
 
 for arg in "$@"; do
     case "$arg" in

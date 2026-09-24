@@ -162,9 +162,11 @@ final class AppStoreScreenshots: XCTestCase {
 
     private var runs: [Run] {
         let environment = ProcessInfo.processInfo.environment
-        let locales = environment["SCREENSHOT_LOCALES"]?.split(separator: " ").map(String.init) ?? ["en", "pl"]
+        // English and light unless asked: that is what the first release
+        // ships (scripts/screenshots.sh).
+        let locales = environment["SCREENSHOT_LOCALES"]?.split(separator: " ").map(String.init) ?? ["en"]
         let appearances = environment["SCREENSHOT_APPEARANCES"]?.split(separator: " ").map(String.init)
-            ?? ["light", "dark"]
+            ?? ["light"]
         return locales.flatMap { locale in appearances.map { Run(locale: locale, appearance: $0) } }
     }
 
