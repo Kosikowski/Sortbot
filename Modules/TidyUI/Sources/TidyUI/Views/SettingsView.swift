@@ -36,6 +36,13 @@ public struct SettingsView<TestingTab: View>: View {
             } label: {
                 Label(module: "Exclusions", systemImage: "nosign")
             }
+            // Last, after the tabs that set the app up: buying is not part of
+            // setting it up, and the screenshot run finds the others by place.
+            Tab {
+                ProSettingsTab(viewModel: viewModel)
+            } label: {
+                Label(module: "Pro", systemImage: "checkmark.seal")
+            }
             if let testingTab {
                 Tab {
                     testingTab
@@ -194,8 +201,6 @@ private struct GeneralSettingsTab: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }
-
-            UnlockSettingsSection(viewModel: viewModel)
         }
         .formStyle(.grouped)
         .fileImporter(
@@ -217,6 +222,19 @@ private struct GeneralSettingsTab: View {
             get: { viewModel[keyPath: keyPath] },
             set: { newValue in Task { await setter(newValue) } }
         )
+    }
+}
+
+/// The unlock on a tab of its own: the one place it can be bought or restored
+/// without first running out of free tidies.
+private struct ProSettingsTab: View {
+    @Bindable var viewModel: SettingsViewModel
+
+    var body: some View {
+        Form {
+            UnlockSettingsSection(viewModel: viewModel)
+        }
+        .formStyle(.grouped)
     }
 }
 

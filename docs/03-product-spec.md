@@ -152,7 +152,8 @@ A single window with three states. No wizard, no steps counter.
 - **Rules:** one ordered list of every rule, shipped and the user's own — toggle, edit, drag, delete — plus Restore Default Rules.
 - **Folders:** remembered folders, each with its profile — per-folder rule overrides (Phase 2), watch mode, grace period, schedules, learned exceptions.
 - **Exclusions:** ignore list, pinned tag, name patterns.
-- No accounts, no license tab (MAS), no update tab (MAS).
+- **Pro:** the unlock — free tidies left or unlocked, Buy, Restore Purchases.
+- No accounts and no update tab (MAS); Pro is a StoreKit purchase, not a licence key.
 
 ### 4.10 Out-of-scope guardrails for 1.0
 System folders (~, /, Library, iCloud Drive root, Photos library) are refused with a friendly explanation. (The refusal check runs on the URL *after* a drop is accepted — inspecting URLs during drag validation silently voids the sandbox grant; see [05-technical-foundations.md](05-technical-foundations.md) §2.) Source == destination of another app's live data (e.g. active Xcode project detection via `.xcodeproj` in root) → soft warning, not a block.

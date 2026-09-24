@@ -2,8 +2,7 @@ internal import PurchaseCore
 internal import PurchaseUI
 internal import SwiftUI
 
-/// Where the unlock stands, in Settings › General: the one place it can be
-/// bought or restored without first running out of free tidies.
+/// Where the unlock stands, in Settings › Pro.
 struct UnlockSettingsSection: View {
     @Bindable var viewModel: SettingsViewModel
     @Environment(\.purchaseState) private var purchases

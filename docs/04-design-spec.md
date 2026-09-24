@@ -183,11 +183,12 @@ Toolbar `⟲` opens a sheet (standard glass sheet):
 
 ### 4.5 Settings (⌘,)
 
-Standard `Settings` scene, `TabView` with four tabs, each a `Form` + `.formStyle(.grouped)`:
+Standard `Settings` scene, `TabView` with five tabs, each a `Form` + `.formStyle(.grouped)` except Rules:
 1. **General** — destination mode (in-place / custom folder), include subfolders, remove emptied folders, conflict default, iCloud file policy, launch-at-login toggle.
 2. **Rules** — a `List`, not a `Form` (only a List turns `onMove` into drag-to-reorder): one ordered list of every rule — the sixteen shipped kinds, the example rules and the user's own — each row a checkbox, its name, the sentence it reads as, Edit and Delete. `+ Add Rule…` opens the sentence builder in a sheet (with a free-text field that compiles via on-device Foundation Models); its destination field suggests folders already in use, and moving a rule's folder offers to take along rules sharing the old one. Restore Default Rules… sits under the list, behind a confirmation.
 3. **Folders** — one list of remembered folders; each row opens that folder's profile: rule overrides (global rules switched off or sent elsewhere in this folder, folder-scoped custom rules — Phase 2), watch mode toggle, grace-period picker (1 h – 3 days), schedule rows ("Re-tidy Downloads every Friday 5 pm"), learned exceptions. Every profile starts as "Uses global rules" — overrides are progressive disclosure, never a blank slate.
 4. **Exclusions** — ignore list (drag-in well + list), pinned-tag picker, name patterns.
+5. **Pro** — where the unlock stands (free tidies left, used up, or unlocked), with Buy and Restore Purchases: the one place to buy without first running out of free tidies. Last, so the tabs that set the app up come first.
 
 No custom styling at all in Settings — pure system forms.
 

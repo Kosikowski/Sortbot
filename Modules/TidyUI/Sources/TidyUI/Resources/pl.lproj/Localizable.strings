@@ -442,3 +442,4 @@
 "Choose which files to move to %@" = "Wybierz, które pliki przenieść do %@";
 "Other rules also file into this folder. Move them to “%@” too?" = "Inne reguły też przenoszą pliki do tego folderu. Przenieść je również do „%@”?";
 "Main list changes: %lld" = "Zmiany głównej listy: %lld";
+"Pro" = "Pro";
