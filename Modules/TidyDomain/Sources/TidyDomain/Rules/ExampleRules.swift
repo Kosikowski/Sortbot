@@ -23,8 +23,8 @@ public enum ExampleRules {
     /// afterwards is the user's business, not the app's.
     public static var all: [TidyRule] {
         [invoices, receipts, contracts, scans, drafts, cameraImports,
-         taggedForReview, largeFiles, smallImages, recentDownloads,
-         oldInstallers, datedScreenshots]
+         taggedForReview, smallImages, recentDownloads,
+         oldInstallers, datedScreenshots, largeFiles]
     }
 
     public static var invoices: TidyRule {
@@ -100,7 +100,10 @@ public enum ExampleRules {
             destination: "Large Files",
             // 1024 MB, not a decimal billion bytes: the editor counts whole
             // megabytes, and a size it cannot show is a rule it cannot open.
-            condition: .largerThan(bytes: 1_073_741_824)
+            condition: .largerThan(bytes: 1_073_741_824),
+            // After the built-in rules, so a long film still goes to Videos:
+            // this catches the big files nothing else claims.
+            placement: .afterBuiltIns
         )
     }
 
@@ -165,7 +168,8 @@ public enum ExampleRules {
         destination: String,
         condition: FileCondition,
         renameStyle: RenameStyle = .keepOriginal,
-        destinationStyle: DestinationStyle = .fixed
+        destinationStyle: DestinationStyle = .fixed,
+        placement: RulePlacement = .beforeBuiltIns
     ) -> TidyRule {
         TidyRule(
             id: RuleID("example.\(identifier)"),
@@ -174,7 +178,8 @@ public enum ExampleRules {
             condition: condition,
             isEnabled: false,
             renameStyle: renameStyle,
-            destinationStyle: destinationStyle
+            destinationStyle: destinationStyle,
+            placement: placement
         )
     }
 

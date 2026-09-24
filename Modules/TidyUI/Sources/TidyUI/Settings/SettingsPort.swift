@@ -150,12 +150,12 @@ public protocol SettingsStoring: Sendable {
     func setOptions(_ options: TidyOptions) async throws
     func setExclusions(_ exclusions: ExclusionPolicy) async throws
     func setCategory(_ setting: CategorySetting) async throws
-    func setCategoryOrder(_ ids: [RuleID]) async throws
     func addCustomRule(_ rule: TidyRule) async throws
-    /// Reorders the user's own rules. Order is priority: the first rule to claim
-    /// a file wins, so this is how a user says which of two overlapping rules
-    /// they meant.
-    func setCustomRuleOrder(_ ids: [RuleID]) async throws
+    /// Puts the user's own rules in this order, either side of the built-in
+    /// block. Order is priority: the first rule to claim a file wins, so this is
+    /// how a user says which of two overlapping rules they meant — and whether
+    /// a rule goes ahead of the built-in ones or only catches what they leave.
+    func arrangeCustomRules(before: [RuleID], after: [RuleID]) async throws
     /// Replaces a rule the user has edited.
     ///
     /// Keyed by the rule's own id, and it keeps its place in the list: order is

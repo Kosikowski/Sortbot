@@ -212,7 +212,7 @@ struct RestoreDefaultRulesTests {
                 destinationSubpath: "Pictures"
             )
         )
-        try await store.setCategoryOrder([BuiltInCategories.archives.id])
+        try await store.arrangeCustomRules(before: [], after: [own.id])
 
         try await store.resetRulesToShipped()
 
@@ -225,6 +225,30 @@ struct RestoreDefaultRulesTests {
                 == BuiltInCategories.defaultRules.map(\.destinationSubpath)
         )
         #expect(await store.folderRules(for: folder.id) == [own])
+    }
+
+    @Test("An arrangement sets each rule's order and its side of the built-in rules")
+    func arrangementIsStored() async throws {
+        let directory = try TemporaryDirectory()
+        let state = try AppStateStore(directory: directory.url)
+        let store = await AppSettingsStore(
+            state: state,
+            loginItem: LoginItemService(backend: QuietLoginItem()),
+            reminders: ReminderScheduler(backend: QuietReminders()),
+            protectedLocations: ProtectedLocationPolicy(homeDirectoryPath: "/Users/tester"),
+            accessGate: AccessGateSpy()
+        )
+        func rule(_ id: String) -> TidyRule {
+            TidyRule(id: RuleID(id), name: id, destinationSubpath: id, condition: .nameContains(id))
+        }
+        let rules = [rule("a"), rule("b"), rule("added-since")]
+        try await state.update { $0.customRules = rules }
+
+        try await store.arrangeCustomRules(before: [RuleID("b")], after: [RuleID("a")])
+
+        let arranged = await state.currentState().customRules
+        #expect(arranged.map(\.id.rawValue) == ["b", "a", "added-since"])
+        #expect(arranged.map(\.placement) == [.beforeBuiltIns, .afterBuiltIns, .beforeBuiltIns])
     }
 }
 

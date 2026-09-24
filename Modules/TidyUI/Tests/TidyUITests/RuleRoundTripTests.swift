@@ -37,8 +37,7 @@ private final class RoundTripStoreSpy: SettingsStoring, @unchecked Sendable {
     func setOptions(_ options: TidyOptions) async throws {}
     func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
     func setCategory(_ setting: CategorySetting) async throws {}
-    func setCategoryOrder(_ ids: [RuleID]) async throws {}
-    func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
+    func arrangeCustomRules(before: [RuleID], after: [RuleID]) async throws {}
     func deleteCustomRule(id: RuleID) async throws {}
     func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws {}
     func resetRulesToShipped() async throws {}
@@ -236,6 +235,17 @@ struct RuleRoundTripTests {
             destinationStyle: .dated(field: field, granularity: granularity)
         )
         #expect(RuleRoundTrip.editableDrafts(for: dated) != nil)
+    }
+
+    @Test("A rule placed after the built-in ones stays there when edited")
+    func placementSurvivesSaving() async {
+        var original = rule(.largerThan(bytes: 1_024 * 1_048_576))
+        original.placement = .afterBuiltIns
+        let store = RoundTripStoreSpy()
+        let editor = await RuleEditorViewModel(editing: original, store: store)
+
+        #expect(await editor?.save() == true)
+        #expect(store.updatedRules.last == original)
     }
 
     @Test("A dated destination is saved back as it was")

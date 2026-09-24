@@ -115,9 +115,8 @@ private final class ProfileStoreSpy: SettingsStoring, @unchecked Sendable {
     func setOptions(_ options: TidyOptions) async throws {}
     func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
     func setCategory(_ setting: CategorySetting) async throws {}
-    func setCategoryOrder(_ ids: [RuleID]) async throws {}
     func addCustomRule(_ rule: TidyRule) async throws {}
-    func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
+    func arrangeCustomRules(before: [RuleID], after: [RuleID]) async throws {}
     func deleteCustomRule(id: RuleID) async throws {}
     func updateCustomRule(_ rule: TidyRule) async throws {}
     func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {}

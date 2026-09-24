@@ -26,7 +26,7 @@ private final class RuleStoreSpy: SettingsStoring, @unchecked Sendable {
         lock.withLock { addedRules.append(rule) }
     }
 
-    func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
+    func arrangeCustomRules(before: [RuleID], after: [RuleID]) async throws {}
 
     var watchPolicies: [FolderID: WatchPolicy] = [:]
     var schedules: [FolderID: TidySchedule] = [:]
@@ -44,7 +44,6 @@ private final class RuleStoreSpy: SettingsStoring, @unchecked Sendable {
     func setOptions(_ options: TidyOptions) async throws {}
     func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
     func setCategory(_ setting: CategorySetting) async throws {}
-    func setCategoryOrder(_ ids: [RuleID]) async throws {}
     private(set) var deletedCustomRules: [RuleID] = []
     func deleteCustomRule(id: RuleID) async throws {
         lock.withLock {

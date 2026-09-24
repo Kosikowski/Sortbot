@@ -263,6 +263,19 @@ public final class RuleEditorViewModel: Identifiable {
     private let folderID: FolderID?
     /// The folder's name, for the picker to offer and the sentence to state.
     public let folderName: String?
+    /// Folders other rules already file into, offered as the destination is
+    /// typed so several rules can share one without retyping it.
+    public let knownFolders: [String]
+
+    /// The known folders that fit what has been typed so far.
+    public var folderSuggestions: [String] {
+        let typed = destination.trimmingCharacters(in: .whitespaces)
+        guard !typed.isEmpty else { return knownFolders }
+        return knownFolders.filter {
+            $0.range(of: typed, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+                && $0.compare(typed, options: .caseInsensitive) != .orderedSame
+        }
+    }
     /// The rule this editor was opened on, when it was opened on one.
     ///
     /// Kept whole rather than as its id: saving has to put back everything the
@@ -275,12 +288,14 @@ public final class RuleEditorViewModel: Identifiable {
         suggester: (any RuleSuggesting)? = nil,
         folderID: FolderID? = nil,
         folderName: String? = nil,
+        knownFolders: [String] = [],
         onSaved: @escaping @MainActor () async -> Void = {}
     ) {
         self.store = store
         self.suggester = suggester
         self.folderID = folderID
         self.folderName = folderName
+        self.knownFolders = knownFolders
         self.onSaved = onSaved
         self.editing = nil
         // Opened from a folder, so a new rule starts scoped to it — which is
@@ -300,6 +315,7 @@ public final class RuleEditorViewModel: Identifiable {
         suggester: (any RuleSuggesting)? = nil,
         folderID: FolderID? = nil,
         folderName: String? = nil,
+        knownFolders: [String] = [],
         onSaved: @escaping @MainActor () async -> Void = {}
     ) {
         guard let drafts = RuleRoundTrip.editableDrafts(for: rule) else { return nil }
@@ -308,6 +324,7 @@ public final class RuleEditorViewModel: Identifiable {
         self.suggester = suggester
         self.folderID = folderID
         self.folderName = folderName
+        self.knownFolders = knownFolders
         self.onSaved = onSaved
         self.editing = rule
         self.appliesToFolderOnly = folderID != nil
@@ -512,7 +529,10 @@ public final class RuleEditorViewModel: Identifiable {
             // the fields this screen happens to draw.
             isBuiltIn: editing?.isBuiltIn ?? false,
             renameStyle: renameStyle,
-            destinationStyle: destinationStyle
+            destinationStyle: destinationStyle,
+            // Not on this screen either: the list decides which side of the
+            // built-in rules a rule sits, and a new one starts ahead of them.
+            placement: editing?.placement ?? .beforeBuiltIns
         )
 
         isSaving = true

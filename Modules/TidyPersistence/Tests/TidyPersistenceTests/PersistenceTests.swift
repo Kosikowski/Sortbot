@@ -343,19 +343,30 @@ struct AppStateStoreTests {
         #expect(rules.count == BuiltInCategories.defaultRules.count)
     }
 
-    @Test("An explicit category order is applied to the rule set")
-    func categoryOrdering() async throws {
+    /// The built-in rules' order is what keeps a .psd out of Images, so an
+    /// order saved when it could still be dragged is not read back.
+    @Test("A category order saved by an earlier version is ignored")
+    func savedCategoryOrderIsIgnored() async throws {
         let directory = try TempDirectory()
+        let stateURL = directory.url.appending(path: "state.json")
+        try Data("""
+        {"schemaVersion": 1, "options": {"includesSubfolders": false, \
+        "movesFolders": false, "removesEmptiedFolders": false, \
+        "defaultConflictResolution": "keepBoth", "datalessPolicy": "skip", \
+        "destinationPrefix": ""}, "exclusions": {"ignoredRelativePaths": [], \
+        "ignoredNameGlobs": [], "skipsHiddenFiles": true, "skipsSymbolicLinks": true}, \
+        "customRules": [], "categoryOverrides": [], \
+        "categoryOrder": ["builtin.archives", "builtin.images"], \
+        "folders": [], "launchAtLoginEnabled": false}
+        """.utf8).write(to: stateURL)
+
         let store = try makeStore(directory)
 
-        try await store.update { state in
-            state.categoryOrder = [RuleID("builtin.archives"), RuleID("builtin.images")]
-        }
-
-        let rules = await store.currentState().effectiveBuiltInRules
-        #expect(rules.first?.id == RuleID("builtin.archives"))
-        #expect(rules.dropFirst().first?.id == RuleID("builtin.images"))
-        #expect(rules.count == BuiltInCategories.defaultRules.count)
+        #expect(await store.damagedStateFile == nil)
+        #expect(
+            await store.currentState().effectiveBuiltInRules.map(\.id)
+                == BuiltInCategories.defaultRules.map(\.id)
+        )
     }
 
     @Test("Custom rules outrank built-ins in the assembled rule set")

@@ -191,7 +191,7 @@ public final class FolderProfileViewModel: Identifiable {
         // move files to the folder root, and one that climbs out of the folder
         // being tidied can never be honoured.
         guard !trimmed.isEmpty else {
-            message = localised("A category needs a folder name.")
+            message = localised("A built-in rule needs a folder name.")
             return
         }
         guard let sanitised = RelativePath.sanitisedDirectory(trimmed) else {
@@ -399,12 +399,22 @@ public final class FolderProfileViewModel: Identifiable {
         launchAtLoginOffer = nil
     }
 
+    /// Every folder this folder's rules — its own and the built-in ones as it
+    /// sees them — already file into.
+    var knownFolders: [String] {
+        var seen: Set<String> = []
+        return (categories.map(\.setting.destinationSubpath) + rules.map(\.destinationSubpath))
+            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
     public func makeRuleEditor() -> RuleEditorViewModel {
         RuleEditorViewModel(
             store: store,
             suggester: suggester,
             folderID: id,
-            folderName: displayName
+            folderName: displayName,
+            knownFolders: knownFolders
         ) { [weak self] in
             await self?.load()
             await self?.onChange()
@@ -420,7 +430,8 @@ public final class FolderProfileViewModel: Identifiable {
             store: store,
             suggester: suggester,
             folderID: id,
-            folderName: displayName
+            folderName: displayName,
+            knownFolders: knownFolders
         ) { [weak self] in
             await self?.load()
             await self?.onChange()

@@ -15,7 +15,6 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
 
     private(set) var savedOptions: [TidyOptions] = []
     private(set) var savedCategories: [CategorySetting] = []
-    private(set) var savedOrders: [[RuleID]] = []
     private(set) var forgottenFolders: [FolderID] = []
     var folderRulesByFolder: [FolderID: [TidyRule]] = [:]
 
@@ -61,17 +60,18 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
         lock.withLock { savedCategories.append(setting) }
     }
 
-    func setCategoryOrder(_ ids: [RuleID]) async throws {
-        if failsWrites { throw Failure.scripted }
-        lock.withLock { savedOrders.append(ids) }
-    }
 
     func addCustomRule(_ rule: TidyRule) async throws {
         if failsWrites { throw Failure.scripted }
         lock.withLock { stored.customRules.append(rule) }
     }
 
-    func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
+    private(set) var arrangements: [(before: [RuleID], after: [RuleID])] = []
+
+    func arrangeCustomRules(before: [RuleID], after: [RuleID]) async throws {
+        if failsWrites { throw Failure.scripted }
+        lock.withLock { arrangements.append((before, after)) }
+    }
 
     private(set) var updatedRules: [TidyRule] = []
 
@@ -381,14 +381,98 @@ struct SettingsViewModelTests {
         #expect(viewModel.snapshot.categories.first?.destinationSubpath == "Images")
     }
 
-    @Test("Reordering categories persists the new priority order")
-    func reorderCategories() async {
-        let (viewModel, store) = makeViewModel()
+    private func customRule(
+        _ id: String,
+        folder: String = "Somewhere",
+        placement: RulePlacement = .beforeBuiltIns
+    ) -> TidyRule {
+        TidyRule(
+            id: RuleID(id),
+            name: id,
+            destinationSubpath: folder,
+            condition: .nameContains(id),
+            placement: placement
+        )
+    }
 
-        await viewModel.moveCategories(fromOffsets: IndexSet(integer: 1), toOffset: 0)
+    private func withRules(_ rules: [TidyRule]) -> SettingsSnapshot {
+        var snapshot = Sample.snapshot()
+        snapshot.customRules = rules
+        return snapshot
+    }
 
-        #expect(viewModel.snapshot.categories.map(\.name) == ["PDFs", "Images"])
-        #expect(store.savedOrders.last == [RuleID("builtin.pdfs"), RuleID("builtin.images")])
+    @Test("The list is the order files are checked in, built-in rules as one row")
+    func rowsFollowResolutionOrder() {
+        let (viewModel, _) = makeViewModel(withRules([
+            customRule("big", placement: .afterBuiltIns),
+            customRule("invoices")
+        ]))
+
+        #expect(viewModel.ruleRows.map(\.id) == ["invoices", "builtins", "big"])
+    }
+
+    @Test("Dragging a rule below the built-in ones makes it catch only leftovers")
+    func draggingPastTheBlockChangesSides() async {
+        let (viewModel, store) = makeViewModel(withRules([
+            customRule("invoices"),
+            customRule("big")
+        ]))
+
+        // invoices, big, builtins → invoices, builtins, big
+        await viewModel.moveRuleRows(fromOffsets: IndexSet(integer: 1), toOffset: 3)
+
+        #expect(viewModel.ruleRows.map(\.id) == ["invoices", "builtins", "big"])
+        #expect(viewModel.snapshot.customRules.last?.placement == .afterBuiltIns)
+        #expect(store.arrangements.last?.before == [RuleID("invoices")])
+        #expect(store.arrangements.last?.after == [RuleID("big")])
+    }
+
+    @Test("Dragging the built-in block moves the rules it passes to the other side")
+    func draggingTheBlockMovesRulesAcross() async {
+        let (viewModel, store) = makeViewModel(withRules([
+            customRule("a"),
+            customRule("b")
+        ]))
+
+        // a, b, builtins → builtins, a, b
+        await viewModel.moveRuleRows(fromOffsets: IndexSet(integer: 2), toOffset: 0)
+
+        #expect(store.arrangements.last?.before == [])
+        #expect(store.arrangements.last?.after == [RuleID("a"), RuleID("b")])
+    }
+
+    @Test("Rules sharing a folder are found whatever its case")
+    func rulesSharingAFolder() {
+        let (viewModel, _) = makeViewModel(withRules([
+            customRule("invoices", folder: "pdfs"),
+            customRule("other", folder: "Elsewhere")
+        ]))
+
+        #expect(viewModel.rulesSharingFolder("PDFs").map(\.id) == [RuleID("invoices")])
+    }
+
+    @Test("Moving rules to a folder changes only their folder, and a name that echoed it")
+    func movingRulesKeepsTheRest() async {
+        var echoed = customRule("PDFs", folder: "PDFs")
+        echoed.isEnabled = false
+        let (viewModel, store) = makeViewModel(withRules([echoed]))
+
+        await viewModel.moveRules([echoed.id], toFolder: "Docs/PDF")
+
+        let saved = store.updatedRules.last
+        #expect(saved?.destinationSubpath == "Docs/PDF")
+        #expect(saved?.name == "Docs/PDF")
+        #expect(saved?.isEnabled == false)
+    }
+
+    @Test("The editor is offered every folder already in use, once each")
+    func knownFoldersAreDeduplicated() {
+        let (viewModel, _) = makeViewModel(withRules([
+            customRule("a", folder: "images"),
+            customRule("b", folder: "Finance/Invoices")
+        ]))
+
+        #expect(viewModel.knownFolders == ["Finance/Invoices", "Images", "PDFs"])
     }
 
     @Test("Restoring the default rules asks the store, then shows what it kept")

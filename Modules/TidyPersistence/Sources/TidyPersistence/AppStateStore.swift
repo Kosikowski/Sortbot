@@ -103,8 +103,9 @@ public struct RememberedFolder: Codable, Sendable, Identifiable, Hashable {
     }
 }
 
-/// User-editable settings for a built-in category: it can be switched off,
-/// renamed and reordered, but its matching rules are fixed.
+/// User-editable settings for a built-in rule: it can be switched off and
+/// pointed at another folder, but what it matches and where it sits in the
+/// order are fixed.
 public struct BuiltInCategoryOverride: Codable, Sendable, Hashable {
     public var ruleID: RuleID
     public var isEnabled: Bool
@@ -123,8 +124,9 @@ public struct AppState: Codable, Sendable {
     public var exclusions: ExclusionPolicy
     public var customRules: [TidyRule]
     public var categoryOverrides: [BuiltInCategoryOverride]
-    /// Explicit ordering of built-in categories, when the user has reordered them.
-    public var categoryOrder: [RuleID]
+    // There was a `categoryOrder` here. The built-in rules' order is what keeps
+    // a .psd out of Images, so it is no longer the user's to change; a stored
+    // order is simply not read, and the key is dropped on the next save.
     public var folders: [RememberedFolder]
     /// Optional so state written before an alternate destination existed still
     /// decodes. A missing key is the default, which is filing in place.
@@ -165,7 +167,6 @@ public struct AppState: Codable, Sendable {
         exclusions: ExclusionPolicy = .standard,
         customRules: [TidyRule] = [],
         categoryOverrides: [BuiltInCategoryOverride] = [],
-        categoryOrder: [RuleID] = [],
         folders: [RememberedFolder] = [],
         destination: DestinationSetting = .inPlace
     ) {
@@ -174,13 +175,12 @@ public struct AppState: Codable, Sendable {
         self.exclusions = exclusions
         self.customRules = customRules
         self.categoryOverrides = categoryOverrides
-        self.categoryOrder = categoryOrder
         self.folders = folders
         self.storedDestination = destination == .inPlace ? nil : destination
     }
 
-    /// The built-in categories with the user's overrides and ordering applied,
-    /// and a folder's own overrides layered on top of those.
+    /// The built-in rules, in their fixed order, with the user's overrides
+    /// applied and a folder's own overrides layered on top of those.
     public func effectiveBuiltInRules(
         folderOverrides: [BuiltInCategoryOverride] = []
     ) -> [TidyRule] {
@@ -189,25 +189,13 @@ public struct AppState: Codable, Sendable {
             uniquingKeysWith: { _, last in last }
         )
 
-        let rules = BuiltInCategories.defaultRules.map { rule -> TidyRule in
+        return BuiltInCategories.defaultRules.map { rule -> TidyRule in
             guard let override = overrides[rule.id] else { return rule }
             var rule = rule
             rule.isEnabled = override.isEnabled
             rule.destinationSubpath = override.destinationSubpath
             return rule
         }
-
-        guard !categoryOrder.isEmpty else { return rules }
-
-        let position = Dictionary(
-            uniqueKeysWithValues: categoryOrder.enumerated().map { ($1, $0) }
-        )
-        return rules.enumerated().sorted { left, right in
-            let leftPosition = position[left.element.id] ?? (categoryOrder.count + left.offset)
-            let rightPosition = position[right.element.id] ?? (categoryOrder.count + right.offset)
-            return leftPosition < rightPosition
-        }
-        .map(\.element)
     }
 
     public var effectiveBuiltInRules: [TidyRule] {
@@ -218,9 +206,9 @@ public struct AppState: Codable, Sendable {
         ruleSet(forFolder: nil)
     }
 
-    /// The rules that apply to one folder: its own rules first, then the global
-    /// ones, then the categories — which is what makes a folder's differences
-    /// additive rather than a fresh start.
+    /// The rules that apply to one folder: its own rules ahead of the global
+    /// ones, on either side of the built-in block — which is what makes a
+    /// folder's differences additive rather than a fresh start.
     public func ruleSet(forFolder id: FolderID?) -> RuleSet {
         let profile = id.flatMap { folderID in
             folders.first { $0.id == folderID }?.profile

@@ -27,6 +27,30 @@ struct RuleSetTests {
         #expect(set.firstMatch(for: file, now: Fixture.now)?.id == RuleID("invoices"))
     }
 
+    @Test("A rule placed after the built-in ones catches only what they left")
+    func afterBuiltInsCatchesLeftovers() {
+        var everything = rule("everything", destination: "Leftovers", condition: .nameContains("."))
+        everything.placement = .afterBuiltIns
+        let set = RuleSet(custom: [everything])
+
+        let pdf = Fixture.file("report.pdf", type: Fixture.UTI.pdf)
+        let unknown = Fixture.file("notes.xyz", type: nil)
+        #expect(set.firstMatch(for: pdf, now: Fixture.now)?.id == BuiltInCategories.pdfs.id)
+        #expect(set.firstMatch(for: unknown, now: Fixture.now)?.id == RuleID("everything"))
+    }
+
+    @Test("On each side of the built-in block, a folder's rules come first")
+    func folderRulesLeadOnEachSide() {
+        var globalAfter = rule("global-after", destination: "G", condition: .nameContains("."))
+        globalAfter.placement = .afterBuiltIns
+        var localAfter = rule("local-after", destination: "L", condition: .nameContains("."))
+        localAfter.placement = .afterBuiltIns
+        let set = RuleSet(folderScoped: [localAfter], custom: [globalAfter])
+
+        let unknown = Fixture.file("notes.xyz", type: nil)
+        #expect(set.firstMatch(for: unknown, now: Fixture.now)?.id == RuleID("local-after"))
+    }
+
     @Test("A folder-scoped rule outranks a global user rule")
     func folderScopedBeatsCustom() {
         let set = RuleSet(

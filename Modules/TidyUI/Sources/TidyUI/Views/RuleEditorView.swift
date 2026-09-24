@@ -79,6 +79,14 @@ struct RuleEditorView: View {
                 Section {
                     TextField(module: "Folder, e.g. Finance/Invoices", text: $viewModel.destination)
                         .labelsHidden()
+                        // Folders other rules already use, so several rules
+                        // can share one — "PDFs" picked, not retyped.
+                        .textInputSuggestions {
+                            ForEach(viewModel.folderSuggestions, id: \.self) { folder in
+                                Label(folder, systemImage: "folder")
+                                    .textInputCompletion(folder)
+                            }
+                        }
 
                     Picker(module: "Inside it", selection: $viewModel.destinationStyle) {
                         Text(module: "Straight into that folder").tag(DestinationStyle.fixed)
