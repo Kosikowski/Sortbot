@@ -44,6 +44,56 @@ struct KindRulesTests {
         #expect(classify(file) == "builtin.ebooks")
     }
 
+    /// The chains below are the ones macOS 26 reports for these extensions.
+    @Test(
+        "Disk images and installer packages are Installers — both conform to public.archive",
+        arguments: [
+            ("Installer.dmg", "com.apple.disk-image-udif"),
+            ("Setup.pkg", "com.apple.installer-package-archive"),
+            ("Ubuntu.iso", "public.iso-image")
+        ]
+    )
+    func installersBeatArchives(name: String, identifier: String) {
+        let type = FileTypeDescriptor(
+            identifier: identifier,
+            conformsTo: ["public.disk-image", "public.archive", "public.data", "public.item"]
+        )
+
+        #expect(classify(Fixture.file(name, type: type)) == "builtin.installers")
+    }
+
+    @Test("A Sketch file is Design, not Images — it conforms to public.image")
+    func sketchBeatsImages() {
+        let sketch = FileTypeDescriptor(
+            identifier: "com.bohemiancoding.sketch.drawing.single",
+            conformsTo: ["public.image", "public.content", "public.data", "public.item"]
+        )
+
+        #expect(classify(Fixture.file("Wireframe.sketch", type: sketch)) == "builtin.design")
+    }
+
+    @Test(
+        "Extensions are matched however they are cased, and only the last one counts",
+        arguments: [
+            ("Budget.XLSX", "builtin.spreadsheets"),
+            ("backup.tar.gz", "builtin.archives"),
+            ("README.md", "builtin.documents"),
+            ("config.JSON", "builtin.code"),
+            ("Font.WOFF2", "builtin.fonts")
+        ]
+    )
+    func extensionFallbacks(name: String, expected: String) {
+        #expect(classify(Fixture.file(name, type: nil)) == expected)
+    }
+
+    @Test("A rich-text package is a document, and moves as one file")
+    func rtfdIsADocument() {
+        let notes = Fixture.file("Notes.rtfd", isPackage: true, isDirectory: true)
+
+        #expect(classify(notes) == "builtin.documents")
+        #expect(notes.isMovableAsFile)
+    }
+
     @Test("A notebook has no registered type and is caught by the extension fallback")
     func notebookViaExtension() {
         let file = Fixture.file("analysis.ipynb", type: Fixture.UTI.unknown)
@@ -145,5 +195,83 @@ struct KindRulesTests {
         #expect(index("builtin.ebooks") < index("builtin.archives"))
         #expect(index("builtin.models3d") < index("builtin.archives"))
         #expect(index("builtin.installers") < index("builtin.archives"))
+    }
+
+    @Test("Every kind carries the prefix that tells a kind from a user's rule")
+    func idsCarryThePrefix() {
+        #expect(KindRules.defaultRules.allSatisfy { $0.id.rawValue.hasPrefix(KindRules.idPrefix) })
+    }
+
+    @Test("The editable kinds are the fixed ones in every respect but being editable")
+    func editableRulesMirrorTheDefaults() {
+        let editable = KindRules.editableRules
+        let fixed = KindRules.defaultRules
+
+        #expect(editable.map(\.id) == fixed.map(\.id))
+        #expect(editable.map(\.name) == fixed.map(\.name))
+        #expect(editable.map(\.destinationSubpath) == fixed.map(\.destinationSubpath))
+        #expect(editable.map(\.renameStyle) == fixed.map(\.renameStyle))
+        #expect(editable.map(\.destinationStyle) == fixed.map(\.destinationStyle))
+        #expect(editable.map(\.isEnabled) == fixed.map(\.isEnabled))
+    }
+
+    @Test("The archive sweep takes the folder and period it is given")
+    func archiveSweepIsConfigurable() {
+        let sweep = KindRules.desktopArchive(destination: "Old Stuff", granularity: .year)
+
+        #expect(sweep.id == KindRules.desktopArchive().id)
+        #expect(sweep.destinationSubpath == "Old Stuff")
+        #expect(sweep.destinationStyle == .dated(field: .modified, granularity: .year))
+        #expect(sweep.isBuiltIn)
+        #expect(sweep.isEnabled)
+    }
+}
+
+/// The shipped list puts the specific examples ahead of the kinds they narrow,
+/// and Large files after every kind. What that buys is only visible when a rule
+/// is switched on, so these switch one on and plan with the list as shipped.
+@Suite("The shipped list, with an example switched on")
+struct ShippedRulesOrderTests {
+    private func classify(_ candidate: FileCandidate, enabling id: RuleID) -> String? {
+        let list = ShippedRules.all.map { rule -> TidyRule in
+            var rule = rule
+            if rule.id == id { rule.isEnabled = true }
+            return rule
+        }
+        return RuleSet(custom: list, builtIn: [])
+            .firstMatch(for: candidate, now: Fixture.now)?
+            .destinationSubpath
+    }
+
+    private let gigabytes2: Int64 = 2 * 1_073_741_824
+
+    @Test("A long film still goes to Videos with Large files switched on")
+    func largeFilmStaysAVideo() {
+        let film = Fixture.file("Holiday.mp4", type: Fixture.UTI.movie, byteSize: gigabytes2)
+
+        #expect(classify(film, enabling: ExampleRules.largeFiles.id) == "Videos")
+    }
+
+    @Test("Large files takes the big files no kind claimed")
+    func largeFilesTakesTheRest() {
+        let blob = Fixture.file("dump.bin", type: Fixture.UTI.unknown, byteSize: gigabytes2)
+
+        #expect(classify(blob, enabling: ExampleRules.largeFiles.id) == "Large Files")
+    }
+
+    @Test("A switched-on example narrows the kind below it")
+    func exampleOutranksItsKind() {
+        let invoice = Fixture.file("Invoice-2026.pdf", type: Fixture.UTI.pdf)
+        let photo = Fixture.file("IMG_0421.jpg", type: Fixture.UTI.jpeg)
+
+        #expect(classify(invoice, enabling: ExampleRules.invoices.id) == "Finance/Invoices")
+        #expect(classify(photo, enabling: ExampleRules.cameraImports.id) == "Photos/Camera")
+    }
+
+    @Test("Switched off, an example takes nothing from its kind")
+    func switchedOffExampleTakesNothing() {
+        let invoice = Fixture.file("Invoice-2026.pdf", type: Fixture.UTI.pdf)
+
+        #expect(classify(invoice, enabling: RuleID("none")) == "PDFs")
     }
 }
