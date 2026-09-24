@@ -10,7 +10,7 @@ Legend: `[x]` delivered · `[ ]` not delivered · `[~]` partly delivered · `[?]
 
 **Status at a glance:** every feature in spec 03 §4 and §5 is built, and the
 fourth code review is closed — 1 Critical, 6 Major, 12 Minor and 9 Nit, one of
-them argued rather than obeyed. 2,144 tests, both gate scripts clean, no race
+them argued rather than obeyed. 2,146 tests, both gate scripts clean, no race
 reported in any package under the Thread Sanitizer, and the app cold-launches
 and quits cleanly in English and Polish. Nothing is left that is code. The
 things in §4 need Mateusz.
@@ -267,7 +267,7 @@ Everything below is built, tested, and verified in the running app.
 - [x] `scripts/smoke-test.sh` — a cold launch against a throwaway `HOME`, run
   twice, once in each language, because a localised app can die on launch in one
   language only, then quit through `applicationShouldTerminate` as ⌘Q would.
-- [x] 2,144 tests: 1,950 across the nine packages, 194 in the app target.
+- [x] 2,146 tests: 1,950 across the nine packages, 196 in the app target.
 
 ---
 
