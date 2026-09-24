@@ -197,4 +197,108 @@ struct TidyScheduleTests {
 
         #expect(try JSONDecoder().decode(TidySchedule.self, from: data) == schedule)
     }
+
+    @Test("A daily schedule round-trips as daily")
+    func dailyRoundTrip() throws {
+        let schedule = TidySchedule(isEnabled: true, cadence: .daily, hour: 0, minute: 0)
+
+        let data = try JSONEncoder().encode(schedule)
+
+        #expect(try JSONDecoder().decode(TidySchedule.self, from: data) == schedule)
+    }
+
+    @Test("Off until asked for, and Friday at five once switched on")
+    func defaults() {
+        let schedule = TidySchedule()
+
+        #expect(schedule == .disabled)
+        #expect(!schedule.isEnabled)
+        #expect(schedule.cadence == .weekly(weekday: 6))
+        #expect(schedule.hour == 17)
+        #expect(schedule.minute == 0)
+    }
+
+    /// "After" is strict. Asked at the very minute it fires — as a reminder
+    /// that has just been delivered asks for its successor — the answer must be
+    /// the next occasion, or it would fire twice.
+    @Test("Asked at the moment it fires, a schedule points at its next occasion")
+    func fireTimeItselfIsNotNext() throws {
+        let schedule = TidySchedule(isEnabled: true, cadence: .daily, hour: 17, minute: 0)
+        let firing = date("2026-09-02T17:00:00+02:00")
+
+        let next = try #require(schedule.nextFireDate(after: firing, calendar: calendar))
+
+        #expect(next == date("2026-09-03T17:00:00+02:00"))
+    }
+
+    @Test("A weekly schedule on today's weekday fires today while its time is ahead")
+    func weeklyLaterToday() throws {
+        // Wednesday morning, with a Wednesday 17:00 slot still to come.
+        let schedule = TidySchedule(isEnabled: true, cadence: .weekly(weekday: 4), hour: 17, minute: 0)
+
+        let next = try #require(schedule.nextFireDate(after: date("2026-09-02T08:00:00+02:00"), calendar: calendar))
+
+        #expect(next == date("2026-09-02T17:00:00+02:00"))
+    }
+
+    @Test("A weekly schedule carries over the end of the year")
+    func weeklyAcrossNewYear() throws {
+        // Wednesday 30 December; the next Monday is in the new year.
+        let schedule = TidySchedule(isEnabled: true, cadence: .weekly(weekday: 2), hour: 9, minute: 0)
+
+        let next = try #require(schedule.nextFireDate(after: date("2026-12-30T12:00:00+01:00"), calendar: calendar))
+
+        #expect(next == date("2027-01-04T09:00:00+01:00"))
+    }
+
+    @Test("A daily schedule carries over the end of a short month")
+    func dailyAcrossMonthEnd() throws {
+        let schedule = TidySchedule(isEnabled: true, cadence: .daily, hour: 8, minute: 0)
+
+        let next = try #require(schedule.nextFireDate(after: date("2027-02-28T20:00:00+01:00"), calendar: calendar))
+
+        #expect(next == date("2027-03-01T08:00:00+01:00"))
+    }
+
+    /// On 29 March 2026 Warsaw's clocks jump from 02:00 to 03:00, so 02:30
+    /// never happens. The reminder comes as soon as the clocks resume rather
+    /// than being skipped for the day.
+    @Test("A time the clocks skip fires as soon as they resume")
+    func springForwardGap() throws {
+        let schedule = TidySchedule(isEnabled: true, cadence: .daily, hour: 2, minute: 30)
+
+        let next = try #require(schedule.nextFireDate(after: date("2026-03-29T00:00:00+01:00"), calendar: calendar))
+
+        #expect(next == date("2026-03-29T03:00:00+02:00"))
+    }
+
+    /// On 25 October 2026 Warsaw's clocks go back from 03:00 to 02:00, so
+    /// 02:30 happens twice.
+    @Test("A time the clocks repeat fires once, the first time")
+    func fallBackRepeat() throws {
+        let schedule = TidySchedule(isEnabled: true, cadence: .daily, hour: 2, minute: 30)
+
+        let first = try #require(schedule.nextFireDate(after: date("2026-10-25T00:00:00+02:00"), calendar: calendar))
+        let second = try #require(schedule.nextFireDate(after: first, calendar: calendar))
+
+        #expect(first == date("2026-10-25T02:30:00+02:00"))
+        #expect(second == date("2026-10-26T02:30:00+01:00"))
+    }
+
+    @Test("A weekday below the week is clamped to its first day")
+    func clampsWeekdayBelowRange() {
+        let schedule = TidySchedule(isEnabled: true, cadence: .weekly(weekday: 0))
+
+        #expect(schedule.weekday == 1)
+        #expect(schedule.matchingComponents.weekday == 1)
+    }
+
+    @Test("The time of day is taken on the day it is asked about")
+    func timeOfDayOnAGivenDay() {
+        let schedule = TidySchedule(isEnabled: true, cadence: .daily, hour: 9, minute: 5)
+
+        let time = schedule.timeOfDay(on: date("2026-12-31T20:00:00+01:00"), calendar: calendar)
+
+        #expect(time == date("2026-12-31T09:05:00+01:00"))
+    }
 }

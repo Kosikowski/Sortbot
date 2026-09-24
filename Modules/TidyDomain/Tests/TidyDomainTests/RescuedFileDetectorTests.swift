@@ -90,5 +90,24 @@ struct RescuedFileDetectorTests {
                 records: []
             ).isEmpty
         )
+        #expect(
+            RescuedFileDetector.rescuedPaths(
+                candidates: [],
+                records: [record(entries: [("a.png", "Images/a.png", false)])]
+            ).isEmpty
+        )
+    }
+
+    @Test("A partly undone tidy only vouches for the files it put back itself")
+    func partlyUndoneRecord() {
+        let rescued = RescuedFileDetector.rescuedPaths(
+            candidates: [Fixture.file("undone.png"), Fixture.file("Inbox/dragged.png")],
+            records: [record(entries: [
+                ("undone.png", "Images/undone.png", true),
+                ("Inbox/dragged.png", "Images/dragged.png", false)
+            ])]
+        )
+
+        #expect(rescued == ["Inbox/dragged.png"])
     }
 }

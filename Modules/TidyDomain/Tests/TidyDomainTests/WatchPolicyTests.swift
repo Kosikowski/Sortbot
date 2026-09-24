@@ -90,6 +90,61 @@ struct WatchPolicyTests {
         #expect(policy.eligible(from: [candidate], now: Fixture.now).count == 1)
     }
 
+    /// Arrival times come from the file system, and a clock that was wrong
+    /// when the file landed can put them after "now".
+    @Test("A file that seems to arrive in the future waits rather than being swept")
+    func futureArrivalWaits() {
+        let policy = WatchPolicy(isEnabled: true, gracePeriodSeconds: 0)
+        let early = file("early.png", addedHoursAgo: -2)
+
+        #expect(policy.eligible(from: [early], now: Fixture.now).isEmpty)
+        #expect(policy.waiting(from: [early], now: Fixture.now).map(\.name) == ["early.png"])
+    }
+
+    @Test("With no grace period a file is fair game the moment it lands")
+    func zeroGracePeriod() {
+        let policy = WatchPolicy(isEnabled: true, gracePeriodSeconds: 0)
+
+        #expect(policy.eligible(from: [file("now.png", addedHoursAgo: 0)], now: Fixture.now).count == 1)
+    }
+
+    @Test(
+        "Every file is either eligible or waiting, never both and never neither",
+        arguments: [-1.0, 0, 0.5, 0.999, 1, 1.001, 48]
+    )
+    func eligibleAndWaitingPartitionTheFolder(hoursAgo: Double) {
+        let policy = WatchPolicy(isEnabled: true, gracePeriodSeconds: hour)
+        let candidate = file("a.png", addedHoursAgo: hoursAgo)
+
+        let eligible = policy.eligible(from: [candidate], now: Fixture.now).count
+        let waiting = policy.waiting(from: [candidate], now: Fixture.now).count
+
+        #expect(eligible + waiting == 1)
+    }
+
+    @Test("An exception names one path, not every file of that name")
+    func exceptionIsPathSpecific() {
+        var policy = WatchPolicy(isEnabled: true, gracePeriodSeconds: hour)
+        policy.learnException("Inbox/photo.png")
+
+        #expect(policy.isException(file("Inbox/photo.png", addedHoursAgo: 5)))
+        #expect(!policy.isException(file("photo.png", addedHoursAgo: 5)))
+        #expect(!policy.isException(file("Other/photo.png", addedHoursAgo: 5)))
+    }
+
+    @Test("Learning an exception twice, or forgetting one never learnt, changes nothing")
+    func exceptionsAreIdempotent() {
+        var policy = WatchPolicy(isEnabled: true, gracePeriodSeconds: hour)
+        policy.learnException("a.png")
+        let once = policy
+
+        policy.learnException("a.png")
+        #expect(policy == once)
+
+        policy.forgetException("never-learnt.png")
+        #expect(policy == once)
+    }
+
     @Test("The offered grace periods span an hour to three days")
     func offeredGracePeriods() {
         #expect(WatchPolicy.offeredGracePeriods.first == 60 * 60)
