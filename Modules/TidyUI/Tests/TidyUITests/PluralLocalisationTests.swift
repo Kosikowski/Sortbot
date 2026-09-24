@@ -47,6 +47,39 @@ struct PluralLocalisationTests {
         #expect(try format("%lld folders", "pl", 9) == "9 folderów")
     }
 
+    @Test("Days and hours inflect", arguments: [
+        ("%lld days", "en", 1, "1 day"), ("%lld days", "en", 3, "3 days"),
+        ("%lld days", "pl", 1, "1 dzień"), ("%lld days", "pl", 3, "3 dni"),
+        ("%lld hours", "en", 1, "1 hour"), ("%lld hours", "pl", 1, "1 godzina"),
+        ("%lld hours", "pl", 3, "3 godziny"), ("%lld hours", "pl", 12, "12 godzin"),
+    ])
+    func daysAndHours(key: String, language: String, count: Int, expected: String) throws {
+        #expect(try format(key, language, count) == expected)
+    }
+
+    /// The date clause's word goes first and its count second; the singular
+    /// drops the number where "in the last 1 day" would be stilted.
+    @Test("A date clause binds its word and its count", arguments: [
+        ("en", 1, "created in the last day"), ("en", 7, "created in the last 7 days"),
+        ("pl", 1, "utworzone w ciągu ostatniego dnia"), ("pl", 7, "utworzone w ciągu ostatnich 7 dni"),
+    ])
+    func dateClause(language: String, count: Int, expected: String) throws {
+        let bundle = try #require(
+            Bundle.module.url(forResource: language, withExtension: "lproj")
+                .flatMap(Bundle.init(url:))
+        )
+        let word = bundle.localizedString(forKey: "created", value: nil, table: nil)
+        let template = bundle.localizedString(
+            forKey: "%@ in the last %lld days", value: nil, table: nil
+        )
+        let clause = String(
+            format: template,
+            locale: Locale(identifier: language),
+            arguments: [word as NSString, count as any CVarArg]
+        )
+        #expect(clause == expected)
+    }
+
     /// A plural placed after a positional argument must carry its own position.
     /// Without one it silently restarts at argument 1 and reports the file count
     /// as the folder count — which reads perfectly and is wrong.

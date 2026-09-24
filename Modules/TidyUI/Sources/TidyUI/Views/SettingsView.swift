@@ -332,6 +332,7 @@ private struct CategoryRow: View {
 
             TextField(module: "Folder", text: $destination)
                 .textFieldStyle(.roundedBorder)
+                .labelsHidden()
                 .frame(width: 160)
                 .focused($isEditing)
                 .onSubmit { commit() }
@@ -816,6 +817,7 @@ private struct FolderCategoryRow: View {
 
             TextField(module: "Folder", text: $destination)
                 .textFieldStyle(.roundedBorder)
+                .labelsHidden()
                 .frame(width: 140)
                 .focused($isEditing)
                 .onSubmit { commit() }
@@ -925,6 +927,7 @@ private struct ExclusionsSettingsTab: View {
 
             Section(module: "Pinned tag") {
                 TextField(module: "Finder tag, e.g. Pinned", text: $pinnedTag)
+                    .labelsHidden()
                     .focused($isEditingTag)
                     .onSubmit { commitPinnedTag() }
                     // Clicking away is how most people leave a text field.
@@ -1000,6 +1003,7 @@ private struct ExclusionsSettingsTab: View {
 
                 HStack {
                     TextField(module: "Pattern, e.g. *.tmp", text: $newPattern)
+                        .labelsHidden()
                         .onSubmit(addPattern)
                     Button(module: "Add", action: addPattern)
                         .disabled(newPattern.trimmingCharacters(in: .whitespaces).isEmpty)

@@ -38,7 +38,7 @@ public enum ExampleRules {
             destination: "Finance/Invoices",
             condition: .all([
                 .conformsToType("com.adobe.pdf"),
-                .nameContains("invoice")
+                .nameContains(localisedWord("invoices"))
             ])
         )
     }
@@ -47,7 +47,7 @@ public enum ExampleRules {
         rule(
             "receipts",
             destination: "Finance/Receipts",
-            condition: .nameContains("receipt")
+            condition: .nameContains(localisedWord("receipts"))
         )
     }
 
@@ -55,7 +55,7 @@ public enum ExampleRules {
         rule(
             "contracts",
             destination: "Legal/Contracts",
-            condition: .nameContains("contract")
+            condition: .nameContains(localisedWord("contracts"))
         )
     }
 
@@ -76,7 +76,7 @@ public enum ExampleRules {
         rule(
             "drafts",
             destination: "Drafts",
-            condition: .nameEndsWith("-draft")
+            condition: .nameEndsWith(localisedWord("drafts"))
         )
     }
 
@@ -95,7 +95,7 @@ public enum ExampleRules {
         rule(
             "tagged-for-review",
             destination: "Review",
-            condition: .hasTag("Review")
+            condition: .hasTag(localisedWord("tagged-for-review"))
         )
     }
 
@@ -181,6 +181,16 @@ public enum ExampleRules {
             renameStyle: renameStyle,
             destinationStyle: destinationStyle
         )
+    }
+
+    /// The word a rule looks for in a name or a tag, in the language the
+    /// user reads: someone reading Polish names a file "Faktura", not
+    /// "Invoice". Unlike a destination, it moves nothing when the language
+    /// changes — the rule is written down once, at seeding. A scanner's
+    /// "Scan" and a camera's "IMG_" stay as the devices write them.
+    private static func localisedWord(_ identifier: String) -> String {
+        let key = "example.\(identifier).word"
+        return Bundle.module.localizedString(forKey: key, value: key, table: nil)
     }
 
     /// Composed at runtime, so looked up through the bundle rather than

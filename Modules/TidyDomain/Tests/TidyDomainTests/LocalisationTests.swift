@@ -101,6 +101,23 @@ struct ExampleRuleLocalisationTests {
         }
     }
 
+    /// A Polish reader names a file "Faktura", so an example looking for
+    /// "invoice" would match nothing on their Mac.
+    @Test("The words an example looks for are Polish in Polish")
+    func matchWordsTranslate() throws {
+        let polish = try #require(CategoryNameLocalisationTests.bundle(for: "pl"))
+        let english = try #require(CategoryNameLocalisationTests.bundle(for: "en"))
+
+        for identifier in ["invoices", "receipts", "contracts", "drafts", "tagged-for-review"] {
+            let key = "example.\(identifier).word"
+            let source = english.localizedString(forKey: key, value: key, table: nil)
+            let translated = polish.localizedString(forKey: key, value: key, table: nil)
+            #expect(source != key, "no English for \(key)")
+            #expect(translated != key, "no Polish for \(key)")
+            #expect(translated != source, "\(key) looks untranslated")
+        }
+    }
+
     @Test("Every example ships switched off")
     func examplesAreOff() {
         // The catalog test is the natural place to notice this too: a name that

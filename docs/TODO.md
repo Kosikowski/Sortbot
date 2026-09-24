@@ -153,8 +153,9 @@ code comments where the fix is. What it turned into:
 - [ ] **Choose and upload the App Store panels.** `scripts/screenshots.sh`
   makes eight in English and Polish (docs/06); read the Polish captions, which
   are a first draft, and decide whether the Layout menu ships — one caption
-  describes it. The first run found six faults in the app, listed in docs/06,
-  that the panels are arranged around until they are fixed.
+  describes it. The six faults the first run found (docs/06) are fixed in
+  code; re-run the panels to see them fixed, and let panel 6 show a rule with
+  more than one condition again.
 - [ ] **Read the Polish UI on screen.** It is verified to *resolve* — every
   string, in the shipped bundle, checked by tests and by a bilingual cold
   launch — but nobody has yet read it for tone, or for text that overflows its

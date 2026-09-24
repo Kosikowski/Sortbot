@@ -368,11 +368,20 @@ public final class RuleEditorViewModel: Identifiable {
 
     /// The sentence as it currently reads, so the user sees the rule they are
     /// building rather than a form they must imagine the effect of.
+    ///
+    /// Every clause must hold, so the sentence names one set of files and
+    /// narrows it: the first kind is the noun, and each other clause qualifies
+    /// it. Joining whole clauses — "PDFs, and files whose name contains…" —
+    /// read as either one would do.
     public var sentence: String {
-        let clauses = conditions.compactMap(Self.describe)
-        let subject = clauses.isEmpty
-            ? localised("files")
-            : clauses.joined(separator: localised(", and "))
+        let complete = conditions.filter { $0.makeCondition() != nil }
+        let kind = complete.first { $0.kind == .fileKind }
+        let noun = kind?.fileKind.pluralLabel ?? localised("files")
+        let qualifiers = complete
+            .filter { $0.id != kind?.id }
+            .map(Self.qualifier)
+            .joined(separator: localised(" and "))
+        let subject = qualifiers.isEmpty ? noun : localised("\(noun) \(qualifiers)")
         let target = destination.trimmingCharacters(in: .whitespacesAndNewlines)
         let move = localised("Move \(subject) to \(target.isEmpty ? "…" : target)")
         guard renameStyle.isRenaming else { return move }
@@ -549,32 +558,32 @@ public final class RuleEditorViewModel: Identifiable {
         }
     }
 
-    private static func describe(_ draft: RuleConditionDraft) -> String? {
-        guard draft.makeCondition() != nil else { return nil }
-
+    /// A clause as it narrows the sentence's noun: "whose name contains…",
+    /// never "files whose name contains…".
+    private static func qualifier(_ draft: RuleConditionDraft) -> String {
         switch draft.kind {
         case .fileKind:
-            return draft.fileKind.pluralLabel
+            // Only a second kind lands here; the first is the noun.
+            let label = draft.fileKind.pluralLabel
+            return localised("that are also \(label)")
         case .nameContains:
-            return localised("files whose name contains “\(draft.text)”")
+            return localised("whose name contains “\(draft.text)”")
         case .nameBeginsWith:
-            return localised("files whose name begins with “\(draft.text)”")
+            return localised("whose name begins with “\(draft.text)”")
         case .nameEndsWith:
-            return localised("files whose name ends with “\(draft.text)”")
+            return localised("whose name ends with “\(draft.text)”")
         case .fileExtension:
-            return localised("files with extension \(draft.text)")
+            return localised("with extension \(draft.text)")
         case .olderThan:
-            return localised(
-                "files \(describe(draft.dateField)) more than \(draft.number) days ago"
-            )
+            return localised("\(describe(draft.dateField)) more than \(draft.number) days ago")
         case .newerThan:
-            return localised("files \(describe(draft.dateField)) in the last \(draft.number) days")
+            return localised("\(describe(draft.dateField)) in the last \(draft.number) days")
         case .largerThan:
-            return localised("files larger than \(draft.number) MB")
+            return localised("larger than \(draft.number) MB")
         case .smallerThan:
-            return localised("files smaller than \(draft.number) MB")
+            return localised("smaller than \(draft.number) MB")
         case .hasTag:
-            return localised("files tagged “\(draft.text)”")
+            return localised("tagged “\(draft.text)”")
         }
     }
 }

@@ -14,6 +14,16 @@ struct WorkbenchPlanSidebar: View {
     @Binding var selection: WorkbenchSelection
 
     var body: some View {
+        // Stacked under the list rather than inset into it: a List on macOS
+        // does not scroll its last rows clear of a bottom safe-area inset, so
+        // in a short window the footer was drawn over them.
+        VStack(spacing: 0) {
+            list
+            WorkbenchWhereBlock(viewModel: viewModel, folderName: folderName)
+        }
+    }
+
+    private var list: some View {
         List(selection: listSelection) {
             let items = digest.plan.candidateCount
             WorkbenchFolderHeader(name: folderName, detail: localised("\(items) items"))
@@ -81,9 +91,6 @@ struct WorkbenchPlanSidebar: View {
             }
         }
         .listStyle(.sidebar)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            WorkbenchWhereBlock(viewModel: viewModel, folderName: folderName)
-        }
     }
 
     /// The List wants an optional; the Workbench always has something selected.

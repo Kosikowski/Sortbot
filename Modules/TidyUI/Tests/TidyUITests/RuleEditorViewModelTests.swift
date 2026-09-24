@@ -144,9 +144,39 @@ struct RuleEditorViewModelTests {
         viewModel.update(second)
         viewModel.destination = "Finance"
 
-        #expect(viewModel.sentence.contains("name contains “invoice”"))
-        #expect(viewModel.sentence.contains("modified more than 30 days ago"))
-        #expect(viewModel.sentence.hasSuffix("to Finance"))
+        #expect(
+            viewModel.sentence
+                == "Move files whose name contains “invoice” and modified more than 30 days ago to Finance"
+        )
+    }
+
+    /// Every clause must hold, so the sentence has to read that way. Joined as
+    /// "PDFs, and files whose name contains…" it read as either would do.
+    @Test("A kind is the noun the other clauses narrow, wherever it was added")
+    func kindIsTheNoun() {
+        let (viewModel, _) = makeViewModel()
+        condition(viewModel) { $0.kind = .nameContains; $0.text = "invoice" }
+        viewModel.addCondition()
+        var second = viewModel.conditions[1]
+        second.kind = .fileKind
+        second.fileKind = .pdf
+        viewModel.update(second)
+        viewModel.destination = "Finance"
+
+        #expect(viewModel.sentence == "Move PDFs whose name contains “invoice” to Finance")
+    }
+
+    @Test("One day is not \"1 days\"")
+    func oneDayIsSingular() {
+        let (viewModel, _) = makeViewModel()
+        condition(viewModel) {
+            $0.kind = .olderThan
+            $0.number = 1
+            $0.dateField = .added
+        }
+        viewModel.destination = "Old"
+
+        #expect(viewModel.sentence == "Move files added more than 1 day ago to Old")
     }
 
     @Test("An unfinished destination shows as a placeholder, not an empty gap")

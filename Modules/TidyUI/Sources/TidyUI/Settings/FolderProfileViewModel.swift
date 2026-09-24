@@ -97,6 +97,9 @@ public final class FolderProfileViewModel: Identifiable {
             return localised("\(displayName) uses the global rules.")
         case (0, _):
             return localised("\(displayName) changes \(categoryText) for itself.")
+        case (1, 0):
+            // The relative clause agrees with one rule, in both languages.
+            return localised("\(displayName) adds a rule of its own, which takes priority.")
         case (_, 0):
             return localised("\(displayName) adds \(ruleText) of its own, which take priority.")
         default:

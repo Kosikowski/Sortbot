@@ -43,8 +43,12 @@ extension Toggle where Label == Text {
 }
 
 extension TextField where Label == Text {
+    /// The title doubles as the placeholder. Every field here is titled with
+    /// an example ("Folder, e.g. Finance/Invoices"), which a grouped `Form`
+    /// would otherwise set beside the field as a label; there, hide the label
+    /// with `.labelsHidden()` and the prompt still shows inside the field.
     init(module key: LocalizedStringKey, text: Binding<String>) {
-        self.init(text: text) { Text(module: key) }
+        self.init(text: text, prompt: Text(module: key)) { Text(module: key) }
     }
 }
 

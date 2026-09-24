@@ -120,29 +120,32 @@ The Polish captions are a first draft and need a native read.
 
 ## What the first run found
 
-Pictures of a real app show its real faults. The first run found these. The menu
-bar one is fixed; the rest are still in the app, and the panels steer round the
-ones they can. Two still show: the rule editor's label beside "Describe it" in
-panel 6, and the cut-off Polish summary in panel 5.
+Pictures of a real app show its real faults. The first run found these, and
+all of them are now fixed in code. The panels were arranged around them and
+have not been re-run since: panel 6 still shows a one-condition rule, and
+panels 5 and 6 need a fresh capture to show the fixes.
 
-- **Fixed: the menu bar never showed a watched folder.** It was drawn from a
+- **The menu bar never showed a watched folder.** It was drawn from a
   placeholder view model that the composition root's never replaced.
-- **The rule sentence reads as a union.** Clauses join with ", and ", so a rule
-  for PDFs whose name contains "invoice" reads "Move PDFs, and files whose name
-  contains "invoice"…" — in Polish too. Panel 6 shows a one-condition rule until
-  this changes.
-- **"1 days", "1 hours", "1 dni", "1 godzin".** `%lld days` and `%lld hours` have
-  no plural forms. Panel 7's folder waits 3 days, which reads correctly in both
-  languages. The same sheet says "adds 1 rule of its own, which take priority".
-- **The rule editor's text fields show their titles as labels.** In a grouped
-  form, `TextField("e.g. put invoices…")` puts its title beside the field rather
-  than in it. Typing into "Describe it" leaves the sentence next to its own
-  example.
-- **Workbench's sidebar footer is drawn over its last rows** when the window is
-  not tall enough for every category — which is why Workbench is not a panel.
-- **The menu bar's window cuts Polish summaries short** at its fixed 260 points
-  ("3 jeszcze się…").
-- **The example rules match English words in Polish** ("invoice", "receipt").
+- **The rule sentence read as a union.** Clauses joined with ", and ", so a
+  rule for PDFs whose name contains "invoice" read "Move PDFs, and files whose
+  name contains "invoice"…". Now the first kind is the noun and every other
+  clause narrows it: "Move PDFs whose name contains "invoice"…".
+- **"1 days", "1 hours", "1 dni", "1 godzin".** Days and hours, and the two
+  date clauses, are plurals in the stringsdict now. A folder with one rule of
+  its own "adds a rule of its own, which takes priority".
+- **The rule editor's text fields showed their titles as labels.** A grouped
+  form puts a `TextField`'s title beside it. The title is the prompt as well
+  now, and the label is hidden wherever a field sits in a form.
+- **Workbench's sidebar footer was drawn over its last rows** in a short
+  window. It sits under the list now rather than in its safe-area inset, which
+  a macOS `List` does not scroll clear of. Workbench could be a panel.
+- **The menu bar's window cut Polish summaries short.** It is 280 points wide
+  and a summary wraps.
+- **The example rules matched English words in Polish.** The words a seeded
+  example looks for — "invoice", "receipt", "contract", "-draft" and the
+  "Review" tag — come from the catalog, so a Polish first run looks for
+  "faktur", "paragon", "umow", "-szkic" and "Do przeglądu".
 
 ## Adding a scene
 

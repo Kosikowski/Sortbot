@@ -29,6 +29,7 @@ struct RuleEditorView: View {
                                 module: "e.g. put invoices older than a month in Finance",
                                 text: $viewModel.spokenDescription
                             )
+                            .labelsHidden()
                             .onSubmit { Task { await viewModel.suggestFromDescription() } }
 
                             if viewModel.isSuggesting {
@@ -77,6 +78,7 @@ struct RuleEditorView: View {
 
                 Section {
                     TextField(module: "Folder, e.g. Finance/Invoices", text: $viewModel.destination)
+                        .labelsHidden()
                 } header: {
                     Text(module: "Move them to")
                 }
@@ -96,6 +98,7 @@ struct RuleEditorView: View {
 
                 Section {
                     TextField(module: "Optional — defaults to the folder name", text: $viewModel.name)
+                        .labelsHidden()
                 } header: {
                     Text(module: "Name")
                 }
@@ -191,6 +194,7 @@ private struct ConditionRow: View {
             if condition.kind.usesText {
                 TextField(module: "value", text: binding(\.text))
                     .textFieldStyle(.roundedBorder)
+                    .labelsHidden()
             }
 
             if condition.kind.usesNumber {

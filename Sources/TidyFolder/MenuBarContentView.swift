@@ -30,6 +30,8 @@ struct MenuBarContentView: View {
 
             ForEach(viewModel.folders) { folder in
                 HStack {
+                    // Wrapped rather than cut short: a Polish summary runs
+                    // longer than the English one it was laid out for.
                     VStack(alignment: .leading, spacing: 1) {
                         Text(folder.displayName)
                         if let summary = folder.summary {
@@ -38,6 +40,7 @@ struct MenuBarContentView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     if folder.offersPreview {
                         Button("Preview…") { openFolder(folder.id) }
@@ -74,6 +77,6 @@ struct MenuBarContentView: View {
             }
         }
         .padding(14)
-        .frame(width: 260)
+        .frame(width: 280)
     }
 }

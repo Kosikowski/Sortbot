@@ -226,7 +226,7 @@ struct FolderProfileViewModelTests {
 
         await viewModel.load()
 
-        #expect(viewModel.summary.contains("1 rule"))
+        #expect(viewModel.summary.hasSuffix("adds a rule of its own, which takes priority."))
     }
 
     @Test("Deleting a rule removes it and refreshes the list")
