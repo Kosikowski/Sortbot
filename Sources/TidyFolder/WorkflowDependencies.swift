@@ -52,7 +52,9 @@ extension TidyCoordinator: TidyCoordinating {}
 /// The persisted state, as the workflow asks for it.
 protocol FolderStateStoring: Sendable {
     func currentState() async -> AppState
-    func remember(url: URL, bookmark: Data, now: Date) async throws -> RememberedFolder
+    /// `identity` is the directory's own identity on its volume, so a folder
+    /// renamed since it was last handed over is still the one remembered.
+    func remember(url: URL, bookmark: Data, identity: String?, now: Date) async throws -> RememberedFolder
     func markAccessLost(id: FolderID) async throws
     /// Stamps a folder as used now, so the lists that offer folders put the
     /// one just opened first.
@@ -114,6 +116,9 @@ protocol BookmarkMaking: Sendable {
     func makeBookmark(for url: URL, origin: FolderOrigin) async throws -> Data
     /// Gives back the grant of a URL that will not be kept.
     func setAside(_ url: URL, origin: FolderOrigin)
+    /// The folder's identity on its volume, read while its grant is still open
+    /// — before `makeBookmark`, which gives the grant back.
+    func identity(of url: URL, origin: FolderOrigin) -> String?
 }
 
 struct SecurityScopedBookmarks: BookmarkMaking {
@@ -125,6 +130,16 @@ struct SecurityScopedBookmarks: BookmarkMaking {
 
     func setAside(_ url: URL, origin: FolderOrigin) {
         grants.relinquish(Grant(url: url, origin: origin.grantOrigin))
+    }
+
+    /// A drop and a Finder open arrive with their scope started; an open
+    /// panel's never does, so it is started here for the one read and
+    /// stopped straight after — a balanced pair, which leaves the grant the
+    /// bookmark mint then balances exactly as it was.
+    func identity(of url: URL, origin: FolderOrigin) -> String? {
+        let started = origin == .fileImporter && url.startAccessingSecurityScopedResource()
+        defer { if started { url.stopAccessingSecurityScopedResource() } }
+        return FolderIdentity.of(url)
     }
 }
 

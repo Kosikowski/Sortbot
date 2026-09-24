@@ -139,7 +139,10 @@ private final class StateStoreSpy: FolderStateStoring, @unchecked Sendable {
     /// is the one interleaving the filing has to survive.
     func replaceState(_ new: AppState) { lock.withLock { _state = new } }
 
-    func remember(url: URL, bookmark: Data, now: Date) async throws -> RememberedFolder {
+    private(set) var rememberedIdentities: [String?] = []
+
+    func remember(url: URL, bookmark: Data, identity: String?, now: Date) async throws -> RememberedFolder {
+        lock.withLock { rememberedIdentities.append(identity) }
         lock.withLock { _remembered.append((url, bookmark, now)) }
         if let rememberError { throw rememberError }
         let folder = RememberedFolder(
@@ -242,6 +245,12 @@ private final class BookmarkSpy: BookmarkMaking, @unchecked Sendable {
     func setAside(_ url: URL, origin: FolderOrigin) {
         lock.withLock { _setAside.append(Handed(url: url, origin: origin)) }
     }
+
+    var identities: [URL: String] = [:]
+
+    func identity(of url: URL, origin: FolderOrigin) -> String? {
+        lock.withLock { identities[url] }
+    }
 }
 
 private enum Sample {
@@ -334,6 +343,18 @@ struct AppTidyWorkflowGrantTests {
         #expect(stateStore.remembered.first?.bookmark == Data("bookmark:\(Sample.url.path)".utf8))
         // Injected, so the remembered moment is the test's and not the clock's.
         #expect(stateStore.remembered.first?.now == Sample.now)
+    }
+
+    @Test("A folder is remembered with its identity, read before the grant is given back")
+    func rememberedWithIdentity() async throws {
+        let store = StateStoreSpy()
+        let bookmarks = BookmarkSpy()
+        bookmarks.identities[Sample.url] = "volume:42"
+        let workflow = Sample.makeWorkflow(stateStore: store, bookmarks: bookmarks)
+
+        _ = try await workflow.openFolder(at: Sample.url, origin: .drop)
+
+        #expect(store.rememberedIdentities == ["volume:42"])
     }
 
     @Test("A folder the user hands over is announced, so the menu bar lists it")

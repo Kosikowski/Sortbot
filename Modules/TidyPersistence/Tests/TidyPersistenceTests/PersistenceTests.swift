@@ -363,6 +363,56 @@ struct AppStateStoreTests {
 
     // MARK: Remembered folders
 
+    @Test("A folder renamed, then handed over again, is the folder it was")
+    func renamedFolderKeepsItsProfile() async throws {
+        let directory = try TempDirectory()
+        let store = try makeStore(directory)
+        let first = try await store.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Downloads"),
+            bookmark: Data("before".utf8),
+            identity: "volume:42",
+            now: Sample.now
+        )
+        let rule = TidyRule(
+            id: RuleID("custom.statements"), name: "Statements",
+            destinationSubpath: "Finance", condition: .nameContains("statement")
+        )
+        try await store.updateProfile(for: first.id) { $0.customRules = [rule] }
+
+        let again = try await store.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Old Downloads"),
+            bookmark: Data("after".utf8),
+            identity: "volume:42",
+            now: Sample.now
+        )
+
+        let folders = await store.currentState().folders
+        #expect(again.id == first.id)
+        #expect(folders.count == 1)
+        #expect(folders.first?.lastKnownPath == "/Users/tester/Old Downloads")
+        #expect(folders.first?.displayName == "Old Downloads")
+        #expect(folders.first?.profile.customRules == [rule])
+    }
+
+    @Test("Without an identity, a folder is still recognised by its path")
+    func pathStillMatches() async throws {
+        let directory = try TempDirectory()
+        let store = try makeStore(directory)
+        let first = try await store.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Downloads"), bookmark: Data(), now: Sample.now
+        )
+
+        let again = try await store.remember(
+            url: URL(fileURLWithPath: "/Users/tester/downloads"),
+            bookmark: Data(),
+            identity: "volume:7",
+            now: Sample.now
+        )
+
+        #expect(again.id == first.id)
+        #expect(await store.currentState().folders.first?.identity == "volume:7")
+    }
+
     @Test("A granted folder is remembered with its bookmark")
     func remembersFolder() async throws {
         let directory = try TempDirectory()

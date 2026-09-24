@@ -389,12 +389,15 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
     }
 
     func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview {
+        // Read first, while the grant is open: minting gives it back.
+        let identity = bookmarks.identity(of: url, origin: origin)
         // The grant is given back inside, balanced by where it came from, so
         // from here on only the bookmark is used.
         let bookmark = try await bookmarks.makeBookmark(for: url, origin: origin)
         let remembered = try await stateStore.remember(
             url: url,
             bookmark: bookmark,
+            identity: identity,
             now: now()
         )
         await onFoldersChanged()

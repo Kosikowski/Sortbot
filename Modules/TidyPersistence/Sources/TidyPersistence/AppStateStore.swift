@@ -76,6 +76,10 @@ public struct RememberedFolder: Codable, Sendable, Identifiable, Hashable {
     public var displayName: String
     public var lastUsedAt: Date
     public var hasLostAccess: Bool
+    /// The directory's own identity on its volume — the same after a rename or
+    /// a move within the volume, when its path is not. Nil where the volume
+    /// gives none, and for a folder not handed over since this was recorded.
+    public var identity: String?
     /// Optional in storage so a state file written before profiles existed still
     /// decodes; read it through `profile`.
     public var storedProfile: FolderProfile?
@@ -92,6 +96,7 @@ public struct RememberedFolder: Codable, Sendable, Identifiable, Hashable {
         displayName: String,
         lastUsedAt: Date,
         hasLostAccess: Bool = false,
+        identity: String? = nil,
         profile: FolderProfile = .empty
     ) {
         self.id = id
@@ -100,6 +105,7 @@ public struct RememberedFolder: Codable, Sendable, Identifiable, Hashable {
         self.displayName = displayName
         self.lastUsedAt = lastUsedAt
         self.hasLostAccess = hasLostAccess
+        self.identity = identity
         self.storedProfile = profile.isEmpty ? nil : profile
     }
 }
@@ -382,27 +388,44 @@ public actor AppStateStore: BookmarkStoring {
     // MARK: Folders
 
     /// Remembers a folder the user just granted, refreshing it if already known.
+    ///
+    /// Known first by `identity`, the directory's own identity on its volume:
+    /// a folder renamed or moved and then dropped again is the folder it was,
+    /// with its rules, watch and history, not a stranger at a new path. Matched
+    /// by path where there is no identity to go on.
     @discardableResult
-    public func remember(url: URL, bookmark: Data, now: Date) throws -> RememberedFolder {
+    public func remember(
+        url: URL,
+        bookmark: Data,
+        identity: String? = nil,
+        now: Date
+    ) throws -> RememberedFolder {
         let path = url.standardizedFileURL.path
         let folder: RememberedFolder
 
-        // Matched the way the volume matches. The default macOS format is
-        // case-insensitive, so opening "~/downloads" after "~/Downloads" made a
-        // second remembered folder for one directory — its own id, its own
+        // By path, matched the way the volume matches. The default macOS format
+        // is case-insensitive, so opening "~/downloads" after "~/Downloads" made
+        // a second remembered folder for one directory — its own id, its own
         // profile, its own watch, and two rows in the Folders tab.
-        let match = state.folders.first { Self.isSameFolder($0.lastKnownPath, path) }
+        let match = identity.flatMap { identity in state.folders.first { $0.identity == identity } }
+            ?? state.folders.first { Self.isSameFolder($0.lastKnownPath, path) }
         if var existing = match {
             existing.bookmark = bookmark
             existing.lastUsedAt = now
             existing.hasLostAccess = false
+            // Where it is now, and what it is called now: found by identity, it
+            // may have been renamed since it was last seen.
+            existing.lastKnownPath = path
+            existing.displayName = url.lastPathComponent
+            existing.identity = identity ?? existing.identity
             folder = existing
         } else {
             folder = RememberedFolder(
                 bookmark: bookmark,
                 lastKnownPath: path,
                 displayName: url.lastPathComponent,
-                lastUsedAt: now
+                lastUsedAt: now,
+                identity: identity
             )
         }
 
