@@ -206,8 +206,33 @@ final class AppStoreScreenshots: XCTestCase {
             settle()
             try walk(settings, run)
             settle()
-            attach(settings.screenshot().pngRepresentation, named: scene, run)
+            attach(try windowWithSheet(settings), named: scene, run)
         }
+    }
+
+    /// The window and any sheet it shows, whole.
+    ///
+    /// A window's own screenshot is the screen inside the window's frame, and a
+    /// sheet taller or wider than its window reaches past that frame — which
+    /// cut the rule editor off at its middle. This captures the screen and crops
+    /// to the union of the two. `XCUIScreen` answers in pixels and element
+    /// frames in points, so the crop is scaled by the display's own width.
+    private func windowWithSheet(_ window: XCUIElement) throws -> Data {
+        var frame = window.frame
+        let sheet = window.sheets.firstMatch
+        if sheet.exists {
+            frame = frame.union(sheet.frame)
+        }
+        let png = XCUIScreen.main.screenshot().pngRepresentation
+        let screen = try XCTUnwrap(NSBitmapImageRep(data: png)?.cgImage)
+        let points = try XCTUnwrap(NSScreen.screens.first?.frame.width)
+        let scale = CGFloat(screen.width) / points
+        let crop = CGRect(
+            x: frame.minX * scale, y: frame.minY * scale,
+            width: frame.width * scale, height: frame.height * scale
+        ).integral
+        let cropped = try XCTUnwrap(screen.cropping(to: crop))
+        return try XCTUnwrap(NSBitmapImageRep(cgImage: cropped).representation(using: .png, properties: [:]))
     }
 
     private func launch(_ run: Run, layout: String, size: String) -> XCUIApplication {

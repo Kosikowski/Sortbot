@@ -2,12 +2,12 @@
   "size": [2880, 1800],
   "locales": ["en", "pl"],
   "panels": [
-    { "name": "01-preview", "capture": "preview-ledger", "appearance": "light", "caption": "preview" },
+    { "name": "01-preview", "capture": "preview-workbench", "appearance": "light", "caption": "preview", "footnoteSymbol": "apple.intelligence" },
     { "name": "02-before-after", "capture": "preview-before-after", "appearance": "light", "caption": "beforeAfter" },
     { "name": "03-receipt", "capture": "receipt", "appearance": "light", "caption": "receipt" },
     { "name": "04-history", "capture": "history", "appearance": "light", "caption": "history" },
-    { "name": "05-menu-bar", "capture": "menu-bar", "appearance": "light", "caption": "menuBar" },
-    { "name": "06-rules", "capture": "rule-editor", "appearance": "light", "caption": "rules", "cornerRadius": 17, "maxScale": 1.3 },
+    { "name": "05-menu-bar", "capture": "menu-bar", "appearance": "light", "caption": "menuBar", "menuBar": { "itemX": 0.838, "symbol": "folder.badge.plus" } },
+    { "name": "06-rules", "capture": "rule-editor", "appearance": "light", "caption": "rules", "cornerRadius": 17, "maxScale": 1.3, "footnoteSymbol": "apple.intelligence" },
     { "name": "07-folder", "capture": "folder-profile", "appearance": "light", "caption": "folder", "cornerRadius": 17, "maxScale": 1.3 },
     { "name": "08-private", "capture": "drop", "appearance": "light", "caption": "private" }
   ]

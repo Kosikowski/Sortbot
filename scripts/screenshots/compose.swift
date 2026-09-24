@@ -37,6 +37,21 @@ struct Spec: Decodable {
         let cornerRadius: Double?
         /// How far a small window may be enlarged before it goes soft.
         let maxScale: Double?
+        /// A piece of the menu bar drawn above the window, for the panel whose
+        /// capture is the menu bar extra's popover: the capture holds the
+        /// popover but not the bar it hangs from.
+        let menuBar: MenuBar?
+        /// An SF Symbol set before the footnote — the Apple Intelligence mark
+        /// beside "needs Apple Intelligence".
+        let footnoteSymbol: String?
+    }
+
+    struct MenuBar: Decodable {
+        /// Where the app's status item sits, as a fraction of the capture's
+        /// width: over the popover, which opens beneath it.
+        let itemX: Double
+        /// The status item's SF Symbol, as the app draws it in that state.
+        let symbol: String
     }
 }
 
@@ -136,7 +151,7 @@ func draw(_ setter: CTFramesetter, in rect: CGRect, context: CGContext) {
     CTFrameDraw(frame, context)
 }
 
-func compose(panel: Spec.Panel, caption: Caption, capture: CGImage, size: CGSize) -> CGImage {
+func compose(panel: Spec.Panel, caption: Caption, capture: CGImage, size: CGSize, locale: String) -> CGImage {
     // No alpha: App Store Connect refuses a panel that has any.
     let context = CGContext(
         data: nil, width: Int(size.width), height: Int(size.height),
@@ -168,16 +183,17 @@ func compose(panel: Spec.Panel, caption: Caption, capture: CGImage, size: CGSize
 
     var bottom = size.height * 0.06
     if let footnote = caption.footnote {
-        let note = textFrame(footnote, font: font(size: size.width * 0.0105, weight: .regular),
-                             color: palette.subtitle, width: textWidth, lineHeight: 1)
-        draw(note.frame, in: CGRect(x: textX, y: size.height * 0.03, width: textWidth, height: note.height), context: context)
-        bottom = size.height * 0.03 + note.height + size.height * 0.025
+        let height = drawFootnote(footnote, symbol: panel.footnoteSymbol, palette: palette,
+                                  baseline: size.height * 0.03, size: size, context: context)
+        bottom = size.height * 0.03 + height + size.height * 0.025
     }
 
-    // The window, as large as the room under the caption allows.
+    // The window, as large as the room under the caption allows — less a
+    // strip for the menu bar, where the panel draws one.
+    let barRoom = panel.menuBar == nil ? 0 : size.height * 0.045
     let room = CGRect(
         x: size.width * 0.06, y: bottom,
-        width: size.width * 0.88, height: y - size.height * 0.05 - bottom
+        width: size.width * 0.88, height: y - size.height * 0.05 - bottom - barRoom
     )
     let scale = min(room.width / CGFloat(capture.width), room.height / CGFloat(capture.height),
                     CGFloat(panel.maxScale ?? 1))
@@ -203,7 +219,145 @@ func compose(panel: Spec.Panel, caption: Caption, capture: CGImage, size: CGSize
     context.draw(capture, in: rect)
     context.restoreGState()
 
+    if let bar = panel.menuBar {
+        drawMenuBar(bar, over: rect, scale: scale, dark: panel.appearance == "dark",
+                    locale: locale, context: context)
+    }
+
     return context.makeImage()!
+}
+
+/// A footnote on one centred line, with an SF Symbol before it when the panel
+/// asks for one. Returns the line's height.
+func drawFootnote(_ text: String, symbol: String?, palette: Palette, baseline: CGFloat,
+                  size: CGSize, context: CGContext) -> CGFloat {
+    let pointSize = size.width * 0.0105
+    let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [
+        NSAttributedString.Key(kCTFontAttributeName as String): font(size: pointSize, weight: .regular),
+        NSAttributedString.Key(kCTForegroundColorAttributeName as String): palette.subtitle
+    ]))
+    var ascent: CGFloat = 0, descent: CGFloat = 0
+    let width = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, nil))
+
+    let icon = symbol.flatMap {
+        symbolImage($0, pointSize: pointSize * 1.15, weight: .regular, color: palette.subtitle)
+    }
+    let gap = icon == nil ? 0 : pointSize * 0.45
+    let iconWidth = icon.map { $0.size.width } ?? 0
+    var x = (size.width - (iconWidth + gap + width)) / 2
+
+    if let icon {
+        // Centred on the letters' x-height rather than the line box, which is
+        // where the eye puts the middle of a line of text.
+        let middle = baseline + descent + (ascent - descent) * 0.36
+        drawSymbol(icon, at: CGPoint(x: x, y: middle - icon.size.height / 2), context: context)
+        x += iconWidth + gap
+    }
+    context.textPosition = CGPoint(x: x, y: baseline + descent)
+    CTLineDraw(line, context)
+    return ceil(ascent + descent)
+}
+
+/// An SF Symbol tinted one colour, ready to draw.
+func symbolImage(_ name: String, pointSize: CGFloat, weight: NSFont.Weight, color: CGColor) -> NSImage? {
+    guard let base = NSImage(systemSymbolName: name, accessibilityDescription: nil),
+          let tint = NSColor(cgColor: color) else { return nil }
+    let configuration = NSImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
+        .applying(NSImage.SymbolConfiguration(paletteColors: [tint]))
+    return base.withSymbolConfiguration(configuration)
+}
+
+func drawSymbol(_ image: NSImage, at origin: CGPoint, context: CGContext) {
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+    image.draw(in: CGRect(origin: origin, size: image.size))
+    NSGraphicsContext.restoreGraphicsState()
+}
+
+/// The right-hand end of a macOS menu bar, fading out to the left, sat above
+/// the window: the app's status item — highlighted, since its popover is open
+/// beneath it — then Wi-Fi, battery, Control Centre and the clock, dimmed.
+///
+/// Drawn a third larger than the window's own scale: at the size a panel is
+/// seen in the store, a bar in true proportion is too small to read as one.
+/// Every item is a system symbol or text: no other app's icon is in shot.
+func drawMenuBar(_ bar: Spec.MenuBar, over window: CGRect, scale: CGFloat, dark: Bool,
+                 locale: String, context: CGContext) {
+    let point = CGFloat(captureScale) * scale * 1.35
+    let height = 24 * point
+    let ink = dark ? CGColor(gray: 0.96, alpha: 1) : CGColor(gray: 0.08, alpha: 1)
+    // Everything but the app's own item is set back, so the eye goes to it.
+    let dimmed = ink.copy(alpha: 0.3)!
+    let fill = dark ? CGColor(srgbRed: 0.16, green: 0.17, blue: 0.2, alpha: 1)
+                    : CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+    let hairline = dark ? CGColor(gray: 1, alpha: 0.12) : CGColor(gray: 0, alpha: 0.12)
+
+    // Laid out from the status item rightwards, as macOS lays them out.
+    let item = window.minX + window.width * CGFloat(bar.itemX)
+    let iconSize = 13.5 * point
+    let spacing = 24 * point
+    let clockLine = CTLineCreateWithAttributedString(NSAttributedString(string: clockText(locale: locale), attributes: [
+        NSAttributedString.Key(kCTFontAttributeName as String): font(size: 13 * point, weight: .medium),
+        NSAttributedString.Key(kCTForegroundColorAttributeName as String): dimmed
+    ]))
+    var ascent: CGFloat = 0, descent: CGFloat = 0
+    let clockWidth = CGFloat(CTLineGetTypographicBounds(clockLine, &ascent, &descent, nil))
+    let systemItems = ["wifi", "battery.75percent", "switch.2"]
+    let clockX = item + spacing * CGFloat(systemItems.count) + 16 * point
+    let right = clockX + clockWidth + 12 * point
+
+    let strip = CGRect(x: window.minX, y: window.maxY + 8 * point, width: right - window.minX, height: height)
+
+    // The bar and the hairline under it, fading in from the left, so it reads
+    // as the end of a bar that runs on across the screen.
+    let fadeStops: [CGFloat] = [0, 0.4, 1]
+    for (colour, band) in [
+        (fill, strip),
+        (hairline, CGRect(x: strip.minX, y: strip.minY - point * 0.5, width: strip.width, height: point * 0.5))
+    ] {
+        context.saveGState()
+        context.clip(to: band)
+        let fade = CGGradient(
+            colorsSpace: sRGB,
+            colors: [colour.copy(alpha: 0)!, colour, colour] as CFArray,
+            locations: fadeStops
+        )!
+        context.drawLinearGradient(
+            fade, start: CGPoint(x: band.minX, y: 0), end: CGPoint(x: band.maxX, y: 0), options: []
+        )
+        context.restoreGState()
+    }
+
+    // The status item, with the highlight an open menu bar extra has.
+    let highlight = CGRect(x: item - 14 * point, y: strip.midY - 11 * point, width: 28 * point, height: 22 * point)
+    context.setFillColor(dark ? CGColor(gray: 1, alpha: 0.2) : CGColor(gray: 0, alpha: 0.1))
+    context.addPath(CGPath(roundedRect: highlight, cornerWidth: 5 * point, cornerHeight: 5 * point, transform: nil))
+    context.fillPath()
+
+    for (index, name) in ([bar.symbol] + systemItems).enumerated() {
+        let colour = index == 0 ? ink : dimmed
+        guard let icon = symbolImage(name, pointSize: iconSize, weight: .regular, color: colour) else { continue }
+        let x = item + spacing * CGFloat(index) - icon.size.width / 2
+        drawSymbol(icon, at: CGPoint(x: x, y: strip.midY - icon.size.height / 2), context: context)
+    }
+
+    context.textPosition = CGPoint(x: clockX, y: strip.midY - (ascent - descent) / 2)
+    CTLineDraw(clockLine, context)
+}
+
+/// The menu bar clock as macOS writes it in that language — "Fri 25 Sep 10:41"
+/// — at a fixed moment, so every run draws the same panel.
+func clockText(locale: String) -> String {
+    let moment = Date(timeIntervalSince1970: 1_790_329_260)
+    let region = Locale(identifier: locale == "pl" ? "pl_PL" : "en_GB")
+    let day = DateFormatter()
+    day.locale = region
+    day.setLocalizedDateFormatFromTemplate("EEEdMMM")
+    let time = DateFormatter()
+    time.locale = region
+    time.setLocalizedDateFormatFromTemplate("HHmm")
+    let date = day.string(from: moment).replacingOccurrences(of: ",", with: "")
+    return "\(date)  \(time.string(from: moment))"
 }
 
 func write(_ image: CGImage, to url: URL) throws {
@@ -239,7 +393,8 @@ func run() throws {
                 print("    skipped \(locale)/\(panel.name): no \(captureURL.lastPathComponent)")
                 continue
             }
-            let image = compose(panel: panel, caption: caption, capture: try loadImage(captureURL), size: size)
+            let image = compose(panel: panel, caption: caption, capture: try loadImage(captureURL),
+                                size: size, locale: locale)
             try write(image, to: folder.appending(path: "\(panel.name).png"))
         }
         print("    \(locale): \(spec.panels.count) panels")

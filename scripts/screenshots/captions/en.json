@@ -1,7 +1,7 @@
 {
   "preview": {
-    "title": "See every move before it happens",
-    "subtitle": "Tidy Folders sorts a folder into neat subfolders, and shows you the whole plan first.",
+    "title": "See every move before it happens, AI‑aided",
+    "subtitle": "Rules sort the folder, on-device AI suggests better homes, and you see the plan first.",
     "footnote": "Suggestions need Apple Intelligence."
   },
   "beforeAfter": {
@@ -22,7 +22,7 @@
   },
   "rules": {
     "title": "Rules that read like sentences",
-    "subtitle": "Build one from menus, or describe it and check what is filled in.",
+    "subtitle": "Build one from menus, or describe it and let on-device AI fill it in for you to check.",
     "footnote": "Describing a rule needs Apple Intelligence."
   },
   "folder": {

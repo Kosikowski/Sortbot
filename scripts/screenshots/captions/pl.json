@@ -1,7 +1,8 @@
 {
   "preview": {
-    "title": "Zobacz każdy ruch, zanim się wydarzy",
-    "subtitle": "Tidy Folders układa pliki w podfoldery — i najpierw pokazuje cały plan."
+    "title": "Każdy ruch widzisz, zanim się wydarzy — z AI",
+    "subtitle": "Reguły układają folder, AI na Twoim Macu podpowiada lepsze miejsca, a plan widzisz najpierw.",
+    "footnote": "Podpowiedzi wymagają Apple Intelligence."
   },
   "beforeAfter": {
     "title": "Bałagan i porządek, który z niego powstanie",
@@ -21,7 +22,8 @@
   },
   "rules": {
     "title": "Reguły, które czyta się jak zdania",
-    "subtitle": "Składasz je z menu i zawsze widzisz, co zrobią."
+    "subtitle": "Złóż ją z menu albo opisz słowami — AI na Twoim Macu wypełni ją, a Ty sprawdzisz.",
+    "footnote": "Opisywanie reguł wymaga Apple Intelligence."
   },
   "folder": {
     "title": "Każdy folder po swojemu",
