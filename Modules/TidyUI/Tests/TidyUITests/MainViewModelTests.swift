@@ -1101,6 +1101,22 @@ struct MainViewModelTests {
         #expect(viewModel.notice != nil)
     }
 
+    @Test("Forgetting the folder on screen closes its plan, so there is no tidy left to offer")
+    func forgettingThePreviewedFolder() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        stub.reopenError = FolderAccessError.notGranted(stub.folder.id)
+
+        await viewModel.planInputsChanged()
+
+        guard case .drop = viewModel.state else {
+            Issue.record("Expected the drop target, not \(viewModel.state)")
+            return
+        }
+        #expect(!viewModel.canTidy)
+    }
+
     @Test("One folder-scoped rule is described in the singular")
     func singularRuleSourceSummary() async {
         let stub = WorkflowStub(plan: Sample.plan())

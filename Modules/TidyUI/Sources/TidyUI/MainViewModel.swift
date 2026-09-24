@@ -449,6 +449,11 @@ public final class MainViewModel {
             let preview = try await workflow.reopenFolder(id: folder.id, acceptingSuggestions: accepted)
             guard isCurrentReplan(generation, of: folder) else { return }
             show(keepingChoices(preview))
+        } catch let FolderAccessError.notGranted(id) where id == folder.id {
+            // Forgotten in Settings. Its plan would still offer a tidy the app
+            // no longer holds the folder for.
+            guard isCurrentReplan(generation, of: folder) else { return }
+            startOver()
         } catch {
             guard isCurrentReplan(generation, of: folder) else { return }
             notice = localised(
