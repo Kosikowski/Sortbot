@@ -594,915 +594,917 @@ private func settingsStage(
 
 // MARK: - The window and its tabs
 
-@Suite("Settings, drawn — every tab", .serialized)
-@MainActor
-struct SettingsRenderSmokeTests {
-    /// What each tab says that no other does.
-    private static let marks: [SettingsNavigator.Tab: String] = [
-        .general: "Include files inside subfolders",
-        .rules: "Restore Default Rules…",
-        .folders: "Remembered folders",
-        .exclusions: "Never move these",
-        .pro: "Unlocked. Thank you for buying Tidy Folders."
-    ]
-
-    @Test(
-        "Every tab draws its own controls, in light and in dark",
-        arguments: [SettingsNavigator.Tab.general, .rules, .folders, .exclusions, .pro],
-        [ColorScheme.light, .dark]
-    )
-    func everyTab(tab: SettingsNavigator.Tab, scheme: ColorScheme) async throws {
-        let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot()), tab: tab, scheme: scheme)
-        defer { stage.close() }
-
-        let mark = try #require(Self.marks[tab])
-        await stage.settle(until: { stage.shows(mark) })
-        let screen = stage.read()
-        #expect(screen.shows(mark))
-        for name in ["General", "Rules", "Folders", "Exclusions", "Pro"] {
-            #expect(screen.texts.contains(name), "the tab bar names \(name)")
-        }
-        #expect(!screen.texts.contains("StoreKit"))
-        #expect(stage.isPainted)
-    }
-
-    @Test("A debug build's StoreKit tab comes last and shows what it is given")
-    func testingTab() async {
-        let store = SmokeSettingsStore(SmokeSample.snapshot())
-        let navigator = SettingsNavigator()
-        navigator.tab = .testing
-        let viewModel = SettingsViewModel(store: store, snapshot: await store.snapshot())
-        let stage = SmokeStage(
-            SettingsView(viewModel: viewModel) { Text(verbatim: "Purchase panel") }.environment(navigator),
-            size: CGSize(width: 640, height: 540)
-        )
-        defer { stage.close() }
-        await stage.settle(until: { stage.shows("Purchase panel") })
-
-        let screen = stage.read()
-        #expect(screen.texts.contains("StoreKit"))
-        #expect(screen.shows("Purchase panel"))
-    }
-
-    @Test("Without a navigator from the main window, Settings opens on General and switches tabs by itself")
-    func withoutNavigator() async {
-        let store = SmokeSettingsStore(SmokeSample.snapshot())
-        let viewModel = SettingsViewModel(store: store, snapshot: await store.snapshot())
-        let stage = SmokeStage(SettingsView(viewModel: viewModel), size: CGSize(width: 640, height: 540))
-        defer { stage.close() }
-        await stage.settle(until: { stage.shows("Include files inside subfolders") })
-        #expect(stage.shows("Include files inside subfolders"))
-
-        await stage.selectTab(at: 1)
-        await stage.settle(until: { stage.shows("Restore Default Rules…") })
-        #expect(stage.shows("Restore Default Rules…"))
-    }
-
-    @Test("Coming back to the front reads the store again")
-    func reloadsOnActivation() async throws {
-        let store = SmokeSettingsStore(SmokeSample.snapshot(rules: []))
-        let (stage, viewModel, _) = await settingsStage(store, tab: .rules)
-        defer { stage.close() }
-        try await store.addCustomRule(SmokeSample.ownRule("Arrived later"), at: .last)
-
-        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
-        await stage.settle(until: { stage.shows("Arrived later") })
-
-        #expect(viewModel.snapshot.customRules.map(\.name) == ["Arrived later"])
-        #expect(stage.shows("Arrived later"))
-    }
-}
-
-// MARK: - General
-
-@Suite("Settings, drawn — General", .serialized)
-@MainActor
-struct GeneralSettingsRenderTests {
-    @Test("Filing into another folder names it, and offers each tidy a dated folder")
-    func anotherFolder() async {
-        let archive = SmokeSample.archive
-        let store = SmokeSettingsStore(
-            SmokeSample.snapshot(destination: .folder(id: archive.id, isDated: true), destinationFolder: archive)
-        )
-        let (stage, _, _) = await settingsStage(store)
-        defer { stage.close() }
-
-        let screen = stage.read()
-        #expect(screen.shows("/Volumes/Archive/Sorted"))
-        #expect(screen.shows("Give each tidy its own dated folder"))
-        #expect(screen.shows(SettingsViewModel.datedFolderExample()))
-        #expect(screen.texts.contains("Choose…"))
-
-        #expect(await stage.pressCheckbox(after: "Give each tidy its own dated folder"))
-        await stage.settle(until: { store.destinationIsDated == false })
-        #expect(store.destinationIsDated == false)
-    }
-
-    @Test("A destination the app can no longer open says so")
-    func lostDestination() async {
-        let store = SmokeSettingsStore(SmokeSample.snapshot(destination: .folder(id: FolderID(), isDated: false)))
-        let (stage, _, _) = await settingsStage(store)
-        defer { stage.close() }
-
-        #expect(stage.shows("This folder can no longer be opened"))
-    }
-
-    @Test("Filing in place again is one press, and forgets the folder")
-    func backInPlace() async {
-        let archive = SmokeSample.archive
-        let store = SmokeSettingsStore(
-            SmokeSample.snapshot(destination: .folder(id: archive.id, isDated: false), destinationFolder: archive)
-        )
-        let (stage, viewModel, _) = await settingsStage(store)
-        defer { stage.close() }
-
-        #expect(await stage.press("In the folder being tidied"))
-        await stage.settle(until: { !stage.shows("/Volumes/Archive/Sorted") })
-
-        #expect(viewModel.snapshot.destination == .inPlace)
-        #expect(!stage.shows("Give each tidy its own dated folder"))
-    }
-
-    @Test("Each choice in the form reaches the store")
-    func choicesReachTheStore() async {
-        let store = SmokeSettingsStore(SmokeSample.snapshot())
-        let (stage, viewModel, _) = await settingsStage(store)
-        defer { stage.close() }
-
-        #expect(await stage.press("Replace it"))
-        #expect(await stage.press("Download, then move"))
-        #expect(await stage.pressCheckbox(after: "Include files inside subfolders"))
-        #expect(await stage.pressCheckbox(after: "Remove folders left empty"))
-        #expect(await stage.pressCheckbox(after: "Sort loose folders too, not only files"))
-        await stage.settle(until: { viewModel.snapshot.options.movesFolders })
-
-        let options = await store.snapshot().options
-        #expect(options.defaultConflictResolution == .replace)
-        #expect(options.datalessPolicy == .download)
-        #expect(options.includesSubfolders != TidyOptions.standard.includesSubfolders)
-        #expect(options.removesEmptiedFolders != TidyOptions.standard.removesEmptiedFolders)
-        #expect(options.movesFolders)
-    }
-
-    @Test("A login item waiting for approval says what to do, under the switch and in the bar")
-    func loginItemNeedsApproval() async {
-        let remediation = "Approve Tidy Folders in System Settings › General › Login Items."
-        let store = SmokeSettingsStore(SmokeSample.snapshot())
-        store.setLoginResult(LoginItemState(isOn: false, remediation: remediation))
-        let (stage, viewModel, _) = await settingsStage(store)
-        defer { stage.close() }
-
-        #expect(await stage.pressCheckbox(after: "Keep Tidy Folders in the menu bar after logging in"))
-        await stage.settle(until: { viewModel.warning != nil })
-
-        #expect(store.launchAtLoginWrites == [true])
-        #expect(viewModel.warning == remediation)
-        let screen = stage.read()
-        #expect(screen.texts.count(where: { $0.contains(remediation) }) >= 2)
-        #expect(!screen.shows("You can also turn this off in System Settings"))
-    }
-
-    @Test("The warning bar is a button, and pressing it dismisses the warning")
-    func warningDismisses() async {
-        let store = SmokeSettingsStore(SmokeSample.snapshot())
-        store.setLoginResult(nil, throws: true)
-        let (stage, viewModel, _) = await settingsStage(store)
-        defer { stage.close() }
-        await viewModel.setLaunchAtLogin(true)
-        let warning = viewModel.warning ?? ""
-        await stage.settle(until: { stage.shows(warning) })
-
-        #expect(warning.hasPrefix("Could not change the login item"))
-        #expect(await stage.press(warning))
-        #expect(viewModel.warning == nil)
-        #expect(!stage.shows("Could not change the login item"))
-    }
-
-    @Test("A change the store refuses is said in the bar")
-    func refusedWrite() async {
-        let store = SmokeSettingsStore(SmokeSample.snapshot())
-        let (stage, viewModel, _) = await settingsStage(store)
-        defer { stage.close() }
-        store.setRefusesWrites(true)
-
-        #expect(await stage.press("Skip the file"))
-        await stage.settle(until: { viewModel.warning != nil })
-
-        #expect(stage.shows("That change could not be saved"))
-    }
-}
-
-// MARK: - Rules
-
-@Suite("Settings, drawn — Rules", .serialized)
-@MainActor
-struct RulesSettingsRenderTests {
-    @Test("An empty list still offers a way to add a rule, and to restore the defaults")
-    func emptyList() async {
-        let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot(rules: [])), tab: .rules)
-        defer { stage.close() }
-
-        let screen = stage.read()
-        #expect(screen.texts.contains("Add Rule…"))
-        #expect(screen.texts.contains("Restore Default Rules…"))
-        #expect(screen.shows("Drag a rule to change its place."))
-    }
-
-    @Test("Each rule reads back as its sentence, with Edit only where the builder can hold it")
-    func rulesReadBack() async throws {
-        var invoices = ExampleRules.invoices
-        invoices.isEnabled = false
-        let rules = [invoices, SmokeSample.unopenable, KindRules.images]
-        let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot(rules: rules)), tab: .rules)
-        defer { stage.close() }
-        await stage.settle(until: { stage.shows(KindRules.images.name) })
-
-        let screen = stage.read()
-        for rule in rules {
-            #expect(screen.shows(rule.name))
-        }
-        #expect(screen.shows(try #require(RuleEditorViewModel.sentence(for: invoices))))
-        #expect(screen.shows("Moves the files it matches to Kept"))
-        #expect(screen.count(of: "Edit") == 1)
-        // The shipped kind in its fixed form is the app's own, and locked.
-        #expect(screen.count(of: "This rule can't be edited here") == 2)
-        #expect(stage.isPainted)
-    }
-
-    @Test("A long list draws without trouble")
-    func longList() async {
-        let rules = (1 ... 60).map { SmokeSample.ownRule("Rule \($0)") }
-        let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot(rules: rules)), tab: .rules)
-        defer { stage.close() }
-        await stage.settle(until: { stage.shows("Rule 1") })
-
-        #expect(stage.shows("Rule 1"))
-        #expect(stage.isPainted)
-    }
-
-    @Test("A long, accented rule reads back whole, however its name was composed")
-    func longAccentedRule() async {
-        let name = "Zdjęcia z wakacji — " + String(repeating: "łąka ", count: 30)
-        let rule = TidyRule(
-            id: RuleID("custom.long"),
-            name: name.decomposedStringWithCanonicalMapping,
-            destinationSubpath: "Zdjęcia/Łąki",
-            condition: .nameContains("łąka")
-        )
-        let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot(rules: [rule])), tab: .rules)
-        defer { stage.close() }
-        await stage.settle(until: { stage.shows("Zdjęcia z wakacji") })
-
-        let screen = stage.read()
-        #expect(screen.shows(name.trimmingCharacters(in: .whitespaces)))
-        #expect(screen.shows("Move files whose name contains “łąka” to Zdjęcia/Łąki"))
-        #expect(screen.count(of: "Edit") == 1)
-    }
-
-    @Test("A rule's checkbox switches it, and Delete removes it")
-    func switchAndDelete() async {
-        let first = SmokeSample.ownRule("First")
-        let second = SmokeSample.ownRule("Second")
-        let store = SmokeSettingsStore(SmokeSample.snapshot(rules: [first, second]))
-        let (stage, viewModel, _) = await settingsStage(store, tab: .rules)
-        defer { stage.close() }
-        await stage.settle(until: { stage.shows("Second") })
-
-        #expect(await stage.pressCheckbox(named: "Second"))
-        await stage.settle(until: { store.switchedRules[second.id] != nil })
-        #expect(store.switchedRules[second.id] == false)
-
-        #expect(await stage.press("Delete"))
-        await stage.settle(until: { viewModel.snapshot.customRules.count == 1 })
-        #expect(store.deletedRules == [first.id])
-        #expect(!stage.shows("First"))
-    }
-
-    @Test("Add Rule… opens the editor over the list, and Cancel closes it")
-    func addRule() async {
-        let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot(rules: [])), tab: .rules)
-        defer { stage.close() }
-
-        #expect(await stage.press("Add Rule…"))
-        await stage.settle(until: { stage.sheetCount == 1 })
-        let screen = stage.read()
-        #expect(screen.shows("Choose which files to move, and where to"))
-        #expect(screen.shows("Applies to every folder you tidy."))
-
-        #expect(await stage.press("Cancel"))
-        await stage.settle(until: { stage.sheetCount == 0 })
-        #expect(stage.sheetCount == 0)
-    }
-
-    @Test("A rule written in the editor joins the list as soon as it is added")
-    func ruleAdded() async {
-        let store = SmokeSettingsStore(SmokeSample.snapshot(rules: []))
-        let (stage, viewModel, _) = await settingsStage(store, tab: .rules)
-        defer { stage.close() }
-
-        #expect(await stage.press("Add Rule…"))
-        await stage.settle(until: { stage.sheetCount == 1 })
-        #expect(await stage.type("statement", into: "value", submits: false))
-        #expect(await stage.type("Bank", into: "Folder, e.g. Finance/Invoices", submits: false))
-        #expect(await stage.press("Add Rule"))
-        await stage.settle(until: { stage.sheetCount == 0 && stage.shows("Bank") })
-
-        #expect(viewModel.snapshot.customRules.map(\.name) == ["Bank"])
-        #expect(stage.shows("Move files whose name contains “statement” to Bank"))
-    }
-
-    @Test("Edit opens that rule in the editor, and what is saved there shows in the list")
-    func editRule() async throws {
-        let rule = ExampleRules.receipts
-        let store = SmokeSettingsStore(SmokeSample.snapshot(rules: [rule]))
-        let (stage, _, _) = await settingsStage(store, tab: .rules)
-        defer { stage.close() }
-        await stage.settle(until: { stage.shows(rule.name) })
-
-        #expect(await stage.press("Edit"))
-        await stage.settle(until: { stage.sheetCount == 1 })
-        let screen = stage.read()
-        #expect(screen.shows(try #require(RuleEditorViewModel.sentence(for: rule))))
-        #expect(screen.texts.contains("Save Changes"))
-
-        #expect(await stage.type("Finance/Kept", into: "Folder, e.g. Finance/Invoices", submits: false))
-        #expect(await stage.press("Save Changes"))
-        await stage.settle(until: { stage.sheetCount == 0 && stage.shows("Finance/Kept") })
-        #expect(await store.snapshot().customRules.map(\.destinationSubpath) == ["Finance/Kept"])
-    }
-
-    @Test("Restore Default Rules asks first, then puts the shipped list back")
-    func restoreDefaults() async {
-        let store = SmokeSettingsStore(SmokeSample.snapshot(rules: [SmokeSample.ownRule("Mine")]))
-        let (stage, viewModel, _) = await settingsStage(store, tab: .rules)
-        defer { stage.close() }
-
-        #expect(await stage.press("Restore Default Rules…"))
-        await stage.settle(until: { stage.sheetCount == 1 })
-        #expect(store.resets == 0, "nothing is restored before the answer")
-
-        #expect(await stage.press("Restore Default Rules"))
-        await stage.settle(until: { store.resets == 1 && viewModel.snapshot.customRules.count > 1 })
-        #expect(store.resets == 1)
-        #expect(viewModel.snapshot.customRules.map(\.id) == ShippedRules.all.map(\.id))
-    }
-
-    @Test("A rule asked for from a plan opens in the editor")
-    func pendingRuleOpens() async {
-        let rule = ExampleRules.contracts
-        let (stage, _, navigator) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot(rules: [rule])), tab: .rules)
-        defer { stage.close() }
-
-        navigator.go(to: .rule(rule.id, folder: nil))
-        await stage.settle(until: { stage.sheetCount == 1 })
-
-        #expect(stage.read().texts.contains("Save Changes"))
-        #expect(navigator.pendingRule == nil)
-    }
-
-    @Test(
-        "A rule that cannot be opened says why above the list, until dismissed",
-        arguments: [
-            (RuleID("custom.gone"), "That rule is no longer in the list."),
-            (SmokeSample.unopenable.id, "“Not drafts” does more than the sentence builder can show")
+extension DrawnWindows {
+    @Suite("Settings, drawn — every tab", .serialized)
+    @MainActor
+    struct SettingsRenderSmokeTests {
+        /// What each tab says that no other does.
+        private static let marks: [SettingsNavigator.Tab: String] = [
+            .general: "Include files inside subfolders",
+            .rules: "Restore Default Rules…",
+            .folders: "Remembered folders",
+            .exclusions: "Never move these",
+            .pro: "Unlocked. Thank you for buying Tidy Folders."
         ]
-    )
-    func unavailableRule(id: RuleID, notice: String) async {
-        let store = SmokeSettingsStore(SmokeSample.snapshot(rules: [SmokeSample.unopenable]))
-        let (stage, viewModel, navigator) = await settingsStage(store, tab: .rules)
-        defer { stage.close() }
 
-        navigator.go(to: .rule(id, folder: nil))
-        await stage.settle(until: { stage.shows(notice) })
-        #expect(stage.shows(notice))
-        #expect(stage.sheetCount == 0)
-
-        #expect(await stage.press("Dismiss"))
-        #expect(viewModel.ruleNotice == nil)
-        #expect(!stage.shows(notice))
-    }
-}
-
-// MARK: - Folders
-
-@Suite("Settings, drawn — Folders", .serialized)
-@MainActor
-struct FoldersSettingsRenderTests {
-    @Test("With no folders yet, the tab says how they arrive")
-    func noFolders() async {
-        let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot(folders: [])), tab: .folders)
-        defer { stage.close() }
-
-        #expect(stage.shows("Folders you tidy appear here"))
-    }
-
-    @Test("Each folder says how it differs from the global rules")
-    func folderScopes() async {
-        let folders = [
-            FolderSummary(
-                id: FolderID(), displayName: "Desktop", path: "/Users/tester/Desktop", hasLostAccess: false,
-                ownRuleCount: 2, ownRuleOverrideCount: 3, watchPolicy: WatchPolicy(isEnabled: true)
-            ),
-            FolderSummary(
-                id: FolderID(), displayName: "Inbox", path: "/Users/tester/Inbox", hasLostAccess: false,
-                watchPolicy: WatchPolicy(isEnabled: true)
-            ),
-            FolderSummary(id: FolderID(), displayName: "Old Mac", path: "/Volumes/Old Mac", hasLostAccess: true)
-        ]
-        let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot(folders: folders)), tab: .folders)
-        defer { stage.close() }
-
-        let screen = stage.read()
-        #expect(screen.shows("Watched, 2 own rules, Main list changes: 3"))
-        #expect(screen.shows("Watched · uses the global rules"))
-        #expect(screen.texts.contains("uses the global rules"))
-        #expect(screen.texts.contains("Access lost"))
-        #expect(screen.count(of: "Rules…") == 3)
-    }
-
-    @Test("Forget drops the folder from the list and the store")
-    func forget() async {
-        let store = SmokeSettingsStore(SmokeSample.snapshot())
-        let (stage, viewModel, _) = await settingsStage(store, tab: .folders)
-        defer { stage.close() }
-
-        #expect(await stage.press("Forget"))
-        await stage.settle(until: { viewModel.snapshot.folders.isEmpty })
-
-        #expect(store.forgottenFolders == [SmokeSample.downloads.id])
-        #expect(stage.shows("Folders you tidy appear here"))
-    }
-
-    @Test("Rules… opens a folder's own settings, and Done closes them")
-    func openAndClose() async {
-        let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot()), tab: .folders)
-        defer { stage.close() }
-
-        #expect(await stage.press("Rules…"))
-        await stage.settle(until: { stage.shows("Downloads uses the global rules.") })
-        #expect(stage.sheetCount == 1)
-
-        #expect(await stage.press("Done"))
-        await stage.settle(until: { stage.sheetCount == 0 })
-        #expect(stage.sheetCount == 0)
-    }
-}
-
-// MARK: - One folder's settings
-
-/// A folder's own settings are a sheet, and a sheet takes a good half second
-/// to come up; so each test here opens it once and looks at several things.
-@Suite("Settings, drawn — one folder's own settings", .serialized)
-@MainActor
-struct FolderProfileRenderTests {
-    /// Opens a folder's settings the way the main window does.
-    private func profile(
-        _ store: SmokeSettingsStore,
-        folder: FolderSummary = SmokeSample.downloads,
-        opening destination: SettingsNavigator.Destination? = nil,
-        sheets: Int = 1
-    ) async -> (SmokeStage, SettingsNavigator) {
-        let (stage, _, navigator) = await settingsStage(store, tab: .general)
-        navigator.go(to: destination ?? .folder(folder.id))
-        await stage.settle(until: { stage.sheetCount == sheets })
-        await stage.settle(until: { stage.isPainted })
-        return (stage, navigator)
-    }
-
-    private var downloads: FolderID { SmokeSample.downloads.id }
-
-    /// A short main list: each of its rules is a row with a field of its own
-    /// in every sheet here, and the shipped twenty-eight make every read slow.
-    private static let mainList = [ExampleRules.invoices, KindRules.images, KindRules.pdfs]
-
-    @Test("A folder that follows everything global says so, and its filing choices reach the store")
-    func followsGlobal() async {
-        let store = SmokeSettingsStore(SmokeSample.snapshot(rules: Self.mainList))
-        let (stage, _) = await profile(store)
-        defer { stage.close() }
-
-        let screen = stage.read()
-        #expect(screen.shows("Downloads uses the global rules."))
-        #expect(screen.shows("Changing it in Settings › General changes it here too."))
-        #expect(screen.shows("Add a rule here to change what happens in this folder"))
-        #expect(screen.shows("No reminder set"))
-        #expect(screen.shows("A reminder only offers"))
-        #expect(screen.shows(FolderProfileViewModel.archiveSweepDescription()))
-        #expect(!screen.shows("Leave new files alone for"))
-        #expect(!screen.shows("How often"))
-
-        #expect(await stage.press("In this folder"))
-        await stage.settle(until: { !stage.shows("Changing it in Settings › General") })
-        #expect(await store.folderDestination(for: downloads).setting == .inPlace)
-
-        #expect(await stage.press("The same as every other folder"))
-        await stage.settle(until: { stage.shows("Changing it in Settings › General") })
-        #expect(await store.folderDestination(for: downloads).followsGlobal)
-
-        #expect(await stage.pressCheckbox(after: "Sweep everything into dated folders"))
-        await stage.settle(until: { stage.shows("Downloads adds a rule of its own") })
-        #expect(await store.folderRules(for: downloads).map(\.id) == [RuleID("builtin.desktoparchive")])
-    }
-
-    @Test("A watched folder with a reminder and a folder of its own to file into shows all three")
-    func watchedScheduledAndFiled() async {
-        let folder = FolderSummary(
-            id: SmokeSample.downloads.id,
-            displayName: "Downloads",
-            path: SmokeSample.downloads.path,
-            hasLostAccess: false,
-            watchPolicy: WatchPolicy(
-                isEnabled: true,
-                gracePeriodSeconds: 6 * 3_600,
-                learnedExceptions: ["b.pdf", "a.pdf"]
-            ),
-            schedule: TidySchedule(isEnabled: true, cadence: .weekly(weekday: 2), hour: 9)
+        @Test(
+            "Every tab draws its own controls, in light and in dark",
+            arguments: [SettingsNavigator.Tab.general, .rules, .folders, .exclusions, .pro],
+            [ColorScheme.light, .dark]
         )
-        let store = SmokeSettingsStore(SmokeSample.snapshot(rules: Self.mainList, folders: [folder]))
-        store.setHint("Notifications are switched off for Tidy Folders.")
-        store.setDestination(
-            FolderDestination(setting: .folder(id: FolderID(), isDated: true), folderPath: "/Volumes/Archive/Downloads"),
-            for: downloads
-        )
-        let (stage, _) = await profile(store, folder: folder)
-        defer { stage.close() }
+        func everyTab(tab: SettingsNavigator.Tab, scheme: ColorScheme) async throws {
+            let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot()), tab: tab, scheme: scheme)
+            defer { stage.close() }
 
-        let screen = stage.read()
-        #expect(screen.shows("/Volumes/Archive/Downloads"))
-        #expect(screen.shows("Give each tidy its own dated folder"))
-        #expect(screen.texts.contains("Choose…"))
-        #expect(!screen.shows("Changing it in Settings › General changes it here too."))
-        #expect(screen.shows("Leave new files alone for"))
-        #expect(screen.shows("Files you moved back (2)"))
-        #expect(screen.shows("How often"))
-        #expect(screen.shows(FolderProfileViewModel.describe(folder.schedule)))
-        #expect(screen.shows("Notifications are switched off for Tidy Folders."))
-        #expect(!screen.shows("A reminder only offers"))
-
-        #expect(await stage.pressCheckbox(after: "Give each tidy its own dated folder"))
-        await stage.settle(until: { store.folderDestinationIsDated(downloads) == false })
-        #expect(store.folderDestinationIsDated(downloads) == false)
-    }
-
-    @Test("Watching switched on offers to open at login, Not Now takes no, and a refused switch is said")
-    func launchAtLoginDeclined() async {
-        let store = SmokeSettingsStore(SmokeSample.snapshot(rules: Self.mainList))
-        let (stage, _) = await profile(store)
-        defer { stage.close() }
-
-        #expect(await stage.pressCheckbox(after: "Keep an eye on this folder"))
-        await stage.settle(until: { stage.shows("Open it at login?") })
-        #expect(store.watchPolicies[downloads]?.isEnabled == true)
-        #expect(stage.read().texts.contains("Open at Login"))
-
-        #expect(await stage.press("Not Now"))
-        await stage.settle(until: { !stage.shows("Open it at login?") })
-        #expect(store.launchAtLoginWrites.isEmpty)
-
-        store.setRefusesWrites(true)
-        #expect(await stage.pressCheckbox(after: "Keep an eye on this folder"))
-        await stage.settle(until: { stage.shows("Watching could not be changed") })
-        #expect(stage.shows("Watching could not be changed"))
-    }
-
-    @Test("Open at Login asks the system, and says when macOS wants approval first")
-    func launchAtLoginAccepted() async {
-        let store = SmokeSettingsStore(SmokeSample.snapshot(rules: Self.mainList))
-        store.setLoginResult(LoginItemState(isOn: false, remediation: "Approve it in System Settings."))
-        let (stage, _) = await profile(store)
-        defer { stage.close() }
-
-        #expect(await stage.pressCheckbox(after: "Remind me to tidy this folder"))
-        await stage.settle(until: { stage.read().texts.contains("Open at Login") })
-        #expect(await stage.press("Open at Login"))
-        await stage.settle(until: { stage.shows("Approve it in System Settings.") })
-
-        #expect(store.launchAtLoginWrites == [true])
-        #expect(stage.shows("Approve it in System Settings."))
-    }
-
-    @Test("One rule of its own is listed without the note on order, and a rule added here is kept here")
-    func oneOwnRule() async {
-        let store = SmokeSettingsStore(SmokeSample.snapshot(rules: Self.mainList))
-        store.setRules([SmokeSample.ownRule("Statements")], for: downloads)
-        let (stage, _) = await profile(store)
-        defer { stage.close() }
-        await stage.scrollToEnd()
-        await stage.settle(until: { stage.shows("Statements") })
-
-        let screen = stage.read()
-        #expect(screen.shows("Downloads adds a rule of its own, which takes priority."))
-        #expect(screen.shows("Move files with extension pdf to Statements"))
-        #expect(!screen.shows("Checked from the top, ahead of the main list."))
-
-        #expect(await stage.press("Add Rule…"))
-        await stage.settle(until: { stage.sheetCount == 2 })
-        #expect(stage.shows("Applies to Downloads only."))
-        await stage.scrollToEnd()
-        #expect(stage.shows("Every folder you tidy"))
-
-        #expect(await stage.type("payslip", into: "value", submits: false))
-        #expect(await stage.type("Payslips", into: "Folder, e.g. Finance/Invoices", submits: false))
-        #expect(await stage.press("Add Rule"))
-        await stage.settle(until: { stage.sheetCount == 1 && stage.shows("Downloads adds 2 rules") })
-        #expect(await store.folderRules(for: downloads).map(\.name) == ["Statements", "Payslips"])
-    }
-
-    @Test("Several rules of its own are listed in order, each switched and deleted from its row")
-    func severalOwnRules() async {
-        let store = SmokeSettingsStore(SmokeSample.snapshot(rules: Self.mainList))
-        store.setRules(
-            [SmokeSample.ownRule("Statements"), SmokeSample.ownRule("Payslips"), KindRules.desktopArchive()],
-            for: downloads
-        )
-        let (stage, _) = await profile(store)
-        defer { stage.close() }
-        await stage.scrollToEnd()
-        await stage.settle(until: { stage.shows("Payslips") })
-
-        let screen = stage.read()
-        #expect(screen.shows("Downloads adds 3 rules of its own, which take priority."))
-        #expect(screen.shows("Checked from the top, ahead of the main list."))
-        #expect(screen.count(of: "This rule can't be edited here") == 1)
-
-        #expect(await stage.pressCheckbox(named: "Statements"))
-        await stage.settle(until: { store.ownRuleIsEnabled("Statements", in: downloads) == false })
-        #expect(store.ownRuleIsEnabled("Statements", in: downloads) == false)
-
-        #expect(await stage.press("Delete"))
-        await stage.settle(until: { !stage.shows("Statements") })
-        #expect(await store.folderRules(for: downloads).map(\.name) == ["Payslips", KindRules.desktopArchive().name])
-    }
-
-    @Test("A main-list rule this folder changed is pointed out when the plan asks for it, and offers the way back")
-    func changedRules() async {
-        let store = SmokeSettingsStore(SmokeSample.snapshot(rules: [KindRules.images, KindRules.pdfs]))
-        store.setChanged([KindRules.images.id], for: downloads)
-        let (stage, _) = await profile(store, opening: .rule(KindRules.images.id, folder: downloads))
-        defer { stage.close() }
-
-        let message = "“\(KindRules.images.name)” is set for this folder under The main list, in this folder."
-        await stage.settle(until: { stage.shows(message) })
-        let screen = stage.read()
-        #expect(screen.shows(message))
-        #expect(screen.shows("Downloads changes 1 rule from the main list for itself."))
-        #expect(screen.count(of: "Use the global setting") == 1)
-        #expect(stage.sheetCount == 1)
-
-        #expect(await stage.pressCheckbox(named: KindRules.pdfs.name))
-        await stage.settle(until: { stage.read().count(of: "Use the global setting") == 2 })
-        #expect(stage.read().count(of: "Use the global setting") == 2)
-
-        #expect(await stage.press("Use the global setting"))
-        await stage.settle(until: { stage.read().count(of: "Use the global setting") == 1 })
-        let changed = await store.folderRuleSettings(for: downloads).filter(\.isOverridden).map(\.id)
-        #expect(changed == [KindRules.pdfs.id])
-
-        #expect(await stage.type("Pictures/Here", into: "Folder, Folder for \(KindRules.images.name)"))
-        await stage.settle(until: { stage.read().texts.contains("Pictures/Here") })
-        let images = await store.folderRuleSettings(for: downloads).first { $0.id == KindRules.images.id }
-        #expect(images?.setting.destinationSubpath == "Pictures/Here")
-
-        #expect(await stage.type("../Up", into: "Folder, Folder for \(KindRules.pdfs.name)"))
-        await stage.settle(until: { stage.shows("A folder name can't step outside the folder being tidied.") })
-        #expect(stage.shows("A folder name can't step outside the folder being tidied."))
-        #expect(stage.read().texts.contains(KindRules.pdfs.destinationSubpath), "the field goes back to what is kept")
-
-        // Images' field is no longer being typed in, so it follows the store.
-        #expect(await stage.press("Use the global setting"))
-        await stage.settle(until: { stage.read().texts.contains(KindRules.images.destinationSubpath) })
-        #expect(!stage.read().texts.contains("Pictures/Here"))
-    }
-
-    @Test("A rule of its own asked for from the plan opens in the editor, on top")
-    func ownRuleFromPlan() async {
-        let rule = SmokeSample.ownRule("Statements")
-        let store = SmokeSettingsStore(SmokeSample.snapshot(rules: Self.mainList))
-        store.setRules([rule], for: downloads)
-        let (stage, navigator) = await profile(store, opening: .rule(rule.id, folder: downloads), sheets: 2)
-        defer { stage.close() }
-
-        #expect(stage.sheetCount == 2)
-        #expect(navigator.tab == .folders)
-        let screen = stage.read()
-        #expect(screen.texts.contains("Save Changes"))
-        #expect(screen.shows("Applies to Downloads only."))
-    }
-
-}
-
-// MARK: - Exclusions
-
-@Suite("Settings, drawn — Exclusions", .serialized)
-@MainActor
-struct ExclusionsSettingsRenderTests {
-    @Test("Empty lists say how things get on them")
-    func emptyLists() async {
-        let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot()), tab: .exclusions)
-        defer { stage.close() }
-
-        #expect(stage.shows("Nothing yet. Right-click a file in the preview"))
-        #expect(stage.read().texts.contains("Pattern, e.g. *.tmp"))
-        #expect(stage.read().texts.contains("Finder tag, e.g. Pinned"))
-    }
-
-    @Test("Ignored files are listed in Finder order, with patterns and the tag, each with a way off")
-    func listsAndRemoval() async throws {
-        var exclusions = ExclusionPolicy.standard
-        exclusions.ignoredRelativePaths = ["Item 10.txt", "Item 2.txt", "Zebra.txt"]
-        exclusions.ignoredNameGlobs = ["*.tmp", "~$*"]
-        exclusions.pinnedTag = "Keep"
-        let store = SmokeSettingsStore(SmokeSample.snapshot(exclusions: exclusions))
-        let (stage, viewModel, _) = await settingsStage(store, tab: .exclusions)
-        defer { stage.close() }
-        await stage.settle(until: { stage.read().texts.contains("Keep") })
-
-        let texts = stage.read().texts
-        let two = try #require(texts.firstIndex(of: "Item 2.txt"))
-        let ten = try #require(texts.firstIndex(of: "Item 10.txt"))
-        #expect(two < ten)
-        #expect(texts.contains("*.tmp"))
-        #expect(texts.contains("~$*"))
-        #expect(texts.contains("Keep"))
-        #expect(!stage.shows("Nothing yet."))
-
-        #expect(await stage.press("Remove"))
-        await stage.settle(until: { viewModel.snapshot.exclusions.ignoredRelativePaths.count == 2 })
-        #expect(await store.snapshot().exclusions.ignoredRelativePaths == ["Item 10.txt", "Zebra.txt"])
-
-        // Two files are left, so the third Remove is the first pattern's.
-        #expect(await stage.press(occurrence: 2) { $0.label == "Remove" })
-        await stage.settle(until: { viewModel.snapshot.exclusions.ignoredNameGlobs.count == 1 })
-        #expect(await store.snapshot().exclusions.ignoredNameGlobs == ["~$*"])
-    }
-
-    @Test("A tag and a pattern typed in are kept, trimmed")
-    func typedIn() async {
-        let store = SmokeSettingsStore(SmokeSample.snapshot())
-        let (stage, viewModel, _) = await settingsStage(store, tab: .exclusions)
-        defer { stage.close() }
-
-        #expect(await stage.type("  Keep  ", into: "Finder tag, e.g. Pinned"))
-        #expect(await stage.type("*.log", into: "Pattern, e.g. *.tmp"))
-        await stage.settle(until: { viewModel.snapshot.exclusions.ignoredNameGlobs == ["*.log"] })
-
-        let stored = await store.snapshot().exclusions
-        #expect(stored.pinnedTag == "Keep")
-        #expect(stored.ignoredNameGlobs == ["*.log"])
-        #expect(stage.read().texts.contains("*.log"))
-
-        // The tag field is no longer being typed in, so it follows the store.
-        await viewModel.setPinnedTag("Archive")
-        await stage.settle(until: { stage.read().texts.contains("Archive") })
-        #expect(stage.read().texts.contains("Archive"))
-    }
-
-    @Test("The hidden-file and alias switches reach the store")
-    func switches() async {
-        let store = SmokeSettingsStore(SmokeSample.snapshot())
-        let (stage, viewModel, _) = await settingsStage(store, tab: .exclusions)
-        defer { stage.close() }
-
-        #expect(await stage.pressCheckbox(after: "Hidden files"))
-        #expect(await stage.pressCheckbox(after: "Aliases and symbolic links"))
-        await stage.settle(until: { !viewModel.snapshot.exclusions.skipsSymbolicLinks })
-
-        let stored = await store.snapshot().exclusions
-        #expect(stored.skipsHiddenFiles != ExclusionPolicy.standard.skipsHiddenFiles)
-        #expect(stored.skipsSymbolicLinks != ExclusionPolicy.standard.skipsSymbolicLinks)
-    }
-}
-
-// MARK: - Pro
-
-@Suite("Settings, drawn — Pro", .serialized)
-@MainActor
-struct UnlockSettingsRenderTests {
-    @Test("Before the store answers, Pro says neither unlocked nor free")
-    func waitingForTheStore() async {
-        let store = SmokeSettingsStore(SmokeSample.snapshot())
-        store.holdAccess()
-        let (stage, viewModel, _) = await settingsStage(store, tab: .pro)
-        defer { stage.close() }
-
-        #expect(viewModel.tidyAccess == nil)
-        #expect(!stage.shows("Unlocked"))
-        #expect(!stage.shows("free tidies"))
-        #expect(stage.shows("Tidy Folders"))
-
-        store.releaseAccess()
-        await stage.settle(until: { stage.shows("Unlocked") })
-        #expect(viewModel.tidyAccess == .unlocked)
-    }
-
-    @Test(
-        "Each standing says where the unlock is, and offers it until it is bought",
-        arguments: [
-            (TidyAccess.free(remaining: 3), "3 free tidies left"),
-            (.exhausted, "You’ve used your free tidies."),
-            (.unlocked, "Unlocked. Thank you for buying Tidy Folders.")
-        ]
-    )
-    func standings(access: TidyAccess, sentence: String) async {
-        let store = SmokeSettingsStore(SmokeSample.snapshot())
-        store.setAccess(access)
-        let (stage, _, _) = await settingsStage(store, tab: .pro)
-        defer { stage.close() }
-        await stage.settle(until: { stage.shows(sentence) })
-
-        #expect(stage.shows(sentence))
-        #expect(stage.read().texts.contains("Restore Purchases") == (access != .unlocked))
-        #expect(stage.isPainted)
-    }
-
-    /// The simulated store, holding the StoreKit file's products, prices
-    /// loaded, and scripted to answer purchases as `behaviour` says.
-    private func purchases(_ behaviour: SimulatedStoreFront.Behaviour) async -> PurchaseStore {
-        let front = SimulatedStoreFront(catalogue: TidyProducts.catalogue, behaviour: behaviour)
-        let store = PurchaseStore(catalogue: TidyProducts.catalogue, front: front)
-        await store.loadProducts()
-        return store
-    }
-
-    private func proStage(
-        _ purchases: PurchaseStore,
-        access: TidyAccess = .exhausted
-    ) async -> (SmokeStage, SmokeSettingsStore) {
-        let store = SmokeSettingsStore(SmokeSample.snapshot())
-        store.setAccess(access)
-        let navigator = SettingsNavigator()
-        navigator.tab = .pro
-        let viewModel = SettingsViewModel(store: store, snapshot: await store.snapshot())
-        let stage = SmokeStage(
-            SettingsView(viewModel: viewModel)
-                .environment(navigator)
-                .environment(\.purchaseState, purchases)
-                .environment(\.purchaseCommands, purchases),
-            size: CGSize(width: 640, height: 540)
-        )
-        await stage.settle(until: { stage.read().texts.contains("Restore Purchases") })
-        return (stage, store)
-    }
-
-    @Test("With the store's prices in, the buy button names the price")
-    func buyButtonPrice() async throws {
-        let purchases = await purchases(.init())
-        let price = try #require(purchases.products.first { $0.id == TidyProducts.unlock }?.displayPrice)
-        let (stage, _) = await proStage(purchases)
-        defer { stage.close() }
-
-        #expect(stage.shows(UnlockView.buyTitle(price: price)))
-    }
-
-    /// How the simulated store answers a press, and what the section then says.
-    enum Outcome: CaseIterable, CustomTestStringConvertible {
-        case purchaseAwaitsApproval, purchaseCannotReachTheStore, restoreNotAllowed
-
-        var behaviour: SimulatedStoreFront.Behaviour {
-            switch self {
-            case .purchaseAwaitsApproval: .init(purchase: .pending)
-            case .purchaseCannotReachTheStore: .init(purchase: .fails(.network))
-            case .restoreNotAllowed: .init(restore: .fails(.purchaseNotAllowed))
+            let mark = try #require(Self.marks[tab])
+            await stage.settle(until: { stage.shows(mark) })
+            let screen = stage.read()
+            #expect(screen.shows(mark))
+            for name in ["General", "Rules", "Folders", "Exclusions", "Pro"] {
+                #expect(screen.texts.contains(name), "the tab bar names \(name)")
             }
+            #expect(!screen.texts.contains("StoreKit"))
+            #expect(stage.isPainted)
         }
 
-        var notice: String {
-            switch self {
-            case .purchaseAwaitsApproval: "Waiting for approval."
-            case .purchaseCannotReachTheStore: "The App Store couldn’t be reached."
-            case .restoreNotAllowed: "Purchases are switched off on this Mac."
+        @Test("A debug build's StoreKit tab comes last and shows what it is given")
+        func testingTab() async {
+            let store = SmokeSettingsStore(SmokeSample.snapshot())
+            let navigator = SettingsNavigator()
+            navigator.tab = .testing
+            let viewModel = SettingsViewModel(store: store, snapshot: await store.snapshot())
+            let stage = SmokeStage(
+                SettingsView(viewModel: viewModel) { Text(verbatim: "Purchase panel") }.environment(navigator),
+                size: CGSize(width: 640, height: 540)
+            )
+            defer { stage.close() }
+            await stage.settle(until: { stage.shows("Purchase panel") })
+
+            let screen = stage.read()
+            #expect(screen.texts.contains("StoreKit"))
+            #expect(screen.shows("Purchase panel"))
+        }
+
+        @Test("Without a navigator from the main window, Settings opens on General and switches tabs by itself")
+        func withoutNavigator() async {
+            let store = SmokeSettingsStore(SmokeSample.snapshot())
+            let viewModel = SettingsViewModel(store: store, snapshot: await store.snapshot())
+            let stage = SmokeStage(SettingsView(viewModel: viewModel), size: CGSize(width: 640, height: 540))
+            defer { stage.close() }
+            await stage.settle(until: { stage.shows("Include files inside subfolders") })
+            #expect(stage.shows("Include files inside subfolders"))
+
+            await stage.selectTab(at: 1)
+            await stage.settle(until: { stage.shows("Restore Default Rules…") })
+            #expect(stage.shows("Restore Default Rules…"))
+        }
+
+        @Test("Coming back to the front reads the store again")
+        func reloadsOnActivation() async throws {
+            let store = SmokeSettingsStore(SmokeSample.snapshot(rules: []))
+            let (stage, viewModel, _) = await settingsStage(store, tab: .rules)
+            defer { stage.close() }
+            try await store.addCustomRule(SmokeSample.ownRule("Arrived later"), at: .last)
+
+            NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+            await stage.settle(until: { stage.shows("Arrived later") })
+
+            #expect(viewModel.snapshot.customRules.map(\.name) == ["Arrived later"])
+            #expect(stage.shows("Arrived later"))
+        }
+    }
+
+    // MARK: - General
+
+    @Suite("Settings, drawn — General", .serialized)
+    @MainActor
+    struct GeneralSettingsRenderTests {
+        @Test("Filing into another folder names it, and offers each tidy a dated folder")
+        func anotherFolder() async {
+            let archive = SmokeSample.archive
+            let store = SmokeSettingsStore(
+                SmokeSample.snapshot(destination: .folder(id: archive.id, isDated: true), destinationFolder: archive)
+            )
+            let (stage, _, _) = await settingsStage(store)
+            defer { stage.close() }
+
+            let screen = stage.read()
+            #expect(screen.shows("/Volumes/Archive/Sorted"))
+            #expect(screen.shows("Give each tidy its own dated folder"))
+            #expect(screen.shows(SettingsViewModel.datedFolderExample()))
+            #expect(screen.texts.contains("Choose…"))
+
+            #expect(await stage.pressCheckbox(after: "Give each tidy its own dated folder"))
+            await stage.settle(until: { store.destinationIsDated == false })
+            #expect(store.destinationIsDated == false)
+        }
+
+        @Test("A destination the app can no longer open says so")
+        func lostDestination() async {
+            let store = SmokeSettingsStore(SmokeSample.snapshot(destination: .folder(id: FolderID(), isDated: false)))
+            let (stage, _, _) = await settingsStage(store)
+            defer { stage.close() }
+
+            #expect(stage.shows("This folder can no longer be opened"))
+        }
+
+        @Test("Filing in place again is one press, and forgets the folder")
+        func backInPlace() async {
+            let archive = SmokeSample.archive
+            let store = SmokeSettingsStore(
+                SmokeSample.snapshot(destination: .folder(id: archive.id, isDated: false), destinationFolder: archive)
+            )
+            let (stage, viewModel, _) = await settingsStage(store)
+            defer { stage.close() }
+
+            #expect(await stage.press("In the folder being tidied"))
+            await stage.settle(until: { !stage.shows("/Volumes/Archive/Sorted") })
+
+            #expect(viewModel.snapshot.destination == .inPlace)
+            #expect(!stage.shows("Give each tidy its own dated folder"))
+        }
+
+        @Test("Each choice in the form reaches the store")
+        func choicesReachTheStore() async {
+            let store = SmokeSettingsStore(SmokeSample.snapshot())
+            let (stage, viewModel, _) = await settingsStage(store)
+            defer { stage.close() }
+
+            #expect(await stage.press("Replace it"))
+            #expect(await stage.press("Download, then move"))
+            #expect(await stage.pressCheckbox(after: "Include files inside subfolders"))
+            #expect(await stage.pressCheckbox(after: "Remove folders left empty"))
+            #expect(await stage.pressCheckbox(after: "Sort loose folders too, not only files"))
+            await stage.settle(until: { viewModel.snapshot.options.movesFolders })
+
+            let options = await store.snapshot().options
+            #expect(options.defaultConflictResolution == .replace)
+            #expect(options.datalessPolicy == .download)
+            #expect(options.includesSubfolders != TidyOptions.standard.includesSubfolders)
+            #expect(options.removesEmptiedFolders != TidyOptions.standard.removesEmptiedFolders)
+            #expect(options.movesFolders)
+        }
+
+        @Test("A login item waiting for approval says what to do, under the switch and in the bar")
+        func loginItemNeedsApproval() async {
+            let remediation = "Approve Tidy Folders in System Settings › General › Login Items."
+            let store = SmokeSettingsStore(SmokeSample.snapshot())
+            store.setLoginResult(LoginItemState(isOn: false, remediation: remediation))
+            let (stage, viewModel, _) = await settingsStage(store)
+            defer { stage.close() }
+
+            #expect(await stage.pressCheckbox(after: "Keep Tidy Folders in the menu bar after logging in"))
+            await stage.settle(until: { viewModel.warning != nil })
+
+            #expect(store.launchAtLoginWrites == [true])
+            #expect(viewModel.warning == remediation)
+            let screen = stage.read()
+            #expect(screen.texts.count(where: { $0.contains(remediation) }) >= 2)
+            #expect(!screen.shows("You can also turn this off in System Settings"))
+        }
+
+        @Test("The warning bar is a button, and pressing it dismisses the warning")
+        func warningDismisses() async {
+            let store = SmokeSettingsStore(SmokeSample.snapshot())
+            store.setLoginResult(nil, throws: true)
+            let (stage, viewModel, _) = await settingsStage(store)
+            defer { stage.close() }
+            await viewModel.setLaunchAtLogin(true)
+            let warning = viewModel.warning ?? ""
+            await stage.settle(until: { stage.shows(warning) })
+
+            #expect(warning.hasPrefix("Could not change the login item"))
+            #expect(await stage.press(warning))
+            #expect(viewModel.warning == nil)
+            #expect(!stage.shows("Could not change the login item"))
+        }
+
+        @Test("A change the store refuses is said in the bar")
+        func refusedWrite() async {
+            let store = SmokeSettingsStore(SmokeSample.snapshot())
+            let (stage, viewModel, _) = await settingsStage(store)
+            defer { stage.close() }
+            store.setRefusesWrites(true)
+
+            #expect(await stage.press("Skip the file"))
+            await stage.settle(until: { viewModel.warning != nil })
+
+            #expect(stage.shows("That change could not be saved"))
+        }
+    }
+
+    // MARK: - Rules
+
+    @Suite("Settings, drawn — Rules", .serialized)
+    @MainActor
+    struct RulesSettingsRenderTests {
+        @Test("An empty list still offers a way to add a rule, and to restore the defaults")
+        func emptyList() async {
+            let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot(rules: [])), tab: .rules)
+            defer { stage.close() }
+
+            let screen = stage.read()
+            #expect(screen.texts.contains("Add Rule…"))
+            #expect(screen.texts.contains("Restore Default Rules…"))
+            #expect(screen.shows("Drag a rule to change its place."))
+        }
+
+        @Test("Each rule reads back as its sentence, with Edit only where the builder can hold it")
+        func rulesReadBack() async throws {
+            var invoices = ExampleRules.invoices
+            invoices.isEnabled = false
+            let rules = [invoices, SmokeSample.unopenable, KindRules.images]
+            let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot(rules: rules)), tab: .rules)
+            defer { stage.close() }
+            await stage.settle(until: { stage.shows(KindRules.images.name) })
+
+            let screen = stage.read()
+            for rule in rules {
+                #expect(screen.shows(rule.name))
             }
+            #expect(screen.shows(try #require(RuleEditorViewModel.sentence(for: invoices))))
+            #expect(screen.shows("Moves the files it matches to Kept"))
+            #expect(screen.count(of: "Edit") == 1)
+            // The shipped kind in its fixed form is the app's own, and locked.
+            #expect(screen.count(of: "This rule can't be edited here") == 2)
+            #expect(stage.isPainted)
         }
 
-        var testDescription: String { "\(self)" }
+        @Test("A long list draws without trouble")
+        func longList() async {
+            let rules = (1 ... 60).map { SmokeSample.ownRule("Rule \($0)") }
+            let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot(rules: rules)), tab: .rules)
+            defer { stage.close() }
+            await stage.settle(until: { stage.shows("Rule 1") })
+
+            #expect(stage.shows("Rule 1"))
+            #expect(stage.isPainted)
+        }
+
+        @Test("A long, accented rule reads back whole, however its name was composed")
+        func longAccentedRule() async {
+            let name = "Zdjęcia z wakacji — " + String(repeating: "łąka ", count: 30)
+            let rule = TidyRule(
+                id: RuleID("custom.long"),
+                name: name.decomposedStringWithCanonicalMapping,
+                destinationSubpath: "Zdjęcia/Łąki",
+                condition: .nameContains("łąka")
+            )
+            let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot(rules: [rule])), tab: .rules)
+            defer { stage.close() }
+            await stage.settle(until: { stage.shows("Zdjęcia z wakacji") })
+
+            let screen = stage.read()
+            #expect(screen.shows(name.trimmingCharacters(in: .whitespaces)))
+            #expect(screen.shows("Move files whose name contains “łąka” to Zdjęcia/Łąki"))
+            #expect(screen.count(of: "Edit") == 1)
+        }
+
+        @Test("A rule's checkbox switches it, and Delete removes it")
+        func switchAndDelete() async {
+            let first = SmokeSample.ownRule("First")
+            let second = SmokeSample.ownRule("Second")
+            let store = SmokeSettingsStore(SmokeSample.snapshot(rules: [first, second]))
+            let (stage, viewModel, _) = await settingsStage(store, tab: .rules)
+            defer { stage.close() }
+            await stage.settle(until: { stage.shows("Second") })
+
+            #expect(await stage.pressCheckbox(named: "Second"))
+            await stage.settle(until: { store.switchedRules[second.id] != nil })
+            #expect(store.switchedRules[second.id] == false)
+
+            #expect(await stage.press("Delete"))
+            await stage.settle(until: { viewModel.snapshot.customRules.count == 1 })
+            #expect(store.deletedRules == [first.id])
+            #expect(!stage.shows("First"))
+        }
+
+        @Test("Add Rule… opens the editor over the list, and Cancel closes it")
+        func addRule() async {
+            let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot(rules: [])), tab: .rules)
+            defer { stage.close() }
+
+            #expect(await stage.press("Add Rule…"))
+            await stage.settle(until: { stage.sheetCount == 1 })
+            let screen = stage.read()
+            #expect(screen.shows("Choose which files to move, and where to"))
+            #expect(screen.shows("Applies to every folder you tidy."))
+
+            #expect(await stage.press("Cancel"))
+            await stage.settle(until: { stage.sheetCount == 0 })
+            #expect(stage.sheetCount == 0)
+        }
+
+        @Test("A rule written in the editor joins the list as soon as it is added")
+        func ruleAdded() async {
+            let store = SmokeSettingsStore(SmokeSample.snapshot(rules: []))
+            let (stage, viewModel, _) = await settingsStage(store, tab: .rules)
+            defer { stage.close() }
+
+            #expect(await stage.press("Add Rule…"))
+            await stage.settle(until: { stage.sheetCount == 1 })
+            #expect(await stage.type("statement", into: "value", submits: false))
+            #expect(await stage.type("Bank", into: "Folder, e.g. Finance/Invoices", submits: false))
+            #expect(await stage.press("Add Rule"))
+            await stage.settle(until: { stage.sheetCount == 0 && stage.shows("Bank") })
+
+            #expect(viewModel.snapshot.customRules.map(\.name) == ["Bank"])
+            #expect(stage.shows("Move files whose name contains “statement” to Bank"))
+        }
+
+        @Test("Edit opens that rule in the editor, and what is saved there shows in the list")
+        func editRule() async throws {
+            let rule = ExampleRules.receipts
+            let store = SmokeSettingsStore(SmokeSample.snapshot(rules: [rule]))
+            let (stage, _, _) = await settingsStage(store, tab: .rules)
+            defer { stage.close() }
+            await stage.settle(until: { stage.shows(rule.name) })
+
+            #expect(await stage.press("Edit"))
+            await stage.settle(until: { stage.sheetCount == 1 })
+            let screen = stage.read()
+            #expect(screen.shows(try #require(RuleEditorViewModel.sentence(for: rule))))
+            #expect(screen.texts.contains("Save Changes"))
+
+            #expect(await stage.type("Finance/Kept", into: "Folder, e.g. Finance/Invoices", submits: false))
+            #expect(await stage.press("Save Changes"))
+            await stage.settle(until: { stage.sheetCount == 0 && stage.shows("Finance/Kept") })
+            #expect(await store.snapshot().customRules.map(\.destinationSubpath) == ["Finance/Kept"])
+        }
+
+        @Test("Restore Default Rules asks first, then puts the shipped list back")
+        func restoreDefaults() async {
+            let store = SmokeSettingsStore(SmokeSample.snapshot(rules: [SmokeSample.ownRule("Mine")]))
+            let (stage, viewModel, _) = await settingsStage(store, tab: .rules)
+            defer { stage.close() }
+
+            #expect(await stage.press("Restore Default Rules…"))
+            await stage.settle(until: { stage.sheetCount == 1 })
+            #expect(store.resets == 0, "nothing is restored before the answer")
+
+            #expect(await stage.press("Restore Default Rules"))
+            await stage.settle(until: { store.resets == 1 && viewModel.snapshot.customRules.count > 1 })
+            #expect(store.resets == 1)
+            #expect(viewModel.snapshot.customRules.map(\.id) == ShippedRules.all.map(\.id))
+        }
+
+        @Test("A rule asked for from a plan opens in the editor")
+        func pendingRuleOpens() async {
+            let rule = ExampleRules.contracts
+            let (stage, _, navigator) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot(rules: [rule])), tab: .rules)
+            defer { stage.close() }
+
+            navigator.go(to: .rule(rule.id, folder: nil))
+            await stage.settle(until: { stage.sheetCount == 1 })
+
+            #expect(stage.read().texts.contains("Save Changes"))
+            #expect(navigator.pendingRule == nil)
+        }
+
+        @Test(
+            "A rule that cannot be opened says why above the list, until dismissed",
+            arguments: [
+                (RuleID("custom.gone"), "That rule is no longer in the list."),
+                (SmokeSample.unopenable.id, "“Not drafts” does more than the sentence builder can show")
+            ]
+        )
+        func unavailableRule(id: RuleID, notice: String) async {
+            let store = SmokeSettingsStore(SmokeSample.snapshot(rules: [SmokeSample.unopenable]))
+            let (stage, viewModel, navigator) = await settingsStage(store, tab: .rules)
+            defer { stage.close() }
+
+            navigator.go(to: .rule(id, folder: nil))
+            await stage.settle(until: { stage.shows(notice) })
+            #expect(stage.shows(notice))
+            #expect(stage.sheetCount == 0)
+
+            #expect(await stage.press("Dismiss"))
+            #expect(viewModel.ruleNotice == nil)
+            #expect(!stage.shows(notice))
+        }
     }
 
-    @Test("What a purchase or a restore comes to is said under the buttons", arguments: Outcome.allCases)
-    func outcomes(_ outcome: Outcome) async throws {
-        let purchases = await purchases(outcome.behaviour)
-        let (stage, _) = await proStage(purchases)
-        defer { stage.close() }
+    // MARK: - Folders
 
-        let pressed = outcome == .restoreNotAllowed
-            ? await stage.press("Restore Purchases")
-            : await stage.press { ($0.label ?? "").hasPrefix("Unlock") && $0.role == NSAccessibility.Role.button.rawValue }
-        #expect(pressed)
-        await stage.settle(until: { stage.shows(outcome.notice) })
+    @Suite("Settings, drawn — Folders", .serialized)
+    @MainActor
+    struct FoldersSettingsRenderTests {
+        @Test("With no folders yet, the tab says how they arrive")
+        func noFolders() async {
+            let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot(folders: [])), tab: .folders)
+            defer { stage.close() }
 
-        #expect(stage.shows(outcome.notice))
+            #expect(stage.shows("Folders you tidy appear here"))
+        }
+
+        @Test("Each folder says how it differs from the global rules")
+        func folderScopes() async {
+            let folders = [
+                FolderSummary(
+                    id: FolderID(), displayName: "Desktop", path: "/Users/tester/Desktop", hasLostAccess: false,
+                    ownRuleCount: 2, ownRuleOverrideCount: 3, watchPolicy: WatchPolicy(isEnabled: true)
+                ),
+                FolderSummary(
+                    id: FolderID(), displayName: "Inbox", path: "/Users/tester/Inbox", hasLostAccess: false,
+                    watchPolicy: WatchPolicy(isEnabled: true)
+                ),
+                FolderSummary(id: FolderID(), displayName: "Old Mac", path: "/Volumes/Old Mac", hasLostAccess: true)
+            ]
+            let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot(folders: folders)), tab: .folders)
+            defer { stage.close() }
+
+            let screen = stage.read()
+            #expect(screen.shows("Watched, 2 own rules, Main list changes: 3"))
+            #expect(screen.shows("Watched · uses the global rules"))
+            #expect(screen.texts.contains("uses the global rules"))
+            #expect(screen.texts.contains("Access lost"))
+            #expect(screen.count(of: "Rules…") == 3)
+        }
+
+        @Test("Forget drops the folder from the list and the store")
+        func forget() async {
+            let store = SmokeSettingsStore(SmokeSample.snapshot())
+            let (stage, viewModel, _) = await settingsStage(store, tab: .folders)
+            defer { stage.close() }
+
+            #expect(await stage.press("Forget"))
+            await stage.settle(until: { viewModel.snapshot.folders.isEmpty })
+
+            #expect(store.forgottenFolders == [SmokeSample.downloads.id])
+            #expect(stage.shows("Folders you tidy appear here"))
+        }
+
+        @Test("Rules… opens a folder's own settings, and Done closes them")
+        func openAndClose() async {
+            let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot()), tab: .folders)
+            defer { stage.close() }
+
+            #expect(await stage.press("Rules…"))
+            await stage.settle(until: { stage.shows("Downloads uses the global rules.") })
+            #expect(stage.sheetCount == 1)
+
+            #expect(await stage.press("Done"))
+            await stage.settle(until: { stage.sheetCount == 0 })
+            #expect(stage.sheetCount == 0)
+        }
     }
 
-    @Test("A restore that finds the unlock reads the standing again")
-    func restoreCompletes() async {
-        let purchases = await purchases(.init())
-        let (stage, store) = await proStage(purchases)
-        defer { stage.close() }
-        store.setAccess(.unlocked)
+    // MARK: - One folder's settings
 
-        #expect(await stage.press("Restore Purchases"))
-        await stage.settle(until: { stage.shows("Unlocked.") })
+    /// A folder's own settings are a sheet, and a sheet takes a good half second
+    /// to come up; so each test here opens it once and looks at several things.
+    @Suite("Settings, drawn — one folder's own settings", .serialized)
+    @MainActor
+    struct FolderProfileRenderTests {
+        /// Opens a folder's settings the way the main window does.
+        private func profile(
+            _ store: SmokeSettingsStore,
+            folder: FolderSummary = SmokeSample.downloads,
+            opening destination: SettingsNavigator.Destination? = nil,
+            sheets: Int = 1
+        ) async -> (SmokeStage, SettingsNavigator) {
+            let (stage, _, navigator) = await settingsStage(store, tab: .general)
+            navigator.go(to: destination ?? .folder(folder.id))
+            await stage.settle(until: { stage.sheetCount == sheets })
+            await stage.settle(until: { stage.isPainted })
+            return (stage, navigator)
+        }
 
-        #expect(stage.shows("Unlocked. Thank you for buying Tidy Folders."))
+        private var downloads: FolderID { SmokeSample.downloads.id }
+
+        /// A short main list: each of its rules is a row with a field of its own
+        /// in every sheet here, and the shipped twenty-eight make every read slow.
+        private static let mainList = [ExampleRules.invoices, KindRules.images, KindRules.pdfs]
+
+        @Test("A folder that follows everything global says so, and its filing choices reach the store")
+        func followsGlobal() async {
+            let store = SmokeSettingsStore(SmokeSample.snapshot(rules: Self.mainList))
+            let (stage, _) = await profile(store)
+            defer { stage.close() }
+
+            let screen = stage.read()
+            #expect(screen.shows("Downloads uses the global rules."))
+            #expect(screen.shows("Changing it in Settings › General changes it here too."))
+            #expect(screen.shows("Add a rule here to change what happens in this folder"))
+            #expect(screen.shows("No reminder set"))
+            #expect(screen.shows("A reminder only offers"))
+            #expect(screen.shows(FolderProfileViewModel.archiveSweepDescription()))
+            #expect(!screen.shows("Leave new files alone for"))
+            #expect(!screen.shows("How often"))
+
+            #expect(await stage.press("In this folder"))
+            await stage.settle(until: { !stage.shows("Changing it in Settings › General") })
+            #expect(await store.folderDestination(for: downloads).setting == .inPlace)
+
+            #expect(await stage.press("The same as every other folder"))
+            await stage.settle(until: { stage.shows("Changing it in Settings › General") })
+            #expect(await store.folderDestination(for: downloads).followsGlobal)
+
+            #expect(await stage.pressCheckbox(after: "Sweep everything into dated folders"))
+            await stage.settle(until: { stage.shows("Downloads adds a rule of its own") })
+            #expect(await store.folderRules(for: downloads).map(\.id) == [RuleID("builtin.desktoparchive")])
+        }
+
+        @Test("A watched folder with a reminder and a folder of its own to file into shows all three")
+        func watchedScheduledAndFiled() async {
+            let folder = FolderSummary(
+                id: SmokeSample.downloads.id,
+                displayName: "Downloads",
+                path: SmokeSample.downloads.path,
+                hasLostAccess: false,
+                watchPolicy: WatchPolicy(
+                    isEnabled: true,
+                    gracePeriodSeconds: 6 * 3_600,
+                    learnedExceptions: ["b.pdf", "a.pdf"]
+                ),
+                schedule: TidySchedule(isEnabled: true, cadence: .weekly(weekday: 2), hour: 9)
+            )
+            let store = SmokeSettingsStore(SmokeSample.snapshot(rules: Self.mainList, folders: [folder]))
+            store.setHint("Notifications are switched off for Tidy Folders.")
+            store.setDestination(
+                FolderDestination(setting: .folder(id: FolderID(), isDated: true), folderPath: "/Volumes/Archive/Downloads"),
+                for: downloads
+            )
+            let (stage, _) = await profile(store, folder: folder)
+            defer { stage.close() }
+
+            let screen = stage.read()
+            #expect(screen.shows("/Volumes/Archive/Downloads"))
+            #expect(screen.shows("Give each tidy its own dated folder"))
+            #expect(screen.texts.contains("Choose…"))
+            #expect(!screen.shows("Changing it in Settings › General changes it here too."))
+            #expect(screen.shows("Leave new files alone for"))
+            #expect(screen.shows("Files you moved back (2)"))
+            #expect(screen.shows("How often"))
+            #expect(screen.shows(FolderProfileViewModel.describe(folder.schedule)))
+            #expect(screen.shows("Notifications are switched off for Tidy Folders."))
+            #expect(!screen.shows("A reminder only offers"))
+
+            #expect(await stage.pressCheckbox(after: "Give each tidy its own dated folder"))
+            await stage.settle(until: { store.folderDestinationIsDated(downloads) == false })
+            #expect(store.folderDestinationIsDated(downloads) == false)
+        }
+
+        @Test("Watching switched on offers to open at login, Not Now takes no, and a refused switch is said")
+        func launchAtLoginDeclined() async {
+            let store = SmokeSettingsStore(SmokeSample.snapshot(rules: Self.mainList))
+            let (stage, _) = await profile(store)
+            defer { stage.close() }
+
+            #expect(await stage.pressCheckbox(after: "Keep an eye on this folder"))
+            await stage.settle(until: { stage.shows("Open it at login?") })
+            #expect(store.watchPolicies[downloads]?.isEnabled == true)
+            #expect(stage.read().texts.contains("Open at Login"))
+
+            #expect(await stage.press("Not Now"))
+            await stage.settle(until: { !stage.shows("Open it at login?") })
+            #expect(store.launchAtLoginWrites.isEmpty)
+
+            store.setRefusesWrites(true)
+            #expect(await stage.pressCheckbox(after: "Keep an eye on this folder"))
+            await stage.settle(until: { stage.shows("Watching could not be changed") })
+            #expect(stage.shows("Watching could not be changed"))
+        }
+
+        @Test("Open at Login asks the system, and says when macOS wants approval first")
+        func launchAtLoginAccepted() async {
+            let store = SmokeSettingsStore(SmokeSample.snapshot(rules: Self.mainList))
+            store.setLoginResult(LoginItemState(isOn: false, remediation: "Approve it in System Settings."))
+            let (stage, _) = await profile(store)
+            defer { stage.close() }
+
+            #expect(await stage.pressCheckbox(after: "Remind me to tidy this folder"))
+            await stage.settle(until: { stage.read().texts.contains("Open at Login") })
+            #expect(await stage.press("Open at Login"))
+            await stage.settle(until: { stage.shows("Approve it in System Settings.") })
+
+            #expect(store.launchAtLoginWrites == [true])
+            #expect(stage.shows("Approve it in System Settings."))
+        }
+
+        @Test("One rule of its own is listed without the note on order, and a rule added here is kept here")
+        func oneOwnRule() async {
+            let store = SmokeSettingsStore(SmokeSample.snapshot(rules: Self.mainList))
+            store.setRules([SmokeSample.ownRule("Statements")], for: downloads)
+            let (stage, _) = await profile(store)
+            defer { stage.close() }
+            await stage.scrollToEnd()
+            await stage.settle(until: { stage.shows("Statements") })
+
+            let screen = stage.read()
+            #expect(screen.shows("Downloads adds a rule of its own, which takes priority."))
+            #expect(screen.shows("Move files with extension pdf to Statements"))
+            #expect(!screen.shows("Checked from the top, ahead of the main list."))
+
+            #expect(await stage.press("Add Rule…"))
+            await stage.settle(until: { stage.sheetCount == 2 })
+            #expect(stage.shows("Applies to Downloads only."))
+            await stage.scrollToEnd()
+            #expect(stage.shows("Every folder you tidy"))
+
+            #expect(await stage.type("payslip", into: "value", submits: false))
+            #expect(await stage.type("Payslips", into: "Folder, e.g. Finance/Invoices", submits: false))
+            #expect(await stage.press("Add Rule"))
+            await stage.settle(until: { stage.sheetCount == 1 && stage.shows("Downloads adds 2 rules") })
+            #expect(await store.folderRules(for: downloads).map(\.name) == ["Statements", "Payslips"])
+        }
+
+        @Test("Several rules of its own are listed in order, each switched and deleted from its row")
+        func severalOwnRules() async {
+            let store = SmokeSettingsStore(SmokeSample.snapshot(rules: Self.mainList))
+            store.setRules(
+                [SmokeSample.ownRule("Statements"), SmokeSample.ownRule("Payslips"), KindRules.desktopArchive()],
+                for: downloads
+            )
+            let (stage, _) = await profile(store)
+            defer { stage.close() }
+            await stage.scrollToEnd()
+            await stage.settle(until: { stage.shows("Payslips") })
+
+            let screen = stage.read()
+            #expect(screen.shows("Downloads adds 3 rules of its own, which take priority."))
+            #expect(screen.shows("Checked from the top, ahead of the main list."))
+            #expect(screen.count(of: "This rule can't be edited here") == 1)
+
+            #expect(await stage.pressCheckbox(named: "Statements"))
+            await stage.settle(until: { store.ownRuleIsEnabled("Statements", in: downloads) == false })
+            #expect(store.ownRuleIsEnabled("Statements", in: downloads) == false)
+
+            #expect(await stage.press("Delete"))
+            await stage.settle(until: { !stage.shows("Statements") })
+            #expect(await store.folderRules(for: downloads).map(\.name) == ["Payslips", KindRules.desktopArchive().name])
+        }
+
+        @Test("A main-list rule this folder changed is pointed out when the plan asks for it, and offers the way back")
+        func changedRules() async {
+            let store = SmokeSettingsStore(SmokeSample.snapshot(rules: [KindRules.images, KindRules.pdfs]))
+            store.setChanged([KindRules.images.id], for: downloads)
+            let (stage, _) = await profile(store, opening: .rule(KindRules.images.id, folder: downloads))
+            defer { stage.close() }
+
+            let message = "“\(KindRules.images.name)” is set for this folder under The main list, in this folder."
+            await stage.settle(until: { stage.shows(message) })
+            let screen = stage.read()
+            #expect(screen.shows(message))
+            #expect(screen.shows("Downloads changes 1 rule from the main list for itself."))
+            #expect(screen.count(of: "Use the global setting") == 1)
+            #expect(stage.sheetCount == 1)
+
+            #expect(await stage.pressCheckbox(named: KindRules.pdfs.name))
+            await stage.settle(until: { stage.read().count(of: "Use the global setting") == 2 })
+            #expect(stage.read().count(of: "Use the global setting") == 2)
+
+            #expect(await stage.press("Use the global setting"))
+            await stage.settle(until: { stage.read().count(of: "Use the global setting") == 1 })
+            let changed = await store.folderRuleSettings(for: downloads).filter(\.isOverridden).map(\.id)
+            #expect(changed == [KindRules.pdfs.id])
+
+            #expect(await stage.type("Pictures/Here", into: "Folder, Folder for \(KindRules.images.name)"))
+            await stage.settle(until: { stage.read().texts.contains("Pictures/Here") })
+            let images = await store.folderRuleSettings(for: downloads).first { $0.id == KindRules.images.id }
+            #expect(images?.setting.destinationSubpath == "Pictures/Here")
+
+            #expect(await stage.type("../Up", into: "Folder, Folder for \(KindRules.pdfs.name)"))
+            await stage.settle(until: { stage.shows("A folder name can't step outside the folder being tidied.") })
+            #expect(stage.shows("A folder name can't step outside the folder being tidied."))
+            #expect(stage.read().texts.contains(KindRules.pdfs.destinationSubpath), "the field goes back to what is kept")
+
+            // Images' field is no longer being typed in, so it follows the store.
+            #expect(await stage.press("Use the global setting"))
+            await stage.settle(until: { stage.read().texts.contains(KindRules.images.destinationSubpath) })
+            #expect(!stage.read().texts.contains("Pictures/Here"))
+        }
+
+        @Test("A rule of its own asked for from the plan opens in the editor, on top")
+        func ownRuleFromPlan() async {
+            let rule = SmokeSample.ownRule("Statements")
+            let store = SmokeSettingsStore(SmokeSample.snapshot(rules: Self.mainList))
+            store.setRules([rule], for: downloads)
+            let (stage, navigator) = await profile(store, opening: .rule(rule.id, folder: downloads), sheets: 2)
+            defer { stage.close() }
+
+            #expect(stage.sheetCount == 2)
+            #expect(navigator.tab == .folders)
+            let screen = stage.read()
+            #expect(screen.texts.contains("Save Changes"))
+            #expect(screen.shows("Applies to Downloads only."))
+        }
+
+    }
+
+    // MARK: - Exclusions
+
+    @Suite("Settings, drawn — Exclusions", .serialized)
+    @MainActor
+    struct ExclusionsSettingsRenderTests {
+        @Test("Empty lists say how things get on them")
+        func emptyLists() async {
+            let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot()), tab: .exclusions)
+            defer { stage.close() }
+
+            #expect(stage.shows("Nothing yet. Right-click a file in the preview"))
+            #expect(stage.read().texts.contains("Pattern, e.g. *.tmp"))
+            #expect(stage.read().texts.contains("Finder tag, e.g. Pinned"))
+        }
+
+        @Test("Ignored files are listed in Finder order, with patterns and the tag, each with a way off")
+        func listsAndRemoval() async throws {
+            var exclusions = ExclusionPolicy.standard
+            exclusions.ignoredRelativePaths = ["Item 10.txt", "Item 2.txt", "Zebra.txt"]
+            exclusions.ignoredNameGlobs = ["*.tmp", "~$*"]
+            exclusions.pinnedTag = "Keep"
+            let store = SmokeSettingsStore(SmokeSample.snapshot(exclusions: exclusions))
+            let (stage, viewModel, _) = await settingsStage(store, tab: .exclusions)
+            defer { stage.close() }
+            await stage.settle(until: { stage.read().texts.contains("Keep") })
+
+            let texts = stage.read().texts
+            let two = try #require(texts.firstIndex(of: "Item 2.txt"))
+            let ten = try #require(texts.firstIndex(of: "Item 10.txt"))
+            #expect(two < ten)
+            #expect(texts.contains("*.tmp"))
+            #expect(texts.contains("~$*"))
+            #expect(texts.contains("Keep"))
+            #expect(!stage.shows("Nothing yet."))
+
+            #expect(await stage.press("Remove"))
+            await stage.settle(until: { viewModel.snapshot.exclusions.ignoredRelativePaths.count == 2 })
+            #expect(await store.snapshot().exclusions.ignoredRelativePaths == ["Item 10.txt", "Zebra.txt"])
+
+            // Two files are left, so the third Remove is the first pattern's.
+            #expect(await stage.press(occurrence: 2) { $0.label == "Remove" })
+            await stage.settle(until: { viewModel.snapshot.exclusions.ignoredNameGlobs.count == 1 })
+            #expect(await store.snapshot().exclusions.ignoredNameGlobs == ["~$*"])
+        }
+
+        @Test("A tag and a pattern typed in are kept, trimmed")
+        func typedIn() async {
+            let store = SmokeSettingsStore(SmokeSample.snapshot())
+            let (stage, viewModel, _) = await settingsStage(store, tab: .exclusions)
+            defer { stage.close() }
+
+            #expect(await stage.type("  Keep  ", into: "Finder tag, e.g. Pinned"))
+            #expect(await stage.type("*.log", into: "Pattern, e.g. *.tmp"))
+            await stage.settle(until: { viewModel.snapshot.exclusions.ignoredNameGlobs == ["*.log"] })
+
+            let stored = await store.snapshot().exclusions
+            #expect(stored.pinnedTag == "Keep")
+            #expect(stored.ignoredNameGlobs == ["*.log"])
+            #expect(stage.read().texts.contains("*.log"))
+
+            // The tag field is no longer being typed in, so it follows the store.
+            await viewModel.setPinnedTag("Archive")
+            await stage.settle(until: { stage.read().texts.contains("Archive") })
+            #expect(stage.read().texts.contains("Archive"))
+        }
+
+        @Test("The hidden-file and alias switches reach the store")
+        func switches() async {
+            let store = SmokeSettingsStore(SmokeSample.snapshot())
+            let (stage, viewModel, _) = await settingsStage(store, tab: .exclusions)
+            defer { stage.close() }
+
+            #expect(await stage.pressCheckbox(after: "Hidden files"))
+            #expect(await stage.pressCheckbox(after: "Aliases and symbolic links"))
+            await stage.settle(until: { !viewModel.snapshot.exclusions.skipsSymbolicLinks })
+
+            let stored = await store.snapshot().exclusions
+            #expect(stored.skipsHiddenFiles != ExclusionPolicy.standard.skipsHiddenFiles)
+            #expect(stored.skipsSymbolicLinks != ExclusionPolicy.standard.skipsSymbolicLinks)
+        }
+    }
+
+    // MARK: - Pro
+
+    @Suite("Settings, drawn — Pro", .serialized)
+    @MainActor
+    struct UnlockSettingsRenderTests {
+        @Test("Before the store answers, Pro says neither unlocked nor free")
+        func waitingForTheStore() async {
+            let store = SmokeSettingsStore(SmokeSample.snapshot())
+            store.holdAccess()
+            let (stage, viewModel, _) = await settingsStage(store, tab: .pro)
+            defer { stage.close() }
+
+            #expect(viewModel.tidyAccess == nil)
+            #expect(!stage.shows("Unlocked"))
+            #expect(!stage.shows("free tidies"))
+            #expect(stage.shows("Tidy Folders"))
+
+            store.releaseAccess()
+            await stage.settle(until: { stage.shows("Unlocked") })
+            #expect(viewModel.tidyAccess == .unlocked)
+        }
+
+        @Test(
+            "Each standing says where the unlock is, and offers it until it is bought",
+            arguments: [
+                (TidyAccess.free(remaining: 3), "3 free tidies left"),
+                (.exhausted, "You’ve used your free tidies."),
+                (.unlocked, "Unlocked. Thank you for buying Tidy Folders.")
+            ]
+        )
+        func standings(access: TidyAccess, sentence: String) async {
+            let store = SmokeSettingsStore(SmokeSample.snapshot())
+            store.setAccess(access)
+            let (stage, _, _) = await settingsStage(store, tab: .pro)
+            defer { stage.close() }
+            await stage.settle(until: { stage.shows(sentence) })
+
+            #expect(stage.shows(sentence))
+            #expect(stage.read().texts.contains("Restore Purchases") == (access != .unlocked))
+            #expect(stage.isPainted)
+        }
+
+        /// The simulated store, holding the StoreKit file's products, prices
+        /// loaded, and scripted to answer purchases as `behaviour` says.
+        private func purchases(_ behaviour: SimulatedStoreFront.Behaviour) async -> PurchaseStore {
+            let front = SimulatedStoreFront(catalogue: TidyProducts.catalogue, behaviour: behaviour)
+            let store = PurchaseStore(catalogue: TidyProducts.catalogue, front: front)
+            await store.loadProducts()
+            return store
+        }
+
+        private func proStage(
+            _ purchases: PurchaseStore,
+            access: TidyAccess = .exhausted
+        ) async -> (SmokeStage, SmokeSettingsStore) {
+            let store = SmokeSettingsStore(SmokeSample.snapshot())
+            store.setAccess(access)
+            let navigator = SettingsNavigator()
+            navigator.tab = .pro
+            let viewModel = SettingsViewModel(store: store, snapshot: await store.snapshot())
+            let stage = SmokeStage(
+                SettingsView(viewModel: viewModel)
+                    .environment(navigator)
+                    .environment(\.purchaseState, purchases)
+                    .environment(\.purchaseCommands, purchases),
+                size: CGSize(width: 640, height: 540)
+            )
+            await stage.settle(until: { stage.read().texts.contains("Restore Purchases") })
+            return (stage, store)
+        }
+
+        @Test("With the store's prices in, the buy button names the price")
+        func buyButtonPrice() async throws {
+            let purchases = await purchases(.init())
+            let price = try #require(purchases.products.first { $0.id == TidyProducts.unlock }?.displayPrice)
+            let (stage, _) = await proStage(purchases)
+            defer { stage.close() }
+
+            #expect(stage.shows(UnlockView.buyTitle(price: price)))
+        }
+
+        /// How the simulated store answers a press, and what the section then says.
+        enum Outcome: CaseIterable, CustomTestStringConvertible {
+            case purchaseAwaitsApproval, purchaseCannotReachTheStore, restoreNotAllowed
+
+            var behaviour: SimulatedStoreFront.Behaviour {
+                switch self {
+                case .purchaseAwaitsApproval: .init(purchase: .pending)
+                case .purchaseCannotReachTheStore: .init(purchase: .fails(.network))
+                case .restoreNotAllowed: .init(restore: .fails(.purchaseNotAllowed))
+                }
+            }
+
+            var notice: String {
+                switch self {
+                case .purchaseAwaitsApproval: "Waiting for approval."
+                case .purchaseCannotReachTheStore: "The App Store couldn’t be reached."
+                case .restoreNotAllowed: "Purchases are switched off on this Mac."
+                }
+            }
+
+            var testDescription: String { "\(self)" }
+        }
+
+        @Test("What a purchase or a restore comes to is said under the buttons", arguments: Outcome.allCases)
+        func outcomes(_ outcome: Outcome) async throws {
+            let purchases = await purchases(outcome.behaviour)
+            let (stage, _) = await proStage(purchases)
+            defer { stage.close() }
+
+            let pressed = outcome == .restoreNotAllowed
+                ? await stage.press("Restore Purchases")
+                : await stage.press { ($0.label ?? "").hasPrefix("Unlock") && $0.role == NSAccessibility.Role.button.rawValue }
+            #expect(pressed)
+            await stage.settle(until: { stage.shows(outcome.notice) })
+
+            #expect(stage.shows(outcome.notice))
+        }
+
+        @Test("A restore that finds the unlock reads the standing again")
+        func restoreCompletes() async {
+            let purchases = await purchases(.init())
+            let (stage, store) = await proStage(purchases)
+            defer { stage.close() }
+            store.setAccess(.unlocked)
+
+            #expect(await stage.press("Restore Purchases"))
+            await stage.settle(until: { stage.shows("Unlocked.") })
+
+            #expect(stage.shows("Unlocked. Thank you for buying Tidy Folders."))
+        }
     }
 }
 

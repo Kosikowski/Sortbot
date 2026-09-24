@@ -18,14 +18,13 @@ import UniformTypeIdentifiers
 // once, cheaply, check that it drew and says what that state is for, and press
 // its buttons the way VoiceOver would.
 
-/// Every suite here draws into windows on the main actor. Run one after
-/// another, each window is laid out alone rather than with every other
-/// test's on each turn of the run loop.
-@Suite("The main window, drawn", .serialized)
-@MainActor
-struct MainWindowRenderSmokeTests {}
+extension DrawnWindows {
+    @Suite("The main window, drawn", .serialized)
+    @MainActor
+    struct MainWindowRenderSmokeTests {}
+}
 
-extension MainWindowRenderSmokeTests {
+extension DrawnWindows.MainWindowRenderSmokeTests {
     @Suite("The main window draws every layout in every state")
     @MainActor
     struct States {
@@ -256,7 +255,7 @@ extension MainWindowRenderSmokeTests {
     }
 }
 
-extension MainWindowRenderSmokeTests {
+extension DrawnWindows.MainWindowRenderSmokeTests {
     @Suite("Every layout draws a plan of any shape")
     @MainActor
     struct PlanShapes {
@@ -376,7 +375,7 @@ extension MainWindowRenderSmokeTests {
     }
 }
 
-extension MainWindowRenderSmokeTests {
+extension DrawnWindows.MainWindowRenderSmokeTests {
     @Suite("The window's buttons do what they say")
     @MainActor
     struct Buttons {
@@ -619,7 +618,7 @@ extension MainWindowRenderSmokeTests {
     }
 }
 
-extension MainWindowRenderSmokeTests {
+extension DrawnWindows.MainWindowRenderSmokeTests {
     @Suite("The window goes from state to state without coming apart")
     @MainActor
     struct Transitions {
@@ -756,7 +755,7 @@ extension MainWindowRenderSmokeTests {
     }
 }
 
-extension MainWindowRenderSmokeTests {
+extension DrawnWindows.MainWindowRenderSmokeTests {
     @Suite("The window's sheets")
     @MainActor
     struct Sheets {
@@ -808,7 +807,7 @@ extension MainWindowRenderSmokeTests {
     }
 }
 
-extension MainWindowRenderSmokeTests {
+extension DrawnWindows.MainWindowRenderSmokeTests {
     /// The items of the plan's context menus, drawn outside a menu: a menu
     /// opened in a test would hold the main thread until it closed.
     @Suite("The plan's menu items open the rules they name")
@@ -911,7 +910,7 @@ extension MainWindowRenderSmokeTests {
     }
 }
 
-extension MainWindowRenderSmokeTests {
+extension DrawnWindows.MainWindowRenderSmokeTests {
     @Suite("Main window layouts — each with a name and a symbol of its own")
     struct LayoutNames {
         @Test("No two layouts share a name or a symbol, and none is blank")
@@ -927,7 +926,7 @@ extension MainWindowRenderSmokeTests {
 
 // MARK: - Workbench
 
-extension MainWindowRenderSmokeTests {
+extension DrawnWindows.MainWindowRenderSmokeTests {
     @Suite("The Workbench shows each part of the plan")
     @MainActor
     struct Workbench {
@@ -1109,7 +1108,7 @@ extension MainWindowRenderSmokeTests {
 
 // MARK: - History
 
-extension MainWindowRenderSmokeTests {
+extension DrawnWindows.MainWindowRenderSmokeTests {
     @Suite("The history sheet")
     @MainActor
     struct History {
@@ -1234,7 +1233,7 @@ extension MainWindowRenderSmokeTests {
 
 // MARK: - The unlock
 
-extension MainWindowRenderSmokeTests {
+extension DrawnWindows.MainWindowRenderSmokeTests {
     @Suite("The unlock sheet")
     @MainActor
     struct Unlock {
