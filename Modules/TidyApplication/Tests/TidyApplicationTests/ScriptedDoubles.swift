@@ -10,24 +10,15 @@ import TidyDomain
 /// test's to choose rather than the scheduler's.
 final class TestHold: @unchecked Sendable {
     private let lock = NSLock()
-    private var isArmed: Bool
+    private var hasHeld = false
     private var isReleased = false
     private var held: CheckedContinuation<Void, Never>?
     private let reached = AsyncStream<Void>.makeStream()
 
-    init(armed: Bool = true) {
-        isArmed = armed
-    }
-
-    /// Makes the next caller the one that is held.
-    func arm() {
-        lock.withLock { isArmed = true }
-    }
-
     func pass() async {
         let holds = lock.withLock {
-            defer { isArmed = false }
-            return isArmed
+            defer { hasHeld = true }
+            return !hasHeld
         }
         guard holds else { return }
 
@@ -101,16 +92,20 @@ final class ScriptableScanner: FolderScanning, @unchecked Sendable {
     var scanCount: Int { lock.withLock { _scanCount } }
     var inventoriedDirectories: [[String]] { lock.withLock { _inventoriedDirectories } }
 
+    /// Answers with the script as it stood when the read began, so a test that
+    /// changes it once a read is counted cannot change that read's answer.
     func scan(_ request: ScanRequest) async throws -> ScanResult {
-        let hold = lock.withLock {
+        let (hold, failure, result) = lock.withLock {
             _scanCount += 1
-            return _hold
+            return (
+                _hold,
+                _failure,
+                ScanResult(candidates: _candidates, unreadableItems: _unreadable)
+            )
         }
         await hold?.pass()
-        return try lock.withLock {
-            if let failure = _failure { throw failure }
-            return ScanResult(candidates: _candidates, unreadableItems: _unreadable)
-        }
+        if let failure { throw failure }
+        return result
     }
 
     func inventory(at root: URL, directories: [String]) async -> InventoryResult {
