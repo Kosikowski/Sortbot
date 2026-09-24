@@ -24,6 +24,9 @@
 #                           colorset ("Tidy Mint")
 #   * Localizable.xcstrings — en + pl (localized regions derive from resources;
 #                           there is no knownRegions key in XcodeGen)
+#   * PrivacyInfo.xcprivacy — the reasons for the required-reason APIs the app
+#                           and its packages call (UserDefaults, file timestamps).
+#                           Nothing is collected and nothing tracks.
 
 name: TidyFolder
 
