@@ -209,8 +209,7 @@ struct AppSettingsStore: SettingsStoring {
     func setDestinationFolder(at url: URL) async throws {
         try refuseProtected(url)
         try await changingWhatWatchingReads {
-            let bookmark = try await bookmarks.makeBookmark(for: url, origin: .fileImporter)
-            let remembered = try await state.remember(url: url, bookmark: bookmark, now: Date())
+            let remembered = try await rememberPicked(url)
             try await state.update { current in
                 // The dated wrapper is kept across a change of folder: it is a
                 // preference about how tidies are filed, not about which folder.
@@ -375,8 +374,7 @@ struct AppSettingsStore: SettingsStoring {
     func setFolderDestinationFolder(at url: URL, for id: FolderID) async throws {
         try refuseProtected(url)
         try await changingWhatWatchingReads {
-            let bookmark = try await bookmarks.makeBookmark(for: url, origin: .fileImporter)
-            let remembered = try await state.remember(url: url, bookmark: bookmark, now: Date())
+            let remembered = try await rememberPicked(url)
             try await state.updateProfile(for: id) { profile in
                 // The dated wrapper survives a change of folder, exactly as it
                 // does globally: it is a preference about how tidies are filed,
@@ -387,6 +385,16 @@ struct AppSettingsStore: SettingsStoring {
                 )
             }
         }
+    }
+
+    /// Remembers a folder picked in settings the way the window remembers one
+    /// opened to tidy: its identity read while the grant is open, then the
+    /// bookmark, which gives the grant back. Without the identity, a folder
+    /// renamed since it was last seen came back as a second remembered folder.
+    private func rememberPicked(_ url: URL) async throws -> RememberedFolder {
+        let identity = bookmarks.identity(of: url, origin: .fileImporter)
+        let bookmark = try await bookmarks.makeBookmark(for: url, origin: .fileImporter)
+        return try await state.remember(url: url, bookmark: bookmark, identity: identity, now: Date())
     }
 
     /// Refuses a folder macOS needs left as it is, before it becomes a setting.

@@ -301,6 +301,71 @@ struct FolderRuleSettingTests {
     }
 }
 
+/// Mints a fixed blob and says every folder is the one directory, as a folder
+/// renamed since it was last handed over is.
+private struct OneDirectoryBookmarks: BookmarkMaking {
+    let identity: String
+
+    func makeBookmark(for url: URL, origin: FolderOrigin) async throws -> Data { Data(url.path.utf8) }
+    func setAside(_ url: URL, origin: FolderOrigin) {}
+    func identity(of url: URL, origin: FolderOrigin) -> String? { identity }
+}
+
+@Suite("AppSettingsStore — a destination picked in settings")
+struct DestinationPickingTests {
+    private func makeStore(_ directory: URL) async throws -> (AppSettingsStore, AppStateStore, FolderID) {
+        let state = try AppStateStore(directory: directory)
+        let store = await AppSettingsStore(
+            state: state,
+            loginItem: LoginItemService(backend: QuietLoginItem()),
+            reminders: ReminderScheduler(backend: QuietReminders()),
+            protectedLocations: ProtectedLocationPolicy(homeDirectoryPath: "/Users/tester"),
+            accessGate: AccessGateSpy(),
+            bookmarks: OneDirectoryBookmarks(identity: "volume:1")
+        )
+        let folder = try await state.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Archive"),
+            bookmark: Data(),
+            identity: "volume:1",
+            now: Date(timeIntervalSince1970: 0)
+        )
+        return (store, state, folder.id)
+    }
+
+    @Test("A folder renamed since, picked as the destination, is the folder already remembered")
+    func globalDestinationKnowsARenamedFolder() async throws {
+        let directory = try TemporaryDirectory()
+        let (store, state, archive) = try await makeStore(directory.url)
+
+        try await store.setDestinationFolder(at: URL(fileURLWithPath: "/Users/tester/Old Archive"))
+
+        let current = await state.currentState()
+        #expect(current.folders.map(\.id) == [archive])
+        #expect(current.folders.first?.lastKnownPath == "/Users/tester/Old Archive")
+        #expect(current.destination.folderID == archive)
+    }
+
+    @Test("So is one picked as a folder's own destination")
+    func folderDestinationKnowsARenamedFolder() async throws {
+        let directory = try TemporaryDirectory()
+        let (store, state, archive) = try await makeStore(directory.url)
+        let downloads = try await state.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Downloads"),
+            bookmark: Data(),
+            identity: "volume:2",
+            now: Date(timeIntervalSince1970: 0)
+        )
+
+        try await store.setFolderDestinationFolder(
+            at: URL(fileURLWithPath: "/Users/tester/Old Archive"),
+            for: downloads.id
+        )
+
+        #expect(await state.currentState().folders.count == 2)
+        #expect(await state.profile(for: downloads.id).destination?.folderID == archive)
+    }
+}
+
 /// A directory that removes itself, so a test writing real state leaves none.
 private struct TemporaryDirectory: ~Copyable {
     let url: URL
