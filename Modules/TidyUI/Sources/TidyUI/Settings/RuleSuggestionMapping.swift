@@ -18,6 +18,10 @@ extension RuleSuggestion {
         case "pdf": .pdf
         case "text": .text
         case "archive": .archive
+        case "font": .font
+        case "code": .sourceCode
+        case "script": .script
+        case "app": .application
         default: nil
         }
     }

@@ -79,7 +79,7 @@ struct FoundationModelsRuleSuggesterTests {
         // A kind the editor cannot display would produce a suggestion the user
         // could never see or change.
         #expect(FoundationModelsRuleSuggester.offeredKinds == [
-            "image", "video", "audio", "pdf", "text", "archive"
+            "image", "video", "audio", "pdf", "text", "archive", "font", "code", "script", "app"
         ])
     }
 }

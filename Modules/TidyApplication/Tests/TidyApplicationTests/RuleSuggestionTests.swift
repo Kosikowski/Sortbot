@@ -244,3 +244,26 @@ struct PickedFilesSuggestionTests {
         #expect(grounded.fileExtensions == ["gguf", "icon", "code-off-snippet"])
     }
 }
+
+@Suite("The kinds added for fonts, code, scripts and apps")
+struct NewKindGroundingTests {
+    @Test(
+        "A kind is kept when the request names it",
+        arguments: [
+            ("font", "put the fonts I download into Type"),
+            ("code", "move python and swift source into Projects"),
+            ("script", "shell scripts go in Scripts"),
+            ("app", "apps I download go to Apps")
+        ]
+    )
+    func keptWhenNamed(kind: String, request: String) {
+        let grounded = RuleSuggestion(fileKind: kind, destination: "Somewhere").grounded(in: request)
+        #expect(grounded.fileKind == kind)
+    }
+
+    @Test("A kind the request never mentions is dropped", arguments: ["font", "code", "script", "app"])
+    func droppedWhenUnsaid(kind: String) {
+        let grounded = RuleSuggestion(fileKind: kind, destination: "Big").grounded(in: "anything over 100 MB goes to Big")
+        #expect(grounded.fileKind == nil)
+    }
+}

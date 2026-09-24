@@ -9,7 +9,9 @@ internal import FoundationModels
 /// that has to be interpreted. Nothing leaves the Mac.
 public struct FoundationModelsRuleSuggester: RuleSuggesting {
     /// The kinds the editor offers, so a suggestion can always be shown in it.
-    static let offeredKinds = ["image", "video", "audio", "pdf", "text", "archive"]
+    static let offeredKinds = [
+        "image", "video", "audio", "pdf", "text", "archive", "font", "code", "script", "app"
+    ]
 
     /// The most of a description the model is asked to read.
     ///

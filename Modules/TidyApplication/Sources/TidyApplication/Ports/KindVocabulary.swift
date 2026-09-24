@@ -62,6 +62,20 @@ public struct KindVocabulary: Hashable, Sendable {
             "archive": [
                 "archive", "zip", "tarball", "backup", "compressed",
                 "rar", "tar", "gz", "7z"
+            ],
+            "font": [
+                "font", "typeface", "typography", "ttf", "otf", "woff", "woff2"
+            ],
+            "code": [
+                "code", "source", "programming", "swift", "python", "py",
+                "javascript", "js", "typescript", "ts", "java", "kotlin", "kt",
+                "rust", "rs", "cpp", "html", "css", "notebook", "ipynb"
+            ],
+            "script": [
+                "script", "shell", "bash", "zsh", "sh", "command"
+            ],
+            "app": [
+                "app", "application", "program"
             ]
         ]
     )

@@ -195,7 +195,7 @@ struct RuleSuggestionEditorTests {
 
     @Test("Every kind the model may return maps to a clause the editor can show")
     func mapsEveryOfferedKind() {
-        for kind in ["image", "video", "audio", "pdf", "text", "archive"] {
+        for kind in ["image", "video", "audio", "pdf", "text", "archive", "font", "code", "script", "app"] {
             #expect(RuleSuggestion.editorKind(for: kind) != nil, "unmapped kind \(kind)")
         }
         #expect(RuleSuggestion.editorKind(for: "spreadsheet") == nil)
