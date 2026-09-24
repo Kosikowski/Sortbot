@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import TidyDomain
 
@@ -178,6 +179,50 @@ struct RuleSetIdentityTests {
         )
 
         #expect(set.duplicateRuleIDs == [RuleID("a"), RuleID("b")])
+    }
+
+    @Test("A rule switched off in a folder's own list keeps the global one of its id off")
+    func disabledFolderRuleShadowsAcrossLayers() {
+        let set = RuleSet(
+            folderScoped: [rule("dup", destination: "Local", enabled: false)],
+            custom: [rule("dup", destination: "Global")],
+            builtIn: []
+        )
+
+        #expect(set.resolutionOrder.isEmpty)
+        #expect(set.firstMatch(for: Fixture.file("a.pdf"), now: Fixture.now) == nil)
+    }
+
+    @Test("An id carried three times is reported once")
+    func tripledIDIsReportedOnce() {
+        let set = RuleSet(
+            folderScoped: [rule("dup", destination: "A")],
+            custom: [rule("dup", destination: "B")],
+            builtIn: [rule("dup", destination: "C")]
+        )
+
+        #expect(set.duplicateRuleIDs == [RuleID("dup")])
+    }
+
+    @Test("An empty set claims nothing")
+    func emptySet() {
+        let set = RuleSet(builtIn: [])
+
+        #expect(set.resolutionOrder.isEmpty)
+        #expect(set.firstMatch(for: Fixture.file("a.pdf"), now: Fixture.now) == nil)
+    }
+
+    @Test("A rule set survives a round trip through storage, layers and order intact")
+    func codableRoundTrip() throws {
+        let set = RuleSet(
+            folderScoped: [KindRules.desktopArchive()],
+            custom: ShippedRules.all,
+            builtIn: []
+        )
+
+        let data = try JSONEncoder().encode(set)
+
+        #expect(try JSONDecoder().decode(RuleSet.self, from: data) == set)
     }
 
     @Test("A well-formed set has nothing to report")

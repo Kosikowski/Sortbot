@@ -119,6 +119,117 @@ struct SuggestionScopeTests {
         #expect(open.isEmpty)
     }
 
+    @Test(
+        "Every one of the sixteen kinds, as the list starts with it, is open to a better idea",
+        arguments: KindRules.editableRules.map(\.id)
+    )
+    func everyUntouchedKindIsOpen(id: RuleID) {
+        let open = SuggestionScope.candidatesOpenToSuggestion(
+            in: plan(groups: [group(ruleID: id, candidates: [candidate("file.bin")])]),
+            rules: RuleSet(custom: KindRules.editableRules, builtIn: [])
+        )
+
+        #expect(open.map(\.relativePath) == ["file.bin"])
+    }
+
+    @Test("Renaming a kind, switching it off or moving it is not a change of mind about its files")
+    func cosmeticChangesKeepAKindOpen() {
+        var pdfs = KindRules.editableRules.first { $0.id == KindRules.pdfs.id }!
+        pdfs.name = "My PDFs"
+        pdfs.isEnabled = false
+        let others = KindRules.editableRules.filter { $0.id != pdfs.id }
+
+        let open = SuggestionScope.candidatesOpenToSuggestion(
+            in: plan(groups: [group(ruleID: pdfs.id, candidates: [candidate("receipt.pdf")])]),
+            rules: RuleSet(custom: others + [pdfs], builtIn: [])
+        )
+
+        #expect(open.map(\.relativePath) == ["receipt.pdf"])
+    }
+
+    @Test(
+        "A kind that now renames or files by date is the user's decision",
+        arguments: [
+            (RenameStyle.datePrefix(field: .created), DestinationStyle.fixed),
+            (.keepOriginal, .dated(field: .modified, granularity: .month))
+        ]
+    )
+    func styleChangesCloseAKind(rename: RenameStyle, destination: DestinationStyle) {
+        var pdfs = KindRules.editableRules.first { $0.id == KindRules.pdfs.id }!
+        pdfs.renameStyle = rename
+        pdfs.destinationStyle = destination
+
+        let open = SuggestionScope.candidatesOpenToSuggestion(
+            in: plan(groups: [group(ruleID: pdfs.id, candidates: [candidate("receipt.pdf")])]),
+            rules: RuleSet(custom: [pdfs], builtIn: [])
+        )
+
+        #expect(open.isEmpty)
+    }
+
+    @Test("A kind whose condition the user changed is closed too")
+    func conditionChangeClosesAKind() {
+        var pdfs = KindRules.editableRules.first { $0.id == KindRules.pdfs.id }!
+        pdfs.condition = .pathExtensionIn(["pdf"])
+
+        let open = SuggestionScope.candidatesOpenToSuggestion(
+            in: plan(groups: [group(ruleID: pdfs.id, candidates: [candidate("receipt.pdf")])]),
+            rules: RuleSet(custom: [pdfs], builtIn: [])
+        )
+
+        #expect(open.isEmpty)
+    }
+
+    /// The same rule the planner applies: when an id appears twice, the first
+    /// one is the rule that ran.
+    @Test("When the list carries a kind twice, the first copy decides")
+    func firstCopyOfADuplicatedKindDecides() {
+        let untouched = KindRules.editableRules.first { $0.id == KindRules.pdfs.id }!
+        var edited = untouched
+        edited.destinationSubpath = "Paperwork"
+        let placed = plan(groups: [group(ruleID: untouched.id, candidates: [candidate("receipt.pdf")])])
+
+        let openWhenUntouchedLeads = SuggestionScope.candidatesOpenToSuggestion(
+            in: placed,
+            rules: RuleSet(custom: [untouched, edited], builtIn: [])
+        )
+        let openWhenEditedLeads = SuggestionScope.candidatesOpenToSuggestion(
+            in: placed,
+            rules: RuleSet(custom: [edited, untouched], builtIn: [])
+        )
+
+        #expect(openWhenUntouchedLeads.count == 1)
+        #expect(openWhenEditedLeads.isEmpty)
+    }
+
+    @Test("The archive sweep in the user's list is not a kind to second-guess")
+    func sweepInTheListIsClosed() {
+        let sweep = KindRules.desktopArchive()
+
+        let open = SuggestionScope.candidatesOpenToSuggestion(
+            in: plan(groups: [group(ruleID: sweep.id, candidates: [candidate("notes.txt")])]),
+            rules: RuleSet(custom: [sweep], builtIn: [])
+        )
+
+        #expect(open.isEmpty)
+    }
+
+    @Test("Strays come first, then files a default placed, each in plan order")
+    func unsortedLeadThePlaced() {
+        let open = SuggestionScope.candidatesOpenToSuggestion(
+            in: plan(
+                groups: [
+                    group(ruleID: KindRules.images.id, candidates: [candidate("b.png"), candidate("a.png")]),
+                    group(ruleID: KindRules.pdfs.id, candidates: [candidate("c.pdf")])
+                ],
+                unsorted: [candidate("z.dat"), candidate("y.dat")]
+            ),
+            rules: RuleSet(builtIn: KindRules.defaultRules)
+        )
+
+        #expect(open.map(\.relativePath) == ["z.dat", "y.dat", "b.png", "a.png", "c.pdf"])
+    }
+
     @Test("A skipped file is left alone rather than commented on")
     func excludesSkipped() {
         let open = SuggestionScope.candidatesOpenToSuggestion(
