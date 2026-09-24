@@ -656,7 +656,19 @@ public final class RuleEditorViewModel: Identifiable {
         case .nameEndsWith:
             return localised("whose name ends with “\(draft.text)”")
         case .nameMatches:
-            return localised("whose name matches “\(draft.text)”")
+            // A list can run to dozens — the screenshot names of every language
+            // macOS speaks — and spelt out whole it buries where the files go.
+            // The field keeps all of them; the sentence names two and counts the
+            // rest.
+            let patterns = draft.text.split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+            guard patterns.count > 3 else {
+                return localised("whose name matches “\(draft.text)”")
+            }
+            let shown = patterns.prefix(2).joined(separator: ", ")
+            let more = patterns.count - 2
+            return localised("whose name matches “\(shown)” (and \(more) more)")
         case .fileExtension:
             return localised("with extension \(draft.text)")
         case .olderThan:
