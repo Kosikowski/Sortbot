@@ -44,10 +44,17 @@ public final class FolderProfileViewModel: Identifiable {
     /// wrong order leave the older one stored while the screen shows the newer.
     @ObservationIgnored private var lastWrite: Task<Void, Never>?
 
+    /// A rule asked for from this folder's plan, to open once loaded.
+    @ObservationIgnored private var ruleToOpen: RuleID?
+    /// A rule of the main list this folder has changed for itself, drawn out
+    /// because it was asked for from the plan.
+    public private(set) var highlightedRule: RuleID?
+
     public init(
         folder: FolderSummary,
         store: any SettingsStoring,
         suggester: (any RuleSuggesting)? = nil,
+        opening rule: RuleID? = nil,
         onChange: @escaping @MainActor () async -> Void = {}
     ) {
         self.id = folder.id
@@ -56,7 +63,29 @@ public final class FolderProfileViewModel: Identifiable {
         self.schedule = folder.schedule
         self.store = store
         self.suggester = suggester
+        self.ruleToOpen = rule
         self.onChange = onChange
+    }
+
+    /// The rule asked for from the plan, once loaded, and only once: an editor
+    /// for one of this folder's own rules. One of the main list this folder
+    /// has changed is drawn out where that change is made, and one the editor
+    /// cannot hold says so.
+    public func takeRuleToOpen() -> RuleEditorViewModel? {
+        guard let id = ruleToOpen else { return nil }
+        ruleToOpen = nil
+        if let rule = rules.first(where: { $0.id == id }) {
+            if let editor = makeRuleEditor(editing: rule) { return editor }
+            message = localised(
+                "“\(rule.name)” does more than the sentence builder can show, so it can't be edited here. Delete it and write a new one to change it."
+            )
+        } else if let setting = ruleSettings.first(where: { $0.id == id }) {
+            highlightedRule = id
+            message = localised(
+                "“\(setting.setting.name)” is set for this folder under The main list, in this folder. Change it there to change this folder's plan."
+            )
+        }
+        return nil
     }
 
     /// Runs a store write once every write asked for before it has finished.

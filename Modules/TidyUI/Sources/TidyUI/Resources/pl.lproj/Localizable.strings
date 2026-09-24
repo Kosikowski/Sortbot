@@ -456,3 +456,6 @@
 "Create Rule from These Files…" = "Utwórz regułę z tych plików…";
 "Files named %@" = "Pliki o nazwach %@";
 "Files with the extensions %@, named %@" = "Pliki z rozszerzeniami %@, o nazwach %@";
+"That rule is no longer in the list." = "Tej reguły nie ma już na liście.";
+"“%@” does more than the sentence builder can show, so it can't be edited here. Delete it and write a new one to change it." = "Reguła „%@” robi więcej, niż kreator zdań potrafi pokazać, więc nie można jej tu edytować. Usuń ją i napisz nową, aby ją zmienić.";
+"“%@” is set for this folder under The main list, in this folder. Change it there to change this folder's plan." = "Reguła „%@” jest ustawiona dla tego folderu w sekcji Główna lista w tym folderze. Zmień ją tam, aby zmienić plan tego folderu.";

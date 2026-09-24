@@ -17,19 +17,28 @@ public final class SettingsNavigator {
     public enum Destination: Hashable, Sendable {
         /// The main rule list.
         case rules
-        /// A rule to open in the editor. `folder` is the folder whose plan it
-        /// was opened from: a rule that is not in the main list is that
-        /// folder's own, and its settings are where it lives.
+        /// A rule to open where it is changed. `folder` is the folder whose
+        /// plan it was opened from: one of that folder's own rules, or one of
+        /// the main list it has changed for itself, is changed in its settings.
         case rule(RuleID, folder: FolderID?)
         /// One folder's own settings.
         case folder(FolderID)
     }
 
+    /// A rule asked for from a plan, and the folder whose plan it was.
+    public struct PendingRule: Hashable, Sendable {
+        public let id: RuleID
+        public let folder: FolderID?
+    }
+
     public var tab: Tab = .general
-    /// A rule the Rules tab should open in the editor, once.
-    public private(set) var pendingRule: RuleID?
+    /// A rule the Rules tab should find where it is changed, once.
+    public private(set) var pendingRule: PendingRule?
     /// A folder the Folders tab should open the settings of, once.
     public private(set) var pendingFolder: FolderID?
+    /// A rule those settings should open when they are shown: one of the
+    /// folder's own, or one of the main list the folder has changed for itself.
+    public private(set) var pendingFolderRule: RuleID?
 
     public init() {}
 
@@ -38,18 +47,18 @@ public final class SettingsNavigator {
         case .rules:
             tab = .rules
         case let .rule(id, folder):
-            pendingRule = id
-            pendingFolder = folder
+            pendingRule = PendingRule(id: id, folder: folder)
             tab = .rules
         case let .folder(id):
             pendingFolder = id
+            pendingFolderRule = nil
             tab = .folders
         }
     }
 
     /// Hands over the rule to open, and forgets it, so a tab that appears
     /// again later does not open it a second time.
-    func takePendingRule() -> RuleID? {
+    func takePendingRule() -> PendingRule? {
         defer { pendingRule = nil }
         return pendingRule
     }
@@ -59,10 +68,16 @@ public final class SettingsNavigator {
         return pendingFolder
     }
 
-    /// A rule the main list does not hold belongs to the folder it was opened
-    /// from: the Folders tab takes over, with that folder's settings.
-    func handOverToFolder() {
-        guard pendingFolder != nil else { return }
+    func takePendingFolderRule() -> RuleID? {
+        defer { pendingFolderRule = nil }
+        return pendingFolderRule
+    }
+
+    /// A rule changed in a folder's settings rather than in the main list:
+    /// the Folders tab takes over, with that folder and the rule to open.
+    func handOver(_ rule: RuleID, to folder: FolderID) {
+        pendingFolder = folder
+        pendingFolderRule = rule
         tab = .folders
     }
 }

@@ -131,14 +131,61 @@ public final class SettingsViewModel {
         }
     }
 
-    public func makeProfileEditor(for folder: FolderSummary) -> FolderProfileViewModel {
+    /// - Parameter rule: a rule to open once the folder's settings are shown,
+    ///   asked for from its plan.
+    public func makeProfileEditor(for folder: FolderSummary, opening rule: RuleID? = nil) -> FolderProfileViewModel {
         FolderProfileViewModel(
             folder: folder,
             store: store,
-            suggester: suggester
+            suggester: suggester,
+            opening: rule
         ) { [weak self] in
             await self?.reload()
         }
+    }
+
+    /// Where a rule asked for from a folder's plan is changed, so that the
+    /// change reaches that plan.
+    public enum RuleOpening: Equatable, Sendable {
+        /// In the editor, here: a rule of the main list, as the folder takes it.
+        case editor(TidyRule)
+        /// In the folder's settings: one of its own rules, or one of the main
+        /// list it has changed for itself. A change to the main list's rule
+        /// would not reach its plan.
+        case inFolder(FolderID)
+        /// Nowhere. `ruleNotice` says why.
+        case unavailable
+    }
+
+    /// Said above the rule list when a rule asked for from a plan cannot be
+    /// opened, rather than nothing happening at all.
+    public private(set) var ruleNotice: String?
+
+    public func dismissRuleNotice() {
+        ruleNotice = nil
+    }
+
+    public func opening(rule id: RuleID, from folder: FolderID?) async -> RuleOpening {
+        ruleNotice = nil
+        if let folder {
+            let own = await store.folderRules(for: folder)
+            let changed = await store.folderRuleSettings(for: folder).filter(\.isOverridden)
+            if own.contains(where: { $0.id == id }) || changed.contains(where: { $0.id == id }) {
+                return .inFolder(folder)
+            }
+        }
+        await reload()
+        guard let rule = snapshot.customRules.first(where: { $0.id == id }) else {
+            ruleNotice = localised("That rule is no longer in the list.")
+            return .unavailable
+        }
+        guard RuleRoundTrip.editableForm(for: rule) != nil else {
+            ruleNotice = localised(
+                "“\(rule.name)” does more than the sentence builder can show, so it can't be edited here. Delete it and write a new one to change it."
+            )
+            return .unavailable
+        }
+        return .editor(rule)
     }
 
     /// Reorders the list, which is what decides priority between two rules

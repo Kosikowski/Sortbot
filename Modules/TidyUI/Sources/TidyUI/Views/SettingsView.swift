@@ -271,6 +271,29 @@ private struct RulesSettingsTab: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
 
+            if let notice = viewModel.ruleNotice {
+                HStack(alignment: .firstTextBaseline) {
+                    Image(systemName: "info.circle")
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    Text(notice)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button {
+                        viewModel.dismissRuleNotice()
+                    } label: {
+                        Label(module: "Dismiss", systemImage: "xmark")
+                            .labelStyle(.iconOnly)
+                    }
+                    .buttonStyle(.borderless)
+                    .help(Text(module: "Dismiss"))
+                    .accessibilityHint(Text(module: "Dismisses this message"))
+                }
+                .font(.callout)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 10)
+            }
+
             // A List rather than a Form: on macOS only a List turns `onMove`
             // into drag-to-reorder.
             List {
@@ -318,19 +341,20 @@ private struct RulesSettingsTab: View {
         .sheet(item: $editor) { editor in
             RuleEditorView(viewModel: editor) { self.editor = nil }
         }
-        // A rule asked for from the main window's plan. Read after a reload,
-        // so a rule added since the tab was last shown is in the list.
+        // A rule asked for from the main window's plan, opened where a change
+        // to it reaches that plan. Taken only once that is known: taking it
+        // restarts this task.
         .task(id: navigator?.pendingRule) {
-            guard navigator?.pendingRule != nil else { return }
-            await viewModel.reload()
-            guard let id = navigator?.takePendingRule() else { return }
-            if let rule = viewModel.snapshot.customRules.first(where: { $0.id == id }) {
-                // Found here, so the folder it came with is not needed — and
-                // must not open by itself the next time Folders is shown.
-                _ = navigator?.takePendingFolder()
+            guard let pending = navigator?.pendingRule else { return }
+            let opening = await viewModel.opening(rule: pending.id, from: pending.folder)
+            guard navigator?.takePendingRule() == pending else { return }
+            switch opening {
+            case let .editor(rule):
                 editor = viewModel.makeRuleEditor(editing: rule)
-            } else {
-                navigator?.handOverToFolder()
+            case let .inFolder(folder):
+                navigator?.handOver(pending.id, to: folder)
+            case .unavailable:
+                break
             }
         }
         // Says what goes and what stays before anything does: this deletes the
@@ -465,10 +489,11 @@ private struct FoldersSettingsTab: View {
         .task(id: navigator?.pendingFolder) {
             guard navigator?.pendingFolder != nil, navigator?.tab == .folders else { return }
             await viewModel.reload()
+            let rule = navigator?.takePendingFolderRule()
             guard let id = navigator?.takePendingFolder(),
                   let folder = viewModel.snapshot.folders.first(where: { $0.id == id })
             else { return }
-            editingProfile = viewModel.makeProfileEditor(for: folder)
+            editingProfile = viewModel.makeProfileEditor(for: folder, opening: rule)
         }
     }
 }
@@ -860,7 +885,10 @@ private struct FolderProfileView: View {
             .padding(14)
         }
         .frame(width: 600, height: 480)
-        .task { await viewModel.load() }
+        .task {
+            await viewModel.load()
+            editor = viewModel.takeRuleToOpen()
+        }
         .fileImporter(
             isPresented: $isChoosingDestination,
             allowedContentTypes: [.folder]
@@ -968,6 +996,14 @@ private struct FolderRuleRow: View {
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
                 .help(Text(module: "Use the global setting"))
+            }
+        }
+        .background {
+            // Asked for from the plan, which it is changing for this folder.
+            if viewModel.highlightedRule == rule.id {
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color.accentColor.opacity(0.16))
+                    .padding(-4)
             }
         }
         .onAppear { destination = rule.setting.destinationSubpath }

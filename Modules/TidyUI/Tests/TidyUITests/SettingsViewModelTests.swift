@@ -16,6 +16,8 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
     private(set) var savedOptions: [TidyOptions] = []
     private(set) var forgottenFolders: [FolderID] = []
     var folderRulesByFolder: [FolderID: [TidyRule]] = [:]
+    /// The main list's rules each folder has changed for itself.
+    var changedRulesByFolder: [FolderID: Set<RuleID>] = [:]
 
     init(snapshot: SettingsSnapshot) {
         self.stored = snapshot
@@ -139,7 +141,21 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
 
     func setFolderRuleOrder(_ ids: [RuleID], for id: FolderID) async throws {}
 
-    func folderRuleSettings(for id: FolderID) async -> [FolderRuleSetting] { [] }
+    func folderRuleSettings(for id: FolderID) async -> [FolderRuleSetting] {
+        lock.withLock {
+            let changed = changedRulesByFolder[id] ?? []
+            return stored.customRules.map { rule in
+                FolderRuleSetting(
+                    setting: RuleSetting(
+                        id: rule.id, name: rule.name, isEnabled: rule.isEnabled,
+                        destinationSubpath: rule.destinationSubpath
+                    ),
+                    isOverridden: changed.contains(rule.id),
+                    rule: rule
+                )
+            }
+        }
+    }
     func setFolderRuleSetting(_ setting: RuleSetting, for id: FolderID) async throws {}
     func clearFolderRuleSetting(_ ruleID: RuleID, for id: FolderID) async throws {}
 
@@ -789,4 +805,64 @@ struct SettingsDestinationTests {
 
 extension SettingsStoreSpy {
     func tidyAccess() async -> TidyAccess { .unlocked }
+}
+
+@MainActor
+@Suite("SettingsViewModel — a rule asked for from a folder's plan")
+struct RuleOpeningTests {
+    private let folder = FolderID()
+    private let pdfs = TidyRule(id: RuleID("builtin.pdfs"), name: "PDFs", destinationSubpath: "PDFs", condition: .pathExtensionIn(["pdf"]))
+    /// More than the sentence builder can show: a clause turned inside out.
+    private let notDrafts = TidyRule(
+        id: RuleID("custom.notdrafts"), name: "Finished", destinationSubpath: "Finished",
+        condition: .not(.nameContains("draft"))
+    )
+    private let own = TidyRule(id: RuleID("custom.local"), name: "Local", destinationSubpath: "Local", condition: .nameContains("x"))
+
+    private func model(changed: Set<RuleID> = []) -> SettingsViewModel {
+        let snapshot = SettingsSnapshot(
+            options: .standard, exclusions: .standard, customRules: [pdfs, notDrafts], folders: [], loginItem: .off
+        )
+        let store = SettingsStoreSpy(snapshot: snapshot)
+        store.folderRulesByFolder[folder] = [own]
+        store.changedRulesByFolder[folder] = changed
+        return SettingsViewModel(store: store, snapshot: snapshot)
+    }
+
+    @Test("A rule of the main list the folder takes as it is opens in the editor")
+    func mainListRule() async {
+        #expect(await model().opening(rule: pdfs.id, from: folder) == .editor(pdfs))
+        #expect(await model().opening(rule: pdfs.id, from: nil) == .editor(pdfs))
+    }
+
+    @Test("A rule the folder has changed for itself is changed in the folder's settings")
+    func changedInTheFolder() async {
+        let viewModel = model(changed: [pdfs.id])
+
+        #expect(await viewModel.opening(rule: pdfs.id, from: folder) == .inFolder(folder))
+    }
+
+    @Test("One of the folder's own rules is changed in the folder's settings")
+    func folderOwnRule() async {
+        #expect(await model().opening(rule: own.id, from: folder) == .inFolder(folder))
+    }
+
+    @Test("A rule the editor cannot hold says so, rather than nothing happening")
+    func notEditable() async {
+        let viewModel = model()
+
+        #expect(await viewModel.opening(rule: notDrafts.id, from: folder) == .unavailable)
+        #expect(viewModel.ruleNotice?.contains("Finished") == true)
+
+        viewModel.dismissRuleNotice()
+        #expect(viewModel.ruleNotice == nil)
+    }
+
+    @Test("A rule gone since the plan was made says so")
+    func missing() async {
+        let viewModel = model()
+
+        #expect(await viewModel.opening(rule: RuleID("custom.gone"), from: nil) == .unavailable)
+        #expect(viewModel.ruleNotice != nil)
+    }
 }

@@ -940,3 +940,51 @@ struct FolderProfileWriteOrderTests {
 extension ProfileStoreSpy {
     func tidyAccess() async -> TidyAccess { .unlocked }
 }
+
+@MainActor
+@Suite("FolderProfileViewModel — a rule asked for from the folder's plan")
+struct FolderRuleOpeningTests {
+    private let id = FolderID()
+
+    private func model(opening rule: RuleID, own: [TidyRule] = []) async throws -> FolderProfileViewModel {
+        let store = ProfileStoreSpy()
+        store.rulesByFolder[id] = own
+        store.globalRules = [RuleSetting(id: RuleID("builtin.pdfs"), name: "PDFs", isEnabled: true, destinationSubpath: "PDFs")]
+        try await store.setFolderRuleSetting(
+            RuleSetting(id: RuleID("builtin.pdfs"), name: "PDFs", isEnabled: true, destinationSubpath: "Docs"),
+            for: id
+        )
+        let viewModel = FolderProfileViewModel(folder: summary(id), store: store, opening: rule)
+        await viewModel.load()
+        return viewModel
+    }
+
+    @Test("One of its own rules opens in the editor, once")
+    func ownRuleOpens() async throws {
+        let local = rule("local")
+        let viewModel = try await model(opening: local.id, own: [local])
+
+        #expect(viewModel.takeRuleToOpen()?.isEditing == true)
+        #expect(viewModel.takeRuleToOpen() == nil)
+    }
+
+    @Test("One the editor cannot hold says so")
+    func ownRuleNotEditable() async throws {
+        let odd = TidyRule(
+            id: RuleID("custom.odd"), name: "Odd", destinationSubpath: "Odd", condition: .not(.nameContains("x"))
+        )
+        let viewModel = try await model(opening: odd.id, own: [odd])
+
+        #expect(viewModel.takeRuleToOpen() == nil)
+        #expect(viewModel.message?.contains("Odd") == true)
+    }
+
+    @Test("A main-list rule it has changed is drawn out where the change is made")
+    func changedRuleIsHighlighted() async throws {
+        let viewModel = try await model(opening: RuleID("builtin.pdfs"))
+
+        #expect(viewModel.takeRuleToOpen() == nil)
+        #expect(viewModel.highlightedRule == RuleID("builtin.pdfs"))
+        #expect(viewModel.message?.contains("PDFs") == true)
+    }
+}

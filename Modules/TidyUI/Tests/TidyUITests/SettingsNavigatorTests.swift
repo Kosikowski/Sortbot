@@ -5,7 +5,7 @@ import TidyDomain
 @MainActor
 @Suite("SettingsNavigator — from the plan to where its rules are edited")
 struct SettingsNavigatorTests {
-    @Test("A rule opens the Rules tab, and is handed over once")
+    @Test("A rule opens the Rules tab, and is handed over once, with its folder")
     func ruleIsHandedOverOnce() {
         let navigator = SettingsNavigator()
         let folder = FolderID()
@@ -13,20 +13,21 @@ struct SettingsNavigatorTests {
         navigator.go(to: .rule(RuleID("builtin.pdfs"), folder: folder))
 
         #expect(navigator.tab == .rules)
-        #expect(navigator.takePendingRule() == RuleID("builtin.pdfs"))
+        #expect(navigator.takePendingRule() == .init(id: RuleID("builtin.pdfs"), folder: folder))
         #expect(navigator.takePendingRule() == nil)
+        // Not a folder to open by itself the next time Folders is shown.
+        #expect(navigator.pendingFolder == nil)
     }
 
-    @Test("A rule the main list lacks is the folder's, so Folders takes over")
+    @Test("A rule changed in a folder's settings hands over to Folders, with the rule to open")
     func folderRuleHandsOver() {
         let navigator = SettingsNavigator()
         let folder = FolderID()
-        navigator.go(to: .rule(RuleID("custom.local"), folder: folder))
-        _ = navigator.takePendingRule()
 
-        navigator.handOverToFolder()
+        navigator.handOver(RuleID("custom.local"), to: folder)
 
         #expect(navigator.tab == .folders)
+        #expect(navigator.takePendingFolderRule() == RuleID("custom.local"))
         #expect(navigator.takePendingFolder() == folder)
     }
 
@@ -39,5 +40,6 @@ struct SettingsNavigatorTests {
 
         #expect(navigator.tab == .folders)
         #expect(navigator.pendingFolder == folder)
+        #expect(navigator.pendingFolderRule == nil)
     }
 }
