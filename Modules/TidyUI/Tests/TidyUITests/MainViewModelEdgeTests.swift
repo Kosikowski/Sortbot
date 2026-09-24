@@ -4,14 +4,15 @@ import TidyApplication
 import TidyDomain
 @testable import TidyUI
 
-/// The app behind the window, scripted per test, with two gates: a read or a
-/// tidy can be held open until the test lets it finish.
+/// The app behind the window, scripted per test. Any step can be held open
+/// until the test lets it finish, so the user can be made to move on while
+/// it is under way.
 private final class EdgeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
     enum Failure: Error { case scripted }
+    enum Step: Hashable { case open, execute, reopen, planInputs, neverMove }
 
     private let lock = NSLock()
-    private var openGate: AsyncStream<Void>.Continuation?
-    private var executeGate: AsyncStream<Void>.Continuation?
+    private var gates: [Step: AsyncStream<Void>.Continuation] = [:]
     private var _opened: [URL] = []
     private var _executed = 0
     private var _undone = 0
@@ -19,13 +20,16 @@ private final class EdgeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
     private var _setAside: [URL] = []
     private var _reopened = 0
 
-    var holdsOpen = false
-    var holdsExecute = false
+    var holding: Set<Step> = []
     var openError: (any Error)?
     var reopenError: (any Error)?
+    var neverMoveError: (any Error)?
     var access: TidyAccess = .unlocked
     var filingDestination: FolderReference?
     var offeredSuggestions: [CategorySuggestion] = []
+    /// What every preview says it was made from, and what the settings say now.
+    var previewInputs: PlanInputs?
+    var currentInputs: PlanInputs?
 
     var opened: [URL] { lock.withLock { _opened } }
     var executed: Int { lock.withLock { _executed } }
@@ -33,11 +37,18 @@ private final class EdgeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
     var shownInFinder: [FolderID] { lock.withLock { _shownInFinder } }
     var setAsideURLs: [URL] { lock.withLock { _setAside } }
     var reopened: Int { lock.withLock { _reopened } }
-    var isHoldingOpen: Bool { lock.withLock { openGate != nil } }
-    var isHoldingExecute: Bool { lock.withLock { executeGate != nil } }
 
-    func releaseOpen() { lock.withLock { openGate.take() }?.finish() }
-    func releaseExecute() { lock.withLock { executeGate.take() }?.finish() }
+    func isHolding(_ step: Step) -> Bool { lock.withLock { gates[step] != nil } }
+    func release(_ step: Step) { lock.withLock { gates.removeValue(forKey: step) }?.finish() }
+
+    /// Waits here while the step is held. Ends early if the task is cancelled,
+    /// and carries on regardless, as a step that ignores cancellation would.
+    private func pass(_ step: Step) async {
+        guard holding.contains(step) else { return }
+        let (stream, continuation) = AsyncStream<Void>.makeStream()
+        lock.withLock { gates[step] = continuation }
+        for await _ in stream {}
+    }
 
     /// One folder per URL, so two opens of one path are one folder.
     private var folders: [URL: FolderReference] = [:]
@@ -69,17 +80,14 @@ private final class EdgeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
         FolderPreview(
             folder: folder(for: url),
             plan: Self.plan(for: url),
-            filing: PreviewedFiling(destination: filingDestination, options: .standard)
+            filing: PreviewedFiling(destination: filingDestination, options: .standard),
+            inputs: previewInputs
         )
     }
 
     func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview {
         lock.withLock { _opened.append(url) }
-        if holdsOpen {
-            let (stream, continuation) = AsyncStream<Void>.makeStream()
-            lock.withLock { openGate = continuation }
-            for await _ in stream {}
-        }
+        await pass(.open)
         if let openError { throw openError }
         return preview(of: url)
     }
@@ -89,17 +97,18 @@ private final class EdgeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
         return try await openFolder(at: url ?? URL(filePath: "/unknown"), origin: .fileImporter)
     }
 
+    func planInputs(forFolder id: FolderID) async -> PlanInputs? {
+        await pass(.planInputs)
+        return currentInputs
+    }
+
     func execute(
         plan: TidyPlan,
         folder: FolderReference,
         filing: PreviewedFiling
     ) async throws -> TidyReceipt {
         lock.withLock { _executed += 1 }
-        if holdsExecute {
-            let (stream, continuation) = AsyncStream<Void>.makeStream()
-            lock.withLock { executeGate = continuation }
-            for await _ in stream {}
-        }
+        await pass(.execute)
         return TidyReceipt(
             recordID: UUID(),
             movedCount: plan.movingCount,
@@ -125,6 +134,7 @@ private final class EdgeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
         acceptingSuggestions accepted: [String: String]
     ) async throws -> FolderPreview {
         lock.withLock { _reopened += 1 }
+        await pass(.reopen)
         if let reopenError { throw reopenError }
         let url = lock.withLock { folders.first { $0.value.id == id }?.key }
         return preview(of: url ?? URL(filePath: "/unknown"))
@@ -141,18 +151,15 @@ private final class EdgeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
         return true
     }
 
-    func neverMove(relativePath: String) async throws {}
+    func neverMove(relativePath: String) async throws {
+        await pass(.neverMove)
+        if let neverMoveError { throw neverMoveError }
+    }
+
     func tidyAccess() async -> TidyAccess { access }
 
     func setAside(_ urls: [URL], origin: FolderOrigin) {
         lock.withLock { _setAside += urls }
-    }
-}
-
-private extension Optional {
-    mutating func take() -> Wrapped? {
-        defer { self = nil }
-        return self
     }
 }
 
@@ -238,11 +245,11 @@ struct MainViewModelEdgeTests {
     @Test("Tidy pressed while the folder is still being read moves nothing")
     func tidyWhileScanning() async {
         let workflow = EdgeWorkflow()
-        workflow.holdsOpen = true
+        workflow.holding = [.open]
         let viewModel = MainViewModel(workflow: workflow)
 
         let opening = Task { await viewModel.open(url: downloads, origin: .drop) }
-        while !workflow.isHoldingOpen { await Task.yield() }
+        while !workflow.isHolding(.open) { await Task.yield() }
         guard case let .scanning(name) = viewModel.state else {
             Issue.record("Expected the scan, got \(viewModel.state)")
             return
@@ -254,7 +261,7 @@ struct MainViewModelEdgeTests {
         #expect(workflow.executed == 0)
         #expect(workflow.undone == 0)
 
-        workflow.releaseOpen()
+        workflow.release(.open)
         await opening.value
         #expect(shownFolder(viewModel) == downloads)
     }
@@ -473,6 +480,220 @@ struct MainViewModelEdgeTests {
     }
 }
 
+@MainActor
+@Suite("MainViewModel — answers that land after the user has moved on")
+struct MainViewModelLateAnswerTests {
+    private let downloads = URL(filePath: "/Users/tester/Downloads")
+    private let desktop = URL(filePath: "/Users/tester/Desktop")
+
+    private func previewing(_ workflow: EdgeWorkflow) async -> MainViewModel {
+        let viewModel = MainViewModel(workflow: workflow)
+        await viewModel.open(url: downloads, origin: .drop)
+        return viewModel
+    }
+
+    private func shownFolder(_ viewModel: MainViewModel) -> URL? {
+        guard case let .preview(folder, _, _, _) = viewModel.state else { return nil }
+        return folder.url
+    }
+
+    private func isOnTheDropTarget(_ viewModel: MainViewModel) -> Bool {
+        if case .drop = viewModel.state { return true }
+        return false
+    }
+
+    private static func inputs(includingSubfolders: Bool) -> PlanInputs {
+        var options = TidyOptions.standard
+        options.includesSubfolders = includingSubfolders
+        return PlanInputs(rules: RuleSet(), exclusions: .standard, destination: nil, options: options)
+    }
+
+    @Test("A read that finishes after the user went back is dropped, even one that ignored being stopped")
+    func lateReadIsDropped() async {
+        let workflow = EdgeWorkflow()
+        workflow.holding = [.open]
+        let viewModel = MainViewModel(workflow: workflow)
+
+        let opening = Task { await viewModel.open(url: downloads, origin: .drop) }
+        while !workflow.isHolding(.open) { await Task.yield() }
+        viewModel.startOver()
+        workflow.release(.open)
+        await opening.value
+
+        #expect(isOnTheDropTarget(viewModel))
+    }
+
+    @Test("A settings change checked only after the user left reads nothing again")
+    func lateInputCheck() async {
+        let workflow = EdgeWorkflow()
+        workflow.previewInputs = Self.inputs(includingSubfolders: false)
+        workflow.currentInputs = Self.inputs(includingSubfolders: true)
+        let viewModel = await previewing(workflow)
+        workflow.holding = [.planInputs]
+
+        let change = Task { await viewModel.planInputsChanged() }
+        while !workflow.isHolding(.planInputs) { await Task.yield() }
+        viewModel.startOver()
+        workflow.release(.planInputs)
+        await change.value
+
+        #expect(workflow.reopened == 0)
+        #expect(isOnTheDropTarget(viewModel))
+    }
+
+    @Test("A settings change's re-plan that lands after the user left changes nothing")
+    func lateReplan() async {
+        let workflow = EdgeWorkflow()
+        let viewModel = await previewing(workflow)
+        workflow.holding = [.reopen]
+
+        let change = Task { await viewModel.planInputsChanged() }
+        while !workflow.isHolding(.reopen) { await Task.yield() }
+        viewModel.startOver()
+        workflow.release(.reopen)
+        await change.value
+
+        #expect(isOnTheDropTarget(viewModel))
+    }
+
+    @Test("A settings change's re-plan that fails after the user left says nothing")
+    func lateReplanFailure() async {
+        let workflow = EdgeWorkflow()
+        let viewModel = await previewing(workflow)
+        workflow.holding = [.reopen]
+        workflow.reopenError = EdgeWorkflow.Failure.scripted
+
+        let change = Task { await viewModel.planInputsChanged() }
+        while !workflow.isHolding(.reopen) { await Task.yield() }
+        await viewModel.open(url: desktop, origin: .drop)
+        workflow.release(.reopen)
+        await change.value
+
+        #expect(shownFolder(viewModel) == desktop)
+        #expect(viewModel.notice == nil)
+    }
+
+    /// Forgetting the folder closes its plan — but only while that plan is the
+    /// one on screen. Another folder opened meanwhile has not been forgotten.
+    @Test("A folder found forgotten after another was opened leaves the other open")
+    func lateForgottenFolder() async {
+        let workflow = EdgeWorkflow()
+        let viewModel = await previewing(workflow)
+        workflow.holding = [.reopen]
+        workflow.reopenError = FolderAccessError.notGranted(workflow.folder(for: downloads).id)
+
+        let change = Task { await viewModel.planInputsChanged() }
+        while !workflow.isHolding(.reopen) { await Task.yield() }
+        await viewModel.open(url: desktop, origin: .drop)
+        workflow.release(.reopen)
+        await change.value
+
+        #expect(shownFolder(viewModel) == desktop)
+    }
+
+    @Test("A file left alone whose re-read lands after another folder opened leaves that folder's plan")
+    func lateNeverMoveReplan() async throws {
+        let workflow = EdgeWorkflow()
+        let viewModel = await previewing(workflow)
+        let candidate = try #require(viewModel.plan?.allEntries.first?.candidate)
+        workflow.holding = [.reopen]
+
+        let leaving = Task { await viewModel.neverMove(candidate) }
+        while !workflow.isHolding(.reopen) { await Task.yield() }
+        await viewModel.open(url: desktop, origin: .drop)
+        workflow.release(.reopen)
+        await leaving.value
+
+        #expect(shownFolder(viewModel) == desktop)
+        #expect(viewModel.plan?.allEntries.map(\.id) == ["Desktop-0.png", "Desktop-1.png"])
+    }
+
+    @Test("A file left alone whose re-read fails after another folder opened says nothing there")
+    func lateNeverMoveReplanFailure() async throws {
+        let workflow = EdgeWorkflow()
+        let viewModel = await previewing(workflow)
+        let candidate = try #require(viewModel.plan?.allEntries.first?.candidate)
+        workflow.holding = [.reopen]
+        workflow.reopenError = EdgeWorkflow.Failure.scripted
+
+        let leaving = Task { await viewModel.neverMove(candidate) }
+        while !workflow.isHolding(.reopen) { await Task.yield() }
+        await viewModel.open(url: desktop, origin: .drop)
+        workflow.release(.reopen)
+        await leaving.value
+
+        #expect(shownFolder(viewModel) == desktop)
+        #expect(viewModel.notice == nil)
+    }
+
+    @Test("An ignore list that refuses a file after another folder opened says nothing there")
+    func lateNeverMoveRefusal() async throws {
+        let workflow = EdgeWorkflow()
+        let viewModel = await previewing(workflow)
+        let candidate = try #require(viewModel.plan?.allEntries.first?.candidate)
+        workflow.holding = [.neverMove]
+        workflow.neverMoveError = EdgeWorkflow.Failure.scripted
+
+        let leaving = Task { await viewModel.neverMove(candidate) }
+        while !workflow.isHolding(.neverMove) { await Task.yield() }
+        await viewModel.open(url: desktop, origin: .drop)
+        workflow.release(.neverMove)
+        await leaving.value
+
+        #expect(shownFolder(viewModel) == desktop)
+        #expect(viewModel.notice == nil)
+    }
+}
+
+@MainActor
+@Suite("MainViewModel — picks and ticks that name nothing in the plan")
+struct MainViewModelUnknownIDTests {
+    private let downloads = URL(filePath: "/Users/tester/Downloads")
+
+    @Test("Unticking a group the plan does not have changes nothing, then or after a re-plan")
+    func unknownGroup() async {
+        let workflow = EdgeWorkflow()
+        let viewModel = MainViewModel(workflow: workflow)
+        await viewModel.open(url: downloads, origin: .drop)
+
+        viewModel.setSelected(false, groupID: RuleID("builtin.nothing"))
+        #expect(viewModel.plan?.movingCount == 2)
+
+        await viewModel.planInputsChanged()
+        #expect(viewModel.plan?.movingCount == 2)
+    }
+
+    @Test("Create Rule on files no longer in the plan opens no editor")
+    func createRuleOnVanishedFiles() async {
+        let workflow = EdgeWorkflow()
+        let viewModel = MainViewModel(workflow: workflow)
+        await viewModel.open(url: downloads, origin: .drop)
+        var factoryCalls = 0
+        viewModel.ruleEditorFactory = { seed, _, onSaved in
+            factoryCalls += 1
+            return RuleEditorViewModel(seed: seed, store: RecordingSettingsStore(), folderID: nil, folderName: nil, onSaved: onSaved)
+        }
+
+        await viewModel.createRule(from: ["gone.png"])
+        await viewModel.createRule(from: [])
+
+        #expect(factoryCalls == 0)
+        #expect(viewModel.ruleEditor == nil)
+    }
+
+    @Test("A remark taken up with no plan on screen asks for no re-plan")
+    func acceptWithNoPlan() async throws {
+        let workflow = EdgeWorkflow()
+        let viewModel = MainViewModel(workflow: workflow)
+        let remark = try #require(CategorySuggestion(relativePath: "a.pdf", category: .receipt))
+
+        await viewModel.accept(remark)
+
+        #expect(workflow.reopened == 0)
+        #expect(viewModel.acceptedSuggestions.isEmpty)
+    }
+}
+
 /// Only what the protocol requires, so the defaults it supplies are the ones
 /// in play: no plan inputs to compare, and nothing done with folders set aside.
 private final class BareWorkflow: TidyWorkflowProviding, @unchecked Sendable {
@@ -482,8 +703,14 @@ private final class BareWorkflow: TidyWorkflowProviding, @unchecked Sendable {
 
     var reopens: Int { lock.withLock { _reopens } }
 
+    /// The preview says what it was made from; the workflow cannot say what
+    /// the settings are now, so the two never compare equal.
     private var preview: FolderPreview {
-        FolderPreview(folder: folder, plan: EdgeWorkflow.plan(for: folder.url))
+        FolderPreview(
+            folder: folder,
+            plan: EdgeWorkflow.plan(for: folder.url),
+            inputs: PlanInputs(rules: RuleSet(), exclusions: .standard, destination: nil, options: .standard)
+        )
     }
 
     func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview { preview }
