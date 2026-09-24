@@ -1,0 +1,638 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Tidy Folders</title>
+<meta name="description" content="Drop a folder on Tidy Folders. It shows you where each file will go, moves them when you say so, and puts them back if you change your mind.">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;600;700&family=Instrument+Sans:wght@400;500;600&family=Martian+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  --paper: #f1f4fb;
+  --surface: #ffffff;
+  --ink: #0b1a33;
+  --ink-2: #445574;
+  --ink-3: #6f7f9c;
+  --line: #d5ddec;
+  --blue: #2a6ef2;
+  --blue-top: #4f8dff;
+  --blue-deep: #1a4fc6;
+  --on-blue: #ffffff;
+  --on-blue-2: #dce8ff;
+  --tab: #ffc53d;
+  --on-tab: #3b2a00;
+  --leaf: #27b36a;
+  --paper-edge: #ffffff;
+  --band: #0b1a33;
+  --on-band: #eef3ff;
+  --shadow: 0 1px 2px rgb(11 26 51 / 0.08), 0 20px 50px -20px rgb(11 26 51 / 0.35);
+  --shot-light: block;
+  --shot-dark: none;
+
+  --display: "Familjen Grotesk", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --sans: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  --mono: "Martian Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --step--1: 0.875rem;
+  --step-0: 1.0625rem;
+  --step-1: 1.3rem;
+  --step-2: clamp(1.6rem, 1.3rem + 1.2vw, 2rem);
+  --step-3: clamp(2.1rem, 1.5rem + 2.6vw, 3.2rem);
+  --step-4: clamp(2.8rem, 1.4rem + 6vw, 6.2rem);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #09101e;
+    --surface: #0f192d;
+    --ink: #e8eeff;
+    --ink-2: #a2b2d3;
+    --ink-3: #7385aa;
+    --line: #1d2a45;
+    --blue: #2c67e6;
+    --blue-top: #4a84fb;
+    --blue-deep: #1d4bb8;
+    --tab: #ffc940;
+    --leaf: #3ccf82;
+    --paper-edge: #1b2740;
+  --band: #131f39;
+  --on-band: #e8eeff;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.5), 0 24px 60px -20px rgb(0 0 0 / 0.8);
+    --shot-light: none;
+    --shot-dark: block;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #09101e;
+  --surface: #0f192d;
+  --ink: #e8eeff;
+  --ink-2: #a2b2d3;
+  --ink-3: #7385aa;
+  --line: #1d2a45;
+  --blue: #2c67e6;
+  --blue-top: #4a84fb;
+  --blue-deep: #1d4bb8;
+  --tab: #ffc940;
+  --leaf: #3ccf82;
+  --paper-edge: #1b2740;
+  --band: #131f39;
+  --on-band: #e8eeff;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.5), 0 24px 60px -20px rgb(0 0 0 / 0.8);
+  --shot-light: none;
+  --shot-dark: block;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 var(--step-0)/1.55 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+img { max-width: 100%; height: auto; display: block; }
+a { color: var(--blue); text-underline-offset: 0.18em; }
+a:focus-visible, button:focus-visible, summary:focus-visible, [role="tab"]:focus-visible {
+  outline: 3px solid var(--tab);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; font-weight: 700; }
+p { margin: 0; }
+.wrap { max-width: 1200px; margin-inline: auto; padding-inline: clamp(16px, 4vw, 40px); }
+.mono { font-family: var(--mono); font-size: 0.8em; letter-spacing: -0.01em; }
+.label {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.shot .light { display: var(--shot-light); }
+.shot .dark { display: var(--shot-dark); }
+
+.btn {
+  display: inline-flex; align-items: center; gap: 9px;
+  padding: 13px 22px;
+  border-radius: 12px;
+  border: 0;
+  font: 600 var(--step-0)/1 var(--sans);
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn svg { width: 18px; height: 18px; }
+.btn-white { background: #ffffff; color: #0b1a33; box-shadow: 0 6px 18px -8px rgb(0 0 0 / 0.45); }
+.btn-white:hover { background: #f1f5ff; }
+.btn-blue { background: var(--blue); color: var(--on-blue); }
+.btn-blue:hover { background: var(--blue-deep); }
+.btn-small { padding: 9px 14px; font-size: var(--step--1); border-radius: 10px; }
+
+/* Header */
+.top { padding-block: 18px; }
+.top .wrap { display: flex; align-items: center; gap: 24px; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font: 700 1.15rem/1 var(--display); }
+.brand img { width: 34px; height: 34px; }
+.nav { display: flex; gap: 24px; margin-left: auto; font-size: var(--step--1); font-weight: 500; }
+.nav a { color: var(--ink-2); text-decoration: none; }
+.nav a:hover { color: var(--ink); }
+@media (max-width: 760px) { .nav { display: none; } .top .btn { margin-left: auto; } }
+
+/* The folder */
+.hero { padding-block: clamp(12px, 3vw, 32px) 0; }
+.folder {
+  position: relative;
+  padding-top: clamp(150px, 26vw, 330px);
+  isolation: isolate;
+}
+.folder-back {
+  position: absolute;
+  inset: clamp(34px, 5vw, 56px) 0 0 0;
+  background: linear-gradient(180deg, var(--blue-deep), var(--blue));
+  border-radius: 0 28px 28px 28px;
+  z-index: -2;
+}
+.folder-back .tab {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  height: clamp(34px, 5vw, 56px);
+  width: min(46%, 380px);
+  background: var(--blue-deep);
+  border-radius: 22px 22px 0 0;
+  display: flex; align-items: center; gap: 10px;
+  padding-inline: 22px;
+  color: var(--on-blue-2);
+}
+.folder-back .tab::after {
+  content: "";
+  position: absolute;
+  left: calc(100% - 1px);
+  bottom: 0;
+  width: 40px;
+  height: 100%;
+  background: var(--blue-deep);
+  clip-path: path("M0 0 C 18 0, 16 56, 40 56 L 0 56 Z");
+}
+.folder-back .tab .mono { font-size: 0.78rem; }
+.papers {
+  position: absolute;
+  inset: clamp(58px, 8vw, 92px) 4% auto 4%;
+  height: clamp(220px, 34vw, 420px);
+  z-index: -1;
+}
+.paper {
+  position: absolute;
+  top: 0;
+  width: 44%;
+  border-radius: 12px;
+  background: var(--paper-edge);
+  padding: 6px;
+  box-shadow: var(--shadow);
+  transform-origin: bottom center;
+  animation: rise 0.9s cubic-bezier(.2,.8,.2,1) both;
+}
+.paper img { border-radius: 8px; }
+.paper:nth-child(1) { left: 0; transform: rotate(-7deg); top: 9%; animation-delay: 0.05s; }
+.paper:nth-child(2) { left: 28%; width: 46%; z-index: 1; animation-delay: 0.15s; }
+.paper:nth-child(3) { right: 0; transform: rotate(6deg); top: 11%; animation-delay: 0.25s; }
+.paper .flag {
+  position: absolute; top: -10px; right: 18px;
+  width: 42px; height: 14px; border-radius: 4px 4px 0 0;
+}
+.paper:nth-child(1) .flag { background: var(--tab); }
+.paper:nth-child(2) .flag { background: var(--leaf); }
+.paper:nth-child(3) .flag { background: #ff8a3d; }
+@keyframes rise { from { translate: 0 28px; } }
+
+.folder-front {
+  position: relative;
+  background: linear-gradient(180deg, var(--blue-top) 0%, var(--blue) 38%, var(--blue-deep) 100%);
+  border-radius: 26px;
+  color: var(--on-blue);
+  padding: clamp(28px, 5vw, 64px) clamp(22px, 5vw, 64px) clamp(32px, 5vw, 64px);
+  box-shadow: inset 0 1.5px 0 rgb(255 255 255 / 0.45), 0 -18px 40px -24px rgb(0 0 0 / 0.5);
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 28px clamp(24px, 4vw, 56px);
+  align-items: end;
+}
+@media (max-width: 880px) { .folder-front { grid-template-columns: 1fr; } }
+.folder-front h1 { font-size: var(--step-4); line-height: 0.95; letter-spacing: -0.035em; }
+.folder-front .side { display: grid; gap: 22px; }
+.folder-front .side p { font-size: var(--step-1); line-height: 1.45; color: var(--on-blue-2); max-width: 30ch; }
+.folder-front .fine { font-size: var(--step--1); color: var(--on-blue-2); }
+.folder-front .actions { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+
+/* Move log */
+.log {
+  margin-top: clamp(28px, 4vw, 48px);
+  border-block: 1px solid var(--line);
+  overflow: hidden;
+  padding-block: 16px;
+}
+.log-track { display: flex; gap: 44px; width: max-content; animation: slide 60s linear infinite; }
+.log:hover .log-track { animation-play-state: paused; }
+.log span { font-family: var(--mono); font-size: 0.8rem; color: var(--ink-2); white-space: nowrap; }
+.log span b { color: var(--blue); font-weight: 500; }
+.log span i { font-style: normal; color: var(--ink); }
+@keyframes slide { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) {
+  .log-track { animation: none; flex-wrap: wrap; width: auto; gap: 10px 36px; padding-inline: clamp(16px, 4vw, 40px); }
+  .log-track [aria-hidden="true"] { display: none; }
+}
+
+section { padding-block: clamp(64px, 9vw, 120px); }
+.head { display: grid; gap: 14px; max-width: 44rem; margin-bottom: clamp(32px, 4vw, 56px); }
+.head h2 { font-size: var(--step-3); line-height: 1.02; letter-spacing: -0.03em; }
+.head p { color: var(--ink-2); font-size: var(--step-1); max-width: 42ch; }
+
+/* The receipt */
+.receipt .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: clamp(32px, 5vw, 80px); align-items: center; }
+@media (max-width: 900px) { .receipt .wrap { grid-template-columns: 1fr; } }
+.receipt h2 { font-size: var(--step-3); line-height: 1.02; letter-spacing: -0.03em; }
+.tally { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 12px 40px; margin-block: 28px 20px; }
+.tally div { display: grid; gap: 4px; }
+.tally strong { font: 700 clamp(2.4rem, 1.8rem + 2.4vw, 3.6rem)/1 var(--display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.tally span { color: var(--ink-2); font-size: var(--step--1); }
+.receipt .note { color: var(--ink-3); font-size: var(--step--1); max-width: 40ch; }
+.receipt .shot img { filter: drop-shadow(0 24px 40px rgb(11 26 51 / 0.2)); }
+
+/* Features, filed under tabs */
+.drawer { display: grid; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; padding-inline: 12px; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs button {
+  flex: none;
+  border: 0;
+  border-radius: 14px 14px 0 0;
+  padding: 14px 22px 12px;
+  font: 600 var(--step--1)/1 var(--sans);
+  background: var(--line);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-selected="true"] { background: var(--tab); color: var(--on-tab); }
+.drawer-panel {
+  background: var(--surface);
+  border-radius: 24px;
+  border-top: 6px solid var(--tab);
+  box-shadow: var(--shadow);
+  padding: clamp(24px, 4vw, 56px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: clamp(28px, 4vw, 64px);
+  align-items: center;
+}
+@media (max-width: 900px) { .drawer-panel { grid-template-columns: 1fr; } }
+.drawer-panel .text { display: grid; gap: 16px; }
+.drawer-panel h3 { font-size: var(--step-2); line-height: 1.08; letter-spacing: -0.02em; }
+.drawer-panel p { color: var(--ink-2); max-width: 40ch; }
+.drawer-panel .aside { color: var(--ink-3); font-size: var(--step--1); }
+.drawer-panel .shot { display: grid; justify-items: center; }
+.drawer-panel .shot img { max-height: 520px; width: auto; filter: drop-shadow(0 20px 36px rgb(11 26 51 / 0.18)); }
+
+/* Privacy */
+.privacy { background: var(--band); color: var(--on-band); }
+.privacy .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(32px, 5vw, 80px); align-items: center; }
+@media (max-width: 900px) { .privacy .wrap { grid-template-columns: 1fr; } }
+.privacy h2 { font-size: var(--step-3); line-height: 1.02; letter-spacing: -0.03em; }
+.privacy .intro { display: grid; gap: 18px; }
+.privacy .intro p { opacity: 0.8; font-size: var(--step-1); max-width: 36ch; }
+.entitlements {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--on-band) 22%, transparent);
+  padding: 22px 24px;
+  display: grid;
+  gap: 4px;
+  overflow-x: auto;
+}
+.entitlements .caption { opacity: 0.6; margin-bottom: 10px; font-family: var(--sans); font-size: var(--step--1); }
+.entitlements div { display: flex; justify-content: space-between; gap: 24px; padding-block: 8px; border-bottom: 1px dashed color-mix(in srgb, var(--on-band) 18%, transparent); white-space: nowrap; }
+.entitlements div:last-child { border-bottom: 0; }
+.entitlements .yes { color: var(--tab); }
+.entitlements .no { opacity: 0.55; }
+
+/* Price, as a receipt */
+.price .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 26rem); gap: clamp(32px, 5vw, 80px); align-items: start; }
+@media (max-width: 900px) { .price .wrap { grid-template-columns: 1fr; } }
+.slip {
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  padding: 30px 28px 42px;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  display: grid;
+  gap: 12px;
+  --zig: 10px;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / calc(2 * var(--zig)) 100%;
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / calc(2 * var(--zig)) 100%;
+}
+.slip .title { text-align: center; font-weight: 500; letter-spacing: 0.12em; }
+.slip .sub { text-align: center; color: var(--ink-3); }
+.slip hr { border: 0; border-top: 1px dashed var(--line); margin: 6px 0; width: 100%; }
+.slip .line { display: flex; gap: 8px; align-items: baseline; }
+.slip .line span:nth-child(2) { flex: 1; border-bottom: 1px dotted var(--ink-3); translate: 0 -4px; }
+.slip .total { font-weight: 500; font-size: 0.95rem; }
+.slip .free { color: var(--ink-2); line-height: 1.7; }
+.price .side { display: grid; gap: 20px; align-content: start; }
+.price .side h2 { font-size: var(--step-3); line-height: 1.02; letter-spacing: -0.03em; }
+.price .side p { color: var(--ink-2); font-size: var(--step-1); max-width: 38ch; }
+.price .side .btn { justify-self: start; }
+
+/* Questions */
+.qa { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px clamp(32px, 5vw, 72px); }
+@media (max-width: 760px) { .qa { grid-template-columns: 1fr; } }
+.qa div { display: grid; gap: 8px; align-content: start; }
+.qa h3 { font-family: var(--sans); font-weight: 600; font-size: var(--step-1); letter-spacing: -0.01em; }
+.qa p { color: var(--ink-2); max-width: 46ch; }
+
+/* Footer */
+.foot { padding-block: 48px 64px; border-top: 1px solid var(--line); }
+.foot .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 32px; font-size: var(--step--1); color: var(--ink-3); }
+.foot .brand { font-size: 1rem; }
+.foot nav { display: flex; gap: 24px; margin-left: auto; }
+.foot a { color: var(--ink-2); text-decoration: none; }
+.foot a:hover { color: var(--ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  .paper { animation: none; }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-apple" viewBox="0 0 20 20"><path d="M13.6 10.6c0-1.8 1.5-2.7 1.6-2.8-.9-1.3-2.2-1.4-2.7-1.5-1.1-.1-2.2.7-2.8.7-.6 0-1.5-.7-2.4-.6-1.3 0-2.4.7-3.1 1.9-1.3 2.3-.3 5.6 1 7.5.6.9 1.4 1.9 2.3 1.9.9 0 1.3-.6 2.4-.6s1.4.6 2.4.6 1.6-.9 2.2-1.8c.7-1 1-2 1-2.1 0 0-1.9-.7-1.9-3.2Zm-1.8-5.4c.5-.6.8-1.4.7-2.2-.7 0-1.6.5-2.1 1.1-.5.5-.9 1.4-.8 2.2.8 0 1.7-.4 2.2-1.1Z" fill="currentColor"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="assets/icon-256.webp" alt="" width="34" height="34">Tidy Folders</a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#features">What it does</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#price">Price</a>
+      <a href="#questions">Questions</a>
+    </nav>
+    <a class="btn btn-blue btn-small" href="#price"><svg><use href="#i-apple"/></svg>Get it</a>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="wrap">
+      <div class="folder">
+        <div class="folder-back" aria-hidden="true">
+          <div class="tab"><span class="mono">~/Downloads · 107 items</span></div>
+        </div>
+        <div class="papers" aria-hidden="true">
+          <div class="paper shot"><span class="flag"></span>
+            <img class="light" src="assets/shots/receipt-light.webp" alt="" width="1600" height="1047">
+            <img class="dark" src="assets/shots/receipt-dark.webp" alt="" width="1600" height="1047">
+          </div>
+          <div class="paper shot"><span class="flag"></span>
+            <img class="light" src="assets/shots/preview-ledger-light.webp" alt="" width="1600" height="1047">
+            <img class="dark" src="assets/shots/preview-ledger-dark.webp" alt="" width="1600" height="1047">
+          </div>
+          <div class="paper shot"><span class="flag"></span>
+            <img class="light" src="assets/shots/history-light.webp" alt="" width="1600" height="1127">
+            <img class="dark" src="assets/shots/history-dark.webp" alt="" width="1600" height="1127">
+          </div>
+        </div>
+        <div class="folder-front">
+          <h1 id="hero-title">Every file in its&nbsp;place.</h1>
+          <div class="side">
+            <p>Drop a folder on Tidy Folders. It shows you where each file will go, moves them when you say so, and puts them back if you change your mind.</p>
+            <div class="actions">
+              <a class="btn btn-white" href="#price"><svg><use href="#i-apple"/></svg>Download on the Mac App Store</a>
+            </div>
+            <p class="fine">Five tidies free, then £9.99 once. macOS 26 or later.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="log" aria-label="Moves from one tidy">
+      <div class="log-track">
+        <span><i>IMG_2231.HEIC</i> <b>→</b> Images/</span>
+        <span><i>Bank statement August.pdf</i> <b>→</b> Finance/Statements/</span>
+        <span><i>Synth Studio.dmg</i> <b>→</b> Installers/Old/</span>
+        <span><i>Screenshot 2026-09-04 at 18.58.20.png</i> <b>→</b> Screenshots/2026-09/2026-09-04 Screenshot.png</span>
+        <span><i>Poster draft.psd</i> <b>→</b> Design/</span>
+        <span><i>Drone clip.mp4</i> <b>→</b> Videos/</span>
+        <span><i>logo.png</i> <b>→</b> Images/logo 2.png</span>
+        <span><i>Budget 2026.numbers</i> <b>→</b> Spreadsheets/</span>
+        <span aria-hidden="true"><i>IMG_2231.HEIC</i> <b>→</b> Images/</span>
+        <span aria-hidden="true"><i>Bank statement August.pdf</i> <b>→</b> Finance/Statements/</span>
+        <span aria-hidden="true"><i>Synth Studio.dmg</i> <b>→</b> Installers/Old/</span>
+        <span aria-hidden="true"><i>Screenshot 2026-09-04 at 18.58.20.png</i> <b>→</b> Screenshots/2026-09/2026-09-04 Screenshot.png</span>
+        <span aria-hidden="true"><i>Poster draft.psd</i> <b>→</b> Design/</span>
+        <span aria-hidden="true"><i>Drone clip.mp4</i> <b>→</b> Videos/</span>
+        <span aria-hidden="true"><i>logo.png</i> <b>→</b> Images/logo 2.png</span>
+        <span aria-hidden="true"><i>Budget 2026.numbers</i> <b>→</b> Spreadsheets/</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="receipt">
+    <div class="wrap">
+      <div>
+        <p class="label">The receipt</p>
+        <h2>“Downloads” is tidy.</h2>
+        <div class="tally">
+          <div><strong>99</strong><span>files moved</span></div>
+          <div><strong>16</strong><span>folders</span></div>
+          <div><strong>0.4 s</strong><span>start to finish</span></div>
+        </div>
+        <p class="note">One tidy of the sample Downloads folder in these pictures. Every one ends with a receipt like this, and an Undo button.</p>
+      </div>
+      <div class="shot">
+        <img class="light" src="assets/shots/receipt-light.webp" alt="The receipt: Downloads is tidy, 99 files sorted into 16 folders in 0.4 seconds, with where everything went and buttons for Undo, Show in Finder and New Tidy." width="1600" height="1047" loading="lazy">
+        <img class="dark" src="assets/shots/receipt-dark.webp" alt="The receipt, in dark mode." width="1600" height="1047" loading="lazy">
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="wrap">
+      <div class="head">
+        <p class="label">What it does</p>
+        <h2>Simple on the first day. Yours by the tenth.</h2>
+        <p>Sixteen kinds of file are sorted out of the box. Everything else is one click away when you want it.</p>
+      </div>
+      <div class="drawer">
+        <div class="tabs" role="tablist" aria-label="Features">
+          <button role="tab" id="t-plan" aria-selected="true" aria-controls="drawer-panel" data-key="plan">The plan</button>
+          <button role="tab" id="t-undo" aria-selected="false" tabindex="-1" aria-controls="drawer-panel" data-key="undo">Undo</button>
+          <button role="tab" id="t-rules" aria-selected="false" tabindex="-1" aria-controls="drawer-panel" data-key="rules">Rules</button>
+          <button role="tab" id="t-folder" aria-selected="false" tabindex="-1" aria-controls="drawer-panel" data-key="folder">Each folder</button>
+          <button role="tab" id="t-menu" aria-selected="false" tabindex="-1" aria-controls="drawer-panel" data-key="menu">Menu bar</button>
+        </div>
+        <div class="drawer-panel" id="drawer-panel" role="tabpanel" aria-labelledby="t-plan">
+          <div class="text">
+            <h3 id="d-title">Nothing moves until you approve it.</h3>
+            <p id="d-text">Every file is listed with the folder it will go to. Untick anything. Files no rule matches stay where they are, and the plan says so.</p>
+            <p class="aside" id="d-aside">Read it as a list, by destination, or before and after.</p>
+          </div>
+          <div class="shot" id="d-shot">
+            <img class="light" src="assets/shots/preview-ledger-light.webp" alt="The plan for Downloads: 99 files will move into 16 folders." width="1600" height="1047" loading="lazy">
+            <img class="dark" src="assets/shots/preview-ledger-dark.webp" alt="The plan for Downloads, in dark mode." width="1600" height="1047" loading="lazy">
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="privacy" id="privacy">
+    <div class="wrap">
+      <div class="intro">
+        <p class="label" style="color: inherit; opacity: 0.6">Privacy</p>
+        <h2>Nothing leaves your Mac.</h2>
+        <p>No account, no cloud, and nothing uploaded. Suggestions come from Apple Intelligence on your own Mac. The App Store label reads Data Not Collected.</p>
+      </div>
+      <div class="entitlements" aria-label="The permissions Tidy Folders asks macOS for">
+        <p class="caption">What the app is allowed to do, as macOS enforces it</p>
+        <div><span>app-sandbox</span><span class="yes">yes</span></div>
+        <div><span>files.user-selected</span><span class="yes">folders you choose</span></div>
+        <div><span>files.bookmarks.app-scope</span><span class="yes">remember them</span></div>
+        <div><span>network.client</span><span class="no">not asked for</span></div>
+        <div><span>network.server</span><span class="no">not asked for</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="price" id="price">
+    <div class="wrap">
+      <div class="side">
+        <p class="label">Price</p>
+        <h2>Pay once. Keep it.</h2>
+        <p>Try it on your own folders first. Only the Tidy button ever asks. The plan, undo and watching stay free for good.</p>
+        <a class="btn btn-blue" href="#top"><svg><use href="#i-apple"/></svg>Download on the Mac App Store</a>
+      </div>
+      <div class="slip" role="group" aria-label="What Tidy Folders costs">
+        <p class="title">TIDY FOLDERS</p>
+        <p class="sub">Mac App Store</p>
+        <hr>
+        <p class="line"><span>Download</span><span></span><span>free</span></p>
+        <p class="line"><span>First 5 tidies</span><span></span><span>free</span></p>
+        <p class="line"><span>Subscription</span><span></span><span>none</span></p>
+        <p class="line"><span>Family Sharing</span><span></span><span>yes</span></p>
+        <hr>
+        <p class="line total"><span>Unlock, once</span><span></span><span>£9.99</span></p>
+        <hr>
+        <p class="free">Free for good: the plan, undo, history, watching and reminders. A tidy undone in full gives its free tidy back.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="questions">
+    <div class="wrap">
+      <div class="head">
+        <p class="label">Questions</p>
+        <h2>Before you drop a folder</h2>
+      </div>
+      <div class="qa">
+        <div><h3>What happens to files no rule matches?</h3><p>They stay where they are. The plan lists them separately, so you can see what was left and why.</p></div>
+        <div><h3>What if a name is already taken?</h3><p>You choose Keep Both, Skip or Replace before anything moves. A replaced file goes to the Trash, and undo brings it back.</p></div>
+        <div><h3>Does it work with iCloud Drive?</h3><p>Yes. A file that is only in iCloud is downloaded before it moves, and the plan marks which ones will be.</p></div>
+        <div><h3>Will it rearrange my whole Mac?</h3><p>No. It works inside the one folder you give it, and refuses system folders, your home folder itself, Library and the inside of apps.</p></div>
+        <div><h3>Does it run in the background?</h3><p>Only for folders you choose to watch, and then it only counts. Files move when you press Tidy.</p></div>
+        <div><h3>What do I need?</h3><p>A Mac with macOS 26 or later. Suggestions and describing a rule need Apple Intelligence and work in English.</p></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="assets/icon-256.webp" alt="" width="28" height="28">Tidy Folders</a>
+    <span>© 2026 Mateusz Kosikowski</span>
+    <nav aria-label="Legal">
+      <a href="privacy.html">Privacy Policy</a>
+      <a href="support.html">Support</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const content = {
+    plan: {
+      title: "Nothing moves until you approve it.",
+      text: "Every file is listed with the folder it will go to. Untick anything. Files no rule matches stay where they are, and the plan says so.",
+      aside: "Read it as a list, by destination, or before and after.",
+      shot: "preview-ledger", w: 1600, h: 1047,
+      alt: "The plan for Downloads: 99 files will move into 16 folders."
+    },
+    undo: {
+      title: "Undo any tidy, even weeks later.",
+      text: "Every tidy is written down before the first file moves, so undo still works after a restart. It never writes over a file, and anything it cannot put back is listed.",
+      aside: "History keeps every tidy until you clear it.",
+      shot: "history", w: 1600, h: 1127,
+      alt: "History: past tidies of Downloads, Desktop, Screenshots and Project Dump, each with an Undo button."
+    },
+    rules: {
+      title: "Rules that read like sentences.",
+      text: "Move files whose name contains “receipt” to Finance/Receipts. Build one from menus, or describe it in your own words and check what gets filled in.",
+      aside: "Describing a rule needs Apple Intelligence.",
+      shot: "rule-editor", w: 1280, h: 1256,
+      alt: "The rule editor: move files whose name contains receipt to Finance/Receipts."
+    },
+    folder: {
+      title: "Every folder, its own way.",
+      text: "Give Downloads rules of its own, leave new files alone for a few days, and get a reminder every Friday at 17:00.",
+      aside: "A reminder only offers. Nothing moves until you approve the plan.",
+      shot: "folder-profile", w: 1280, h: 1256,
+      alt: "A folder's own settings: leave new files alone for 3 days, and remind me every Friday at 17:00."
+    },
+    menu: {
+      title: "Keeps an eye on the folders you choose.",
+      text: "Tidy Folders lives in the menu bar and tells you when files are ready. It never moves anything on its own.",
+      aside: "Watching is off until you switch it on for a folder.",
+      shot: "menu-bar", w: 1600, h: 1047,
+      alt: "The Tidy Folders menu, listing Downloads, Desktop and Screenshots with how many files are ready in each."
+    }
+  };
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  const panel = document.getElementById("drawer-panel");
+  const [light, dark] = document.querySelectorAll("#d-shot img");
+  function select(tab) {
+    tabs.forEach((t) => {
+      const on = t === tab;
+      t.setAttribute("aria-selected", on);
+      t.tabIndex = on ? 0 : -1;
+    });
+    const c = content[tab.dataset.key];
+    document.getElementById("d-title").textContent = c.title;
+    document.getElementById("d-text").textContent = c.text;
+    document.getElementById("d-aside").textContent = c.aside;
+    light.src = `assets/shots/${c.shot}-light.webp`;
+    dark.src = `assets/shots/${c.shot}-dark.webp`;
+    [light, dark].forEach((img) => { img.width = c.w; img.height = c.h; img.alt = c.alt; });
+    panel.setAttribute("aria-labelledby", tab.id);
+  }
+  tabs.forEach((tab, i) => {
+    tab.addEventListener("click", () => select(tab));
+    tab.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      const next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+      next.focus();
+      select(next);
+    });
+  });
+})();
+</script>
+</body>
+</html>

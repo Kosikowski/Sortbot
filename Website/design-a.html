@@ -1,0 +1,788 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Tidy Folders</title>
+<meta name="description" content="Tidy Folders sorts a messy Mac folder into neat subfolders. You check the whole plan first, and you can undo any tidy, even weeks later.">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<style>
+:root {
+  --paper: #f5f8fa;
+  --surface: #ffffff;
+  --sunk: #eef3f6;
+  --ink: #0f1d2a;
+  --ink-2: #4c5c69;
+  --ink-3: #7d8b96;
+  --line: #dbe3e9;
+  --mint: #3ebfa5;
+  --mint-strong: #127a64;
+  --mint-wash: #e3f5f0;
+  --on-mint: #ffffff;
+  --shadow: 0 1px 2px rgb(15 29 42 / 0.06), 0 12px 40px -12px rgb(15 29 42 / 0.22);
+  --shot-light: block;
+  --shot-dark: none;
+
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+
+  --step--1: 0.875rem;
+  --step-0: 1.0625rem;
+  --step-1: 1.3125rem;
+  --step-2: 1.75rem;
+  --step-3: clamp(2rem, 1.4rem + 2.4vw, 2.75rem);
+  --step-4: clamp(2.6rem, 1.6rem + 4.2vw, 4.4rem);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #0d1216;
+    --surface: #151c22;
+    --sunk: #111820;
+    --ink: #e8eef2;
+    --ink-2: #9dacb7;
+    --ink-3: #6f7e89;
+    --line: #25313a;
+    --mint: #4ad6ba;
+    --mint-strong: #4ad6ba;
+    --mint-wash: #123029;
+    --on-mint: #052a22;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 16px 48px -12px rgb(0 0 0 / 0.7);
+    --shot-light: none;
+    --shot-dark: block;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0d1216;
+  --surface: #151c22;
+  --sunk: #111820;
+  --ink: #e8eef2;
+  --ink-2: #9dacb7;
+  --ink-3: #6f7e89;
+  --line: #25313a;
+  --mint: #4ad6ba;
+  --mint-strong: #4ad6ba;
+  --mint-wash: #123029;
+  --on-mint: #052a22;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 16px 48px -12px rgb(0 0 0 / 0.7);
+  --shot-light: none;
+  --shot-dark: block;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 var(--step-0)/1.55 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+img { max-width: 100%; height: auto; display: block; }
+a { color: var(--mint-strong); text-underline-offset: 0.18em; }
+a:focus-visible, button:focus-visible, [role="tab"]:focus-visible, summary:focus-visible {
+  outline: 3px solid var(--mint);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; }
+p { margin: 0; }
+
+.wrap { max-width: 1160px; margin-inline: auto; padding-inline: clamp(16px, 4vw, 40px); }
+.eyebrow {
+  font-size: var(--step--1);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mint-strong);
+}
+.lede { color: var(--ink-2); font-size: var(--step-1); line-height: 1.5; max-width: 34ch; }
+.path { font-family: var(--mono); font-size: 0.9em; }
+
+/* Screenshots follow the theme */
+.shot .light { display: var(--shot-light); }
+.shot .dark { display: var(--shot-dark); }
+.shot img { width: 100%; filter: drop-shadow(0 18px 38px rgb(15 29 42 / 0.18)); }
+
+/* Header */
+.top {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 10;
+  background: color-mix(in srgb, var(--paper) 86%, transparent);
+  backdrop-filter: saturate(1.4) blur(14px);
+  -webkit-backdrop-filter: saturate(1.4) blur(14px);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+.top .wrap { display: flex; align-items: center; gap: 24px; min-height: 60px; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-weight: 650; }
+.brand img { width: 30px; height: 30px; }
+.nav { display: flex; gap: 22px; margin-left: auto; font-size: var(--step--1); }
+.nav a { color: var(--ink-2); text-decoration: none; }
+.nav a:hover { color: var(--ink); }
+@media (max-width: 720px) { .nav { display: none; } .top .btn { margin-left: auto; } }
+
+.btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 11px 20px;
+  border-radius: 999px;
+  border: 0;
+  font: 600 var(--step-0)/1 var(--sans);
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn-primary { background: var(--mint-strong); color: var(--on-mint); }
+.btn-primary:hover { filter: brightness(1.08); }
+.btn-quiet { background: var(--sunk); color: var(--ink); }
+.btn-quiet:hover { background: var(--line); }
+.btn-small { padding: 8px 14px; font-size: var(--step--1); }
+.btn svg { width: 18px; height: 18px; }
+
+/* Hero */
+.hero { padding-block: clamp(40px, 7vw, 88px) clamp(40px, 6vw, 72px); }
+.hero .wrap { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: clamp(32px, 5vw, 72px); align-items: center; }
+@media (max-width: 920px) { .hero .wrap { grid-template-columns: 1fr; } }
+.hero h1 { font-size: var(--step-4); line-height: 1.02; letter-spacing: -0.035em; font-weight: 750; }
+.hero .copy { display: grid; gap: 22px; }
+.hero .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; }
+.hero .price-note { color: var(--ink-2); font-size: var(--step--1); }
+
+/* The working plan */
+.demo { display: grid; gap: 14px; }
+.steps { display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; font-size: var(--step--1); }
+.steps li {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 12px 6px 6px;
+  border-radius: 999px;
+  color: var(--ink-3);
+  transition: color 0.3s, background 0.3s;
+}
+.steps li b {
+  display: grid; place-items: center;
+  width: 22px; height: 22px; border-radius: 50%;
+  background: var(--sunk); font-size: 0.75rem; font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.steps li[aria-current="step"] { color: var(--ink); background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.steps li[aria-current="step"] b { background: var(--mint-strong); color: var(--on-mint); }
+
+.window {
+  background: var(--surface);
+  border-radius: 14px;
+  box-shadow: var(--shadow), 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+.window-bar { display: flex; align-items: center; gap: 14px; padding: 12px 16px; }
+.lights { display: flex; gap: 7px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; }
+.lights i:nth-child(2) { background: #febc2e; }
+.lights i:nth-child(3) { background: #28c840; }
+.window-title { line-height: 1.2; }
+.window-title strong { display: block; font-size: 0.9rem; }
+.window-title span { font-size: 0.75rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+.plan-head {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px;
+  padding: 4px 18px 12px;
+  border-bottom: 1px solid var(--line);
+  min-height: 3.2em;
+}
+.plan-head .summary { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.plan-head .summary b { font-size: 1.4rem; font-weight: 700; }
+.plan-head .aside { font-size: 0.8rem; color: var(--ink-3); }
+
+.files { list-style: none; margin: 0; padding: 8px 10px; position: relative; }
+.files li {
+  display: grid;
+  grid-template-columns: 20px 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+.files li.file { cursor: default; }
+.plan[data-state="plan"] li.file { cursor: pointer; }
+.plan[data-state="plan"] li.file:hover { background: var(--sunk); }
+.files .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files .dest {
+  font-family: var(--mono); font-size: 0.75rem; color: var(--ink-3);
+  white-space: nowrap;
+  opacity: 0; transition: opacity 0.3s;
+}
+.plan[data-state="plan"] .dest { opacity: 1; }
+.plan[data-state="plan"] li.stays .dest { color: var(--ink-3); font-family: var(--sans); font-style: italic; }
+.files svg { width: 18px; height: 18px; color: var(--ink-3); }
+
+.box {
+  width: 16px; height: 16px; border-radius: 4px;
+  display: grid; place-items: center;
+  opacity: 0; transition: opacity 0.3s, background 0.2s;
+  background: var(--mint); color: var(--on-mint);
+}
+.box svg { width: 11px; height: 11px; color: currentColor; }
+.plan[data-state="plan"] .box { opacity: 1; }
+li.off .box { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink-3); }
+li.off .box svg { visibility: hidden; }
+.plan[data-state="plan"] li.off .name { color: var(--ink-3); }
+li.stays .box { visibility: hidden; }
+
+.files li.folder { font-weight: 650; margin-top: 6px; }
+.files li.folder svg { color: var(--mint-strong); }
+.files li.folder .count { color: var(--ink-3); font-weight: 500; font-variant-numeric: tabular-nums; margin-left: 6px; }
+.files li.nested { padding-left: 38px; }
+.files li.enter { animation: enter 0.45s ease both; }
+@keyframes enter { from { opacity: 0; transform: translateY(-4px); } }
+
+.plan-foot {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 18px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--sunk);
+}
+.plan-foot .note { font-size: 0.8rem; color: var(--ink-3); max-width: 32ch; }
+.plan-foot .buttons { display: flex; gap: 8px; margin-left: auto; }
+
+/* Sections */
+section { padding-block: clamp(56px, 8vw, 104px); }
+.section-head { display: grid; gap: 14px; max-width: 46rem; margin-bottom: clamp(28px, 4vw, 48px); }
+.section-head h2 { font-size: var(--step-3); line-height: 1.08; letter-spacing: -0.025em; font-weight: 720; }
+.section-head p { color: var(--ink-2); font-size: var(--step-1); max-width: 40ch; }
+
+.band { background: var(--surface); border-block: 1px solid var(--line); }
+
+/* The plan, in full */
+.full-plan .wrap { display: grid; gap: clamp(28px, 4vw, 48px); }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; list-style: none; margin: 0; padding: 0; }
+@media (max-width: 760px) { .facts { grid-template-columns: 1fr; } }
+.facts li { display: grid; gap: 6px; }
+.facts h3 { font-size: var(--step-0); font-weight: 650; }
+.facts p { color: var(--ink-2); }
+
+/* Layouts */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 28px; padding: 4px; background: var(--sunk); border-radius: 999px; width: fit-content; max-width: 100%; }
+.tabs button {
+  border: 0; background: transparent; color: var(--ink-2);
+  font: 600 var(--step--1)/1 var(--sans);
+  padding: 10px 16px; border-radius: 999px; cursor: pointer;
+}
+.tabs button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(15 29 42 / 0.12); }
+.layout-panel { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 36px; align-items: start; }
+@media (max-width: 860px) { .layout-panel { grid-template-columns: 1fr; } }
+.layout-panel .caption { display: grid; gap: 10px; padding-top: 12px; }
+.layout-panel .caption h3 { font-size: var(--step-1); }
+.layout-panel .caption p { color: var(--ink-2); }
+
+/* Feature rows */
+.row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: clamp(28px, 5vw, 72px); align-items: center; }
+.row.flip { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+.row.flip .shot { order: 2; }
+@media (max-width: 860px) { .row, .row.flip { grid-template-columns: 1fr; } .row.flip .shot { order: 0; } }
+.row .text { display: grid; gap: 16px; }
+.row .text h2 { font-size: var(--step-3); line-height: 1.08; letter-spacing: -0.025em; font-weight: 720; }
+.row .text p { color: var(--ink-2); max-width: 40ch; }
+.checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.checks li { display: grid; grid-template-columns: 20px 1fr; gap: 10px; color: var(--ink-2); }
+.checks svg { width: 18px; height: 18px; color: var(--mint-strong); margin-top: 3px; }
+
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(28px, 4vw, 56px); }
+@media (max-width: 860px) { .pair { grid-template-columns: 1fr; } }
+.pair article { display: grid; gap: 18px; align-content: start; }
+.pair h3 { font-size: var(--step-2); letter-spacing: -0.02em; line-height: 1.15; }
+.pair p { color: var(--ink-2); max-width: 40ch; }
+.pair .shot { max-width: 520px; }
+.sentence {
+  font-family: var(--mono); font-size: 0.85rem; color: var(--ink);
+  background: var(--sunk); border-radius: 10px; padding: 12px 14px;
+  border: 1px solid var(--line);
+}
+.footnote { font-size: var(--step--1); color: var(--ink-3); }
+
+/* Privacy */
+.privacy dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; margin: 0; }
+@media (max-width: 960px) { .privacy dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .privacy dl { grid-template-columns: 1fr; } }
+.privacy dl div { display: grid; gap: 8px; align-content: start; padding-top: 18px; border-top: 2px solid var(--ink); }
+.privacy dt { font-weight: 650; font-size: var(--step-1); }
+.privacy dd { margin: 0; color: var(--ink-2); }
+
+/* Pricing */
+.pricing .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(28px, 5vw, 72px); align-items: start; }
+@media (max-width: 860px) { .pricing .wrap { grid-template-columns: 1fr; } }
+.price-card { background: var(--surface); border-radius: 18px; padding: clamp(24px, 3vw, 36px); box-shadow: var(--shadow), 0 0 0 1px var(--line); display: grid; gap: 22px; }
+.price-card .amount { display: flex; align-items: baseline; gap: 10px; font-family: var(--display); }
+.price-card .amount strong { font-size: 3.4rem; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.price-card .amount span { color: var(--ink-2); }
+.price-card .free-line { color: var(--ink-2); }
+.price-card .checks li { color: var(--ink); }
+.price-card .btn { justify-self: start; }
+
+/* FAQ */
+.faq-list { max-width: 50rem; display: grid; }
+.faq-list details { border-bottom: 1px solid var(--line); }
+.faq-list summary {
+  cursor: pointer; list-style: none;
+  display: flex; justify-content: space-between; gap: 16px;
+  padding-block: 18px; font-weight: 600; font-size: var(--step-1);
+}
+.faq-list summary::-webkit-details-marker { display: none; }
+.faq-list summary::after { content: "+"; color: var(--ink-3); font-weight: 400; }
+.faq-list details[open] summary::after { content: "–"; }
+.faq-list details p { color: var(--ink-2); padding-bottom: 20px; max-width: 60ch; }
+
+/* Footer */
+.foot { padding-block: 40px 56px; border-top: 1px solid var(--line); font-size: var(--step--1); color: var(--ink-3); }
+.foot .wrap { display: flex; flex-wrap: wrap; gap: 16px 28px; align-items: center; }
+.foot nav { display: flex; gap: 22px; margin-left: auto; }
+.foot a { color: var(--ink-2); text-decoration: none; }
+.foot a:hover { color: var(--ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-doc" viewBox="0 0 20 20"><path d="M5.5 2.5h6l4 4v10a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M11.5 2.5v4h4" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-photo" viewBox="0 0 20 20"><rect x="2.5" y="4" width="15" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="m3.5 14 4-4 3 3 2-2 4 3.5" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="13" cy="7.8" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="i-film" viewBox="0 0 20 20"><rect x="2.5" y="4" width="15" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6 4v12M14 4v12M2.5 8h3.5M2.5 12h3.5M14 8h3.5M14 12h3.5" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-box" viewBox="0 0 20 20"><path d="M3 6.5 10 3l7 3.5v7L10 17l-7-3.5Z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3 6.5 10 10l7-3.5M10 10v7" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 20 20"><path d="M2.5 5.5a1 1 0 0 1 1-1h4l1.6 1.8h7.4a1 1 0 0 1 1 1v8.2a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1Z" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 20 20"><path d="m4.5 10.5 3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-tick" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m6.5 10.2 2.4 2.4 4.6-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-apple" viewBox="0 0 20 20"><path d="M13.6 10.6c0-1.8 1.5-2.7 1.6-2.8-.9-1.3-2.2-1.4-2.7-1.5-1.1-.1-2.2.7-2.8.7-.6 0-1.5-.7-2.4-.6-1.3 0-2.4.7-3.1 1.9-1.3 2.3-.3 5.6 1 7.5.6.9 1.4 1.9 2.3 1.9.9 0 1.3-.6 2.4-.6s1.4.6 2.4.6 1.6-.9 2.2-1.8c.7-1 1-2 1-2.1 0 0-1.9-.7-1.9-3.2Zm-1.8-5.4c.5-.6.8-1.4.7-2.2-.7 0-1.6.5-2.1 1.1-.5.5-.9 1.4-.8 2.2.8 0 1.7-.4 2.2-1.1Z" fill="currentColor"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="assets/icon-256.webp" alt="" width="30" height="30">Tidy Folders</a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#plan">The plan</a>
+      <a href="#undo">Undo</a>
+      <a href="#rules">Rules</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#pricing">Price</a>
+      <a href="#faq">Questions</a>
+    </nav>
+    <a class="btn btn-primary btn-small" href="#pricing"><svg><use href="#i-apple"/></svg>Mac App Store</a>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap">
+      <div class="copy">
+        <p class="eyebrow">For the folders that got away from you</p>
+        <h1>See every move before it happens.</h1>
+        <p class="lede">Tidy Folders sorts a messy folder into neat subfolders. You check the whole plan first, and you can undo it weeks later.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="#pricing"><svg><use href="#i-apple"/></svg>Download on the Mac App Store</a>
+          <span class="price-note">Five tidies free, then £9.99 once.<br>For macOS 26 or later.</span>
+        </div>
+      </div>
+
+      <div class="demo">
+        <ol class="steps" aria-label="What a tidy looks like">
+          <li data-step="mess" aria-current="step"><b>1</b>Drop a folder</li>
+          <li data-step="plan"><b>2</b>Check the plan</li>
+          <li data-step="done"><b>3</b>Done</li>
+        </ol>
+        <div class="window plan" id="demo" data-state="mess">
+          <div class="window-bar">
+            <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="window-title"><strong>Downloads</strong><span id="demo-count">12 items</span></span>
+          </div>
+          <div class="plan-head">
+            <p class="summary" id="demo-summary" aria-live="polite">12 files, in no order at all</p>
+            <p class="aside" id="demo-aside"></p>
+          </div>
+          <ul class="files" id="demo-files"></ul>
+          <div class="plan-foot">
+            <p class="note" id="demo-note">This is a sample Downloads folder. Try it.</p>
+            <div class="buttons" id="demo-buttons"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band full-plan" id="plan">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">The plan</p>
+        <h2>Nothing moves until you approve it.</h2>
+        <p>Every file is listed with the folder it will go to. Read it, change it, and press Tidy only when it looks right.</p>
+      </div>
+      <div class="shot">
+        <img class="light" src="assets/shots/preview-ledger-light.webp" alt="The plan for a Downloads folder: 99 files will move into 16 folders, grouped as Bank statements, Old installers, Screenshots by month, Design and Images, each with its destination." width="1600" height="1047">
+        <img class="dark" src="assets/shots/preview-ledger-dark.webp" alt="The plan for a Downloads folder, in dark mode." width="1600" height="1047" loading="lazy">
+      </div>
+      <ul class="facts">
+        <li>
+          <h3>Untick anything</h3>
+          <p>Leave out a whole group or a single file. Files no rule matches are listed too, and stay where they are.</p>
+        </li>
+        <li>
+          <h3>Clashes are settled first</h3>
+          <p>When a name is already taken, you choose Keep Both, Skip or Replace before anything moves. A replaced file goes to the Trash.</p>
+        </li>
+        <li>
+          <h3>Suggestions you can refuse</h3>
+          <p>A photo of a receipt can be offered a better folder. Take it with one click or say no thanks. Needs Apple Intelligence.</p>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="layouts">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Three ways to read it</p>
+        <h2>A list, by destination, or before and after.</h2>
+      </div>
+      <div class="tabs" role="tablist" aria-label="Layouts">
+        <button role="tab" id="tab-list" aria-controls="panel-layout" aria-selected="true" data-layout="list">List</button>
+        <button role="tab" id="tab-dest" aria-controls="panel-layout" aria-selected="false" tabindex="-1" data-layout="dest">By destination</button>
+        <button role="tab" id="tab-ba" aria-controls="panel-layout" aria-selected="false" tabindex="-1" data-layout="ba">Before and after</button>
+      </div>
+      <div class="layout-panel" id="panel-layout" role="tabpanel" aria-labelledby="tab-list">
+        <div class="shot" id="layout-shot">
+          <img class="light" src="assets/shots/preview-ledger-light.webp" alt="The plan as a list, grouped by what each file is." width="1600" height="1047" loading="lazy">
+          <img class="dark" src="assets/shots/preview-ledger-dark.webp" alt="The plan as a list, in dark mode." width="1600" height="1047" loading="lazy">
+        </div>
+        <div class="caption">
+          <h3 id="layout-title">List</h3>
+          <p id="layout-text">Groups of files with where each group is going. The quickest read of a big folder.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="undo">
+    <div class="wrap row">
+      <div class="shot">
+        <img class="light" src="assets/shots/history-light.webp" alt="History: past tidies of Downloads, Desktop, Screenshots and Project Dump, each with an Undo button." width="1600" height="1127" loading="lazy">
+        <img class="dark" src="assets/shots/history-dark.webp" alt="History, in dark mode." width="1600" height="1127" loading="lazy">
+      </div>
+      <div class="text">
+        <p class="eyebrow">Undo</p>
+        <h2>Undo any tidy, even weeks later.</h2>
+        <p>Every tidy is written down before the first file moves, so undo still works after you quit, restart, or forget about it for a month.</p>
+        <ul class="checks">
+          <li><svg><use href="#i-tick"/></svg>History lists every tidy, with how many files and when.</li>
+          <li><svg><use href="#i-tick"/></svg>Undo puts each file back where it was, by its old name.</li>
+          <li><svg><use href="#i-tick"/></svg>Undo never writes over a file. Anything it cannot put back is listed.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="rules">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Your rules</p>
+        <h2>Sensible from the first tidy. Yours when you want it.</h2>
+        <p>Sixteen kinds of file are sorted out of the box, from screenshots to installers. Change any of them, or add your own.</p>
+      </div>
+      <div class="pair">
+        <article>
+          <div class="shot">
+            <img class="light" src="assets/shots/rule-editor-light.webp" alt="The rule editor: move files whose name contains receipt to Finance/Receipts." width="1280" height="1256" loading="lazy">
+            <img class="dark" src="assets/shots/rule-editor-dark.webp" alt="The rule editor, in dark mode." width="1280" height="1256" loading="lazy">
+          </div>
+          <h3>Rules that read like sentences</h3>
+          <p class="sentence">Move files whose name contains “receipt” to <span class="path">Finance/Receipts</span></p>
+          <p>Build one from menus, or describe it in your own words and check what gets filled in.</p>
+          <p class="footnote">Describing a rule needs Apple Intelligence.</p>
+        </article>
+        <article>
+          <div class="shot">
+            <img class="light" src="assets/shots/folder-profile-light.webp" alt="A folder's own settings: leave new files alone for 3 days, and remind me every Friday at 17:00." width="1280" height="1256" loading="lazy">
+            <img class="dark" src="assets/shots/folder-profile-dark.webp" alt="A folder's own settings, in dark mode." width="1280" height="1256" loading="lazy">
+          </div>
+          <h3>Every folder, its own way</h3>
+          <p>Give Downloads rules of its own, leave new files alone for a few days, and get a reminder every Friday at 17:00.</p>
+          <p class="footnote">A reminder only offers. Nothing moves until you approve the plan.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap row flip">
+      <div class="shot">
+        <img class="light" src="assets/shots/menu-bar-light.webp" alt="The Tidy Folders menu in the menu bar, listing Downloads, Desktop and Screenshots with how many files are ready in each." width="1600" height="1047" loading="lazy">
+        <img class="dark" src="assets/shots/menu-bar-dark.webp" alt="The Tidy Folders menu, in dark mode." width="1600" height="1047" loading="lazy">
+      </div>
+      <div class="text">
+        <p class="eyebrow">In the menu bar</p>
+        <h2>Keeps an eye on the folders you choose.</h2>
+        <p>Tidy Folders lives in the menu bar and tells you when files are ready to tidy. It never moves anything on its own.</p>
+        <ul class="checks">
+          <li><svg><use href="#i-tick"/></svg>Watching is switched on per folder, and off by default.</li>
+          <li><svg><use href="#i-tick"/></svg>Files still settling are counted separately.</li>
+          <li><svg><use href="#i-tick"/></svg>Open at login only if you ask it to.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="privacy" id="privacy">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Privacy</p>
+        <h2>Everything happens on your Mac.</h2>
+        <p>Your files are some of the most personal things on your computer. Tidy Folders reads them on your Mac and sends nothing anywhere.</p>
+      </div>
+      <dl>
+        <div><dt>No account</dt><dd>Nothing to sign up for. Open it and drop a folder.</dd></div>
+        <div><dt>No internet access</dt><dd>The app has no permission to connect to the internet, and macOS enforces that.</dd></div>
+        <div><dt>On-device suggestions</dt><dd>Suggestions use Apple Intelligence on your Mac. No file leaves it.</dd></div>
+        <div><dt>Data Not Collected</dt><dd>No analytics and no tracking. That is the App Store privacy label.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="band pricing" id="pricing">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Price</p>
+        <h2>Five tidies free. Then £9.99, once.</h2>
+        <p>Try it on your own folders at your own pace. There is no subscription and no trial clock.</p>
+      </div>
+      <div class="price-card">
+        <div class="amount"><strong>£9.99</strong><span>one time, with Family Sharing</span></div>
+        <p class="free-line">Only the Tidy button asks. These stay free for good:</p>
+        <ul class="checks">
+          <li><svg><use href="#i-tick"/></svg>The plan for any folder</li>
+          <li><svg><use href="#i-tick"/></svg>Undo and History</li>
+          <li><svg><use href="#i-tick"/></svg>Watching folders and reminders</li>
+          <li><svg><use href="#i-tick"/></svg>A tidy undone in full gives its free tidy back</li>
+        </ul>
+        <a class="btn btn-primary" href="#top"><svg><use href="#i-apple"/></svg>Download on the Mac App Store</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="faq" id="faq">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="eyebrow">Questions</p>
+        <h2>Before you drop a folder</h2>
+      </div>
+      <div class="faq-list">
+        <details>
+          <summary>What happens to files no rule matches?</summary>
+          <p>They stay where they are. The plan lists them separately, so you can see what was left and why.</p>
+        </details>
+        <details>
+          <summary>Does it work with iCloud Drive?</summary>
+          <p>Yes. A file that is only in iCloud is downloaded before it moves, and the plan marks which ones will be.</p>
+        </details>
+        <details>
+          <summary>Will it rearrange my whole Mac?</summary>
+          <p>No. It works inside the one folder you give it, and it refuses system folders, your home folder itself, Library and the inside of apps.</p>
+        </details>
+        <details>
+          <summary>Does it run in the background?</summary>
+          <p>Only for folders you choose to watch, and then it only counts. Files move when you press Tidy.</p>
+        </details>
+        <details>
+          <summary>What do I need?</summary>
+          <p>A Mac with macOS 26 or later. Suggestions and describing a rule need Apple Intelligence and work in English.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <span>© 2026 Mateusz Kosikowski</span>
+    <nav aria-label="Legal">
+      <a href="privacy.html">Privacy Policy</a>
+      <a href="support.html">Support</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const files = [
+    { name: "IMG_2231.HEIC", icon: "photo", dest: "Images" },
+    { name: "Bank statement August.pdf", icon: "doc", dest: "Finance/Statements" },
+    { name: "Synth Studio.dmg", icon: "box", dest: "Installers/Old" },
+    { name: "Screenshot 2026-09-04 at 18.58.20.png", icon: "photo", dest: "Screenshots/2026-09" },
+    { name: "Poster draft.psd", icon: "photo", dest: "Design" },
+    { name: "Drone clip.mp4", icon: "film", dest: "Videos" },
+    { name: "notes-from-call", icon: "doc", dest: null },
+    { name: "Bank statement July.pdf", icon: "doc", dest: "Finance/Statements" },
+    { name: "IMG_4404.HEIC", icon: "photo", dest: "Images" },
+    { name: "Tile Game.dmg", icon: "box", dest: "Installers/Old" },
+    { name: "Screenshot 2026-09-11 at 11.32.01.png", icon: "photo", dest: "Screenshots/2026-09" },
+    { name: "Budget 2026.numbers", icon: "doc", dest: "Spreadsheets" }
+  ];
+  const plan = document.getElementById("demo");
+  const list = document.getElementById("demo-files");
+  const summary = document.getElementById("demo-summary");
+  const aside = document.getElementById("demo-aside");
+  const note = document.getElementById("demo-note");
+  const buttons = document.getElementById("demo-buttons");
+  const count = document.getElementById("demo-count");
+  const steps = document.querySelectorAll(".steps li");
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const rows = files.map((file, index) => {
+    const li = document.createElement("li");
+    li.className = "file" + (file.dest ? "" : " stays");
+    li.dataset.index = index;
+    li.innerHTML =
+      `<span class="box" aria-hidden="true"><svg><use href="#i-check"/></svg></span>` +
+      `<svg aria-hidden="true"><use href="#i-${file.icon}"/></svg>` +
+      `<span class="name"></span>` +
+      `<span class="dest"></span>`;
+    li.querySelector(".name").textContent = file.name;
+    li.querySelector(".dest").textContent = file.dest ? "→ " + file.dest : "stays where it is";
+    li.addEventListener("click", () => {
+      if (plan.dataset.state !== "plan" || !file.dest) return;
+      li.classList.toggle("off");
+      describe("plan");
+    });
+    return li;
+  });
+
+  const moving = () => rows.filter((li) => !li.classList.contains("stays") && !li.classList.contains("off"));
+  const folderCount = () => new Set(moving().map((li) => files[li.dataset.index].dest)).size;
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+  function button(label, kind, onClick) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `btn btn-small ${kind}`;
+    b.textContent = label;
+    b.addEventListener("click", onClick);
+    return b;
+  }
+
+  function describe(state) {
+    const n = moving().length;
+    const folders = folderCount();
+    const staying = rows.length - n;
+    buttons.replaceChildren();
+    if (state === "mess") {
+      summary.textContent = "12 files, in no order at all";
+      aside.textContent = "";
+      note.textContent = "This is a sample Downloads folder. Try it.";
+      buttons.append(button("Show the Plan", "btn-primary", () => go("plan")));
+    } else if (state === "plan") {
+      summary.innerHTML = `<b>${n}</b> ${n === 1 ? "file" : "files"} will move into <b>${folders}</b> ${folders === 1 ? "folder" : "folders"}`;
+      aside.textContent = plural(staying, "file stays where it is", "files stay where they are");
+      note.textContent = "Click a file to leave it out.";
+      buttons.append(button("Cancel", "btn-quiet", () => go("mess")));
+      const tidy = button(`Tidy ${plural(n, "File", "Files")}`, "btn-primary", () => go("done"));
+      tidy.disabled = n === 0;
+      buttons.append(tidy);
+    } else {
+      summary.textContent = `“Downloads” is tidy. ${plural(n, "file", "files")} sorted into ${plural(folders, "folder", "folders")}.`;
+      aside.textContent = "";
+      note.textContent = "Undo works now, or from History weeks later.";
+      buttons.append(button("Undo", "btn-quiet", () => go("mess")));
+    }
+  }
+
+  function layout(state) {
+    const nodes = [];
+    if (state !== "done") {
+      rows.forEach((li) => { li.classList.remove("nested"); nodes.push(li); });
+      count.textContent = "12 items";
+    } else {
+      const groups = new Map();
+      moving().forEach((li) => {
+        const dest = files[li.dataset.index].dest;
+        if (!groups.has(dest)) groups.set(dest, []);
+        groups.get(dest).push(li);
+      });
+      [...groups.keys()].sort().forEach((dest) => {
+        const header = document.createElement("li");
+        header.className = "folder enter";
+        header.innerHTML = `<span></span><svg aria-hidden="true"><use href="#i-folder"/></svg><span class="name"></span><span></span>`;
+        header.querySelector(".name").innerHTML = `<span class="path"></span><span class="count"></span>`;
+        header.querySelector(".path").textContent = dest;
+        header.querySelector(".count").textContent = groups.get(dest).length;
+        nodes.push(header);
+        groups.get(dest).forEach((li) => { li.classList.add("nested"); nodes.push(li); });
+      });
+      rows.filter((li) => !moving().includes(li)).forEach((li) => { li.classList.remove("nested"); nodes.push(li); });
+      count.textContent = `${groups.size + rows.length - moving().length} items`;
+    }
+    return nodes;
+  }
+
+  function go(state) {
+    const first = new Map(rows.map((li) => [li, li.getBoundingClientRect().top]));
+    if (state === "mess") rows.forEach((li) => li.classList.remove("off"));
+    plan.dataset.state = state;
+    list.replaceChildren(...layout(state));
+    describe(state);
+    steps.forEach((step) => {
+      if (step.dataset.step === state) step.setAttribute("aria-current", "step");
+      else step.removeAttribute("aria-current");
+    });
+    if (reduce) return;
+    rows.forEach((li) => {
+      const before = first.get(li);
+      const after = li.getBoundingClientRect().top;
+      if (!before || Math.abs(before - after) < 1) return;
+      li.animate(
+        [{ transform: `translateY(${before - after}px)` }, { transform: "translateY(0)" }],
+        { duration: 520, easing: "cubic-bezier(.2,.8,.2,1)" }
+      );
+    });
+  }
+
+  list.replaceChildren(...layout("mess"));
+  describe("mess");
+
+  const layouts = {
+    list: { shot: "preview-ledger", title: "List", text: "Groups of files with where each group is going. The quickest read of a big folder.", w: 1600, h: 1047 },
+    dest: { shot: "preview-workbench", title: "By destination", text: "Every folder that will be made, down the side. Pick one to see exactly what lands in it.", w: 1600, h: 1003 },
+    ba: { shot: "preview-before-after", title: "Before and after", text: "The folder as it is now, next to the folder it becomes. Best for seeing the shape of the change.", w: 1600, h: 1003 }
+  };
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  const panel = document.getElementById("panel-layout");
+  function select(tab) {
+    tabs.forEach((t) => {
+      const on = t === tab;
+      t.setAttribute("aria-selected", on);
+      t.tabIndex = on ? 0 : -1;
+    });
+    const l = layouts[tab.dataset.layout];
+    const [light, dark] = document.querySelectorAll("#layout-shot img");
+    light.src = `assets/shots/${l.shot}-light.webp`;
+    dark.src = `assets/shots/${l.shot}-dark.webp`;
+    [light, dark].forEach((img) => { img.width = l.w; img.height = l.h; img.alt = `The plan, ${l.title.toLowerCase()}.`; });
+    document.getElementById("layout-title").textContent = l.title;
+    document.getElementById("layout-text").textContent = l.text;
+    panel.setAttribute("aria-labelledby", tab.id);
+  }
+  tabs.forEach((tab, i) => {
+    tab.addEventListener("click", () => select(tab));
+    tab.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      const next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+      next.focus();
+      select(next);
+    });
+  });
+})();
+</script>
+</body>
+</html>
