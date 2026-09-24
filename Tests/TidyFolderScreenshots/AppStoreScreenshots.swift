@@ -201,7 +201,9 @@ final class AppStoreScreenshots: XCTestCase {
             try assertOnSimulatedStore(app)
 
             app.typeKey(",", modifierFlags: .command)
-            let settings = app.windows.matching(NSPredicate(format: "identifier != 'tidy.main' AND identifier != 'tidy.main.simulated-store'")).firstMatch
+            let settings = app.windows.matching(NSPredicate(
+                format: "identifier != 'tidy.main' AND identifier != 'tidy.main.simulated-store' AND identifier != 'tidy.backdrop'"
+            )).firstMatch
             XCTAssertTrue(settings.waitForExistence(timeout: 5))
             let tabs = settings.toolbars.buttons
             XCTAssertTrue(tabs.element(boundBy: tab).waitForExistence(timeout: 5))

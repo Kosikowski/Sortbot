@@ -14,15 +14,19 @@ import AppKit
 @MainActor
 enum ScreenshotStage {
     static let mainWindowIdentifier = "tidy.main"
+    static let backdropIdentifier = "tidy.backdrop"
 
     private static var observer: (any NSObjectProtocol)?
+    private static var backdrop: NSWindow?
 
     static func begin() {
-        switch UserDefaults.standard.string(forKey: "ScreenshotAppearance") {
+        let appearance = UserDefaults.standard.string(forKey: "ScreenshotAppearance")
+        switch appearance {
         case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
         case "light": NSApp.appearance = NSAppearance(named: .aqua)
         default: break
         }
+        showBackdrop(dark: appearance == "dark")
 
         // Settings is a SwiftUI scene, so its window is only met here.
         observer = NotificationCenter.default.addObserver(
@@ -33,7 +37,8 @@ enum ScreenshotStage {
             MainActor.assumeIsolated {
                 // A sheet goes where its window does.
                 guard let window = NSApp.keyWindow, window.sheetParent == nil,
-                      window.identifier?.rawValue != mainWindowIdentifier else { return }
+                      window.identifier?.rawValue != mainWindowIdentifier,
+                      window.identifier?.rawValue != backdropIdentifier else { return }
                 if window.styleMask.contains(.titled) {
                     // Settings alone, so what shows at its corners is not the
                     // main window, whose white would survive the corner cut.
@@ -48,6 +53,43 @@ enum ScreenshotStage {
                 }
             }
         }
+    }
+
+    /// A screen-sized window of the panel's own ground colour, just under the
+    /// app's floating windows.
+    ///
+    /// A window capture is the screen inside the window's frame, so the wedges
+    /// outside its rounded corners — and the edge pixels macOS blends into
+    /// whatever is behind — hold the desktop: near-black on the Mac these were
+    /// first taken on, and different on another. The composer cuts the corners,
+    /// but a circle is not the window's continuous curve and the blended edge
+    /// cannot be cut away, so dark slivers survived. With this behind the
+    /// windows, what is left in the corners is the colour the panel is drawn
+    /// on, and there is nothing to see. The colours are the middle of the
+    /// composer's light and dark grounds (compose.swift, `Palette`).
+    private static func showBackdrop(dark: Bool) {
+        guard let screen = NSScreen.screens.first else { return }
+        let window = NSWindow(
+            contentRect: screen.frame,
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
+        window.backgroundColor = dark
+            ? NSColor(srgbRed: 0x11 / 255, green: 0x1B / 255, blue: 0x30 / 255, alpha: 1)
+            : NSColor(srgbRed: 0xE6 / 255, green: 0xEE / 255, blue: 0xFD / 255, alpha: 1)
+        // Under the app's windows, which float, and over everyone else's.
+        window.level = NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue - 1)
+        window.ignoresMouseEvents = true
+        window.hasShadow = false
+        window.isReleasedWhenClosed = false
+        window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        // Named, so the tests can tell it from the Settings window they look
+        // for as "not the main window".
+        window.identifier = NSUserInterfaceItemIdentifier(backdropIdentifier)
+        window.setAccessibilityIdentifier(backdropIdentifier)
+        window.orderFrontRegardless()
+        backdrop = window
     }
 
     /// Marks the main window for the tests, which find it by identifier and

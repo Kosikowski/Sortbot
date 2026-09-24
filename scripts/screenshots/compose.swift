@@ -190,7 +190,7 @@ func compose(panel: Spec.Panel, caption: Caption, capture: CGImage, size: CGSize
 
     // The window, as large as the room under the caption allows — less a
     // strip for the menu bar, where the panel draws one.
-    let barRoom = panel.menuBar == nil ? 0 : size.height * 0.045
+    let barRoom = panel.menuBar == nil ? 0 : size.height * 0.04
     let room = CGRect(
         x: size.width * 0.06, y: bottom,
         width: size.width * 0.88, height: y - size.height * 0.05 - bottom - barRoom
@@ -306,7 +306,8 @@ func drawMenuBar(_ bar: Spec.MenuBar, over window: CGRect, scale: CGFloat, dark:
     let clockX = item + spacing * CGFloat(systemItems.count) + 16 * point
     let right = clockX + clockWidth + 12 * point
 
-    let strip = CGRect(x: window.minX, y: window.maxY + 8 * point, width: right - window.minX, height: height)
+    // Flush with the window's top edge: the popover hangs straight from it.
+    let strip = CGRect(x: window.minX, y: window.maxY, width: right - window.minX, height: height)
 
     // The bar and the hairline under it, fading in from the left, so it reads
     // as the end of a bar that runs on across the screen.
