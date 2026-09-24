@@ -250,9 +250,12 @@ public final class MainViewModel {
     /// rather than put over the screen the user moved on to.
     private func load(_ operation: @escaping @Sendable () async throws -> FolderPreview) async {
         clearSuggestions()
-        // Picks belong to the folder they were made in.
+        // Picks belong to the folder they were made in, and so does a rule
+        // being made from them: left open over the next plan, it would save
+        // into the folder before.
         pickedForRule = []
         pickAnchor = nil
+        ruleEditor = nil
         loadTask?.cancel()
         let task = Task { try await operation() }
         loadTask = task
@@ -526,10 +529,15 @@ public final class MainViewModel {
         guard !files.isEmpty else { return }
 
         let seed = RuleSeed.from(files, checksFirst: !placed.isEmpty)
-        ruleEditor = await factory(seed, folder) { [weak self] in
-            self?.pickedForRule = []
-            self?.pickAnchor = nil
+        let editor = await factory(seed, folder) { [weak self] in
+            // Picks made since in another folder are that folder's.
+            guard let self, self.isStillPreviewing(folder) else { return }
+            self.pickedForRule = []
+            self.pickAnchor = nil
         }
+        // A folder opened while the editor was being made has a plan of its own.
+        guard isStillPreviewing(folder) else { return }
+        ruleEditor = editor
     }
 
     public func dismiss(_ suggestion: CategorySuggestion) {
@@ -794,6 +802,7 @@ public final class MainViewModel {
         loadTask?.cancel()
         loadTask = nil
         clearSuggestions()
+        ruleEditor = nil
         state = .drop
     }
 }

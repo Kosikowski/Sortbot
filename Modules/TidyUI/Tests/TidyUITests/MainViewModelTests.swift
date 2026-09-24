@@ -19,7 +19,8 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
     private(set) var executedPlans: [TidyPlan] = []
     private(set) var undoneRecords: [UUID] = []
 
-    let folder = FolderReference(
+    /// The folder every open hands back. Changed to open another.
+    var folder = FolderReference(
         id: FolderID(),
         url: URL(fileURLWithPath: "/Users/tester/Downloads")
     )
@@ -974,6 +975,79 @@ struct MainViewModelTests {
 
         await created?()
         #expect(viewModel.pickedForRule.isEmpty)
+    }
+
+    /// What the last editor made is to call once it has saved.
+    @MainActor
+    private final class EditorsMade {
+        var saved: (@MainActor () async -> Void)?
+    }
+
+    /// Makes editors that save nowhere, keeping the last one's "saved" for a
+    /// test to call when it likes.
+    private func makeEditors(
+        for viewModel: MainViewModel,
+        whileMaking: @escaping @MainActor () async -> Void = {}
+    ) -> EditorsMade {
+        let made = EditorsMade()
+        viewModel.ruleEditorFactory = { seed, folder, onCreated in
+            made.saved = onCreated
+            await whileMaking()
+            return RuleEditorViewModel(
+                seed: seed, store: RecordingSettingsStore(), folderID: folder.id, folderName: folder.displayName
+            )
+        }
+        return made
+    }
+
+    private static let desktop = FolderReference(id: FolderID(), url: URL(fileURLWithPath: "/Users/tester/Desktop"))
+
+    @Test("Opening another folder closes the rule being made from the last one's files")
+    func openingAnotherFolderClosesTheEditor() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        _ = makeEditors(for: viewModel)
+        await viewModel.createRule(from: ["photo0.png"])
+        #expect(viewModel.ruleEditor != nil)
+
+        stub.folder = Self.desktop
+        await viewModel.open(url: Self.desktop.url, origin: .finder)
+
+        #expect(viewModel.ruleEditor == nil)
+    }
+
+    @Test("A rule saved for the last folder leaves what is picked in this one alone")
+    func lateSaveKeepsTheNewFoldersPicks() async throws {
+        let stub = WorkflowStub(plan: Sample.plan())
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        let made = makeEditors(for: viewModel)
+        await viewModel.createRule(from: ["photo0.png"])
+
+        stub.folder = Self.desktop
+        await viewModel.open(url: Self.desktop.url, origin: .finder)
+        viewModel.pick("photo1.png", .alone)
+        let saved = try #require(made.saved)
+        await saved()
+
+        #expect(viewModel.pickedForRule == ["photo1.png"])
+    }
+
+    @Test("An editor that is ready only after another folder opened is not shown over it")
+    func editorMadeTooLateIsDropped() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        _ = makeEditors(for: viewModel) {
+            stub.folder = Self.desktop
+            await viewModel.open(url: Self.desktop.url, origin: .finder)
+        }
+
+        await viewModel.createRule(from: ["photo0.png"])
+
+        #expect(viewModel.ruleEditor == nil)
+        #expect(viewModel.previewedFolderID == Self.desktop.id)
     }
 
     @Test("Without a way to make rules, the plan offers none")
