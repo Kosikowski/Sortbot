@@ -515,6 +515,22 @@ struct RuleEditingTests {
         #expect(store.updatedRules.last?.name == "Invoices")
     }
 
+    /// In English every kind is named what its folder is called. That is the
+    /// kind's name, not a default the folder filled in, so moving the folder
+    /// must not rename it.
+    @Test("A kind keeps its name when its folder moves")
+    func aKindKeepsItsName() async throws {
+        var images = try #require(BuiltInCategories.editableRules.first { $0.id == BuiltInCategories.images.id })
+        images.name = "Images"
+        let store = RoundTripStoreSpy()
+        let editor = try #require(RuleEditorViewModel(editing: images, store: store))
+
+        #expect(editor.name == "Images")
+        editor.destination = "Media/Pictures"
+        #expect(await editor.save())
+        #expect(store.updatedRules.last?.name == "Images")
+    }
+
     @Test("A new rule is still added rather than updated")
     func writingANewRuleIsUnchanged() async {
         let store = RoundTripStoreSpy()

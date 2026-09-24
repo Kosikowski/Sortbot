@@ -103,10 +103,7 @@ public final class SettingsViewModel {
     /// Every folder a rule already files into, for the editor to offer — so
     /// pointing a second rule at "PDFs" is picking it, not retyping it.
     public var knownFolders: [String] {
-        var seen: Set<String> = []
-        return snapshot.customRules.map(\.destinationSubpath)
-            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
-            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        RuleEditorViewModel.knownFolders(in: snapshot.customRules.map(\.destinationSubpath))
     }
 
     /// Hands the editor the same store, and reloads once a rule is added so the

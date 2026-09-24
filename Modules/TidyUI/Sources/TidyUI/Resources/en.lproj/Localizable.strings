@@ -20,7 +20,6 @@
 "%@ · interrupted, set out to move %@" = "%@ · interrupted, set out to move %@";
 "%@ — move to %@/ instead?" = "%@ — move to %@/ instead?";
 "%@, renaming them %@" = "%@, renaming them %@";
-"%lld changes to the main list" = "%lld changes to the main list";
 "%lld ready, %lld still settling" = "%lld ready, %lld still settling";
 " and " = " and ";
 "A folder name can't step outside the folder being tidied." = "A folder name can't step outside the folder being tidied.";
@@ -420,7 +419,6 @@
 "Move Them Too" = "Move Them Too";
 "Taken by the rule “%@”" = "Taken by the rule “%@”";
 " or " = " or ";
-"%lld other rules also file into this folder. Move them to “%@” too?" = "%lld other rules also file into this folder. Move them to “%@” too?";
 "A file must fit" = "A file must fit";
 "A rule needs a folder name." = "A rule needs a folder name.";
 "All of these" = "All of these";
@@ -442,3 +440,5 @@
 "with extension %@ (and %lld more)" = "with extension %@ (and %lld more)";
 "Choose which files to move, and where to" = "Choose which files to move, and where to";
 "Choose which files to move to %@" = "Choose which files to move to %@";
+"Other rules also file into this folder. Move them to “%@” too?" = "Other rules also file into this folder. Move them to “%@” too?";
+"Main list changes: %lld" = "Main list changes: %lld";

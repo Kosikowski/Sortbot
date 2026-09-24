@@ -230,7 +230,9 @@ struct RuleEditorView: View {
 
     private var leavingQuestion: String {
         let target = viewModel.destination.trimmingCharacters(in: .whitespacesAndNewlines)
-        return localised("\(leftBehind.count) other rules also file into this folder. Move them to “\(target)” too?")
+        // No count in the question: the rules are named just below it, and a
+        // count would need a plural form for every language.
+        return localised("Other rules also file into this folder. Move them to “\(target)” too?")
     }
 }
 

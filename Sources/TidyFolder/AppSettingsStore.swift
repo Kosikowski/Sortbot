@@ -171,7 +171,10 @@ struct AppSettingsStore: SettingsStoring {
 
     func deleteCustomRule(id: RuleID) async throws {
         try await changingWhatWatchingReads {
-            try await state.update { $0.customRules.removeAll { $0.id == id } }
+            try await state.update { state in
+                state.customRules.removeAll { $0.id == id }
+                state.forgettingChangesToMissingRules()
+            }
         }
     }
 
@@ -180,6 +183,7 @@ struct AppSettingsStore: SettingsStoring {
             try await state.update { state in
                 state.customRules = AppState.firstRun.customRules
                 state.categoryOverrides = []
+                state.forgettingChangesToMissingRules()
             }
         }
     }

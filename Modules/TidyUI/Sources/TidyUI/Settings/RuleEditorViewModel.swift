@@ -321,7 +321,7 @@ public final class RuleEditorViewModel: Identifiable {
         ) else { return true }
         for var rule in rules {
             // A name that was only ever the folder echoed back follows it.
-            if rule.name == rule.destinationSubpath { rule.name = target }
+            if Self.nameFollowsFolder(rule) { rule.name = target }
             rule.destinationSubpath = target
             do {
                 try await store.updateCustomRule(rule)
@@ -334,6 +334,28 @@ public final class RuleEditorViewModel: Identifiable {
         }
         await onSaved()
         return true
+    }
+
+    /// Whether a rule's name is only its folder echoed back, and so should
+    /// follow the folder when that changes.
+    ///
+    /// Never for the kinds the list shipped with. In English "Images" files
+    /// into Images by design, not by default, and moving its folder must not
+    /// rename it to "Media/Pictures" — while in Polish, where "Obrazy" files
+    /// into Images, it never would. One rule for both languages.
+    static func nameFollowsFolder(_ rule: TidyRule) -> Bool {
+        rule.name == rule.destinationSubpath
+            && !rule.id.rawValue.hasPrefix(BuiltInCategories.idPrefix)
+    }
+
+    /// The folders rules file into, once each and in the order the Finder would
+    /// list them — "pdfs" and "PDFs" are one folder on the volume, so one
+    /// suggestion.
+    nonisolated static func knownFolders(in folders: [String]) -> [String] {
+        var seen: Set<String> = []
+        return folders
+            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
     /// The known folders that fit what has been typed so far.
@@ -409,7 +431,7 @@ public final class RuleEditorViewModel: Identifiable {
         // Left blank when it is only the destination echoed back, so the field's
         // placeholder ("defaults to the folder name") stays true and the name
         // goes on following the destination if that is edited.
-        self.name = rule.name == rule.destinationSubpath ? "" : rule.name
+        self.name = Self.nameFollowsFolder(rule) ? "" : rule.name
     }
 
     /// Whether this editor is changing a rule rather than writing a new one.

@@ -402,10 +402,9 @@ public final class FolderProfileViewModel: Identifiable {
     /// Every folder this folder's rules — its own and the built-in ones as it
     /// sees them — already file into.
     var knownFolders: [String] {
-        var seen: Set<String> = []
-        return (categories.map(\.setting.destinationSubpath) + rules.map(\.destinationSubpath))
-            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
-            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        RuleEditorViewModel.knownFolders(
+            in: categories.map(\.setting.destinationSubpath) + rules.map(\.destinationSubpath)
+        )
     }
 
     public func makeRuleEditor() -> RuleEditorViewModel {

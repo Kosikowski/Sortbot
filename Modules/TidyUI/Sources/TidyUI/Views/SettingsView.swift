@@ -319,6 +319,9 @@ private struct CustomRuleRow: View {
             ) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(rule.name)
+                    // Worked out once per row: it decomposes and recompiles the
+                    // rule, and the text and its tooltip both want it.
+                    let summary = self.summary
                     // Two lines at most: a list of name patterns can run to
                     // twenty, and the whole sentence is a hover away.
                     Text(summary)
@@ -460,7 +463,7 @@ private struct FolderRow: View {
             parts.append(localised("\(folder.ownRuleCount) own rules"))
         }
         if folder.ownCategoryOverrideCount > 0 {
-            parts.append(localised("\(folder.ownCategoryOverrideCount) changes to the main list"))
+            parts.append(localised("Main list changes: \(folder.ownCategoryOverrideCount)"))
         }
         return parts.joined(separator: ", ")
     }

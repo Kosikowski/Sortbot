@@ -234,9 +234,8 @@ public enum BuiltInCategories {
     /// Written out rather than derived from the condition: a list of uniform
     /// type identifiers is accurate and tells a person nothing.
     public static func matchSummary(for id: RuleID) -> String? {
-        let prefix = "builtin."
-        guard id.rawValue.hasPrefix(prefix) else { return nil }
-        let key = "category.\(id.rawValue.dropFirst(prefix.count)).matches"
+        guard id.rawValue.hasPrefix(idPrefix) else { return nil }
+        let key = "category.\(id.rawValue.dropFirst(idPrefix.count)).matches"
         let summary = Bundle.module.localizedString(forKey: key, value: key, table: nil)
         return summary == key ? nil : summary
     }

@@ -20,7 +20,6 @@
 "%@ · interrupted, set out to move %@" = "%@ · przerwane, miało przenieść %@";
 "%@ — move to %@/ instead?" = "%@ — przenieść zamiast tego do %@/?";
 "%@, renaming them %@" = "%@, zmieniając ich nazwy %@";
-"%lld changes to the main list" = "Zmiany głównej listy: %lld";
 "%lld ready, %lld still settling" = "%lld gotowych, %lld jeszcze się ustala";
 " and " = " i ";
 "A folder name can't step outside the folder being tidied." = "Nazwa folderu nie może wyjść poza porządkowany folder.";
@@ -420,7 +419,6 @@
 "Move Them Too" = "Przenieś je również";
 "Taken by the rule “%@”" = "Objęty regułą „%@”";
 " or " = " lub ";
-"%lld other rules also file into this folder. Move them to “%@” too?" = "Inne reguły (%lld) też przenoszą pliki do tego folderu. Przenieść je również do „%@”?";
 "A file must fit" = "Plik musi spełniać";
 "A rule needs a folder name." = "Reguła potrzebuje nazwy folderu.";
 "All of these" = "Wszystkie te warunki";
@@ -442,3 +440,5 @@
 "with extension %@ (and %lld more)" = "z rozszerzeniem %@ (i jeszcze %lld)";
 "Choose which files to move, and where to" = "Wybierz, które pliki przenieść i dokąd";
 "Choose which files to move to %@" = "Wybierz, które pliki przenieść do %@";
+"Other rules also file into this folder. Move them to “%@” too?" = "Inne reguły też przenoszą pliki do tego folderu. Przenieść je również do „%@”?";
+"Main list changes: %lld" = "Zmiany głównej listy: %lld";

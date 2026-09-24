@@ -53,6 +53,40 @@ struct SuggestionScopeTests {
         #expect(open.map(\.relativePath) == ["receipt.pdf"])
     }
 
+    @Test("A kind in the list, still as it shipped, may still be given a better home")
+    func includesUntouchedKindsInTheList() {
+        let receipt = candidate("receipt.pdf")
+        let open = SuggestionScope.candidatesOpenToSuggestion(
+            in: plan(groups: [group(ruleID: BuiltInCategories.pdfs.id, candidates: [receipt])]),
+            rules: RuleSet(custom: BuiltInCategories.editableRules, builtIn: [])
+        )
+
+        #expect(open.map(\.relativePath) == ["receipt.pdf"])
+    }
+
+    @Test("A kind the user changed is their decision now")
+    func excludesEditedKinds() {
+        var pdfs = BuiltInCategories.editableRules.first { $0.id == BuiltInCategories.pdfs.id }!
+        pdfs.destinationSubpath = "Paperwork"
+        let open = SuggestionScope.candidatesOpenToSuggestion(
+            in: plan(groups: [group(ruleID: pdfs.id, candidates: [candidate("receipt.pdf")])]),
+            rules: RuleSet(custom: [pdfs], builtIn: [])
+        )
+
+        #expect(open.isEmpty)
+    }
+
+    @Test("The archive sweep a folder was given is not argued with")
+    func excludesTheArchiveSweep() {
+        let sweep = BuiltInCategories.desktopArchive()
+        let open = SuggestionScope.candidatesOpenToSuggestion(
+            in: plan(groups: [group(ruleID: sweep.id, candidates: [candidate("notes.txt")])]),
+            rules: RuleSet(folderScoped: [sweep], builtIn: [])
+        )
+
+        #expect(open.isEmpty)
+    }
+
     @Test("A rule the user wrote is not second-guessed")
     func excludesCustomRulePlacements() {
         let rule = TidyRule(

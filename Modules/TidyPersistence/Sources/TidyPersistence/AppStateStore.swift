@@ -128,9 +128,10 @@ public struct AppState: Codable, Sendable {
     /// kinds were fixed categories beside the list with their own switches and
     /// folders. Always empty once loaded: they are rules in `customRules` now.
     public var categoryOverrides: [BuiltInCategoryOverride]
-    // There was a `categoryOrder` here. The built-in rules' order is what keeps
-    // a .psd out of Images, so it is no longer the user's to change; a stored
-    // order is simply not read, and the key is dropped on the next save.
+    /// Read only to carry settings forward from schema 1, where the kinds could
+    /// be dragged into an order of their own. Always nil once loaded, which
+    /// leaves the key out of the file.
+    public var categoryOrder: [RuleID]?
     public var folders: [RememberedFolder]
     /// Optional so state written before an alternate destination existed still
     /// decodes. A missing key is the default, which is filing in place.
@@ -166,13 +167,22 @@ public struct AppState: Codable, Sendable {
         AppState(customRules: ShippedRules.all)
     }
 
+    /// What an app with no usable state falls back to after its state file was
+    /// found damaged: the sixteen kinds, so tidying still sorts by kind, and
+    /// none of the examples — a user whose rules were destroyed should not
+    /// also find examples they may have deleted long ago put back.
+    public static var recoveredFromDamage: AppState {
+        AppState(customRules: BuiltInCategories.editableRules)
+    }
+
     /// Schema 1 to 2: the sixteen kinds, until now fixed categories checked
-    /// after the user's list, become rules in it — at the end, which is where
-    /// they were checked, but ahead of the Large files example, which was only
-    /// ever meant to catch what they left.
+    /// after every rule in the user's list, become rules in it — at the end,
+    /// which is exactly where they were checked, so every file goes where it
+    /// went before the upgrade.
     ///
-    /// Whatever the user had changed about a kind comes with it: switched off
-    /// stays off, and a folder they chose stays chosen.
+    /// Whatever the user had changed about the kinds comes with them: switched
+    /// off stays off, a folder they chose stays chosen, and an order they had
+    /// dragged them into is kept.
     func movingKindsIntoTheList() -> AppState {
         var state = self
         let alreadyThere = customRules.contains {
@@ -190,12 +200,41 @@ public struct AppState: Codable, Sendable {
                 rule.destinationSubpath = override.destinationSubpath
                 return rule
             }
-            let position = customRules.firstIndex { $0.id == ExampleRules.largeFiles.id }
-                ?? customRules.count
-            state.customRules.insert(contentsOf: kinds, at: position)
+            state.customRules += Self.ordered(kinds, by: categoryOrder ?? [])
         }
+        state.customRules = state.customRules.map(Self.upgradingLargeFiles)
         state.categoryOverrides = []
+        state.categoryOrder = nil
         return state
+    }
+
+    /// The kinds in a saved order, the ones it does not name keeping their
+    /// default places after it — as schema 1 read the order.
+    private static func ordered(_ kinds: [TidyRule], by order: [RuleID]) -> [TidyRule] {
+        guard !order.isEmpty else { return kinds }
+        let position = Dictionary(
+            order.enumerated().map { ($1, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return kinds.enumerated().sorted { left, right in
+            let leftPosition = position[left.element.id] ?? (order.count + left.offset)
+            let rightPosition = position[right.element.id] ?? (order.count + right.offset)
+            return leftPosition < rightPosition
+        }
+        .map(\.element)
+    }
+
+    /// The Large files example as schema 1 seeded it measured a decimal
+    /// billion bytes, which the editor cannot show as whole megabytes and so
+    /// could not open. Untouched, it becomes the 1024 MB it ships as now;
+    /// anything the user changed is theirs and is left alone.
+    private static func upgradingLargeFiles(_ rule: TidyRule) -> TidyRule {
+        guard rule.id == ExampleRules.largeFiles.id,
+              rule.condition == .largerThan(bytes: 1_000_000_000)
+        else { return rule }
+        var rule = rule
+        rule.condition = ExampleRules.largeFiles.condition
+        return rule
     }
 
     public init(
@@ -214,6 +253,20 @@ public struct AppState: Codable, Sendable {
         self.categoryOverrides = categoryOverrides
         self.folders = folders
         self.storedDestination = destination == .inPlace ? nil : destination
+    }
+
+    /// Drops every folder's changes to rules no longer in the list.
+    ///
+    /// Called wherever rules leave it. Left behind, a change is counted in the
+    /// Folders tab but shown nowhere, so it cannot be undone — and when a
+    /// restore brings the rule back, it silently switches it off again.
+    public mutating func forgettingChangesToMissingRules() {
+        let listed = Set(customRules.map(\.id))
+        for index in folders.indices {
+            var profile = folders[index].profile
+            profile.categoryOverrides.removeAll { !listed.contains($0.ruleID) }
+            folders[index].profile = profile
+        }
     }
 
     /// The global list as one folder sees it: the folder's own changes to
@@ -344,7 +397,7 @@ public actor AppStateStore: BookmarkStoring {
                 // Refusing to open leaves the file where a person can rescue it.
                 throw RecordStoreError.damagedFileNotPreserved(store.fileURL)
             }
-            state = AppState()
+            state = AppState.recoveredFromDamage
             // `preserveDamagedFile` answers nil when there was nothing there,
             // which is a first run rather than a loss — but reaching here means
             // the read failed, so there was something. Named either way, because
