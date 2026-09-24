@@ -27,6 +27,15 @@ struct RuleSetTests {
         #expect(set.firstMatch(for: file, now: Fixture.now)?.id == RuleID("invoices"))
     }
 
+    @Test("A kind switched off in the list stays off, whatever else the set carries")
+    func disabledCopyShadowsTheFixedOne() {
+        var images = KindRules.editableRules.first { $0.id == KindRules.images.id }!
+        images.isEnabled = false
+        let set = RuleSet(custom: [images], builtIn: KindRules.defaultRules)
+
+        #expect(!set.resolutionOrder.contains { $0.id == KindRules.images.id })
+    }
+
     @Test("The shipped list is the examples, then the sixteen kinds, then Large files")
     func shippedOrder() {
         let ids = ShippedRules.all.map(\.id)
@@ -143,8 +152,11 @@ struct RuleSetIdentityTests {
         #expect(set.resolutionOrder.map(\.destinationSubpath) == ["Local"])
     }
 
-    @Test("A disabled rule does not shadow the enabled one sharing its id")
-    func disabledRulesDoNotShadow() {
+    /// Switched off is a decision too. With the kinds living in the user's
+    /// list, a disabled copy that let a lower one of the same id through would
+    /// switch a kind back on that the user had turned off.
+    @Test("A disabled rule shadows a lower one sharing its id")
+    func disabledRulesShadow() {
         let set = RuleSet(
             custom: [
                 rule("dup", destination: "Off", enabled: false),
@@ -153,7 +165,8 @@ struct RuleSetIdentityTests {
             builtIn: []
         )
 
-        #expect(set.resolutionOrder.map(\.destinationSubpath) == ["On"])
+        #expect(set.resolutionOrder.isEmpty)
+        #expect(set.duplicateRuleIDs == [RuleID("dup")])
     }
 
     @Test("A duplicated id is named rather than silently absorbed")

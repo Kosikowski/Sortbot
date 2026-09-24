@@ -33,13 +33,17 @@ public enum SuggestionScope {
         return plan.unsorted + placedByDefault
     }
 
+    /// The sixteen kinds by id, built once rather than searched per file.
+    private static let shippedKinds = Dictionary(
+        KindRules.defaultRules.map { ($0.id, $0) },
+        uniquingKeysWith: { first, _ in first }
+    )
+
     /// One of the sixteen kinds, matching what it shipped matching and filing
     /// where it shipped filing. Switching it on or off, or moving it in the
     /// list, is not a change of mind about which files it takes.
     private static func isUntouchedKind(_ rule: TidyRule) -> Bool {
-        guard let shipped = KindRules.defaultRules.first(where: { $0.id == rule.id }) else {
-            return false
-        }
+        guard let shipped = shippedKinds[rule.id] else { return false }
         return rule.condition == shipped.condition
             && rule.destinationSubpath == shipped.destinationSubpath
             && rule.renameStyle == shipped.renameStyle

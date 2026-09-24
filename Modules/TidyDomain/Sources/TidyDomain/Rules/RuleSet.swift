@@ -27,7 +27,10 @@ public struct RuleSet: Hashable, Sendable, Codable {
     /// Every enabled rule in resolution order: a folder's own rules, then the
     /// user's list, then any fixed defaults the set was built with.
     ///
-    /// One rule per `RuleID`, the highest-priority occurrence winning. The id
+    /// One rule per `RuleID`, the highest-priority occurrence winning — enabled
+    /// or not. A kind the user switched off in their list must stay off even
+    /// when the set also carries the fixed defaults: were the disabled copy
+    /// dropped first, the fixed one of the same id would take its place. The id
     /// identifies the rule everywhere downstream — a plan groups its entries by
     /// it — so two rules sharing one would file the same file twice, under two
     /// headings, and move it twice when the plan ran. Resolving it here makes
@@ -35,7 +38,9 @@ public struct RuleSet: Hashable, Sendable, Codable {
     /// it happened.
     public var resolutionOrder: [TidyRule] {
         var seen: Set<RuleID> = []
-        return layered.filter { $0.isEnabled && seen.insert($0.id).inserted }
+        return layered
+            .filter { seen.insert($0.id).inserted }
+            .filter(\.isEnabled)
     }
 
     /// The ids carried by more than one rule, in a stable order.

@@ -109,9 +109,12 @@ public struct RememberedFolder: Codable, Sendable, Identifiable, Hashable {
 public struct RuleOverride: Codable, Sendable, Hashable {
     public var ruleID: RuleID
     public var isEnabled: Bool
-    public var destinationSubpath: String
+    /// The folder this folder sends the rule's files to instead, or `nil` to
+    /// keep following the main list's — including when that moves later. A
+    /// rule only switched off here must not pin the folder it had that day.
+    public var destinationSubpath: String?
 
-    public init(ruleID: RuleID, isEnabled: Bool, destinationSubpath: String) {
+    public init(ruleID: RuleID, isEnabled: Bool, destinationSubpath: String?) {
         self.ruleID = ruleID
         self.isEnabled = isEnabled
         self.destinationSubpath = destinationSubpath
@@ -212,7 +215,9 @@ public struct AppState: Codable, Sendable {
             guard let override = overrides[rule.id] else { return rule }
             var rule = rule
             rule.isEnabled = override.isEnabled
-            rule.destinationSubpath = override.destinationSubpath
+            if let destination = override.destinationSubpath {
+                rule.destinationSubpath = destination
+            }
             return rule
         }
     }
@@ -347,11 +352,12 @@ public actor AppStateStore: BookmarkStoring {
         }
 
         if state.schemaVersion < AppState.currentSchemaVersion {
-            // Older, and every version so far has the shape this one reads, so
-            // it is taken as it stands and re-saved at the current number. A
-            // version that changes the shape gets its migration here, where the
-            // number it was written with is still known — the damaged-file path
-            // is for corruption, not for age, and it starts users from nothing.
+            // Older. Until 1.0 ships no state exists outside development, so an
+            // older file is taken as it stands and re-saved at the current
+            // number; one that no longer decodes goes down the damaged path, and
+            // Restore Default Rules puts a list back. From 1.0 on, a version that
+            // changes the shape gets its migration here, where the number it was
+            // written with is still known.
             state.schemaVersion = AppState.currentSchemaVersion
             try store.save(state)
         }

@@ -314,6 +314,10 @@ public final class RuleEditorViewModel: Identifiable {
 
     /// Saves, then points the rules left behind at the new folder too — each
     /// keeping everything else about it, and its place in the list.
+    ///
+    /// The rule being edited is saved first and stays saved whatever happens
+    /// to the others, so a failure part-way says exactly that and reloads the
+    /// list, rather than claiming the rule itself was not saved.
     public func saveTakingAlong(_ rules: [TidyRule]) async -> Bool {
         guard await save() else { return false }
         guard let target = Self.sanitisedDestination(
@@ -327,8 +331,9 @@ public final class RuleEditorViewModel: Identifiable {
                 try await store.updateCustomRule(rule)
             } catch {
                 validationMessage = localised(
-                    "The rule could not be saved: \(FailureMessage.text(for: error))"
+                    "This rule was saved, but not every other rule could be moved: \(FailureMessage.text(for: error))"
                 )
+                await onSaved()
                 return false
             }
         }
@@ -488,6 +493,10 @@ public final class RuleEditorViewModel: Identifiable {
         }
 
         conditions = drafts
+        // A description names one set of files and narrows it, so its clauses
+        // all hold. A leftover "any of these" would turn "PDFs over 10 MB" into
+        // every PDF and every file over 10 MB.
+        matchesAny = false
         if let destination = Self.sanitisedDestination(suggestion.destination) {
             self.destination = destination
         }

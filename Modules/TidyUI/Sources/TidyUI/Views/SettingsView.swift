@@ -337,8 +337,8 @@ private struct CustomRuleRow: View {
             ) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(rule.name)
-                    // Worked out once per row: it decomposes and recompiles the
-                    // rule, and the text and its tooltip both want it.
+                    // Worked out once for the text and its tooltip, which both
+                    // want it: it decomposes and recompiles the rule.
                     let summary = self.summary
                     // Two lines at most: a list of name patterns can run to
                     // twenty, and the whole sentence is a hover away.
@@ -853,7 +853,9 @@ private struct FolderRuleRow: View {
                 )
             )
             .toggleStyle(.checkbox)
-            .help(KindRules.matchSummary(for: rule.id) ?? "")
+            // The rule as it now reads, not as the kind shipped: an edited
+            // Images may no longer take every image.
+            .help(rule.rule.flatMap(RuleEditorViewModel.sentence(for:)) ?? "")
 
             Spacer()
 

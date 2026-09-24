@@ -767,6 +767,17 @@ struct FolderProfileTests {
         )
     }
 
+    @Test("A folder that only switched a rule off follows the list's folder when it moves")
+    func switchedOffDoesNotPinTheFolder() {
+        var state = AppState(customRules: KindRules.editableRules)
+        let offHere = RuleOverride(ruleID: KindRules.pdfs.id, isEnabled: true, destinationSubpath: nil)
+        let index = state.customRules.firstIndex { $0.id == KindRules.pdfs.id }!
+        state.customRules[index].destinationSubpath = "Docs/PDFs"
+
+        let pdfs = state.globalRules(folderOverrides: [offHere]).first { $0.id == KindRules.pdfs.id }
+        #expect(pdfs?.destinationSubpath == "Docs/PDFs")
+    }
+
     @Test("A folder override layers on top of the global list, it does not replace it")
     func folderOverrideLayersOverGlobal() async throws {
         let directory = try TempDirectory()

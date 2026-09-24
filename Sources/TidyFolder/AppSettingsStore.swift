@@ -259,20 +259,30 @@ struct AppSettingsStore: SettingsStoring {
                     isEnabled: $0.isEnabled,
                     destinationSubpath: $0.destinationSubpath
                 ),
-                isOverridden: overridden.contains($0.id)
+                isOverridden: overridden.contains($0.id),
+                rule: $0
             )
         }
     }
 
+    /// Records only what differs from the main list: a folder is stored when
+    /// it is not the list's, and a change that leaves nothing different is no
+    /// change, so the rule goes back to following the list.
     func setFolderRuleSetting(_ setting: RuleSetting, for id: FolderID) async throws {
+        let listed = await state.currentState().customRules.first { $0.id == setting.id }
+        let destination = setting.destinationSubpath == listed?.destinationSubpath
+            ? nil
+            : setting.destinationSubpath
+        let differs = destination != nil || setting.isEnabled != listed?.isEnabled
         try await changingWhatWatchingReads {
             try await state.updateProfile(for: id) { profile in
                 profile.ruleOverrides.removeAll { $0.ruleID == setting.id }
+                guard differs else { return }
                 profile.ruleOverrides.append(
                     RuleOverride(
                         ruleID: setting.id,
                         isEnabled: setting.isEnabled,
-                        destinationSubpath: setting.destinationSubpath
+                        destinationSubpath: destination
                     )
                 )
             }

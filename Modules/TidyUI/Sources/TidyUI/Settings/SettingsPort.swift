@@ -27,12 +27,16 @@ public struct FolderRuleSetting: Identifiable, Hashable, Sendable {
     public let setting: RuleSetting
     /// True when this folder has changed the rule for itself.
     public let isOverridden: Bool
+    /// The rule as this folder applies it, for saying what it takes — which
+    /// is whatever the user made it, not what the kind shipped as.
+    public let rule: TidyRule?
 
     public var id: RuleID { setting.id }
 
-    public init(setting: RuleSetting, isOverridden: Bool) {
+    public init(setting: RuleSetting, isOverridden: Bool, rule: TidyRule? = nil) {
         self.setting = setting
         self.isOverridden = isOverridden
+        self.rule = rule
     }
 }
 

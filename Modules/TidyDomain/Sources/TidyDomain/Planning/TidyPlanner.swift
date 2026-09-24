@@ -238,6 +238,9 @@ public struct TidyPlanner: Sendable {
         )
     }
 
+    /// What every accepted suggestion's stand-in rule id starts with.
+    static let suggestionIDPrefix = "suggestion."
+
     /// The stand-in rule for a file the user accepted a suggestion for, or `nil`
     /// when there is none — or when the destination it names would climb out of
     /// the folder being tidied, which is refused here as anywhere else.
@@ -250,7 +253,7 @@ public struct TidyPlanner: Sendable {
         else { return nil }
 
         return TidyRule(
-            id: RuleID("suggestion.\(destination)"),
+            id: RuleID("\(Self.suggestionIDPrefix)\(destination)"),
             name: destination,
             destinationSubpath: destination,
             // Never evaluated: a stand-in rule is chosen by name, not matched.
@@ -297,7 +300,7 @@ public struct TidyPlanner: Sendable {
     /// leads the preview as the thing the user just asked for, and a rule that
     /// renames files where they are, which has no folder to share.
     static func groupingFolder(of rule: TidyRule) -> String? {
-        guard !rule.id.rawValue.hasPrefix("suggestion.") else { return nil }
+        guard !rule.id.rawValue.hasPrefix(suggestionIDPrefix) else { return nil }
         let folder = RelativePath.sanitisedComponents(rule.destinationSubpath)
             .joined(separator: "/")
             .lowercased()

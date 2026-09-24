@@ -238,6 +238,54 @@ struct RestoreDefaultRulesTests {
     }
 }
 
+@Suite("AppSettingsStore — a folder's changes to the main list")
+struct FolderRuleSettingTests {
+    private func makeStore(_ directory: URL) async throws -> (AppSettingsStore, AppStateStore, FolderID) {
+        let state = try AppStateStore(directory: directory)
+        let store = await AppSettingsStore(
+            state: state,
+            loginItem: LoginItemService(backend: QuietLoginItem()),
+            reminders: ReminderScheduler(backend: QuietReminders()),
+            protectedLocations: ProtectedLocationPolicy(homeDirectoryPath: "/Users/tester"),
+            accessGate: AccessGateSpy()
+        )
+        let folder = try await state.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Downloads"),
+            bookmark: Data(),
+            now: Date(timeIntervalSince1970: 0)
+        )
+        return (store, state, folder.id)
+    }
+
+    @Test("Switching a rule off stores no folder, so the folder keeps following the list")
+    func switchingOffStoresNoFolder() async throws {
+        let directory = try TemporaryDirectory()
+        let (store, state, folder) = try await makeStore(directory.url)
+
+        try await store.setFolderRuleSetting(
+            RuleSetting(id: KindRules.pdfs.id, name: "PDFs", isEnabled: false, destinationSubpath: "PDFs"),
+            for: folder
+        )
+
+        let override = await state.profile(for: folder).ruleOverrides.first
+        #expect(override?.isEnabled == false)
+        #expect(override?.destinationSubpath == nil)
+    }
+
+    @Test("A change that leaves nothing different is no change at all")
+    func noDifferenceNoOverride() async throws {
+        let directory = try TemporaryDirectory()
+        let (store, state, folder) = try await makeStore(directory.url)
+
+        try await store.setFolderRuleSetting(
+            RuleSetting(id: KindRules.pdfs.id, name: "PDFs", isEnabled: true, destinationSubpath: "PDFs"),
+            for: folder
+        )
+
+        #expect(await state.profile(for: folder).ruleOverrides.isEmpty)
+    }
+}
+
 /// A directory that removes itself, so a test writing real state leaves none.
 private struct TemporaryDirectory: ~Copyable {
     let url: URL

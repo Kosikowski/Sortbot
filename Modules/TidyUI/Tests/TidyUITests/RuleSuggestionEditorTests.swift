@@ -91,6 +91,23 @@ struct RuleSuggestionEditorTests {
         #expect(editor.sentence == "Move images to Shots")
     }
 
+    @Test("A suggestion's clauses all hold, whatever the picker said before")
+    func suggestionResetsAnyOf() async {
+        let (editor, _) = editor(
+            SuggesterStub(
+                result: .success(
+                    RuleSuggestion(fileKind: "pdf", largerThanMegabytes: 10, destination: "Big PDFs")
+                )
+            )
+        )
+        editor.matchesAny = true
+        editor.spokenDescription = "PDFs larger than 10 MB into Big PDFs"
+
+        await editor.suggestFromDescription()
+
+        #expect(editor.matchesAny == false)
+    }
+
     @Test("A name the user already chose is left alone")
     func keepsAName() async {
         let (editor, _) = editor(

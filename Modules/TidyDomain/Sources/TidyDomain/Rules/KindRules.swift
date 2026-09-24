@@ -231,17 +231,6 @@ public enum KindRules {
         return Bundle.module.localizedString(forKey: key, value: key, table: nil)
     }
 
-    /// What one of the sixteen kinds takes, in words, or `nil` for any other rule.
-    ///
-    /// Written out rather than derived from the condition: a list of uniform
-    /// type identifiers is accurate and tells a person nothing.
-    public static func matchSummary(for id: RuleID) -> String? {
-        guard id.rawValue.hasPrefix(idPrefix) else { return nil }
-        let key = "category.\(id.rawValue.dropFirst(idPrefix.count)).matches"
-        let summary = Bundle.module.localizedString(forKey: key, value: key, table: nil)
-        return summary == key ? nil : summary
-    }
-
     private static func rule(
         _ identifier: String,
         name: String,
@@ -249,7 +238,7 @@ public enum KindRules {
         condition: FileCondition
     ) -> TidyRule {
         TidyRule(
-            id: RuleID("builtin.\(identifier)"),
+            id: RuleID("\(idPrefix)\(identifier)"),
             name: name,
             destinationSubpath: destination,
             condition: condition,

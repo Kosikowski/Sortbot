@@ -443,3 +443,4 @@
 "Other rules also file into this folder. Move them to “%@” too?" = "Other rules also file into this folder. Move them to “%@” too?";
 "Main list changes: %lld" = "Main list changes: %lld";
 "Pro" = "Pro";
+"This rule was saved, but not every other rule could be moved: %@" = "This rule was saved, but not every other rule could be moved: %@";
