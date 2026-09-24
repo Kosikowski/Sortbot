@@ -102,6 +102,82 @@ struct ProtectedLocationPolicyTests {
         #expect(policy.rejectionReason(forPath: path) != nil)
     }
 
+    @Test("A volume macOS keeps for itself is known in any case")
+    func appleVolumesIgnoreCase() {
+        #expect(
+            policy.rejectionReason(forPath: "/VOLUMES/COM.APPLE.TimeMachine.localsnapshots/Data")
+                == .systemLocation
+        )
+    }
+
+    @Test(
+        "Every system tree is refused from its root down, and says which kind it is",
+        arguments: [
+            ("/System", ProtectedLocationReason.systemLocation),
+            ("/Library", .libraryFolder),
+            ("/private", .systemLocation),
+            ("/usr", .systemLocation),
+            ("/bin", .systemLocation),
+            ("/sbin", .systemLocation),
+            ("/opt/homebrew", .systemLocation),
+            ("/cores", .systemLocation),
+            ("/Network/Servers", .systemLocation),
+            ("/Applications/Utilities", .systemLocation),
+            ("/Users/tester/Library", .libraryFolder)
+        ]
+    )
+    func systemTreesAndTheirReasons(path: String, reason: ProtectedLocationReason) {
+        #expect(policy.rejectionReason(forPath: path) == reason)
+    }
+
+    @Test(
+        "A root folder merely starting like a system one is not protected",
+        arguments: ["/Systems", "/usrlocal", "/Library Books", "/Applications Old"]
+    )
+    func rootPrefixesAreComponentWise(path: String) {
+        #expect(policy.allows(path: path))
+    }
+
+    /// Judged as spelt, by design: an open panel, a drop and a bookmark all
+    /// hand over the resolved "/private/…" path, and the test suite's own
+    /// temporary folders live under the short "/var/folders" spelling.
+    @Test("The short spellings of the private folders are judged as spelt")
+    func privateAliasesAreJudgedAsSpelt() {
+        #expect(policy.allows(path: "/var/folders/xy/T/Downloads"))
+        #expect(policy.rejectionReason(forPath: "/private/var/folders/xy/T/Downloads") == .systemLocation)
+        #expect(policy.allows(path: "/tmp/Inbox"))
+        #expect(policy.rejectionReason(forPath: "/private/tmp/Inbox") == .systemLocation)
+    }
+
+    @Test("A trailing separator does not turn a volume root into an ordinary folder")
+    func volumeRootWithTrailingSeparator() {
+        #expect(policy.rejectionReason(forPath: "/Volumes/Backup/") == .volumeRoot)
+        #expect(policy.rejectionReason(forPath: "/Users/tester/Library/") == .libraryFolder)
+    }
+
+    @Test(
+        "A package is refused itself and anywhere inside it",
+        arguments: [
+            "/Users/tester/Tool.app/Contents/Resources",
+            "/Users/tester/Backup.sparsebundle",
+            "/Users/tester/Music/Music Library.musiclibrary/Previous Libraries",
+            "/Volumes/Backup/Notes.rtfd"
+        ]
+    )
+    func packagesAtAnyDepth(path: String) {
+        #expect(policy.rejectionReason(forPath: path) == .insideAPackage)
+    }
+
+    @Test("A home directory on an external volume is still recognised as home")
+    func homeOnAnExternalVolume() {
+        let external = ProtectedLocationPolicy(homeDirectoryPath: "/Volumes/Home/tester")
+
+        #expect(external.rejectionReason(forPath: "/Volumes/Home/tester") == .homeRoot)
+        #expect(external.rejectionReason(forPath: "/Volumes/Home/tester/Library/Caches") == .libraryFolder)
+        #expect(external.rejectionReason(forPath: "/Volumes/Home") == .volumeRoot)
+        #expect(external.allows(path: "/Volumes/Home/tester/Downloads"))
+    }
+
     @Test("An ordinary external volume is still the user's to tidy below its root")
     func ordinaryVolumesAreAllowed() {
         #expect(policy.allows(path: "/Volumes/Backup Disk/Downloads"))

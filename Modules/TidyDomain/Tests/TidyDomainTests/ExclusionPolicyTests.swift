@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import TidyDomain
 
@@ -51,5 +52,53 @@ struct ExclusionPolicyTests {
     func permissivePolicy() {
         let policy = ExclusionPolicy(skipsHiddenFiles: false, skipsSymbolicLinks: false)
         #expect(!policy.excludes(Fixture.file("a.txt")))
+    }
+
+    @Test("An ignored subfolder takes only its own subtree")
+    func nestedIgnoredFolder() {
+        let policy = ExclusionPolicy(ignoredRelativePaths: ["Projects/Keep"])
+
+        #expect(policy.excludes(Fixture.file("Projects/Keep")))
+        #expect(policy.excludes(Fixture.file("Projects/Keep/deep/a.txt")))
+        #expect(!policy.excludes(Fixture.file("Projects/other.txt")))
+        #expect(!policy.excludes(Fixture.file("Projects")))
+    }
+
+    @Test("An ignored path typed composed still matches a name stored decomposed")
+    func ignoredPathIgnoresNormalisation() {
+        let policy = ExclusionPolicy(ignoredRelativePaths: ["Caf\u{E9}"])
+
+        #expect(policy.excludes(Fixture.file("Cafe\u{301}/menu.pdf")))
+    }
+
+    @Test("Name patterns judge the file's own name, not the folders above it")
+    func globsMatchTheNameOnly() {
+        let policy = ExclusionPolicy(ignoredNameGlobs: ["Projects*"])
+
+        #expect(!policy.excludes(Fixture.file("Projects/a.txt")))
+        #expect(policy.excludes(Fixture.file("Inbox/Projects 2026.txt")))
+    }
+
+    @Test("The pinned tag is found among a file's other tags")
+    func pinnedTagAmongOthers() {
+        let policy = ExclusionPolicy(pinnedTag: "Pinned")
+
+        #expect(policy.excludes(Fixture.file("a.txt", tags: ["Work", "PINNED", "Red"])))
+        #expect(!policy.excludes(Fixture.file("b.txt")))
+    }
+
+    @Test("The ignore list survives a round trip through storage")
+    func codableRoundTrip() throws {
+        let policy = ExclusionPolicy(
+            ignoredRelativePaths: ["Projects", "tax-return.pdf"],
+            ignoredNameGlobs: ["*.tmp", "~$*"],
+            pinnedTag: "Pinned",
+            skipsHiddenFiles: false,
+            skipsSymbolicLinks: true
+        )
+
+        let data = try JSONEncoder().encode(policy)
+
+        #expect(try JSONDecoder().decode(ExclusionPolicy.self, from: data) == policy)
     }
 }
