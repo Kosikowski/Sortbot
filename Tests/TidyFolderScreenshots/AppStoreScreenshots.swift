@@ -63,11 +63,12 @@ final class AppStoreScreenshots: XCTestCase {
         }
     }
 
-    /// The sentence builder, over the example rule for receipts.
+    /// The sentence builder, over the example rule for invoices — two
+    /// conditions, so the picture shows a rule being narrowed. The examples
+    /// head the list, so it is on screen without scrolling.
     func testRuleEditor() throws {
         try shootSettings("rule-editor", tab: 1) { settings, _ in
-            self.scroll(settings.scrollViews.firstMatch, by: -2_000)
-            let edit = settings.buttons["rules.edit.example.receipts"]
+            let edit = settings.buttons["rules.edit.example.invoices"]
             XCTAssertTrue(edit.waitForExistence(timeout: 5))
             edit.click()
             XCTAssertTrue(settings.sheets.firstMatch.waitForExistence(timeout: 5))
@@ -82,8 +83,10 @@ final class AppStoreScreenshots: XCTestCase {
             let sheet = settings.sheets.firstMatch
             XCTAssertTrue(sheet.waitForExistence(timeout: 5))
             self.settle()
-            // Past where the files go, to watching and the reminder.
-            self.scroll(sheet.scrollViews.firstMatch, by: -330)
+            // Past where the files go, to watching and the reminder — which
+            // the caption names. Measured against the sheet as it now is:
+            // 330 went past watching once the sheet grew to 600 x 480.
+            self.scroll(sheet.scrollViews.firstMatch, by: -180)
         }
     }
 
