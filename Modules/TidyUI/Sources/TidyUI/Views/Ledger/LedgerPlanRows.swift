@@ -73,6 +73,9 @@ struct LedgerGroupHeader: View {
         .padding(.top, 12)
         .padding(.bottom, 4)
         .accessibilityElement(children: .contain)
+        .contextMenu {
+            RuleEditMenuItems(group: group, viewModel: viewModel)
+        }
     }
 
     /// Two sources standing for the whole group — every file ticked, any file

@@ -64,9 +64,10 @@ struct PreviewView: View {
             }
 
             if let sources = viewModel.ruleSourceSummary {
-                Text(sources)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                RuleSourcesButton(viewModel: viewModel) {
+                    Text(sources)
+                }
+                .font(.callout)
             }
             if viewModel.isReadingFiles {
                 // Said quietly and only while it runs. The plan above is already
@@ -199,6 +200,9 @@ struct PreviewView: View {
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
+        }
+        .contextMenu {
+            RuleEditMenuItems(group: group, viewModel: viewModel)
         }
     }
 

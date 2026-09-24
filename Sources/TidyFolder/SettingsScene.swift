@@ -16,6 +16,7 @@ struct SettingsHostView: View {
             if let viewModel, let root {
                 settings(viewModel, root)
                     .purchaseStore(root.purchaseStore)
+                    .environment(root.settingsNavigator)
             } else {
                 ProgressView()
                     .frame(width: 640, height: 540)

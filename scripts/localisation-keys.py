@@ -82,6 +82,7 @@ CLASSIFIED: dict[tuple[str, str], bool] = {
     ("SettingsView.swift", "SettingsViewModel.datedFolderExample()"): TEXT,
     ("SettingsView.swift", "rule.destinationSubpath"): TEXT,
     ("SettingsView.swift", "ruleName"): TEXT,
+    ("RuleNavigation.swift", "rule.name"): TEXT,
     ("PlanDigest.swift", "$0"): TEXT,
                     ("RuleEditorViewModel.swift", "date"): TEXT,
     ("RuleEditorViewModel.swift", "folder"): TEXT,

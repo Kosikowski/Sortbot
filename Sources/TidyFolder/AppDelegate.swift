@@ -135,6 +135,7 @@ final class AppDelegate:
                 viewModel: composition.mainViewModel,
                 historyViewModel: composition.historyViewModel,
                 purchaseStore: composition.purchaseStore,
+                settingsNavigator: composition.settingsNavigator,
                 isSimulatedStore: composition.storeLaunch.isSimulated,
                 onClose: { [weak self] in self?.mainWindowDidClose() }
             )

@@ -18,6 +18,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         viewModel: MainViewModel,
         historyViewModel: HistoryViewModel,
         purchaseStore: PurchaseStore,
+        settingsNavigator: SettingsNavigator,
         isSimulatedStore: Bool,
         onClose: @escaping () -> Void
     ) {
@@ -53,6 +54,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             // The unlock is offered from this window, so the store it buys from
             // has to be in its environment.
             .purchaseStore(purchaseStore)
+            // A rule in the plan opens in Settings, at the rule.
+            .environment(settingsNavigator)
         )
         // The window's minimum is SwiftUI's, with the toolbar's height added,
         // so the content is never squeezed under the toolbar. SwiftUI's

@@ -102,11 +102,12 @@ struct BeforeAfterPreviewView: View {
     @ViewBuilder
     private var facts: some View {
         if let sources = viewModel.ruleSourceSummary {
-            Text(sources)
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            RuleSourcesButton(viewModel: viewModel) {
+                Text(sources)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .font(.caption)
         }
         if viewModel.isReadingFiles {
             // Quiet, and only while it runs: the plan is already complete, and
@@ -205,6 +206,11 @@ struct BeforeAfterPlanTree: View {
         case let .folder(folder):
             BeforeAfterFolderRow(folder: folder, viewModel: viewModel, selection: selection)
                 .padding(.top, 4)
+                .contextMenu {
+                    if let group = viewModel.plan?.groups.first(where: { $0.id == folder.groupID }) {
+                        RuleEditMenuItems(group: group, viewModel: viewModel)
+                    }
+                }
         case let .period(period):
             BeforeAfterPeriodRow(period: period, selection: selection) {
                 folding.periods[period.directory] = !period.isExpanded

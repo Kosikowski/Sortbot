@@ -53,6 +53,11 @@ struct WorkbenchPlanSidebar: View {
                             WorkbenchSidebarCount(text: destination.countText)
                         }
                         .tag(WorkbenchSelection.group(destination.id))
+                        .contextMenu {
+                            if let group = digest.plan.groups.first(where: { $0.id == destination.id }) {
+                                RuleEditMenuItems(group: group, viewModel: viewModel)
+                            }
+                        }
                     }
                 } header: {
                     Text(module: "Will move")
@@ -128,10 +133,12 @@ struct WorkbenchWhereBlock: View {
                     : "arrow.up.forward.app")
             }
             if let sources = viewModel.ruleSourceSummary {
-                Label {
-                    Text(sources)
-                } icon: {
-                    Image(systemName: "slider.horizontal.3")
+                RuleSourcesButton(viewModel: viewModel) {
+                    Label {
+                        Text(sources)
+                    } icon: {
+                        Image(systemName: "slider.horizontal.3")
+                    }
                 }
             }
         }

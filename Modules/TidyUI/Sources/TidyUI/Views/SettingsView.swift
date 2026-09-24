@@ -5,6 +5,10 @@ internal import TidyDomain
 public struct SettingsView<TestingTab: View>: View {
     @State private var viewModel: SettingsViewModel
     private let testingTab: TestingTab?
+    /// Shared with the main window, which sends Settings to a rule or a folder.
+    /// Absent in previews, where the tabs simply switch by themselves.
+    @Environment(SettingsNavigator.self) private var navigator: SettingsNavigator?
+    @State private var localTab: SettingsNavigator.Tab = .general
 
     /// Settings with a StoreKit tab for trying out purchases, which only a debug
     /// build is given. Its name is not translated: nobody outside development
@@ -15,36 +19,36 @@ public struct SettingsView<TestingTab: View>: View {
     }
 
     public var body: some View {
-        TabView {
-            Tab {
+        TabView(selection: selectedTab) {
+            Tab(value: SettingsNavigator.Tab.general) {
                 GeneralSettingsTab(viewModel: viewModel)
             } label: {
                 Label(module: "General", systemImage: "gearshape")
             }
-            Tab {
+            Tab(value: SettingsNavigator.Tab.rules) {
                 RulesSettingsTab(viewModel: viewModel)
             } label: {
                 Label(module: "Rules", systemImage: "list.bullet")
             }
-            Tab {
+            Tab(value: SettingsNavigator.Tab.folders) {
                 FoldersSettingsTab(viewModel: viewModel)
             } label: {
                 Label(module: "Folders", systemImage: "folder")
             }
-            Tab {
+            Tab(value: SettingsNavigator.Tab.exclusions) {
                 ExclusionsSettingsTab(viewModel: viewModel)
             } label: {
                 Label(module: "Exclusions", systemImage: "nosign")
             }
             // Last, after the tabs that set the app up: buying is not part of
             // setting it up, and the screenshot run finds the others by place.
-            Tab {
+            Tab(value: SettingsNavigator.Tab.pro) {
                 ProSettingsTab(viewModel: viewModel)
             } label: {
                 Label(module: "Pro", systemImage: "checkmark.seal")
             }
             if let testingTab {
-                Tab {
+                Tab(value: SettingsNavigator.Tab.testing) {
                     testingTab
                 } label: {
                     Label {
@@ -80,6 +84,18 @@ public struct SettingsView<TestingTab: View>: View {
                 .accessibilityHint(Text(module: "Dismisses this message"))
             }
         }
+    }
+}
+
+extension SettingsView {
+    /// The navigator's tab when there is one, so the main window can switch it.
+    var selectedTab: Binding<SettingsNavigator.Tab> {
+        Binding(
+            get: { navigator?.tab ?? localTab },
+            set: { tab in
+                if let navigator { navigator.tab = tab } else { localTab = tab }
+            }
+        )
     }
 }
 
@@ -242,6 +258,7 @@ private struct RulesSettingsTab: View {
     @Bindable var viewModel: SettingsViewModel
     @State private var editor: RuleEditorViewModel?
     @State private var isConfirmingReset = false
+    @Environment(SettingsNavigator.self) private var navigator: SettingsNavigator?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -300,6 +317,21 @@ private struct RulesSettingsTab: View {
         }
         .sheet(item: $editor) { editor in
             RuleEditorView(viewModel: editor) { self.editor = nil }
+        }
+        // A rule asked for from the main window's plan. Read after a reload,
+        // so a rule added since the tab was last shown is in the list.
+        .task(id: navigator?.pendingRule) {
+            guard navigator?.pendingRule != nil else { return }
+            await viewModel.reload()
+            guard let id = navigator?.takePendingRule() else { return }
+            if let rule = viewModel.snapshot.customRules.first(where: { $0.id == id }) {
+                // Found here, so the folder it came with is not needed — and
+                // must not open by itself the next time Folders is shown.
+                _ = navigator?.takePendingFolder()
+                editor = viewModel.makeRuleEditor(editing: rule)
+            } else {
+                navigator?.handOverToFolder()
+            }
         }
         // Says what goes and what stays before anything does: this deletes the
         // user's own rules, and there is no undo for it.
@@ -405,6 +437,7 @@ private struct RuleFolderField: View {
 private struct FoldersSettingsTab: View {
     @Bindable var viewModel: SettingsViewModel
     @State private var editingProfile: FolderProfileViewModel?
+    @Environment(SettingsNavigator.self) private var navigator: SettingsNavigator?
 
     var body: some View {
         Form {
@@ -427,6 +460,15 @@ private struct FoldersSettingsTab: View {
         .formStyle(.grouped)
         .sheet(item: $editingProfile) { profile in
             FolderProfileView(viewModel: profile) { editingProfile = nil }
+        }
+        // A folder asked for from the main window — the one whose plan it is.
+        .task(id: navigator?.pendingFolder) {
+            guard navigator?.pendingFolder != nil, navigator?.tab == .folders else { return }
+            await viewModel.reload()
+            guard let id = navigator?.takePendingFolder(),
+                  let folder = viewModel.snapshot.folders.first(where: { $0.id == id })
+            else { return }
+            editingProfile = viewModel.makeProfileEditor(for: folder)
         }
     }
 }

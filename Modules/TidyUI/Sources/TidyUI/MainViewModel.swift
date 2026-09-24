@@ -108,13 +108,28 @@ public final class MainViewModel {
         return nil
     }
 
-    /// Names the rule sources when a folder has its own, so a difference in
-    /// behaviour is always explained.
+    /// Which rules made the plan, so a difference in behaviour is always
+    /// explained — and, since the line opens them, so the rules are one click
+    /// from the plan they made.
     public var ruleSourceSummary: String? {
-        guard case let .preview(folder, _, _, folderRules) = state, folderRules > 0
-        else { return nil }
+        guard case let .preview(folder, _, _, folderRules) = state else { return nil }
+        guard folderRules > 0 else { return localised("Using: global rules") }
         let rules = localised("\(folderRules) rules")
         return localised("Using: global rules + \(rules) for \(folder.displayName)")
+    }
+
+    /// Where the rule-sources line leads: the folder's own settings when it
+    /// has rules of its own, the main list otherwise.
+    public var ruleSourcesDestination: SettingsNavigator.Destination? {
+        guard case let .preview(folder, _, _, folderRules) = state else { return nil }
+        return folderRules > 0 ? .folder(folder.id) : .rules
+    }
+
+    /// The folder on screen, for a rule opened from its plan: a rule that is
+    /// not in the main list is this folder's own.
+    public var previewedFolderID: FolderID? {
+        guard case let .preview(folder, _, _, _) = state else { return nil }
+        return folder.id
     }
 
     /// The primary button's label states exactly what will happen — the button
@@ -375,6 +390,31 @@ public final class MainViewModel {
         // with only this one must not land on top of it.
         guard isCurrentReplan(generation, of: folder) else { return }
         show(keepingChoices(preview))
+    }
+
+    /// Plans the folder on screen again after something it was planned with
+    /// changed — a rule, an exclusion, where files go.
+    ///
+    /// The preview is where a person notices a rule they want to change, so a
+    /// change made from it has to show in it: without this the plan went on
+    /// showing the old rules until the folder was opened again. The same
+    /// re-plan an accepted suggestion uses, so ticks and settled clashes
+    /// survive, and an answer for a folder the user has left, or one a later
+    /// change overtook, is dropped.
+    public func planInputsChanged() async {
+        guard case let .preview(folder, _, _, _) = state else { return }
+        let accepted = acceptedSuggestions
+        let generation = beginReplan()
+        do {
+            let preview = try await workflow.reopenFolder(id: folder.id, acceptingSuggestions: accepted)
+            guard isCurrentReplan(generation, of: folder) else { return }
+            show(keepingChoices(preview))
+        } catch {
+            guard isCurrentReplan(generation, of: folder) else { return }
+            notice = localised(
+                "Your settings changed, but the folder could not be read again to show it: \(FailureMessage.text(for: error))"
+            )
+        }
     }
 
     public func dismissNotice() {

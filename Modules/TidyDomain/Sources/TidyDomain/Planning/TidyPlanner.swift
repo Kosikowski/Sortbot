@@ -239,7 +239,7 @@ public struct TidyPlanner: Sendable {
     }
 
     /// What every accepted suggestion's stand-in rule id starts with.
-    static let suggestionIDPrefix = "suggestion."
+    public static let suggestionIDPrefix = "suggestion."
 
     /// The stand-in rule for a file the user accepted a suggestion for, or `nil`
     /// when there is none — or when the destination it names would climb out of

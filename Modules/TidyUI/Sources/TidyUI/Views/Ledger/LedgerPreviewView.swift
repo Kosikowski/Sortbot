@@ -310,7 +310,9 @@ private struct LedgerFactsLine: View {
     @ViewBuilder
     private var rules: some View {
         if let sources = viewModel.ruleSourceSummary {
-            Label(sources, systemImage: "slider.horizontal.3")
+            RuleSourcesButton(viewModel: viewModel) {
+                Label(sources, systemImage: "slider.horizontal.3")
+            }
         }
     }
 }

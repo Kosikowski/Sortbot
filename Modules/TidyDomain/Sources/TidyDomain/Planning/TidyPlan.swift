@@ -170,6 +170,16 @@ public struct PlanGroup: Hashable, Sendable, Identifiable, Codable {
         self.entries = entries
     }
 
+    /// Every rule whose files are in this group, with its name, in resolution
+    /// order — the ones the user can open to change what the group holds. An
+    /// accepted suggestion's stand-in is not a rule anyone wrote, and is left
+    /// out.
+    public var rules: [(id: RuleID, name: String)] {
+        ruleIDs
+            .filter { !$0.rawValue.hasPrefix(TidyPlanner.suggestionIDPrefix) }
+            .map { (id: $0, name: namesByRule[$0] ?? title) }
+    }
+
     /// The rule that took this entry, named only where there is a choice to
     /// tell apart — in a group one rule filled, the heading already says it.
     public func ruleName(of entry: PlanEntry) -> String? {

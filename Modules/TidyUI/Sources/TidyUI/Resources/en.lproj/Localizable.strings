@@ -444,3 +444,8 @@
 "Main list changes: %lld" = "Main list changes: %lld";
 "Pro" = "Pro";
 "This rule was saved, but not every other rule could be moved: %@" = "This rule was saved, but not every other rule could be moved: %@";
+"Edit Rule “%@”…" = "Edit Rule “%@”…";
+"Edit Rule…" = "Edit Rule…";
+"Open these rules in Settings" = "Open these rules in Settings";
+"Using: global rules" = "Using: global rules";
+"Your settings changed, but the folder could not be read again to show it: %@" = "Your settings changed, but the folder could not be read again to show it: %@";

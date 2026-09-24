@@ -17,6 +17,9 @@ final class AppComposition {
     let mainViewModel: MainViewModel
     let historyViewModel: HistoryViewModel
     let menuBarViewModel: MenuBarViewModel
+    /// Shared by the main window and Settings, so a rule in the plan can be
+    /// opened where it is edited.
+    let settingsNavigator = SettingsNavigator()
     /// The App Store, or in a debug build given a scenario, a simulated one.
     let storeLaunch: StoreLaunch
     /// Put into every window that can show the unlock.
@@ -105,27 +108,6 @@ final class AppComposition {
         )
         self.watchService = watchService
 
-        // Built after the watch service so it can hand every change straight to
-        // it: settings used to reach only the interactive preview, and a folder
-        // being watched went on counting by whatever was in force at launch.
-        settingsStore = AppSettingsStore(
-            state: stateStore,
-            loginItem: LoginItemService(backend: adapters.loginItems),
-            reminders: reminders,
-            protectedLocations: protectedLocations,
-            accessGate: accessGate,
-            bookmarks: adapters.bookmarks,
-            onSchedulesChanged: { [stateStore] in
-                await Self.applyReminders(stateStore: stateStore, reminders: reminders)
-            },
-            onWatchedConfigurationChanged: { [stateStore] in
-                await Self.applyWatchedFolders(stateStore: stateStore, watchService: watchService)
-                // Forgetting a folder and choosing where tidies file both come
-                // through here.
-                await foldersChanged()
-            }
-        )
-
         workflow = AppTidyWorkflow(
             coordinator: coordinator,
             stateStore: stateStore,
@@ -142,6 +124,32 @@ final class AppComposition {
         )
         let mainViewModel = MainViewModel(workflow: workflow)
         self.mainViewModel = mainViewModel
+
+        // Built after the watch service and the main window's view model so it
+        // can hand every change straight to both: settings used to reach only the interactive preview, and a folder
+        // being watched went on counting by whatever was in force at launch.
+        settingsStore = AppSettingsStore(
+            state: stateStore,
+            loginItem: LoginItemService(backend: adapters.loginItems),
+            reminders: reminders,
+            protectedLocations: protectedLocations,
+            accessGate: accessGate,
+            bookmarks: adapters.bookmarks,
+            onSchedulesChanged: { [stateStore] in
+                await Self.applyReminders(stateStore: stateStore, reminders: reminders)
+            },
+            onWatchedConfigurationChanged: { [stateStore] in
+                await Self.applyWatchedFolders(stateStore: stateStore, watchService: watchService)
+                // Forgetting a folder and choosing where tidies file both come
+                // through here.
+                await foldersChanged()
+                // And the plan on screen, which is where a rule someone wants to
+                // change is noticed: it shows the change without the folder
+                // being opened again.
+                await mainViewModel.planInputsChanged()
+            }
+        )
+
         historyViewModel = HistoryViewModel(workflow: workflow)
         #if DEBUG
         storeKitTesting = StoreKitTesting(

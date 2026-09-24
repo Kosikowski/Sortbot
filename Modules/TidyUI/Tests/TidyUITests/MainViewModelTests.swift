@@ -845,18 +845,61 @@ struct MainViewModelTests {
         #expect(stub.openOrigins == [.drop, .fileImporter])
     }
 
-    @Test("A folder with its own rules says so; one without stays quiet")
+    /// The line is how the rules are reached from the plan, so it is always
+    /// there — and it leads to the folder's own settings when there are any.
+    @Test("The rule sources are named, and lead to where those rules are edited")
     func ruleSourceSummary() async {
         let stub = WorkflowStub(plan: Sample.plan())
         let (viewModel, _) = makeViewModel(stub)
 
         await viewModel.open(url: stub.folder.url, origin: .drop)
-        #expect(viewModel.ruleSourceSummary == nil)
+        #expect(viewModel.ruleSourceSummary == "Using: global rules")
+        #expect(viewModel.ruleSourcesDestination == .rules)
 
         stub.folderScopedRuleCount = 2
         await viewModel.open(url: stub.folder.url, origin: .drop)
 
         #expect(viewModel.ruleSourceSummary == "Using: global rules + 2 rules for Downloads")
+        #expect(viewModel.ruleSourcesDestination == .folder(stub.folder.id))
+    }
+
+    @Test("A settings change re-plans the folder on screen, keeping the user's ticks")
+    func settingsChangeReplans() async throws {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        viewModel.setSelected(false, entryID: "photo0.png")
+
+        stub.replannedPlan = Sample.plan(imageCount: 3)
+        await viewModel.planInputsChanged()
+
+        let plan = try #require(viewModel.plan)
+        #expect(plan.allEntries.count == 3)
+        #expect(plan.allEntries.first { $0.id == "photo0.png" }?.isSelected == false)
+    }
+
+    @Test("A settings change with no preview on screen plans nothing")
+    func settingsChangeWithoutPreview() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        let (viewModel, _) = makeViewModel(stub)
+
+        await viewModel.planInputsChanged()
+
+        #expect(stub.acceptedByReopen.isEmpty)
+        #expect(viewModel.plan == nil)
+    }
+
+    @Test("A re-plan that cannot read the folder keeps the plan and says why")
+    func settingsChangeReplanFails() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        stub.reopenError = CocoaError(.fileReadNoPermission)
+
+        await viewModel.planInputsChanged()
+
+        #expect(viewModel.plan != nil)
+        #expect(viewModel.notice != nil)
     }
 
     @Test("One folder-scoped rule is described in the singular")

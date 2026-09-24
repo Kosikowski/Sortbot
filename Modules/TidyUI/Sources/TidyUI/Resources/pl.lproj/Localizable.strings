@@ -444,3 +444,8 @@
 "Main list changes: %lld" = "Zmiany głównej listy: %lld";
 "Pro" = "Pro";
 "This rule was saved, but not every other rule could be moved: %@" = "Ta reguła została zapisana, ale nie udało się przenieść wszystkich pozostałych: %@";
+"Edit Rule “%@”…" = "Edytuj regułę „%@”…";
+"Edit Rule…" = "Edytuj regułę…";
+"Open these rules in Settings" = "Otwórz te reguły w Ustawieniach";
+"Using: global rules" = "Używane: reguły globalne";
+"Your settings changed, but the folder could not be read again to show it: %@" = "Ustawienia się zmieniły, ale nie udało się ponownie odczytać folderu, aby to pokazać: %@";

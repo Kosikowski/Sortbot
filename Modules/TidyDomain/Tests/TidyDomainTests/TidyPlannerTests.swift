@@ -66,6 +66,18 @@ struct TidyPlannerTests {
         #expect(group.entries.map(\.ruleID) == [invoices.id, KindRules.pdfs.id])
     }
 
+    @Test("A group lists the rules that filled it, never a suggestion's stand-in")
+    func groupRulesSkipSuggestions() {
+        var group = PlanGroup(ruleID: RuleID("custom.invoices"), title: "Invoices", entries: [])
+        group.absorb(ruleID: KindRules.pdfs.id, name: "PDFs", entries: [])
+        let accepted = PlanGroup(
+            ruleID: RuleID(TidyPlanner.suggestionIDPrefix + "Finance"), title: "Finance", entries: []
+        )
+
+        #expect(group.rules.map(\.name) == ["Invoices", "PDFs"])
+        #expect(accepted.rules.isEmpty)
+    }
+
     @Test("A rule that renames in place keeps a group of its own")
     func renamingInPlaceIsNotMerged() {
         let first = TidyRule(
