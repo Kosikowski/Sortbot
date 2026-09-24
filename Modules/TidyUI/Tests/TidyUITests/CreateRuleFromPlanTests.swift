@@ -136,6 +136,32 @@ struct CreateRuleFromPlanTests {
         #expect(store.reorders == 0)
     }
 
+    @Test("Widened to every folder, it says which files a rule of the folder's own will keep")
+    func widenedPastTheFolderRules() throws {
+        let editor = RuleEditorViewModel(
+            seed: RuleSeed(drafts: [], description: "", checksFirst: true, heldByFolderRules: 2),
+            store: RecordingSettingsStore(),
+            folderID: FolderID(),
+            folderName: "Downloads"
+        )
+        #expect(editor.scopeCaveat == nil)
+
+        editor.appliesToFolderOnly = false
+
+        let caveat = try #require(editor.scopeCaveat)
+        #expect(caveat.contains("Downloads"))
+        #expect(caveat.contains("2 files"))
+    }
+
+    @Test("With no file held by a rule of the folder's own, widening needs no word")
+    func widenedWithNothingHeld() {
+        let editor = seededEditor(checksFirst: true, store: RecordingSettingsStore(), folder: FolderID())
+
+        editor.appliesToFolderOnly = false
+
+        #expect(editor.scopeCaveat == nil)
+    }
+
     @Test("A rule for files no rule took goes at the end, where it changes nothing else")
     func unsortedGoesLast() async {
         let store = RecordingSettingsStore()

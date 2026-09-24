@@ -20,7 +20,7 @@ public final class MainViewModel {
             folder: FolderReference,
             plan: TidyPlan,
             filing: PreviewedFiling,
-            folderScopedRuleCount: Int
+            folderRules: Set<RuleID>
         )
         case tidying(folderName: String)
         case done(folder: FolderReference, receipt: TidyReceipt)
@@ -114,17 +114,17 @@ public final class MainViewModel {
     public var ruleSourceSummary: String? {
         guard case let .preview(folder, _, _, folderRules) = state else { return nil }
         let changed = changedListRuleCount
-        switch (folderRules, changed) {
+        switch (folderRules.count, changed) {
         case (0, 0):
             return localised("Using: global rules")
         case (0, _):
             let changedText = localised("\(changed) rules")
             return localised("Using: global rules, with \(changedText) changed for \(folder.displayName)")
         case (_, 0):
-            let rules = localised("\(folderRules) rules")
+            let rules = localised("\(folderRules.count) rules")
             return localised("Using: global rules + \(rules) for \(folder.displayName)")
         default:
-            let rules = localised("\(folderRules) rules")
+            let rules = localised("\(folderRules.count) rules")
             let changedText = localised("\(changed) rules")
             return localised(
                 "Using: global rules + \(rules) for \(folder.displayName), with \(changedText) changed"
@@ -140,7 +140,7 @@ public final class MainViewModel {
     /// differs from the rest in any way, the main list otherwise.
     public var ruleSourcesDestination: SettingsNavigator.Destination? {
         guard case let .preview(folder, _, _, folderRules) = state else { return nil }
-        return folderRules > 0 || changedListRuleCount > 0 ? .folder(folder.id) : .rules
+        return !folderRules.isEmpty || changedListRuleCount > 0 ? .folder(folder.id) : .rules
     }
 
     /// The folder on screen, for a rule opened from its plan: a rule that is
@@ -347,7 +347,7 @@ public final class MainViewModel {
             folder: preview.folder,
             plan: preview.plan,
             filing: preview.filing,
-            folderScopedRuleCount: preview.folderScopedRuleCount
+            folderRules: preview.folderRuleIDs
         )
     }
 
@@ -391,7 +391,7 @@ public final class MainViewModel {
             folder: preview.folder,
             plan: plan,
             filing: preview.filing,
-            folderScopedRuleCount: preview.folderScopedRuleCount,
+            folderRuleIDs: preview.folderRuleIDs,
             changedListRuleCount: preview.changedListRuleCount,
             destinationFolderName: preview.destinationFolderName
         )
@@ -523,13 +523,17 @@ public final class MainViewModel {
     /// settings, which re-plan this preview, so the files move into the new
     /// rule's group as soon as it exists.
     public func createRule(from paths: Set<String>) async {
-        guard case let .preview(folder, plan, _, _) = state, let factory = ruleEditorFactory else { return }
-        let placed = plan.allEntries.filter { paths.contains($0.id) }.map(\.candidate)
+        guard case let .preview(folder, plan, _, folderRules) = state, let factory = ruleEditorFactory else { return }
+        let placed = plan.allEntries.filter { paths.contains($0.id) }
         let unsorted = plan.unsorted.filter { paths.contains($0.relativePath) }
-        let files = placed + unsorted
+        let files = placed.map(\.candidate) + unsorted
         guard !files.isEmpty else { return }
 
-        let seed = RuleSeed.from(files, checksFirst: !placed.isEmpty)
+        let seed = RuleSeed.from(
+            files,
+            checksFirst: !placed.isEmpty,
+            heldByFolderRules: placed.count { folderRules.contains($0.ruleID) }
+        )
         let editor = await factory(seed, folder) { [weak self] in
             // Picks made since in another folder are that folder's.
             guard let self, self.isStillPreviewing(folder) else { return }
@@ -644,7 +648,7 @@ public final class MainViewModel {
             folder: folder,
             plan: updated,
             filing: filing,
-            folderScopedRuleCount: folderRules
+            folderRules: folderRules
         )
     }
 
@@ -684,7 +688,7 @@ public final class MainViewModel {
             // held here — the free tidies were used up since it was asked. Back
             // to the plan the user approved, with the unlock on offer.
             state = .preview(
-                folder: folder, plan: plan, filing: filing, folderScopedRuleCount: folderRules
+                folder: folder, plan: plan, filing: filing, folderRules: folderRules
             )
             access = .exhausted
             isShowingUnlock = true

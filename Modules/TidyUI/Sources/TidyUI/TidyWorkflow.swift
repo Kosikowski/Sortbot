@@ -140,10 +140,13 @@ public struct FolderPreview: Sendable {
     public let plan: TidyPlan
     /// What this plan was built against, so the tidy cannot use anything else.
     public let filing: PreviewedFiling
-    /// How many rules apply to this folder alone. The preview says so, because
-    /// a folder quietly behaving differently from the rest is exactly the kind
-    /// of surprise this app is built to avoid.
-    public let folderScopedRuleCount: Int
+    /// This folder's own rules that are switched on. The preview counts them,
+    /// because a folder quietly behaving differently from the rest is exactly
+    /// the kind of surprise this app is built to avoid. They are checked ahead
+    /// of the main list, so a file one of them takes can only be taken from it
+    /// by another of the folder's own.
+    public let folderRuleIDs: Set<RuleID>
+    public var folderScopedRuleCount: Int { folderRuleIDs.count }
     /// How many rules of the main list this folder has changed for itself —
     /// switched off, or sent elsewhere. Said for the same reason: a folder can
     /// differ from the rest without a rule of its own.
@@ -160,14 +163,14 @@ public struct FolderPreview: Sendable {
         folder: FolderReference,
         plan: TidyPlan,
         filing: PreviewedFiling = PreviewedFiling(destination: nil, options: .standard),
-        folderScopedRuleCount: Int = 0,
+        folderRuleIDs: Set<RuleID> = [],
         changedListRuleCount: Int = 0,
         destinationFolderName: String? = nil
     ) {
         self.folder = folder
         self.plan = plan
         self.filing = filing
-        self.folderScopedRuleCount = folderScopedRuleCount
+        self.folderRuleIDs = folderRuleIDs
         self.changedListRuleCount = changedListRuleCount
         self.destinationFolderName = destinationFolderName
     }

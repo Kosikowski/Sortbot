@@ -164,6 +164,12 @@ struct RuleEditorView: View {
                         }
                         .pickerStyle(.inline)
                         .labelsHidden()
+
+                        if let caveat = viewModel.scopeCaveat {
+                            Label(caveat, systemImage: "exclamationmark.circle")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     } header: {
                         Text(module: "Applies to")
                     }

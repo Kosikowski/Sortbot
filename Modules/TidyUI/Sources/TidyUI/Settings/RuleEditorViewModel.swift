@@ -425,8 +425,24 @@ public final class RuleEditorViewModel: Identifiable {
             seedDrafts = seed.drafts
         }
         seedFiles = seed.files
+        heldByFolderRules = seed.heldByFolderRules
         spokenDescription = seed.description
         checksFirst = seed.checksFirst
+    }
+
+    /// How many of the files this rule was made from a rule of the folder's
+    /// own takes.
+    private var heldByFolderRules = 0
+
+    /// Said under the scope when the rule, widened to every folder, would not
+    /// take every file it was made from: it goes into the main list, and the
+    /// folder's own rules are checked ahead of that.
+    public var scopeCaveat: String? {
+        guard !appliesToFolderOnly, heldByFolderRules > 0, let folderName else { return nil }
+        let files = localised("\(heldByFolderRules) files")
+        return localised(
+            "\(folderName) has a rule of its own that takes \(files) of these first. Keep this rule to \(folderName) to take them."
+        )
     }
 
     /// The clauses the editor was opened on from picked files, for Fill In to

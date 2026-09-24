@@ -31,7 +31,13 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
 
     private(set) var openOrigins: [FolderOrigin] = []
 
-    var folderScopedRuleCount = 0
+    /// The folder's own rules that are switched on.
+    var folderRuleIDs: Set<RuleID> = []
+    /// As many of the folder's own rules as a test needs.
+    var folderScopedRuleCount: Int {
+        get { folderRuleIDs.count }
+        set { folderRuleIDs = Set((0 ..< newValue).map { RuleID("custom.own.\($0)") }) }
+    }
     var changedListRuleCount = 0
     /// Set when the tidy files into a folder other than the one being read.
     var destinationFolderName: String?
@@ -42,7 +48,7 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
         return FolderPreview(
             folder: folder,
             plan: plan,
-            folderScopedRuleCount: folderScopedRuleCount,
+            folderRuleIDs: folderRuleIDs,
             changedListRuleCount: changedListRuleCount,
             destinationFolderName: destinationFolderName
         )
@@ -76,7 +82,7 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
         return FolderPreview(
             folder: folder,
             plan: replannedPlan ?? plan,
-            folderScopedRuleCount: folderScopedRuleCount,
+            folderRuleIDs: folderRuleIDs,
             changedListRuleCount: changedListRuleCount,
             destinationFolderName: destinationFolderName
         )
@@ -1049,6 +1055,25 @@ struct MainViewModelTests {
 
         #expect(viewModel.ruleEditor == nil)
         #expect(viewModel.previewedFolderID == Self.desktop.id)
+    }
+
+    @Test("The seed says how many picked files a rule of the folder's own takes")
+    func seedCountsFilesHeldByFolderRules() async throws {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 3, unsorted: 1))
+        stub.folderRuleIDs = [RuleID("builtin.images")]
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        var seeds: [RuleSeed] = []
+        viewModel.ruleEditorFactory = { seed, folder, _ in
+            seeds.append(seed)
+            return RuleEditorViewModel(
+                seed: seed, store: RecordingSettingsStore(), folderID: folder.id, folderName: folder.displayName
+            )
+        }
+
+        await viewModel.createRule(from: ["photo0.png", "photo1.png", "mystery0.xyz"])
+
+        #expect(seeds.last?.heldByFolderRules == 2)
     }
 
     @Test("Without a way to make rules, the plan offers none")

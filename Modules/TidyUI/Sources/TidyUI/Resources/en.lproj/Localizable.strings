@@ -459,3 +459,4 @@
 "That rule is no longer in the list." = "That rule is no longer in the list.";
 "“%@” does more than the sentence builder can show, so it can't be edited here. Delete it and write a new one to change it." = "“%@” does more than the sentence builder can show, so it can't be edited here. Delete it and write a new one to change it.";
 "“%@” is set for this folder under The main list, in this folder. Change it there to change this folder's plan." = "“%@” is set for this folder under The main list, in this folder. Change it there to change this folder's plan.";
+"%@ has a rule of its own that takes %@ of these first. Keep this rule to %@ to take them." = "%@ has a rule of its own that takes %@ of these first. Keep this rule to %@ to take them.";

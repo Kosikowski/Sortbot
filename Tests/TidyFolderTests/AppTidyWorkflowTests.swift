@@ -1453,7 +1453,7 @@ struct AppTidyWorkflowFolderRuleTests {
         #expect(inDownloads.folderScoped.map(\.id) == [own.id])
         #expect(inDownloads.resolutionOrder.first?.id == own.id)
         #expect(!inDownloads.resolutionOrder.contains { $0.id == KindRules.pdfs.id })
-        #expect(downloadsPreview.folderScopedRuleCount == 1)
+        #expect(downloadsPreview.folderRuleIDs == [own.id])
         #expect(downloadsPreview.changedListRuleCount == 1)
 
         #expect(inDesktop.folderScoped.isEmpty)
@@ -1483,6 +1483,6 @@ struct AppTidyWorkflowFolderRuleTests {
 
         let preview = try await workflow.openRecentFolder(id: downloads.id)
 
-        #expect(preview.folderScopedRuleCount == 0)
+        #expect(preview.folderRuleIDs.isEmpty)
     }
 }

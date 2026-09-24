@@ -84,6 +84,7 @@ CLASSIFIED: dict[tuple[str, str], bool] = {
     ("SettingsView.swift", "ruleName"): TEXT,
     ("RuleNavigation.swift", "rule.name"): TEXT,
     ("SettingsViewModel.swift", "rule.name"): TEXT,
+    ("RuleEditorViewModel.swift", "heldByFolderRules"): INTEGER,
     ("FolderProfileViewModel.swift", "rule.name"): TEXT,
     ("FolderProfileViewModel.swift", "setting.setting.name"): TEXT,
     ("RuleNavigation.swift", "name"): TEXT,

@@ -23,28 +23,40 @@ public struct RuleSeed: Sendable {
     /// The files picked. A rule made from them has to go on taking every one,
     /// so Fill In may add to the clauses only what all of them fit.
     public let files: [FileCandidate]
+    /// How many of them a rule of the folder's own already takes. Those rules
+    /// are checked ahead of the main list, so only another of the folder's
+    /// own, put first, can take those files from them.
+    public let heldByFolderRules: Int
 
     public init(
         drafts: [RuleConditionDraft],
         description: String,
         checksFirst: Bool,
-        files: [FileCandidate] = []
+        files: [FileCandidate] = [],
+        heldByFolderRules: Int = 0
     ) {
         self.drafts = drafts
         self.description = description
         self.checksFirst = checksFirst
         self.files = files
+        self.heldByFolderRules = heldByFolderRules
     }
 
-    /// The seed for these files. `checksFirst` is the caller's to say: whether
-    /// any of them sits in a group of the plan, which is to say another rule
-    /// already claims it.
-    public static func from(_ files: [FileCandidate], checksFirst: Bool) -> RuleSeed {
+    /// The seed for these files. What the plan does with them is the caller's
+    /// to say: whether any of them sits in a group of the plan, which is to
+    /// say another rule already claims it, and how many a rule of the
+    /// folder's own claims.
+    public static func from(
+        _ files: [FileCandidate],
+        checksFirst: Bool,
+        heldByFolderRules: Int = 0
+    ) -> RuleSeed {
         RuleSeed(
             drafts: drafts(for: files),
             description: describe(files),
             checksFirst: checksFirst,
-            files: files
+            files: files,
+            heldByFolderRules: heldByFolderRules
         )
     }
 

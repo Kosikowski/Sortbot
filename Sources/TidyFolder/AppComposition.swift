@@ -503,7 +503,7 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
                 ),
                 // Only the ones switched on: one switched off applies to
                 // nothing, and the plan must not say it is using it.
-                folderScopedRuleCount: rules.folderScoped.count(where: \.isEnabled),
+                folderRuleIDs: Set(rules.folderScoped.filter(\.isEnabled).map(\.id)),
                 changedListRuleCount: Self.changedListRuleCount(in: state, forFolder: folderID),
                 destinationFolderName: filing.destination?.displayName
             )
