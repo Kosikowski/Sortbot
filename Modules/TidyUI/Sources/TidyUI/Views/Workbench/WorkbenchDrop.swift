@@ -23,7 +23,7 @@ struct WorkbenchRecentsSidebar: View {
                         .foregroundStyle(.secondary)
                         .selectionDisabled()
                 }
-                ForEach(viewModel.recentFolders) { folder in
+                ForEach(viewModel.recentFoldersByName) { folder in
                     row(folder)
                         .tag(folder.id)
                 }

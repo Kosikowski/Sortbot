@@ -191,6 +191,20 @@ public final class MainViewModel {
 
     // MARK: Loading folders
 
+    /// The recent folders by name, the way the Finder sorts them, for a list
+    /// that has to stay put: in recency order, opening a folder would move it
+    /// to the top under the pointer. Only the menu bar lists by recency.
+    /// Folders sharing a name go by path, so they never swap places.
+    public var recentFoldersByName: [RecentFolder] {
+        recentFolders.sorted {
+            switch $0.displayName.localizedStandardCompare($1.displayName) {
+            case .orderedAscending: true
+            case .orderedDescending: false
+            case .orderedSame: $0.path.localizedStandardCompare($1.path) == .orderedAscending
+            }
+        }
+    }
+
     public func refreshRecentFolders() async {
         recentFolders = await workflow.recentFolders()
     }

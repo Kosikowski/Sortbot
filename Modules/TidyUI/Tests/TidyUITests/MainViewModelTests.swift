@@ -371,6 +371,36 @@ struct MainViewModelTests {
         #expect(viewModel.recentFolders.map(\.displayName) == ["Downloads"])
     }
 
+    @Test("The sidebar lists recent folders by name, not by when they were used")
+    func recentsByName() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        let recent = { (name: String, path: String) in
+            RecentFolder(id: FolderID(), displayName: name, path: path, hasLostAccess: false)
+        }
+        // Most recently used first, as the workflow hands them over.
+        stub.recents = [
+            recent("Zdjęcia", "/Users/tester/Zdjęcia"),
+            recent("Scans 10", "/Users/tester/Scans 10"),
+            recent("Downloads", "/Volumes/Backup/Downloads"),
+            recent("desktop", "/Users/tester/desktop"),
+            recent("Scans 2", "/Users/tester/Scans 2"),
+            recent("Downloads", "/Users/tester/Downloads")
+        ]
+        let (viewModel, _) = makeViewModel(stub)
+
+        await viewModel.refreshRecentFolders()
+
+        #expect(viewModel.recentFoldersByName.map(\.path) == [
+            "/Users/tester/desktop",
+            "/Users/tester/Downloads",
+            "/Volumes/Backup/Downloads",
+            "/Users/tester/Scans 2",
+            "/Users/tester/Scans 10",
+            "/Users/tester/Zdjęcia"
+        ])
+        #expect(viewModel.recentFolders.first?.displayName == "Zdjęcia")
+    }
+
     // MARK: Summary and primary action
 
     @Test("The primary action names exactly how many files will move")
