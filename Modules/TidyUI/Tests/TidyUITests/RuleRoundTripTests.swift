@@ -45,6 +45,7 @@ private final class RoundTripStoreSpy: SettingsStoring, @unchecked Sendable {
     func forgetFolder(id: FolderID) async throws {}
     func folderRules(for id: FolderID) async -> [TidyRule] { [] }
     func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {}
+    func setFolderRuleOrder(_ ids: [RuleID], for id: FolderID) async throws {}
     func folderRuleSettings(for id: FolderID) async -> [FolderRuleSetting] { [] }
     func setFolderRuleSetting(_ setting: RuleSetting, for id: FolderID) async throws {}
     func clearFolderRuleSetting(_ ruleID: RuleID, for id: FolderID) async throws {}

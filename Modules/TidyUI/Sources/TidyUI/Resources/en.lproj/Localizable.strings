@@ -449,3 +449,6 @@
 "Open these rules in Settings" = "Open these rules in Settings";
 "Using: global rules" = "Using: global rules";
 "Your settings changed, but the folder could not be read again to show it: %@" = "Your settings changed, but the folder could not be read again to show it: %@";
+"Checked from the top, ahead of the main list. Drag a rule to change its place." = "Checked from the top, ahead of the main list. Drag a rule to change its place.";
+"Using: global rules + %@ for %@, with %@ changed" = "Using: global rules + %@ for %@, with %@ changed";
+"Using: global rules, with %@ changed for %@" = "Using: global rules, with %@ changed for %@";

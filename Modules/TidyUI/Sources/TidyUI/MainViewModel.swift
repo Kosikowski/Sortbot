@@ -113,16 +113,34 @@ public final class MainViewModel {
     /// from the plan they made.
     public var ruleSourceSummary: String? {
         guard case let .preview(folder, _, _, folderRules) = state else { return nil }
-        guard folderRules > 0 else { return localised("Using: global rules") }
-        let rules = localised("\(folderRules) rules")
-        return localised("Using: global rules + \(rules) for \(folder.displayName)")
+        let changed = changedListRuleCount
+        switch (folderRules, changed) {
+        case (0, 0):
+            return localised("Using: global rules")
+        case (0, _):
+            let changedText = localised("\(changed) rules")
+            return localised("Using: global rules, with \(changedText) changed for \(folder.displayName)")
+        case (_, 0):
+            let rules = localised("\(folderRules) rules")
+            return localised("Using: global rules + \(rules) for \(folder.displayName)")
+        default:
+            let rules = localised("\(folderRules) rules")
+            let changedText = localised("\(changed) rules")
+            return localised(
+                "Using: global rules + \(rules) for \(folder.displayName), with \(changedText) changed"
+            )
+        }
     }
 
+    /// How many rules of the main list the folder on screen has changed for
+    /// itself, as its preview said.
+    private var changedListRuleCount = 0
+
     /// Where the rule-sources line leads: the folder's own settings when it
-    /// has rules of its own, the main list otherwise.
+    /// differs from the rest in any way, the main list otherwise.
     public var ruleSourcesDestination: SettingsNavigator.Destination? {
         guard case let .preview(folder, _, _, folderRules) = state else { return nil }
-        return folderRules > 0 ? .folder(folder.id) : .rules
+        return folderRules > 0 || changedListRuleCount > 0 ? .folder(folder.id) : .rules
     }
 
     /// The folder on screen, for a rule opened from its plan: a rule that is
@@ -304,6 +322,7 @@ public final class MainViewModel {
     /// screen could tell.
     private func show(_ preview: FolderPreview) {
         destinationFolderName = preview.destinationFolderName
+        changedListRuleCount = preview.changedListRuleCount
         state = .preview(
             folder: preview.folder,
             plan: preview.plan,
@@ -353,6 +372,7 @@ public final class MainViewModel {
             plan: plan,
             filing: preview.filing,
             folderScopedRuleCount: preview.folderScopedRuleCount,
+            changedListRuleCount: preview.changedListRuleCount,
             destinationFolderName: preview.destinationFolderName
         )
     }

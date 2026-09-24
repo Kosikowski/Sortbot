@@ -144,6 +144,10 @@ public struct FolderPreview: Sendable {
     /// a folder quietly behaving differently from the rest is exactly the kind
     /// of surprise this app is built to avoid.
     public let folderScopedRuleCount: Int
+    /// How many rules of the main list this folder has changed for itself —
+    /// switched off, or sent elsewhere. Said for the same reason: a folder can
+    /// differ from the rest without a rule of its own.
+    public let changedListRuleCount: Int
     /// The folder these files are filed into, when it is not the folder being
     /// tidied. Nil is the default and means in place.
     ///
@@ -157,12 +161,14 @@ public struct FolderPreview: Sendable {
         plan: TidyPlan,
         filing: PreviewedFiling = PreviewedFiling(destination: nil, options: .standard),
         folderScopedRuleCount: Int = 0,
+        changedListRuleCount: Int = 0,
         destinationFolderName: String? = nil
     ) {
         self.folder = folder
         self.plan = plan
         self.filing = filing
         self.folderScopedRuleCount = folderScopedRuleCount
+        self.changedListRuleCount = changedListRuleCount
         self.destinationFolderName = destinationFolderName
     }
 }

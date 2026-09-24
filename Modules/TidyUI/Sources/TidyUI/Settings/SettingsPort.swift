@@ -196,6 +196,9 @@ public protocol SettingsStoring: Sendable {
     func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws
     func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws
     func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws
+    /// Puts one folder's own rules in this order — which of two that could
+    /// both claim a file is checked first.
+    func setFolderRuleOrder(_ ids: [RuleID], for id: FolderID) async throws
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws
     /// Where one folder files what it moves, and whether that is its own answer

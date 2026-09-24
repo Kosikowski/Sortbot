@@ -98,6 +98,8 @@ CLASSIFIED: dict[tuple[str, str], bool] = {
     ("HistoryViewModel.swift", "receipt.restoredCount"): INTEGER,
     ("MainViewModel.swift", "folder.displayName"): TEXT,
     ("MainViewModel.swift", "folderRules"): INTEGER,
+    ("MainViewModel.swift", "changed"): INTEGER,
+    ("MainViewModel.swift", "changedText"): TEXT,
     ("MainViewModel.swift", "folders"): INTEGER,
     ("MainViewModel.swift", "plan.movingCount"): INTEGER,
     ("MainViewModel.swift", "rules"): TEXT,

@@ -137,6 +137,8 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
         lock.withLock { folderRulesByFolder[id]?.removeAll { $0.id == ruleID } }
     }
 
+    func setFolderRuleOrder(_ ids: [RuleID], for id: FolderID) async throws {}
+
     func folderRuleSettings(for id: FolderID) async -> [FolderRuleSetting] { [] }
     func setFolderRuleSetting(_ setting: RuleSetting, for id: FolderID) async throws {}
     func clearFolderRuleSetting(_ ruleID: RuleID, for id: FolderID) async throws {}

@@ -504,6 +504,45 @@ public final class FolderProfileViewModel: Identifiable {
         await onChange()
     }
 
+    /// Switches one of this folder's own rules on or off — kept, for when it
+    /// is wanted again, rather than deleted and rewritten.
+    public func setOwnRuleEnabled(_ isEnabled: Bool, id ruleID: RuleID) async {
+        guard var rule = rules.first(where: { $0.id == ruleID }) else { return }
+        rule.isEnabled = isEnabled
+        let updated = rule
+        do {
+            try await inOrder { [store, id] in
+                try await store.updateFolderRule(updated, in: id)
+            }
+            message = nil
+        } catch {
+            message = localised(
+                "That rule could not be changed: \(FailureMessage.text(for: error))"
+            )
+        }
+        await load()
+        await onChange()
+    }
+
+    /// Reorders this folder's own rules: they are checked in this order,
+    /// ahead of the main list.
+    public func moveOwnRules(fromOffsets source: IndexSet, toOffset destination: Int) async {
+        rules.move(fromOffsets: source, toOffset: destination)
+        let order = rules.map(\.id)
+        do {
+            try await inOrder { [store, id] in
+                try await store.setFolderRuleOrder(order, for: id)
+            }
+            message = nil
+        } catch {
+            message = localised(
+                "That rule could not be changed: \(FailureMessage.text(for: error))"
+            )
+        }
+        await load()
+        await onChange()
+    }
+
     public func deleteRule(_ ruleID: RuleID) async {
         do {
             try await inOrder { [store, id] in

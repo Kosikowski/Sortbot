@@ -313,6 +313,23 @@ struct AppSettingsStore: SettingsStoring {
         }
     }
 
+    /// Reorders a folder's own rules, the way `setCustomRuleOrder` reorders the
+    /// main list: a rule added since the order was read keeps its place at the
+    /// end rather than vanishing.
+    func setFolderRuleOrder(_ ids: [RuleID], for id: FolderID) async throws {
+        let position = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        try await changingWhatWatchingReads {
+            try await state.updateProfile(for: id) { profile in
+                profile.customRules = profile.customRules.enumerated().sorted { left, right in
+                    let leftPosition = position[left.element.id] ?? (ids.count + left.offset)
+                    let rightPosition = position[right.element.id] ?? (ids.count + right.offset)
+                    return leftPosition < rightPosition
+                }
+                .map(\.element)
+            }
+        }
+    }
+
     func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {
         try await changingWhatWatchingReads {
             try await state.updateProfile(for: id) { $0.customRules.removeAll { $0.id == ruleID } }

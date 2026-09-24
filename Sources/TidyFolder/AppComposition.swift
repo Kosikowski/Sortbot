@@ -449,6 +449,14 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         )
     }
 
+    /// The folder's changes to rules still in the main list. One left behind
+    /// by a rule since deleted changes nothing, and is not counted.
+    static func changedListRuleCount(in state: AppState, forFolder id: FolderID) -> Int {
+        let listed = Set(state.customRules.map(\.id))
+        let profile = state.folders.first { $0.id == id }?.profile ?? .empty
+        return profile.ruleOverrides.filter { listed.contains($0.ruleID) }.count
+    }
+
     private func preview(
         folderID: FolderID,
         url: URL,
@@ -478,6 +486,7 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
                     options: filing.options
                 ),
                 folderScopedRuleCount: rules.folderScoped.count,
+                changedListRuleCount: Self.changedListRuleCount(in: state, forFolder: folderID),
                 destinationFolderName: filing.destination?.displayName
             )
         } catch FolderAccessError.accessLost {

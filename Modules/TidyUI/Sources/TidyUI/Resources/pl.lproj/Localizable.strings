@@ -449,3 +449,6 @@
 "Open these rules in Settings" = "Otwórz te reguły w Ustawieniach";
 "Using: global rules" = "Używane: reguły globalne";
 "Your settings changed, but the folder could not be read again to show it: %@" = "Ustawienia się zmieniły, ale nie udało się ponownie odczytać folderu, aby to pokazać: %@";
+"Checked from the top, ahead of the main list. Drag a rule to change its place." = "Sprawdzane od góry, przed główną listą. Przeciągnij regułę, aby zmienić jej miejsce.";
+"Using: global rules + %@ for %@, with %@ changed" = "Używane: reguły globalne + %@ dla %@, zmienione: %@";
+"Using: global rules, with %@ changed for %@" = "Używane: reguły globalne, zmienione: %@ (dla %@)";

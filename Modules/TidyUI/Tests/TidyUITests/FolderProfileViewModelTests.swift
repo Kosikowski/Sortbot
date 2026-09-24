@@ -46,6 +46,14 @@ private final class ProfileStoreSpy: SettingsStoring, @unchecked Sendable {
         }
     }
 
+    func setFolderRuleOrder(_ ids: [RuleID], for id: FolderID) async throws {
+        if failsWrites { throw Failure.scripted }
+        lock.withLock {
+            let rules = rulesByFolder[id] ?? []
+            rulesByFolder[id] = ids.compactMap { wanted in rules.first { $0.id == wanted } }
+        }
+    }
+
     /// The main list as it stands globally, and what each folder has taken
     /// over. Modelled rather than stubbed flat, because the whole point of a
     /// folder override is that it layers on top of something.
@@ -117,7 +125,13 @@ private final class ProfileStoreSpy: SettingsStoring, @unchecked Sendable {
     func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
     func deleteCustomRule(id: RuleID) async throws {}
     func updateCustomRule(_ rule: TidyRule) async throws {}
-    func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {}
+    func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {
+        if failsWrites { throw Failure.scripted }
+        lock.withLock {
+            guard let index = rulesByFolder[id]?.firstIndex(where: { $0.id == rule.id }) else { return }
+            rulesByFolder[id]?[index] = rule
+        }
+    }
     func forgetFolder(id: FolderID) async throws {}
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState {
         if failsWrites { throw Failure.scripted }
@@ -213,6 +227,34 @@ struct FolderProfileViewModelTests {
         #expect(viewModel.rules.map(\.name) == ["Invoices", "Receipts"])
         #expect(viewModel.summary.contains("2 rules"))
         #expect(viewModel.summary.contains("take priority"))
+    }
+
+    @Test("A folder's own rule can be switched off and kept")
+    func ownRuleSwitchesOff() async {
+        let id = FolderID()
+        let store = ProfileStoreSpy()
+        store.rulesByFolder[id] = [rule("Invoices")]
+        let viewModel = FolderProfileViewModel(folder: summary(id), store: store)
+        await viewModel.load()
+
+        await viewModel.setOwnRuleEnabled(false, id: viewModel.rules[0].id)
+
+        #expect(viewModel.rules.map(\.isEnabled) == [false])
+        #expect(store.rulesByFolder[id]?.count == 1)
+    }
+
+    @Test("A folder's own rules can be put in another order")
+    func ownRulesReorder() async {
+        let id = FolderID()
+        let store = ProfileStoreSpy()
+        store.rulesByFolder[id] = [rule("Invoices"), rule("Receipts")]
+        let viewModel = FolderProfileViewModel(folder: summary(id), store: store)
+        await viewModel.load()
+
+        await viewModel.moveOwnRules(fromOffsets: IndexSet(integer: 1), toOffset: 0)
+
+        #expect(viewModel.rules.map(\.name) == ["Receipts", "Invoices"])
+        #expect(store.rulesByFolder[id]?.map(\.name) == ["Receipts", "Invoices"])
     }
 
     @Test("A single rule is described in the singular")

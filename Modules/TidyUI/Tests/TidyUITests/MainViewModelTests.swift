@@ -31,6 +31,7 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
     private(set) var openOrigins: [FolderOrigin] = []
 
     var folderScopedRuleCount = 0
+    var changedListRuleCount = 0
     /// Set when the tidy files into a folder other than the one being read.
     var destinationFolderName: String?
 
@@ -41,6 +42,7 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
             folder: folder,
             plan: plan,
             folderScopedRuleCount: folderScopedRuleCount,
+            changedListRuleCount: changedListRuleCount,
             destinationFolderName: destinationFolderName
         )
     }
@@ -74,6 +76,7 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
             folder: folder,
             plan: replannedPlan ?? plan,
             folderScopedRuleCount: folderScopedRuleCount,
+            changedListRuleCount: changedListRuleCount,
             destinationFolderName: destinationFolderName
         )
     }
@@ -861,6 +864,24 @@ struct MainViewModelTests {
 
         #expect(viewModel.ruleSourceSummary == "Using: global rules + 2 rules for Downloads")
         #expect(viewModel.ruleSourcesDestination == .folder(stub.folder.id))
+    }
+
+    @Test("A folder that changed rules of the main list says so, and leads to its settings")
+    func changedListRulesAreNamed() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        stub.changedListRuleCount = 2
+        let (viewModel, _) = makeViewModel(stub)
+
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        #expect(viewModel.ruleSourceSummary == "Using: global rules, with 2 rules changed for Downloads")
+        #expect(viewModel.ruleSourcesDestination == .folder(stub.folder.id))
+
+        stub.folderScopedRuleCount = 1
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+        #expect(
+            viewModel.ruleSourceSummary
+                == "Using: global rules + 1 rule for Downloads, with 2 rules changed"
+        )
     }
 
     @Test("A settings change re-plans the folder on screen, keeping the user's ticks")

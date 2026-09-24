@@ -812,23 +812,25 @@ private struct FolderProfileView: View {
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     } else {
-                        ForEach(viewModel.rules) { rule in
-                            HStack {
-                                Text(rule.name)
-                                Spacer()
-                                Text(rule.destinationSubpath)
-                                    .foregroundStyle(.secondary)
-                                EditRuleButton(rule: rule) {
-                                    viewModel.makeRuleEditor(editing: rule)
-                                }
-                                Button(role: .destructive) {
-                                    Task { await viewModel.deleteRule(rule.id) }
-                                } label: {
-                                    Label(module: "Delete", systemImage: "trash")
-                                }
-                                .labelStyle(.iconOnly)
-                                .buttonStyle(.borderless)
+                        // A List of its own, sized to its rows: in a Form
+                        // `onMove` is no drag at all, and order is priority.
+                        List {
+                            ForEach(viewModel.rules) { rule in
+                                FolderOwnRuleRow(rule: rule, viewModel: viewModel)
                             }
+                            .onMove { source, destination in
+                                Task { await viewModel.moveOwnRules(fromOffsets: source, toOffset: destination) }
+                            }
+                        }
+                        .listStyle(.plain)
+                        .scrollDisabled(true)
+                        .scrollContentBackground(.hidden)
+                        .frame(height: CGFloat(viewModel.rules.count) * FolderOwnRuleRow.height)
+
+                        if viewModel.rules.count > 1 {
+                            Text(module: "Checked from the top, ahead of the main list. Drag a rule to change its place.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                         }
                     }
 
@@ -871,6 +873,51 @@ private struct FolderProfileView: View {
         .sheet(item: $editor) { editor in
             RuleEditorView(viewModel: editor) { self.editor = nil }
         }
+    }
+}
+
+/// One of a folder's own rules: on or off, read back as its sentence, with
+/// Edit and Delete — the same row the main list has.
+private struct FolderOwnRuleRow: View {
+    /// A row's height in the list sized to hold them all.
+    static let height: CGFloat = 50
+
+    let rule: TidyRule
+    @Bindable var viewModel: FolderProfileViewModel
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Toggle(
+                isOn: Binding(
+                    get: { rule.isEnabled },
+                    set: { value in Task { await viewModel.setOwnRuleEnabled(value, id: rule.id) } }
+                )
+            ) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(rule.name)
+                    let summary = RuleEditorViewModel.sentence(for: rule)
+                        ?? localised("Moves the files it matches to \(rule.destinationSubpath)")
+                    Text(summary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .help(summary)
+                }
+            }
+            .toggleStyle(.checkbox)
+
+            Spacer()
+
+            EditRuleButton(rule: rule) { viewModel.makeRuleEditor(editing: rule) }
+            Button(role: .destructive) {
+                Task { await viewModel.deleteRule(rule.id) }
+            } label: {
+                Label(module: "Delete", systemImage: "trash")
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+        }
+        .frame(height: Self.height - 8)
     }
 }
 

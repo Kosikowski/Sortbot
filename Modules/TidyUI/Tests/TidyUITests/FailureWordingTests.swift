@@ -28,6 +28,7 @@ private final class RefusingStore: SettingsStoring, @unchecked Sendable {
     func folderRules(for id: FolderID) async -> [TidyRule] { [] }
     func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws { throw error }
     func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws { throw error }
+    func setFolderRuleOrder(_ ids: [RuleID], for id: FolderID) async throws { throw error }
     func folderRuleSettings(for id: FolderID) async -> [FolderRuleSetting] { [] }
     func setFolderRuleSetting(_ setting: RuleSetting, for id: FolderID) async throws {
         throw error
@@ -408,6 +409,7 @@ private final class PermissiveStore: SettingsStoring, @unchecked Sendable {
     func folderRules(for id: FolderID) async -> [TidyRule] { [] }
     func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws {}
     func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {}
+    func setFolderRuleOrder(_ ids: [RuleID], for id: FolderID) async throws {}
     func folderRuleSettings(for id: FolderID) async -> [FolderRuleSetting] { [] }
     func setFolderRuleSetting(_ setting: RuleSetting, for id: FolderID) async throws {}
     func clearFolderRuleSetting(_ ruleID: RuleID, for id: FolderID) async throws {}

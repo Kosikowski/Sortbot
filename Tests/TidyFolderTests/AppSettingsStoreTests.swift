@@ -272,6 +272,21 @@ struct FolderRuleSettingTests {
         #expect(override?.destinationSubpath == nil)
     }
 
+    @Test("A folder's own rules are stored in the order asked for")
+    func folderRuleOrder() async throws {
+        let directory = try TemporaryDirectory()
+        let (store, state, folder) = try await makeStore(directory.url)
+        func rule(_ id: String) -> TidyRule {
+            TidyRule(id: RuleID(id), name: id, destinationSubpath: id, condition: .nameContains(id))
+        }
+        try await store.addFolderRule(rule("a"), to: folder)
+        try await store.addFolderRule(rule("b"), to: folder)
+
+        try await store.setFolderRuleOrder([RuleID("b"), RuleID("a")], for: folder)
+
+        #expect(await state.profile(for: folder).customRules.map(\.id.rawValue) == ["b", "a"])
+    }
+
     @Test("A change that leaves nothing different is no change at all")
     func noDifferenceNoOverride() async throws {
         let directory = try TemporaryDirectory()
