@@ -59,11 +59,11 @@ struct TidyPlannerTests {
         let group = try #require(result.groups.first)
         #expect(result.groups.count == 1)
         #expect(group.ruleID == invoices.id)
-        #expect(group.ruleIDs == [invoices.id, BuiltInCategories.pdfs.id])
+        #expect(group.ruleIDs == [invoices.id, KindRules.pdfs.id])
         #expect(group.title.contains("Invoices") && group.title.contains("PDFs"))
         #expect(group.entries.map(\.candidate.name) == ["invoice.txt", "report.pdf"])
         // Each file still knows which rule took it.
-        #expect(group.entries.map(\.ruleID) == [invoices.id, BuiltInCategories.pdfs.id])
+        #expect(group.entries.map(\.ruleID) == [invoices.id, KindRules.pdfs.id])
     }
 
     @Test("A rule that renames in place keeps a group of its own")

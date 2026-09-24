@@ -45,9 +45,9 @@ private final class RoundTripStoreSpy: SettingsStoring, @unchecked Sendable {
     func forgetFolder(id: FolderID) async throws {}
     func folderRules(for id: FolderID) async -> [TidyRule] { [] }
     func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {}
-    func folderCategories(for id: FolderID) async -> [FolderCategorySetting] { [] }
-    func setFolderCategory(_ setting: CategorySetting, for id: FolderID) async throws {}
-    func clearFolderCategory(_ ruleID: RuleID, for id: FolderID) async throws {}
+    func folderRuleSettings(for id: FolderID) async -> [FolderRuleSetting] { [] }
+    func setFolderRuleSetting(_ setting: RuleSetting, for id: FolderID) async throws {}
+    func clearFolderRuleSetting(_ ruleID: RuleID, for id: FolderID) async throws {}
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {}
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {}
     func reminderHint() async -> String? { nil }
@@ -316,12 +316,12 @@ struct RuleRoundTripTests {
     func theArchiveSweepIsRefused() {
         // It is added to a folder profile by a toggle and renders in the same
         // list the Edit button sits on. Its condition matches everything.
-        expectRefused(BuiltInCategories.desktopArchive())
+        expectRefused(KindRules.desktopArchive())
     }
 
     @Test("The fixed rules planners and previews use are never editable")
     func noBuiltInCategoryIsEditable() {
-        for rule in BuiltInCategories.defaultRules {
+        for rule in KindRules.defaultRules {
             #expect(
                 RuleRoundTrip.editableDrafts(for: rule) == nil,
                 "\(rule.id.rawValue) should not be editable"
@@ -482,13 +482,13 @@ struct RuleEditingTests {
     func anUnrepresentableRuleHasNoEditor() {
         // Failable rather than lenient: there is no way to construct an editor
         // that would try to write one of these back.
-        #expect(openEditor(BuiltInCategories.desktopArchive()) == nil)
-        #expect(openEditor(BuiltInCategories.images) == nil)
+        #expect(openEditor(KindRules.desktopArchive()) == nil)
+        #expect(openEditor(KindRules.images) == nil)
     }
 
     @Test("Moving a rule's folder names the rules left sharing the old one")
     func movingAFolderFindsNeighbours() async throws {
-        let pdfs = BuiltInCategories.editableRules.first { $0.id == BuiltInCategories.pdfs.id }!
+        let pdfs = KindRules.editableRules.first { $0.id == KindRules.pdfs.id }!
         let invoices = TidyRule(
             id: RuleID("custom.invoices"),
             name: "Invoices",
@@ -520,7 +520,7 @@ struct RuleEditingTests {
     /// must not rename it.
     @Test("A kind keeps its name when its folder moves")
     func aKindKeepsItsName() async throws {
-        var images = try #require(BuiltInCategories.editableRules.first { $0.id == BuiltInCategories.images.id })
+        var images = try #require(KindRules.editableRules.first { $0.id == KindRules.images.id })
         images.name = "Images"
         let store = RoundTripStoreSpy()
         let editor = try #require(RuleEditorViewModel(editing: images, store: store))

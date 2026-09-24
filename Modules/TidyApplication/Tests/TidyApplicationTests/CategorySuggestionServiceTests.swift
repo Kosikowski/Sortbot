@@ -86,7 +86,7 @@ struct CategorySuggestionServiceTests {
         TidyPlan(groups: [], unsorted: unsorted, skipped: [])
     }
 
-    private var rules: RuleSet { RuleSet(builtIn: BuiltInCategories.defaultRules) }
+    private var rules: RuleSet { RuleSet(builtIn: KindRules.defaultRules) }
 
     @Test("A file's words are read and passed to the categoriser")
     func readsAndCategorises() async {

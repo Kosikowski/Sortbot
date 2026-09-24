@@ -204,7 +204,7 @@ struct RestoreDefaultRulesTests {
         try await store.addCustomRule(own)
         try await store.deleteCustomRule(id: ExampleRules.invoices.id)
         try await store.addFolderRule(own, to: folder.id)
-        try await store.setCustomRuleEnabled(false, id: BuiltInCategories.images.id)
+        try await store.setCustomRuleEnabled(false, id: KindRules.images.id)
         try await store.setCustomRuleOrder([own.id])
 
         try await store.resetRulesToShipped()

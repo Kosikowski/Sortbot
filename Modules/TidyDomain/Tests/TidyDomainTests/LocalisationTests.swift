@@ -45,7 +45,7 @@ struct ScreenshotPatternTests {
                 )
             )
             #expect(
-                BuiltInCategories.screenshots.matches(candidate, now: Date()),
+                KindRules.screenshots.matches(candidate, now: Date()),
                 "did not match \(name)"
             )
         }
@@ -61,7 +61,7 @@ struct ScreenshotPatternTests {
             )
         )
 
-        #expect(!BuiltInCategories.screenshots.matches(candidate, now: Date()))
+        #expect(!KindRules.screenshots.matches(candidate, now: Date()))
     }
 
     @Test("Patterns are stable between runs, so the rule can be diffed")
@@ -137,7 +137,7 @@ struct ExampleRuleLocalisationTests {
 struct CategoryNameLocalisationTests {
     @Test("Every category resolves to a real name, never to its key")
     func namesResolve() {
-        for rule in BuiltInCategories.defaultRules {
+        for rule in KindRules.defaultRules {
             #expect(!rule.name.isEmpty)
             #expect(!rule.name.hasPrefix("category."), "unresolved key for \(rule.id.rawValue)")
         }
@@ -145,7 +145,7 @@ struct CategoryNameLocalisationTests {
 
     @Test("The dated sweep is named from the catalog too")
     func sweepIsNamed() {
-        let rule = BuiltInCategories.desktopArchive()
+        let rule = KindRules.desktopArchive()
 
         #expect(!rule.name.hasPrefix("category."))
     }
@@ -156,15 +156,15 @@ struct CategoryNameLocalisationTests {
         "presentations", "code", "documents", "archives", "desktoparchive"
     ])
     func catalogCoversEveryCategory(identifier: String) {
-        #expect(BuiltInCategories.localisedName(identifier) != "category.\(identifier).name")
+        #expect(KindRules.localisedName(identifier) != "category.\(identifier).name")
     }
 
     @Test("Every category says what it takes")
     func everyCategoryIsSummarised() {
-        for rule in BuiltInCategories.defaultRules {
-            #expect(BuiltInCategories.matchSummary(for: rule.id) != nil, "no summary for \(rule.id.rawValue)")
+        for rule in KindRules.defaultRules {
+            #expect(KindRules.matchSummary(for: rule.id) != nil, "no summary for \(rule.id.rawValue)")
         }
-        #expect(BuiltInCategories.matchSummary(for: RuleID("custom.invoices")) == nil)
+        #expect(KindRules.matchSummary(for: RuleID("custom.invoices")) == nil)
     }
 
     @Test("Polish is actually translated, not just declared")
@@ -221,7 +221,7 @@ struct CategoryNameLocalisationTests {
 
     @Test("Folder names on disk stay put, so changing language cannot scatter files")
     func destinationsAreNotLocalised() {
-        let destinations = BuiltInCategories.defaultRules.map(\.destinationSubpath)
+        let destinations = KindRules.defaultRules.map(\.destinationSubpath)
 
         #expect(destinations.contains("Screenshots"))
         #expect(destinations.contains("Documents"))

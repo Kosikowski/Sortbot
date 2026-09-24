@@ -89,7 +89,7 @@ struct AppSettingsStore: SettingsStoring {
                     path: $0.lastKnownPath,
                     hasLostAccess: $0.hasLostAccess,
                     ownRuleCount: $0.profile.customRules.count,
-                    ownCategoryOverrideCount: $0.profile.categoryOverrides.count,
+                    ownRuleOverrideCount: $0.profile.ruleOverrides.count,
                     watchPolicy: $0.profile.watchPolicy,
                     schedule: $0.profile.schedule
                 )
@@ -182,7 +182,6 @@ struct AppSettingsStore: SettingsStoring {
         try await changingWhatWatchingReads {
             try await state.update { state in
                 state.customRules = AppState.firstRun.customRules
-                state.categoryOverrides = []
                 state.forgettingChangesToMissingRules()
             }
         }
@@ -247,14 +246,14 @@ struct AppSettingsStore: SettingsStoring {
     /// The same layering the planner uses — the list, then the folder's own
     /// changes to it — so what the settings window shows is what a tidy of that
     /// folder will actually do.
-    func folderCategories(for id: FolderID) async -> [FolderCategorySetting] {
+    func folderRuleSettings(for id: FolderID) async -> [FolderRuleSetting] {
         let current = await state.currentState()
         let profile = current.folders.first { $0.id == id }?.profile ?? .empty
-        let overridden = Set(profile.categoryOverrides.map(\.ruleID))
+        let overridden = Set(profile.ruleOverrides.map(\.ruleID))
 
-        return current.globalRules(folderOverrides: profile.categoryOverrides).map {
-            FolderCategorySetting(
-                setting: CategorySetting(
+        return current.globalRules(folderOverrides: profile.ruleOverrides).map {
+            FolderRuleSetting(
+                setting: RuleSetting(
                     id: $0.id,
                     name: $0.name,
                     isEnabled: $0.isEnabled,
@@ -265,12 +264,12 @@ struct AppSettingsStore: SettingsStoring {
         }
     }
 
-    func setFolderCategory(_ setting: CategorySetting, for id: FolderID) async throws {
+    func setFolderRuleSetting(_ setting: RuleSetting, for id: FolderID) async throws {
         try await changingWhatWatchingReads {
             try await state.updateProfile(for: id) { profile in
-                profile.categoryOverrides.removeAll { $0.ruleID == setting.id }
-                profile.categoryOverrides.append(
-                    BuiltInCategoryOverride(
+                profile.ruleOverrides.removeAll { $0.ruleID == setting.id }
+                profile.ruleOverrides.append(
+                    RuleOverride(
                         ruleID: setting.id,
                         isEnabled: setting.isEnabled,
                         destinationSubpath: setting.destinationSubpath
@@ -280,10 +279,10 @@ struct AppSettingsStore: SettingsStoring {
         }
     }
 
-    func clearFolderCategory(_ ruleID: RuleID, for id: FolderID) async throws {
+    func clearFolderRuleSetting(_ ruleID: RuleID, for id: FolderID) async throws {
         try await changingWhatWatchingReads {
             try await state.updateProfile(for: id) { profile in
-                profile.categoryOverrides.removeAll { $0.ruleID == ruleID }
+                profile.ruleOverrides.removeAll { $0.ruleID == ruleID }
             }
         }
     }

@@ -13,7 +13,7 @@ public struct FolderProfile: Codable, Sendable, Hashable {
     /// Changes to rules in the global list that apply to this folder only:
     /// switched off here, or filing somewhere else here. Keyed by rule id, so
     /// any rule in the list can be overridden, not only the ones that shipped.
-    public var categoryOverrides: [BuiltInCategoryOverride]
+    public var ruleOverrides: [RuleOverride]
     /// Optional so a profile written before watching existed still decodes.
     public var storedWatchPolicy: WatchPolicy?
     /// Optional for the same reason.
@@ -22,8 +22,8 @@ public struct FolderProfile: Codable, Sendable, Hashable {
     /// setting (spec 03 §5.3).
     ///
     /// `nil` is not "in place" — it is *follow the global setting*, including
-    /// changes made to it later. That is the same rule this folder's rules and
-    /// categories follow, and it is what keeps a profile additive rather than a
+    /// changes made to it later. That is the same rule this folder's changes
+    /// to the main list follow, and it is what keeps a profile additive rather than a
     /// fresh start: a folder that has never been told otherwise goes on doing
     /// whatever every other folder does.
     public var destination: DestinationSetting?
@@ -42,7 +42,7 @@ public struct FolderProfile: Codable, Sendable, Hashable {
 
     public var isEmpty: Bool {
         customRules.isEmpty
-            && categoryOverrides.isEmpty
+            && ruleOverrides.isEmpty
             && watchPolicy == .disabled
             && schedule == .disabled
             && destination == nil
@@ -50,13 +50,13 @@ public struct FolderProfile: Codable, Sendable, Hashable {
 
     public init(
         customRules: [TidyRule] = [],
-        categoryOverrides: [BuiltInCategoryOverride] = [],
+        ruleOverrides: [RuleOverride] = [],
         watchPolicy: WatchPolicy = .disabled,
         schedule: TidySchedule = .disabled,
         destination: DestinationSetting? = nil
     ) {
         self.customRules = customRules
-        self.categoryOverrides = categoryOverrides
+        self.ruleOverrides = ruleOverrides
         self.storedWatchPolicy = watchPolicy == .disabled ? nil : watchPolicy
         self.storedSchedule = schedule == .disabled ? nil : schedule
         self.destination = destination
@@ -104,10 +104,9 @@ public struct RememberedFolder: Codable, Sendable, Identifiable, Hashable {
     }
 }
 
-/// One rule switched on or off, or pointed at another folder, somewhere it is
-/// not the global setting — a folder's profile, or (before schema 2) the
-/// global settings of a built-in category.
-public struct BuiltInCategoryOverride: Codable, Sendable, Hashable {
+/// One rule in the global list switched on or off, or pointed at another
+/// folder, for one folder only.
+public struct RuleOverride: Codable, Sendable, Hashable {
     public var ruleID: RuleID
     public var isEnabled: Bool
     public var destinationSubpath: String
@@ -123,15 +122,9 @@ public struct AppState: Codable, Sendable {
     public var schemaVersion: Int
     public var options: TidyOptions
     public var exclusions: ExclusionPolicy
+    /// The whole rule list, in the order files are checked against it: the
+    /// sixteen kinds the app ships with and the user's own rules alike.
     public var customRules: [TidyRule]
-    /// Read only to carry settings forward from schema 1, when the sixteen
-    /// kinds were fixed categories beside the list with their own switches and
-    /// folders. Always empty once loaded: they are rules in `customRules` now.
-    public var categoryOverrides: [BuiltInCategoryOverride]
-    /// Read only to carry settings forward from schema 1, where the kinds could
-    /// be dragged into an order of their own. Always nil once loaded, which
-    /// leaves the key out of the file.
-    public var categoryOrder: [RuleID]?
     public var folders: [RememberedFolder]
     /// Optional so state written before an alternate destination existed still
     /// decodes. A missing key is the default, which is filing in place.
@@ -154,15 +147,15 @@ public struct AppState: Codable, Sendable {
         Set(storedFreeTidies ?? [])
     }
 
-    /// 2: the sixteen kinds moved into `customRules` as ordinary rules.
-    public static let currentSchemaVersion = 2
+    public static let currentSchemaVersion = 1
 
     /// The state a machine that has never run this app starts from.
     ///
-    /// The only difference from an empty one is the example rules, which arrive
-    /// switched off. A blank rule list asks the user to invent a rule before
-    /// they have seen one; a list of rules that already do something would be
-    /// the app making decisions nobody asked for. Disabled examples are neither.
+    /// The only difference from an empty one is the shipped rule list: the
+    /// sixteen kinds, switched on, and the example rules, switched off. A blank
+    /// rule list asks the user to invent a rule before they have seen one; an
+    /// example that already did something would be the app making decisions
+    /// nobody asked for. Disabled examples are neither.
     public static var firstRun: AppState {
         AppState(customRules: ShippedRules.all)
     }
@@ -172,69 +165,7 @@ public struct AppState: Codable, Sendable {
     /// none of the examples — a user whose rules were destroyed should not
     /// also find examples they may have deleted long ago put back.
     public static var recoveredFromDamage: AppState {
-        AppState(customRules: BuiltInCategories.editableRules)
-    }
-
-    /// Schema 1 to 2: the sixteen kinds, until now fixed categories checked
-    /// after every rule in the user's list, become rules in it — at the end,
-    /// which is exactly where they were checked, so every file goes where it
-    /// went before the upgrade.
-    ///
-    /// Whatever the user had changed about the kinds comes with them: switched
-    /// off stays off, a folder they chose stays chosen, and an order they had
-    /// dragged them into is kept.
-    func movingKindsIntoTheList() -> AppState {
-        var state = self
-        let alreadyThere = customRules.contains {
-            $0.id.rawValue.hasPrefix(BuiltInCategories.idPrefix)
-        }
-        if !alreadyThere {
-            let overrides = Dictionary(
-                categoryOverrides.map { ($0.ruleID, $0) },
-                uniquingKeysWith: { _, last in last }
-            )
-            let kinds = BuiltInCategories.editableRules.map { rule -> TidyRule in
-                guard let override = overrides[rule.id] else { return rule }
-                var rule = rule
-                rule.isEnabled = override.isEnabled
-                rule.destinationSubpath = override.destinationSubpath
-                return rule
-            }
-            state.customRules += Self.ordered(kinds, by: categoryOrder ?? [])
-        }
-        state.customRules = state.customRules.map(Self.upgradingLargeFiles)
-        state.categoryOverrides = []
-        state.categoryOrder = nil
-        return state
-    }
-
-    /// The kinds in a saved order, the ones it does not name keeping their
-    /// default places after it — as schema 1 read the order.
-    private static func ordered(_ kinds: [TidyRule], by order: [RuleID]) -> [TidyRule] {
-        guard !order.isEmpty else { return kinds }
-        let position = Dictionary(
-            order.enumerated().map { ($1, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        return kinds.enumerated().sorted { left, right in
-            let leftPosition = position[left.element.id] ?? (order.count + left.offset)
-            let rightPosition = position[right.element.id] ?? (order.count + right.offset)
-            return leftPosition < rightPosition
-        }
-        .map(\.element)
-    }
-
-    /// The Large files example as schema 1 seeded it measured a decimal
-    /// billion bytes, which the editor cannot show as whole megabytes and so
-    /// could not open. Untouched, it becomes the 1024 MB it ships as now;
-    /// anything the user changed is theirs and is left alone.
-    private static func upgradingLargeFiles(_ rule: TidyRule) -> TidyRule {
-        guard rule.id == ExampleRules.largeFiles.id,
-              rule.condition == .largerThan(bytes: 1_000_000_000)
-        else { return rule }
-        var rule = rule
-        rule.condition = ExampleRules.largeFiles.condition
-        return rule
+        AppState(customRules: KindRules.editableRules)
     }
 
     public init(
@@ -242,7 +173,6 @@ public struct AppState: Codable, Sendable {
         options: TidyOptions = .standard,
         exclusions: ExclusionPolicy = .standard,
         customRules: [TidyRule] = [],
-        categoryOverrides: [BuiltInCategoryOverride] = [],
         folders: [RememberedFolder] = [],
         destination: DestinationSetting = .inPlace
     ) {
@@ -250,7 +180,6 @@ public struct AppState: Codable, Sendable {
         self.options = options
         self.exclusions = exclusions
         self.customRules = customRules
-        self.categoryOverrides = categoryOverrides
         self.folders = folders
         self.storedDestination = destination == .inPlace ? nil : destination
     }
@@ -264,14 +193,14 @@ public struct AppState: Codable, Sendable {
         let listed = Set(customRules.map(\.id))
         for index in folders.indices {
             var profile = folders[index].profile
-            profile.categoryOverrides.removeAll { !listed.contains($0.ruleID) }
+            profile.ruleOverrides.removeAll { !listed.contains($0.ruleID) }
             folders[index].profile = profile
         }
     }
 
     /// The global list as one folder sees it: the folder's own changes to
     /// particular rules — switched off, or filing elsewhere — applied on top.
-    public func globalRules(folderOverrides: [BuiltInCategoryOverride] = []) -> [TidyRule] {
+    public func globalRules(folderOverrides: [RuleOverride] = []) -> [TidyRule] {
         let overrides = Dictionary(
             folderOverrides.map { ($0.ruleID, $0) },
             uniquingKeysWith: { _, last in last }
@@ -299,7 +228,7 @@ public struct AppState: Codable, Sendable {
 
         return RuleSet(
             folderScoped: profile.customRules,
-            custom: globalRules(folderOverrides: profile.categoryOverrides),
+            custom: globalRules(folderOverrides: profile.ruleOverrides),
             // Nothing beyond the list: every kind the app knows is a rule in it.
             builtIn: []
         )
@@ -415,13 +344,11 @@ public actor AppStateStore: BookmarkStoring {
         }
 
         if state.schemaVersion < AppState.currentSchemaVersion {
-            // Older. Each version that changed the meaning of what is stored
-            // gets its migration here, where the number it was written with is
-            // still known — the damaged-file path is for corruption, not for
-            // age, and it starts users from nothing.
-            if state.schemaVersion < 2 {
-                state = state.movingKindsIntoTheList()
-            }
+            // Older, and every version so far has the shape this one reads, so
+            // it is taken as it stands and re-saved at the current number. A
+            // version that changes the shape gets its migration here, where the
+            // number it was written with is still known — the damaged-file path
+            // is for corruption, not for age, and it starts users from nothing.
             state.schemaVersion = AppState.currentSchemaVersion
             try store.save(state)
         }

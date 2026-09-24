@@ -1,9 +1,10 @@
 public import Foundation
 public import TidyDomain
 
-/// A built-in category as the user can edit it: switched off, renamed, reordered
-/// — but never rewritten, because its matching rules are what make it reliable.
-public struct CategorySetting: Identifiable, Hashable, Sendable {
+/// What one folder can change about a rule in the main list: whether it is
+/// on, and which folder it files into. What the rule matches is the main
+/// list's business.
+public struct RuleSetting: Identifiable, Hashable, Sendable {
     public let id: RuleID
     public let name: String
     public var isEnabled: Bool
@@ -17,19 +18,19 @@ public struct CategorySetting: Identifiable, Hashable, Sendable {
     }
 }
 
-/// A built-in category as one folder sees it.
+/// A rule of the main list as one folder sees it.
 ///
 /// Carries whether *this folder* is the reason it reads as it does, because the
 /// difference matters to the person editing it: an inherited setting changes
 /// when they change it everywhere, and an overridden one has stopped listening.
-public struct FolderCategorySetting: Identifiable, Hashable, Sendable {
-    public let setting: CategorySetting
-    /// True when this folder overrides the global setting for the category.
+public struct FolderRuleSetting: Identifiable, Hashable, Sendable {
+    public let setting: RuleSetting
+    /// True when this folder has changed the rule for itself.
     public let isOverridden: Bool
 
     public var id: RuleID { setting.id }
 
-    public init(setting: CategorySetting, isOverridden: Bool) {
+    public init(setting: RuleSetting, isOverridden: Bool) {
         self.setting = setting
         self.isOverridden = isOverridden
     }
@@ -81,12 +82,12 @@ public struct FolderSummary: Identifiable, Hashable, Sendable {
     public let path: String
     public let hasLostAccess: Bool
     public let ownRuleCount: Int
-    public let ownCategoryOverrideCount: Int
+    public let ownRuleOverrideCount: Int
     public let watchPolicy: WatchPolicy
     public let schedule: TidySchedule
 
     public var usesGlobalRulesOnly: Bool {
-        ownRuleCount == 0 && ownCategoryOverrideCount == 0
+        ownRuleCount == 0 && ownRuleOverrideCount == 0
     }
 
     public init(
@@ -95,7 +96,7 @@ public struct FolderSummary: Identifiable, Hashable, Sendable {
         path: String,
         hasLostAccess: Bool,
         ownRuleCount: Int = 0,
-        ownCategoryOverrideCount: Int = 0,
+        ownRuleOverrideCount: Int = 0,
         watchPolicy: WatchPolicy = .disabled,
         schedule: TidySchedule = .disabled
     ) {
@@ -104,7 +105,7 @@ public struct FolderSummary: Identifiable, Hashable, Sendable {
         self.path = path
         self.hasLostAccess = hasLostAccess
         self.ownRuleCount = ownRuleCount
-        self.ownCategoryOverrideCount = ownCategoryOverrideCount
+        self.ownRuleOverrideCount = ownRuleOverrideCount
         self.watchPolicy = watchPolicy
         self.schedule = schedule
     }
@@ -181,13 +182,13 @@ public protocol SettingsStoring: Sendable {
     /// The global list as one folder sees it: each rule switched on or off and
     /// filing where it does here, with the folder's own changes layered on top,
     /// each saying which it is.
-    func folderCategories(for id: FolderID) async -> [FolderCategorySetting]
+    func folderRuleSettings(for id: FolderID) async -> [FolderRuleSetting]
     /// Changes a rule in the global list for this folder alone, leaving every
     /// other folder as it was.
-    func setFolderCategory(_ setting: CategorySetting, for id: FolderID) async throws
+    func setFolderRuleSetting(_ setting: RuleSetting, for id: FolderID) async throws
     /// Drops this folder's change, so the rule follows the global list again —
     /// including changes made to it later.
-    func clearFolderCategory(_ ruleID: RuleID, for id: FolderID) async throws
+    func clearFolderRuleSetting(_ ruleID: RuleID, for id: FolderID) async throws
     func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws
     func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws
     func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws

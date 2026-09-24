@@ -82,7 +82,7 @@
 "Exclusions" = "Wykluczenia";
 "files" = "pliki";
 "Files are sorted into neat subfolders.\nNothing moves until you approve it." = "Pliki trafiają do uporządkowanych podfolderów.\nNic się nie przeniesie, dopóki tego nie zatwierdzisz.";
-"Files go into “%@”, then their category folders." = "Pliki trafiają do „%@”, a potem do folderów kategorii.";
+"Files go into “%@”, then their rules' folders." = "Pliki trafiają do „%@”, a potem do folderów swoich reguł.";
 "Files go to “%@” by the month they were last changed, instead of being sorted by kind." = "Pliki trafiają do „%@” według miesiąca ostatniej zmiany, zamiast być sortowane według rodzaju.";
 "Files here are never moved, in any folder you tidy." = "Pliki z tej listy nie są przenoszone w żadnym porządkowanym folderze.";
 "larger than %lld MB" = "większe niż %lld MB";
@@ -200,7 +200,7 @@
 "tagged" = "z etykietą";
 "text file" = "plik tekstowy";
 "text files" = "pliki tekstowe";
-"That category could not be changed: %@" = "Nie udało się zmienić tej kategorii: %@";
+"That rule could not be changed: %@" = "Nie udało się zmienić tej reguły: %@";
 "That change could not be saved: %@" = "Nie udało się zapisać tej zmiany: %@";
 "That day" = "Tego dnia";
 "That didn't come through. Try naming what to move and where." = "Nie udało się tego odczytać. Spróbuj nazwać, co przenieść i dokąd.";

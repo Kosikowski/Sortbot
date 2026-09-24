@@ -82,7 +82,7 @@
 "Exclusions" = "Exclusions";
 "files" = "files";
 "Files are sorted into neat subfolders.\nNothing moves until you approve it." = "Files are sorted into neat subfolders.\nNothing moves until you approve it.";
-"Files go into “%@”, then their category folders." = "Files go into “%@”, then their category folders.";
+"Files go into “%@”, then their rules' folders." = "Files go into “%@”, then their rules' folders.";
 "Files go to “%@” by the month they were last changed, instead of being sorted by kind." = "Files go to “%@” by the month they were last changed, instead of being sorted by kind.";
 "Files here are never moved, in any folder you tidy." = "Files here are never moved, in any folder you tidy.";
 "larger than %lld MB" = "larger than %lld MB";
@@ -200,7 +200,7 @@
 "tagged" = "tagged";
 "text file" = "text file";
 "text files" = "text files";
-"That category could not be changed: %@" = "That category could not be changed: %@";
+"That rule could not be changed: %@" = "That rule could not be changed: %@";
 "That change could not be saved: %@" = "That change could not be saved: %@";
 "That day" = "That day";
 "That didn't come through. Try naming what to move and where." = "That didn't come through. Try naming what to move and where.";

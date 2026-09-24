@@ -4,8 +4,8 @@ import Testing
 /// The stock categories are ordered, and the order is the whole point: UTI
 /// conformance overlaps between categories, so these tests pin down every case
 /// where a naive order would misfile a file.
-@Suite("BuiltInCategories")
-struct BuiltInCategoriesTests {
+@Suite("KindRules")
+struct KindRulesTests {
     private let rules = RuleSet()
 
     private func classify(_ candidate: FileCandidate) -> String? {
@@ -121,7 +121,7 @@ struct BuiltInCategoriesTests {
 
     @Test("The default set is the documented 16 categories with unique ids")
     func defaultSetShape() {
-        let rules = BuiltInCategories.defaultRules
+        let rules = KindRules.defaultRules
         #expect(rules.count == 16)
         #expect(Set(rules.map(\.id)).count == 16)
         #expect(rules.allSatisfy { $0.isBuiltIn })
@@ -131,7 +131,7 @@ struct BuiltInCategoriesTests {
 
     @Test("Design, Code, Spreadsheets and Ebooks precede the categories they overlap")
     func orderingInvariants() {
-        let order = BuiltInCategories.defaultRules.map(\.id.rawValue)
+        let order = KindRules.defaultRules.map(\.id.rawValue)
         func index(_ id: String) -> Int {
             order.firstIndex(of: id) ?? Int.max
         }

@@ -345,7 +345,7 @@ public final class RuleEditorViewModel: Identifiable {
     /// into Images, it never would. One rule for both languages.
     static func nameFollowsFolder(_ rule: TidyRule) -> Bool {
         rule.name == rule.destinationSubpath
-            && !rule.id.rawValue.hasPrefix(BuiltInCategories.idPrefix)
+            && !rule.id.rawValue.hasPrefix(KindRules.idPrefix)
     }
 
     /// The folders rules file into, once each and in the order the Finder would

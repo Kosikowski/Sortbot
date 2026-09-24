@@ -46,17 +46,17 @@ private final class ProfileStoreSpy: SettingsStoring, @unchecked Sendable {
         }
     }
 
-    /// The categories as they stand globally, and what each folder has taken
+    /// The main list as it stands globally, and what each folder has taken
     /// over. Modelled rather than stubbed flat, because the whole point of a
     /// folder override is that it layers on top of something.
-    var globalCategories: [CategorySetting] = []
-    private(set) var overridesByFolder: [FolderID: [RuleID: CategorySetting]] = [:]
+    var globalRules: [RuleSetting] = []
+    private(set) var overridesByFolder: [FolderID: [RuleID: RuleSetting]] = [:]
 
-    func folderCategories(for id: FolderID) async -> [FolderCategorySetting] {
+    func folderRuleSettings(for id: FolderID) async -> [FolderRuleSetting] {
         lock.withLock {
             let overrides = overridesByFolder[id] ?? [:]
-            return globalCategories.map { global in
-                FolderCategorySetting(
+            return globalRules.map { global in
+                FolderRuleSetting(
                     setting: overrides[global.id] ?? global,
                     isOverridden: overrides[global.id] != nil
                 )
@@ -64,12 +64,12 @@ private final class ProfileStoreSpy: SettingsStoring, @unchecked Sendable {
         }
     }
 
-    func setFolderCategory(_ setting: CategorySetting, for id: FolderID) async throws {
+    func setFolderRuleSetting(_ setting: RuleSetting, for id: FolderID) async throws {
         if failsWrites { throw Failure.scripted }
         lock.withLock { overridesByFolder[id, default: [:]][setting.id] = setting }
     }
 
-    func clearFolderCategory(_ ruleID: RuleID, for id: FolderID) async throws {
+    func clearFolderRuleSetting(_ ruleID: RuleID, for id: FolderID) async throws {
         if failsWrites { throw Failure.scripted }
         lock.withLock { overridesByFolder[id]?[ruleID] = nil }
     }
@@ -293,61 +293,61 @@ struct FolderProfileViewModelTests {
     }
 }
 
-/// Spec 03 §5.3 asks a folder profile to "toggle categories on/off, rename
-/// destination subfolders". `FolderProfile.categoryOverrides` was modelled,
+/// Spec 03 §5.3 asks a folder profile to switch rules of the main list off
+/// and give them other folders. `FolderProfile.ruleOverrides` was modelled,
 /// persisted, correctly applied by the planner, and *counted in the Folders
 /// tab* — with nothing anywhere able to set one, so the count was always zero.
 @MainActor
-@Suite("FolderProfileViewModel — categories for one folder")
-struct FolderProfileCategoryTests {
+@Suite("FolderProfileViewModel — the main list, for one folder")
+struct FolderProfileRuleSettingTests {
     private let images = RuleID("builtin.images")
     private let pdfs = RuleID("builtin.pdfs")
 
     private func makeViewModel() -> (FolderProfileViewModel, ProfileStoreSpy) {
         let store = ProfileStoreSpy()
-        store.globalCategories = [
-            CategorySetting(id: images, name: "Images", isEnabled: true, destinationSubpath: "Images"),
-            CategorySetting(id: pdfs, name: "PDFs", isEnabled: true, destinationSubpath: "PDFs")
+        store.globalRules = [
+            RuleSetting(id: images, name: "Images", isEnabled: true, destinationSubpath: "Images"),
+            RuleSetting(id: pdfs, name: "PDFs", isEnabled: true, destinationSubpath: "PDFs")
         ]
         let id = FolderID()
         return (FolderProfileViewModel(folder: summary(id), store: store), store)
     }
 
-    @Test("A folder starts out following every global category")
+    @Test("A folder starts out following every rule in the main list")
     func startsInherited() async {
         let (viewModel, _) = makeViewModel()
 
         await viewModel.load()
 
-        #expect(viewModel.categories.count == 2)
-        #expect(viewModel.categories.allSatisfy { !$0.isOverridden })
-        #expect(viewModel.overriddenCategoryCount == 0)
+        #expect(viewModel.ruleSettings.count == 2)
+        #expect(viewModel.ruleSettings.allSatisfy { !$0.isOverridden })
+        #expect(viewModel.overriddenRuleCount == 0)
     }
 
-    @Test("Switching a category off here leaves every other folder alone")
+    @Test("Switching a rule off here leaves every other folder alone")
     func togglingOverridesOnlyThisFolder() async {
         let (viewModel, store) = makeViewModel()
         await viewModel.load()
 
-        await viewModel.setCategoryEnabled(false, id: images)
+        await viewModel.setRuleEnabled(false, id: images)
 
-        let overridden = viewModel.categories.first { $0.id == self.images }
+        let overridden = viewModel.ruleSettings.first { $0.id == self.images }
         #expect(overridden?.setting.isEnabled == false)
         #expect(overridden?.isOverridden == true)
         // The other one is untouched, and still following the global setting.
-        #expect(viewModel.categories.first { $0.id == pdfs }?.isOverridden == false)
-        #expect(store.globalCategories.allSatisfy { $0.isEnabled })
+        #expect(viewModel.ruleSettings.first { $0.id == pdfs }?.isOverridden == false)
+        #expect(store.globalRules.allSatisfy { $0.isEnabled })
     }
 
-    @Test("A category can be pointed somewhere else for this folder alone")
+    @Test("A rule can be pointed somewhere else for this folder alone")
     func destinationOverrideIsSaved() async {
         let (viewModel, _) = makeViewModel()
         await viewModel.load()
 
-        await viewModel.setCategoryDestination("Media/Pictures", id: images)
+        await viewModel.setRuleDestination("Media/Pictures", id: images)
 
-        #expect(viewModel.destination(forCategory: images) == "Media/Pictures")
-        #expect(viewModel.overriddenCategoryCount == 1)
+        #expect(viewModel.destination(forRule: images) == "Media/Pictures")
+        #expect(viewModel.overriddenRuleCount == 1)
     }
 
     @Test("A destination that climbs out of the folder is refused, as it is globally")
@@ -355,11 +355,11 @@ struct FolderProfileCategoryTests {
         let (viewModel, _) = makeViewModel()
         await viewModel.load()
 
-        await viewModel.setCategoryDestination("../Elsewhere", id: images)
+        await viewModel.setRuleDestination("../Elsewhere", id: images)
 
-        #expect(viewModel.destination(forCategory: images) == "Images")
+        #expect(viewModel.destination(forRule: images) == "Images")
         #expect(viewModel.message != nil)
-        #expect(viewModel.overriddenCategoryCount == 0)
+        #expect(viewModel.overriddenRuleCount == 0)
     }
 
     @Test("An empty destination is refused — it would file into the folder root")
@@ -367,41 +367,41 @@ struct FolderProfileCategoryTests {
         let (viewModel, _) = makeViewModel()
         await viewModel.load()
 
-        await viewModel.setCategoryDestination("   ", id: images)
+        await viewModel.setRuleDestination("   ", id: images)
 
-        #expect(viewModel.destination(forCategory: images) == "Images")
+        #expect(viewModel.destination(forRule: images) == "Images")
         #expect(viewModel.message != nil)
     }
 
-    @Test("Resetting hands the category back to the global setting")
+    @Test("Resetting hands the rule back to the main list")
     func resettingRestoresInheritance() async {
         let (viewModel, store) = makeViewModel()
         await viewModel.load()
-        await viewModel.setCategoryEnabled(false, id: images)
-        #expect(viewModel.overriddenCategoryCount == 1)
+        await viewModel.setRuleEnabled(false, id: images)
+        #expect(viewModel.overriddenRuleCount == 1)
 
-        await viewModel.resetCategory(id: images)
+        await viewModel.resetRule(id: images)
 
-        #expect(viewModel.overriddenCategoryCount == 0)
-        #expect(viewModel.categories.first { $0.id == images }?.setting.isEnabled == true)
+        #expect(viewModel.overriddenRuleCount == 0)
+        #expect(viewModel.ruleSettings.first { $0.id == images }?.setting.isEnabled == true)
         #expect(store.overridesByFolder.values.allSatisfy { $0.isEmpty })
     }
 
-    @Test("An inherited category follows a later change to the global setting")
+    @Test("An untouched rule follows a later change to the main list")
     func inheritanceIsLive() async {
         let (viewModel, store) = makeViewModel()
         await viewModel.load()
 
-        store.globalCategories = [
-            CategorySetting(id: images, name: "Images", isEnabled: false, destinationSubpath: "Pics"),
-            CategorySetting(id: pdfs, name: "PDFs", isEnabled: true, destinationSubpath: "PDFs")
+        store.globalRules = [
+            RuleSetting(id: images, name: "Images", isEnabled: false, destinationSubpath: "Pics"),
+            RuleSetting(id: pdfs, name: "PDFs", isEnabled: true, destinationSubpath: "PDFs")
         ]
         await viewModel.load()
 
         // That is the whole difference between inheriting and overriding, and
         // the reason the row says which it is.
-        #expect(viewModel.destination(forCategory: images) == "Pics")
-        #expect(viewModel.categories.first { $0.id == images }?.isOverridden == false)
+        #expect(viewModel.destination(forRule: images) == "Pics")
+        #expect(viewModel.ruleSettings.first { $0.id == images }?.isOverridden == false)
     }
 
     @Test("A write that fails leaves the folder as it was, and says so")
@@ -410,19 +410,19 @@ struct FolderProfileCategoryTests {
         await viewModel.load()
         store.failsWrites = true
 
-        await viewModel.setCategoryEnabled(false, id: images)
+        await viewModel.setRuleEnabled(false, id: images)
 
         #expect(viewModel.message != nil)
-        #expect(viewModel.overriddenCategoryCount == 0)
+        #expect(viewModel.overriddenRuleCount == 0)
     }
 
-    @Test("The summary counts category changes, not only rules")
-    func theSummaryMentionsCategories() async {
+    @Test("The summary counts changes to the main list, not only own rules")
+    func theSummaryMentionsListChanges() async {
         let (viewModel, _) = makeViewModel()
         await viewModel.load()
         let inherited = viewModel.summary
 
-        await viewModel.setCategoryEnabled(false, id: images)
+        await viewModel.setRuleEnabled(false, id: images)
 
         #expect(viewModel.summary != inherited)
         #expect(viewModel.summary.contains("Downloads"))

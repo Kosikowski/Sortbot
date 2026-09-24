@@ -48,7 +48,7 @@ struct DestinationStyleTests {
 
     @Test("A rule's directory combines the prefix, its folder and the dated part")
     func ruleDestinationDirectory() {
-        let rule = BuiltInCategories.desktopArchive()
+        let rule = KindRules.desktopArchive()
 
         let directory = rule.destinationDirectory(
             for: file("a.png"),
@@ -61,7 +61,7 @@ struct DestinationStyleTests {
 
     @Test("The archive sweep takes everything, whatever kind it is")
     func archiveSweepMatchesAnything() {
-        let rule = BuiltInCategories.desktopArchive()
+        let rule = KindRules.desktopArchive()
 
         #expect(rule.matches(file("a.png"), now: Fixture.now))
         #expect(rule.matches(file("notes.txt"), now: Fixture.now))
@@ -71,7 +71,7 @@ struct DestinationStyleTests {
     @Test("The sweep is not one of the default categories")
     func notEnabledByDefault() {
         // Sweeping and sorting are different intentions; the user picks.
-        #expect(!BuiltInCategories.defaultRules.contains { $0.id == RuleID("builtin.desktoparchive") })
+        #expect(!KindRules.defaultRules.contains { $0.id == RuleID("builtin.desktoparchive") })
     }
 }
 
@@ -80,7 +80,7 @@ struct TidyPlannerDatedDestinationTests {
     private let planner = TidyPlanner()
 
     private var archiveRules: RuleSet {
-        RuleSet(custom: [BuiltInCategories.desktopArchive()], builtIn: [])
+        RuleSet(custom: [KindRules.desktopArchive()], builtIn: [])
     }
 
     private func file(_ name: String) -> FileCandidate {
@@ -120,7 +120,7 @@ struct TidyPlannerDatedDestinationTests {
     @Test("A clash inside a dated folder is still caught")
     func conflictsInsideDatedFolders() throws {
         let candidate = file("notes.txt")
-        let directory = BuiltInCategories.desktopArchive().destinationDirectory(for: candidate)
+        let directory = KindRules.desktopArchive().destinationDirectory(for: candidate)
 
         let plan = planner.makePlan(
             candidates: [candidate],

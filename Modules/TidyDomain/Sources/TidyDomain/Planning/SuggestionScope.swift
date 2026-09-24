@@ -37,7 +37,7 @@ public enum SuggestionScope {
     /// where it shipped filing. Switching it on or off, or moving it in the
     /// list, is not a change of mind about which files it takes.
     private static func isUntouchedKind(_ rule: TidyRule) -> Bool {
-        guard let shipped = BuiltInCategories.defaultRules.first(where: { $0.id == rule.id }) else {
+        guard let shipped = KindRules.defaultRules.first(where: { $0.id == rule.id }) else {
             return false
         }
         return rule.condition == shipped.condition

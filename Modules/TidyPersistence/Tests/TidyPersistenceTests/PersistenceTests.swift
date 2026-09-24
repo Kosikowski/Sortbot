@@ -207,7 +207,7 @@ struct AppStateStoreTests {
         // empty list would be an app that tidies nothing at all.
         #expect(
             await store.currentState().customRules.map(\.id)
-                == BuiltInCategories.defaultRules.map(\.id)
+                == KindRules.defaultRules.map(\.id)
         )
     }
 
@@ -234,7 +234,7 @@ struct AppStateStoreTests {
         "defaultConflictResolution": "keepBoth", "datalessPolicy": "skip", \
         "destinationPrefix": ""}, "exclusions": {"ignoredRelativePaths": [], \
         "ignoredNameGlobs": [], "skipsHiddenFiles": true, "skipsSymbolicLinks": true}, \
-        "customRules": [], "categoryOverrides": [], "categoryOrder": [], \
+        "customRules": [], \
         "folders": [], "launchAtLoginEnabled": false}
         """.utf8).write(to: stateURL)
 
@@ -318,7 +318,7 @@ struct AppStateStoreTests {
         "defaultConflictResolution": "keepBoth", "datalessPolicy": "skip", \
         "destinationPrefix": ""}, "exclusions": {"ignoredRelativePaths": [], \
         "ignoredNameGlobs": [], "skipsHiddenFiles": true, "skipsSymbolicLinks": true}, \
-        "customRules": [], "categoryOverrides": [], "categoryOrder": [], \
+        "customRules": [], \
         "folders": [], "launchAtLoginEnabled": true}
         """.utf8).write(to: stateURL)
 
@@ -328,87 +328,10 @@ struct AppStateStoreTests {
         #expect(await store.currentState().options.includesSubfolders)
     }
 
-    /// Schema 1 kept the sixteen kinds beside the list, with switches and
-    /// folders of their own. Moving them in must not lose either, and must put
-    /// them where they were checked: after every rule in the list — including
-    /// the examples seeded after Large files, and rules added since.
-    @Test("Schema 1 settings move the kinds into the list, keeping what was changed")
-    func schemaOneMovesKindsIntoTheList() async throws {
-        let directory = try TempDirectory()
-        let invoices = TidyRule(
-            id: RuleID("custom.invoices"),
-            name: "Invoices",
-            destinationSubpath: "Finance",
-            condition: .nameContains("invoice")
-        )
-        try JSONDocumentStore<AppState>(url: directory.url.appending(path: "state.json")).save(
-            AppState(
-                schemaVersion: 1,
-                customRules: [ExampleRules.largeFiles, ExampleRules.smallImages, invoices],
-                categoryOverrides: [
-                    BuiltInCategoryOverride(
-                        ruleID: BuiltInCategories.images.id,
-                        isEnabled: false,
-                        destinationSubpath: "Media/Pictures"
-                    )
-                ]
-            )
-        )
-
-        let state = await (try makeStore(directory)).currentState()
-
-        let kinds = BuiltInCategories.defaultRules.map(\.id)
-        #expect(state.schemaVersion == 2)
-        #expect(
-            state.customRules.map(\.id)
-                == [ExampleRules.largeFiles.id, ExampleRules.smallImages.id, invoices.id] + kinds
-        )
-        let images = try #require(state.customRules.first { $0.id == BuiltInCategories.images.id })
-        #expect(!images.isEnabled)
-        #expect(images.destinationSubpath == "Media/Pictures")
-        #expect(!images.isBuiltIn)
-        #expect(state.categoryOverrides.isEmpty)
-    }
-
-    @Test("An order the kinds were dragged into in schema 1 is kept")
-    func schemaOneOrderIsKept() {
-        var old = AppState(schemaVersion: 1)
-        old.categoryOrder = [BuiltInCategories.images.id, BuiltInCategories.design.id]
-
-        let migrated = old.movingKindsIntoTheList()
-
-        let ids = migrated.customRules.map(\.id)
-        #expect(Array(ids.prefix(2)) == [BuiltInCategories.images.id, BuiltInCategories.design.id])
-        #expect(ids.count == BuiltInCategories.defaultRules.count)
-        #expect(migrated.categoryOrder == nil)
-    }
-
-    @Test("The untouched Large files example is upgraded to a size the editor can show")
-    func largeFilesIsUpgraded() {
-        var seeded = ExampleRules.largeFiles
-        seeded.condition = .largerThan(bytes: 1_000_000_000)
-        var edited = ExampleRules.largeFiles
-        edited.condition = .largerThan(bytes: 2_000_000_000)
-
-        let upgraded = AppState(schemaVersion: 1, customRules: [seeded]).movingKindsIntoTheList()
-        let kept = AppState(schemaVersion: 1, customRules: [edited]).movingKindsIntoTheList()
-
-        #expect(upgraded.customRules.first?.condition == ExampleRules.largeFiles.condition)
-        #expect(kept.customRules.first?.condition == .largerThan(bytes: 2_000_000_000))
-    }
-
-    @Test("Moving the kinds in happens once, however often the state is read")
-    func migrationIsIdempotent() {
-        let once = AppState(schemaVersion: 1).movingKindsIntoTheList()
-        let twice = once.movingKindsIntoTheList()
-
-        #expect(twice.customRules.map(\.id) == once.customRules.map(\.id))
-    }
-
     @Test("A folder's changes to a rule in the list apply to that folder only")
     func folderOverridesApplyToAnyRule() {
         let state = AppState(customRules: ShippedRules.all)
-        let override = BuiltInCategoryOverride(
+        let override = RuleOverride(
             ruleID: ExampleRules.invoices.id,
             isEnabled: true,
             destinationSubpath: "Bills"
@@ -717,7 +640,7 @@ struct DamagedStateTests {
         "defaultConflictResolution": "keepBoth", "datalessPolicy": "skip", \
         "destinationPrefix": ""}, "exclusions": {"ignoredRelativePaths": [], \
         "ignoredNameGlobs": [], "skipsHiddenFiles": true, "skipsSymbolicLinks": true}, \
-        "customRules": [], "categoryOverrides": [], "categoryOrder": [], \
+        "customRules": [], \
         "folders": [], "launchAtLoginEnabled": false}
         """.utf8).write(to: stateURL)
 
@@ -802,8 +725,8 @@ struct FolderProfileTests {
         let id = try await rememberFolder(store)
 
         try await store.updateProfile(for: id) {
-            $0.categoryOverrides = [
-                BuiltInCategoryOverride(
+            $0.ruleOverrides = [
+                RuleOverride(
                     ruleID: RuleID("builtin.images"),
                     isEnabled: true,
                     destinationSubpath: "Photos"
@@ -827,20 +750,20 @@ struct FolderProfileTests {
         let store = try makeStore(directory)
         let id = try await rememberFolder(store)
         try await store.updateProfile(for: id) {
-            $0.categoryOverrides = [
-                BuiltInCategoryOverride(ruleID: BuiltInCategories.images.id, isEnabled: false, destinationSubpath: "Images"),
-                BuiltInCategoryOverride(ruleID: BuiltInCategories.pdfs.id, isEnabled: false, destinationSubpath: "PDFs")
+            $0.ruleOverrides = [
+                RuleOverride(ruleID: KindRules.images.id, isEnabled: false, destinationSubpath: "Images"),
+                RuleOverride(ruleID: KindRules.pdfs.id, isEnabled: false, destinationSubpath: "PDFs")
             ]
         }
 
         try await store.update { state in
-            state.customRules.removeAll { $0.id == BuiltInCategories.images.id }
+            state.customRules.removeAll { $0.id == KindRules.images.id }
             state.forgettingChangesToMissingRules()
         }
 
         #expect(
-            await store.profile(for: id).categoryOverrides.map(\.ruleID)
-                == [BuiltInCategories.pdfs.id]
+            await store.profile(for: id).ruleOverrides.map(\.ruleID)
+                == [KindRules.pdfs.id]
         )
     }
 
@@ -857,8 +780,8 @@ struct FolderProfileTests {
             }
         }
         try await store.updateProfile(for: id) {
-            $0.categoryOverrides = [
-                BuiltInCategoryOverride(
+            $0.ruleOverrides = [
+                RuleOverride(
                     ruleID: RuleID("builtin.images"),
                     isEnabled: false,
                     destinationSubpath: "Images"

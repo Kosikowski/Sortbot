@@ -1,10 +1,9 @@
 public import Foundation
 
-/// The predicate vocabulary shared by built-in categories and user rules.
+/// The predicate vocabulary every rule is written in.
 ///
-/// Keeping one algebra for both means the sentence-builder UI, the built-in
-/// categories, and (later) natural-language rule compilation all produce the
-/// same evaluable value.
+/// One algebra means the sentence builder, the shipped kinds and
+/// natural-language rule compilation all produce the same evaluable value.
 public indirect enum FileCondition: Hashable, Sendable, Codable {
     case conformsToType(String)
     case pathExtensionIn(Set<String>)

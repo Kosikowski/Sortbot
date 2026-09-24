@@ -25,13 +25,13 @@ public enum ShippedRules {
         let examples = ExampleRules.all
         let catchAll = examples.filter { $0.id == ExampleRules.largeFiles.id }
         let specific = examples.filter { $0.id != ExampleRules.largeFiles.id }
-        return specific + BuiltInCategories.editableRules + catchAll
+        return specific + KindRules.editableRules + catchAll
     }
 }
 
 public enum ExampleRules {
     /// Seeded on a first run only. Localised at that moment rather than looked
-    /// up on every read, because unlike a built-in category these become the
+    /// up on every read, because unlike a fixed default these become the
     /// user's own rules the instant they are written down — renaming them
     /// afterwards is the user's business, not the app's.
     public static var all: [TidyRule] {
@@ -170,7 +170,7 @@ public enum ExampleRules {
         )
     }
 
-    /// Destinations stay English on purpose, exactly as the built-in categories
+    /// Destinations stay English on purpose, exactly as the kinds' folders
     /// do: a translated folder name would scatter a user's files across two sets
     /// of folders the first time they changed the app's language.
     private static func rule(
@@ -202,7 +202,7 @@ public enum ExampleRules {
     }
 
     /// Composed at runtime, so looked up through the bundle rather than
-    /// `String(localized:)` — see the note on `BuiltInCategories.localisedName`
+    /// `String(localized:)` — see the note on `KindRules.localisedName`
     /// for what interpolating a key into a `LocalizationValue` silently does.
     private static func localisedName(_ identifier: String) -> String {
         let key = "example.\(identifier).name"

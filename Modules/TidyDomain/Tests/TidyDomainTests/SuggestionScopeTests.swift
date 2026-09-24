@@ -36,7 +36,7 @@ struct SuggestionScopeTests {
         let stray = candidate("mystery.dat")
         let open = SuggestionScope.candidatesOpenToSuggestion(
             in: plan(unsorted: [stray]),
-            rules: RuleSet(builtIn: BuiltInCategories.defaultRules)
+            rules: RuleSet(builtIn: KindRules.defaultRules)
         )
 
         #expect(open.map(\.relativePath) == ["mystery.dat"])
@@ -46,8 +46,8 @@ struct SuggestionScopeTests {
     func includesBuiltInPlacements() {
         let receipt = candidate("receipt.pdf")
         let open = SuggestionScope.candidatesOpenToSuggestion(
-            in: plan(groups: [group(ruleID: BuiltInCategories.pdfs.id, candidates: [receipt])]),
-            rules: RuleSet(builtIn: BuiltInCategories.defaultRules)
+            in: plan(groups: [group(ruleID: KindRules.pdfs.id, candidates: [receipt])]),
+            rules: RuleSet(builtIn: KindRules.defaultRules)
         )
 
         #expect(open.map(\.relativePath) == ["receipt.pdf"])
@@ -57,8 +57,8 @@ struct SuggestionScopeTests {
     func includesUntouchedKindsInTheList() {
         let receipt = candidate("receipt.pdf")
         let open = SuggestionScope.candidatesOpenToSuggestion(
-            in: plan(groups: [group(ruleID: BuiltInCategories.pdfs.id, candidates: [receipt])]),
-            rules: RuleSet(custom: BuiltInCategories.editableRules, builtIn: [])
+            in: plan(groups: [group(ruleID: KindRules.pdfs.id, candidates: [receipt])]),
+            rules: RuleSet(custom: KindRules.editableRules, builtIn: [])
         )
 
         #expect(open.map(\.relativePath) == ["receipt.pdf"])
@@ -66,7 +66,7 @@ struct SuggestionScopeTests {
 
     @Test("A kind the user changed is their decision now")
     func excludesEditedKinds() {
-        var pdfs = BuiltInCategories.editableRules.first { $0.id == BuiltInCategories.pdfs.id }!
+        var pdfs = KindRules.editableRules.first { $0.id == KindRules.pdfs.id }!
         pdfs.destinationSubpath = "Paperwork"
         let open = SuggestionScope.candidatesOpenToSuggestion(
             in: plan(groups: [group(ruleID: pdfs.id, candidates: [candidate("receipt.pdf")])]),
@@ -78,7 +78,7 @@ struct SuggestionScopeTests {
 
     @Test("The archive sweep a folder was given is not argued with")
     func excludesTheArchiveSweep() {
-        let sweep = BuiltInCategories.desktopArchive()
+        let sweep = KindRules.desktopArchive()
         let open = SuggestionScope.candidatesOpenToSuggestion(
             in: plan(groups: [group(ruleID: sweep.id, candidates: [candidate("notes.txt")])]),
             rules: RuleSet(folderScoped: [sweep], builtIn: [])
@@ -97,7 +97,7 @@ struct SuggestionScopeTests {
         )
         let open = SuggestionScope.candidatesOpenToSuggestion(
             in: plan(groups: [group(ruleID: rule.id, candidates: [candidate("receipt.pdf")])]),
-            rules: RuleSet(custom: [rule], builtIn: BuiltInCategories.defaultRules)
+            rules: RuleSet(custom: [rule], builtIn: KindRules.defaultRules)
         )
 
         #expect(open.isEmpty)
@@ -113,7 +113,7 @@ struct SuggestionScopeTests {
         )
         let open = SuggestionScope.candidatesOpenToSuggestion(
             in: plan(groups: [group(ruleID: rule.id, candidates: [candidate("receipt.pdf")])]),
-            rules: RuleSet(folderScoped: [rule], builtIn: BuiltInCategories.defaultRules)
+            rules: RuleSet(folderScoped: [rule], builtIn: KindRules.defaultRules)
         )
 
         #expect(open.isEmpty)
@@ -123,7 +123,7 @@ struct SuggestionScopeTests {
     func excludesSkipped() {
         let open = SuggestionScope.candidatesOpenToSuggestion(
             in: plan(skipped: [SkippedEntry(candidate: candidate("locked.pdf"), reason: .excluded)]),
-            rules: RuleSet(builtIn: BuiltInCategories.defaultRules)
+            rules: RuleSet(builtIn: KindRules.defaultRules)
         )
 
         #expect(open.isEmpty)
@@ -144,7 +144,7 @@ struct AcceptedSuggestionPlanningTests {
         )
     }
 
-    private var rules: RuleSet { RuleSet(builtIn: BuiltInCategories.defaultRules) }
+    private var rules: RuleSet { RuleSet(builtIn: KindRules.defaultRules) }
 
     @Test("The accepted destination is used instead of the rule's")
     func overridesTheRule() {

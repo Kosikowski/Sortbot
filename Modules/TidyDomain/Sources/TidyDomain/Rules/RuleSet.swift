@@ -12,7 +12,7 @@ public struct RuleSet: Hashable, Sendable, Codable {
     public init(
         folderScoped: [TidyRule] = [],
         custom: [TidyRule] = [],
-        builtIn: [TidyRule] = BuiltInCategories.defaultRules
+        builtIn: [TidyRule] = KindRules.defaultRules
     ) {
         self.folderScoped = folderScoped
         self.custom = custom

@@ -1,6 +1,7 @@
 internal import Foundation
 
-/// The stock categories, in resolution order (first match wins).
+/// The sixteen rules that sort files by kind, in the order the shipped list
+/// holds them (first match wins).
 ///
 /// Order is load-bearing, because UTI conformance is broader than it looks:
 ///   * `.psd` conforms to `public.image` and `.ai` conforms to `com.adobe.pdf`,
@@ -11,7 +12,9 @@ internal import Foundation
 ///   * `.epub`, `.usdz` and friends are zip containers, so they must outrank
 ///     Archives.
 /// Changing this order changes where files land; the ordering tests guard it.
-public enum BuiltInCategories {
+/// The user can reorder the copies in their list — the caption under it says
+/// what that costs — but what ships is this.
+public enum KindRules {
     /// The prefix every one of these rules' ids carries, in the fixed set and
     /// in the editable copies the user's list starts with — which is how a
     /// file placed by one is told from a file placed by a rule the user wrote.
@@ -194,7 +197,7 @@ public enum BuiltInCategories {
         ])
     )
 
-    /// A sweep rather than a category: everything loose goes into a dated
+    /// A sweep rather than a kind: everything loose goes into a dated
     /// archive instead of being sorted by kind. Offered, never on by default —
     /// it is a different intent from tidying, and the user picks which they want.
     public static func desktopArchive(
@@ -214,11 +217,10 @@ public enum BuiltInCategories {
         )
     }
 
-    /// Built-in names are shown, never stored: only a category's on/off state and
-    /// its destination are persisted. Localising the name therefore needs no
-    /// migration — and the destination stays as it is, because a folder that
-    /// renamed itself when the user changed language would scatter their files
-    /// across two sets of folders.
+    /// A kind's name in the language the user reads, looked up when the list is
+    /// first written — after that the name is the user's. The destination stays
+    /// English, because a folder that renamed itself when the user changed
+    /// language would scatter their files across two sets of folders.
     static func localisedName(_ identifier: String) -> String {
         // Looked up through the bundle rather than `String(localized:)`, because
         // the key is composed at runtime. `String.LocalizationValue` is
@@ -229,7 +231,7 @@ public enum BuiltInCategories {
         return Bundle.module.localizedString(forKey: key, value: key, table: nil)
     }
 
-    /// What a built-in category takes, in words, or `nil` for any other rule.
+    /// What one of the sixteen kinds takes, in words, or `nil` for any other rule.
     ///
     /// Written out rather than derived from the condition: a list of uniform
     /// type identifiers is accurate and tells a person nothing.

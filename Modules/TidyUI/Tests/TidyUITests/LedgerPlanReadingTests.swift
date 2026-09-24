@@ -163,9 +163,9 @@ struct LedgerPlanWordingTests {
 
     @Test("A built-in category is drawn with its own glyph")
     func categoryGlyphs() {
-        let pdfs = PlanGroup(ruleID: BuiltInCategories.pdfs.id, title: "PDFs", entries: [])
+        let pdfs = PlanGroup(ruleID: KindRules.pdfs.id, title: "PDFs", entries: [])
         let screenshots = PlanGroup(
-            ruleID: BuiltInCategories.screenshots.id,
+            ruleID: KindRules.screenshots.id,
             title: "Screenshots",
             entries: []
         )

@@ -151,7 +151,7 @@ private struct GeneralSettingsTab: View {
                             }
                         )
                     )
-                    Text(module: "Files go into “\(SettingsViewModel.datedFolderExample())”, then their category folders.")
+                    Text(module: "Files go into “\(SettingsViewModel.datedFolderExample())”, then their rules' folders.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -354,14 +354,14 @@ private struct CustomRuleRow: View {
 
 /// A rule's folder, marked as a folder so it does not read as a second copy of
 /// the rule's name beside it.
-private struct CategoryFolderField: View {
+private struct RuleFolderField: View {
     /// The folder glyph and the gap after it, so a column header can sit over
     /// the text rather than the glyph.
     static let iconWidth: CGFloat = 24
 
     @Binding var destination: String
     var isEditing: FocusState<Bool>.Binding
-    let categoryName: String
+    let ruleName: String
     let commit: () -> Void
 
     var body: some View {
@@ -378,7 +378,7 @@ private struct CategoryFolderField: View {
                 .onChange(of: isEditing.wrappedValue) { _, focused in
                     if !focused { commit() }
                 }
-                .accessibilityLabel(Text(module: "Folder for \(categoryName)"))
+                .accessibilityLabel(Text(module: "Folder for \(ruleName)"))
                 .help(Text(module: "The folder these files go into, inside the folder you tidy"))
         }
     }
@@ -462,8 +462,8 @@ private struct FolderRow: View {
         if folder.ownRuleCount > 0 {
             parts.append(localised("\(folder.ownRuleCount) own rules"))
         }
-        if folder.ownCategoryOverrideCount > 0 {
-            parts.append(localised("Main list changes: \(folder.ownCategoryOverrideCount)"))
+        if folder.ownRuleOverrideCount > 0 {
+            parts.append(localised("Main list changes: \(folder.ownRuleOverrideCount)"))
         }
         return parts.joined(separator: ", ")
     }
@@ -732,8 +732,8 @@ private struct FolderProfileView: View {
                 }
 
                 Section {
-                    ForEach(viewModel.categories) { category in
-                        FolderCategoryRow(category: category, viewModel: viewModel)
+                    ForEach(viewModel.ruleSettings) { rule in
+                        FolderRuleRow(rule: rule, viewModel: viewModel)
                     }
                     Text(module: "Switch a rule off here, or send its files somewhere else, without changing it for other folders. Untouched rules follow the main list, including changes made to it later.")
                         .font(.caption)
@@ -814,10 +814,10 @@ private struct FolderProfileView: View {
     }
 }
 
-/// One built-in category as a single folder sees it: the effective setting,
+/// One rule of the main list as a single folder sees it: the effective setting,
 /// plus a way back to the global one when this folder has taken it over.
-private struct FolderCategoryRow: View {
-    let category: FolderCategorySetting
+private struct FolderRuleRow: View {
+    let rule: FolderRuleSetting
     @Bindable var viewModel: FolderProfileViewModel
 
     @State private var destination: String = ""
@@ -826,33 +826,33 @@ private struct FolderCategoryRow: View {
     var body: some View {
         HStack {
             Toggle(
-                category.setting.name,
+                rule.setting.name,
                 isOn: Binding(
-                    get: { category.setting.isEnabled },
+                    get: { rule.setting.isEnabled },
                     set: { value in
-                        Task { await viewModel.setCategoryEnabled(value, id: category.id) }
+                        Task { await viewModel.setRuleEnabled(value, id: rule.id) }
                     }
                 )
             )
             .toggleStyle(.checkbox)
-            .help(BuiltInCategories.matchSummary(for: category.id) ?? "")
+            .help(KindRules.matchSummary(for: rule.id) ?? "")
 
             Spacer()
 
-            CategoryFolderField(
+            RuleFolderField(
                 destination: $destination,
                 isEditing: $isEditing,
-                categoryName: category.setting.name,
+                ruleName: rule.setting.name,
                 commit: commit
             )
             .frame(width: 180)
 
-            // Shown only where there is something to undo: a category this
+            // Shown only where there is something to undo: a rule this
             // folder has taken over has stopped following the global setting,
             // and nothing else on screen would say so.
-            if category.isOverridden {
+            if rule.isOverridden {
                 Button {
-                    Task { await viewModel.resetCategory(id: category.id) }
+                    Task { await viewModel.resetRule(id: rule.id) }
                 } label: {
                     Label(module: "Use the global setting", systemImage: "arrow.uturn.backward")
                 }
@@ -861,11 +861,11 @@ private struct FolderCategoryRow: View {
                 .help(Text(module: "Use the global setting"))
             }
         }
-        .onAppear { destination = category.setting.destinationSubpath }
+        .onAppear { destination = rule.setting.destinationSubpath }
         // The stored value is the truth, and a refused edit leaves it untouched.
         // Skipped while the field has focus, so a resync never overwrites live
         // typing.
-        .onChange(of: category.setting.destinationSubpath) { _, stored in
+        .onChange(of: rule.setting.destinationSubpath) { _, stored in
             guard !isEditing else { return }
             destination = stored
         }
@@ -874,10 +874,10 @@ private struct FolderCategoryRow: View {
     @MainActor
     private func commit() {
         let edited = destination
-        guard edited != category.setting.destinationSubpath else { return }
+        guard edited != rule.setting.destinationSubpath else { return }
         Task {
-            await viewModel.setCategoryDestination(edited, id: category.id)
-            destination = viewModel.destination(forCategory: category.id) ?? edited
+            await viewModel.setRuleDestination(edited, id: rule.id)
+            destination = viewModel.destination(forRule: rule.id) ?? edited
         }
     }
 }

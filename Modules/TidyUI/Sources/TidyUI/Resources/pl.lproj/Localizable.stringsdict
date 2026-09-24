@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>%lld categories</key>
+	<key>%lld rules from the main list</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%#@count@</string>
@@ -13,13 +13,13 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>few</key>
-			<string>%lld kategorie</string>
+			<string>%lld reguły z głównej listy</string>
 			<key>many</key>
-			<string>%lld kategorii</string>
+			<string>%lld reguł z głównej listy</string>
 			<key>one</key>
-			<string>%lld kategorię</string>
+			<string>%lld regułę z głównej listy</string>
 			<key>other</key>
-			<string>%lld kategorii</string>
+			<string>%lld reguły z głównej listy</string>
 		</dict>
 	</dict>
 	<key>%lld files</key>

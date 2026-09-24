@@ -77,23 +77,23 @@ struct LedgerGroupFold {
 /// them, and for a rule of the user's the kind its files share.
 enum LedgerGroupSymbol {
     private static let categories: [RuleID: String] = [
-        BuiltInCategories.screenshots.id: "camera.viewfinder",
-        BuiltInCategories.design.id: "paintpalette",
-        BuiltInCategories.images.id: "photo",
-        BuiltInCategories.videos.id: "film",
-        BuiltInCategories.audio.id: "waveform",
-        BuiltInCategories.pdfs.id: "doc.richtext",
-        BuiltInCategories.ebooks.id: "book.closed",
-        BuiltInCategories.fonts.id: "textformat",
-        BuiltInCategories.models3D.id: "cube",
-        BuiltInCategories.installers.id: "shippingbox",
-        BuiltInCategories.applications.id: "app",
-        BuiltInCategories.spreadsheets.id: "tablecells",
-        BuiltInCategories.presentations.id: "rectangle.on.rectangle.angled",
-        BuiltInCategories.code.id: "chevron.left.forwardslash.chevron.right",
-        BuiltInCategories.documents.id: "doc.text",
-        BuiltInCategories.archives.id: "archivebox",
-        BuiltInCategories.desktopArchive().id: "archivebox"
+        KindRules.screenshots.id: "camera.viewfinder",
+        KindRules.design.id: "paintpalette",
+        KindRules.images.id: "photo",
+        KindRules.videos.id: "film",
+        KindRules.audio.id: "waveform",
+        KindRules.pdfs.id: "doc.richtext",
+        KindRules.ebooks.id: "book.closed",
+        KindRules.fonts.id: "textformat",
+        KindRules.models3D.id: "cube",
+        KindRules.installers.id: "shippingbox",
+        KindRules.applications.id: "app",
+        KindRules.spreadsheets.id: "tablecells",
+        KindRules.presentations.id: "rectangle.on.rectangle.angled",
+        KindRules.code.id: "chevron.left.forwardslash.chevron.right",
+        KindRules.documents.id: "doc.text",
+        KindRules.archives.id: "archivebox",
+        KindRules.desktopArchive().id: "archivebox"
     ]
 
     static func symbol(for group: PlanGroup) -> String {

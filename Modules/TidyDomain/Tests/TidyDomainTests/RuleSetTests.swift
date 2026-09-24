@@ -30,7 +30,7 @@ struct RuleSetTests {
     @Test("The shipped list is the examples, then the sixteen kinds, then Large files")
     func shippedOrder() {
         let ids = ShippedRules.all.map(\.id)
-        let kinds = BuiltInCategories.defaultRules.map(\.id)
+        let kinds = KindRules.defaultRules.map(\.id)
 
         #expect(ids.last == ExampleRules.largeFiles.id)
         #expect(Array(ids.dropLast().suffix(kinds.count)) == kinds)
@@ -39,10 +39,10 @@ struct RuleSetTests {
 
     @Test("The kinds the list starts with are ordinary, editable rules")
     func shippedKindsAreEditable() {
-        #expect(BuiltInCategories.editableRules.allSatisfy { !$0.isBuiltIn && $0.isEnabled })
+        #expect(KindRules.editableRules.allSatisfy { !$0.isBuiltIn && $0.isEnabled })
         #expect(
-            BuiltInCategories.editableRules.map(\.condition)
-                == BuiltInCategories.defaultRules.map(\.condition)
+            KindRules.editableRules.map(\.condition)
+                == KindRules.defaultRules.map(\.condition)
         )
     }
 
@@ -50,7 +50,7 @@ struct RuleSetTests {
     func shippedListKeepsTheOrderThatMatters() {
         let set = RuleSet(custom: ShippedRules.all, builtIn: [])
         let psd = Fixture.file("mockup.psd", type: Fixture.UTI.photoshop)
-        #expect(set.firstMatch(for: psd, now: Fixture.now)?.id == BuiltInCategories.design.id)
+        #expect(set.firstMatch(for: psd, now: Fixture.now)?.id == KindRules.design.id)
     }
 
     @Test("A folder-scoped rule outranks a global user rule")
@@ -80,7 +80,7 @@ struct RuleSetTests {
     func allDisabled() {
         let set = RuleSet(
             custom: [],
-            builtIn: BuiltInCategories.defaultRules.map {
+            builtIn: KindRules.defaultRules.map {
                 var rule = $0
                 rule.isEnabled = false
                 return rule
@@ -101,7 +101,7 @@ struct RuleSetTests {
 
     @Test("The default rule set is the built-in categories")
     func defaultSet() {
-        #expect(RuleSet().resolutionOrder.count == BuiltInCategories.defaultRules.count)
+        #expect(RuleSet().resolutionOrder.count == KindRules.defaultRules.count)
     }
 }
 
