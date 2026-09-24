@@ -86,6 +86,9 @@ xcodegen generate >/dev/null
 restore_catalogue
 trap - EXIT
 
+echo "==> checking the composer"
+"$SPEC/test-compose.sh"
+
 if [[ "$MODE" == build ]]; then
     echo "==> built; nothing launched"
     exit 0

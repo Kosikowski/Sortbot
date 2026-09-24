@@ -1,6 +1,7 @@
 // Composes the App Store panels from the raw captures (docs/06).
 //
 //   xcrun swift scripts/screenshots/compose.swift <panels.json> <captures> <output>
+//   xcrun swift scripts/screenshots/compose.swift --clock <language>   the menu bar clock
 //
 // Deterministic, so a change to the layout is a re-run over the kept captures
 // rather than a new UI run. Each panel is a flat sRGB PNG with no alpha, at the
@@ -348,14 +349,20 @@ func drawMenuBar(_ bar: Spec.MenuBar, over window: CGRect, scale: CGFloat, dark:
 
 /// The menu bar clock as macOS writes it in that language — "Fri 25 Sep 10:41"
 /// — at a fixed moment, so every run draws the same panel.
+///
+/// In a fixed zone as well: left to the composing Mac's, the one moment read
+/// 10:41 in London and 11:41 in Warsaw, and two machines drew two panels.
 func clockText(locale: String) -> String {
     let moment = Date(timeIntervalSince1970: 1_790_329_260)
     let region = Locale(identifier: locale == "pl" ? "pl_PL" : "en_GB")
+    let zone = TimeZone(identifier: "Europe/London")
     let day = DateFormatter()
     day.locale = region
+    day.timeZone = zone
     day.setLocalizedDateFormatFromTemplate("EEEdMMM")
     let time = DateFormatter()
     time.locale = region
+    time.timeZone = zone
     time.setLocalizedDateFormatFromTemplate("HHmm")
     let date = day.string(from: moment).replacingOccurrences(of: ",", with: "")
     return "\(date)  \(time.string(from: moment))"
@@ -370,6 +377,10 @@ func write(_ image: CGImage, to url: URL) throws {
 
 func run() throws {
     let arguments = CommandLine.arguments
+    if arguments.count == 3, arguments[1] == "--clock" {
+        print(clockText(locale: arguments[2]))
+        return
+    }
     guard arguments.count == 4 else { throw Failure.usage }
     let specURL = URL(fileURLWithPath: arguments[1])
     let captures = URL(fileURLWithPath: arguments[2], isDirectory: true)
