@@ -63,6 +63,9 @@ final class MoverSpy: FileMoving, @unchecked Sendable {
         var replacedItems: [String: URL] = [:]
         /// Replaced files that cannot be brought back out of the Trash.
         var unrestorableTrashedPaths: Set<String> = []
+        /// Holds the move open until the test lets it go, so what overlaps it
+        /// is the test's choice rather than a matter of timing.
+        var hold: TestHold?
     }
 
     private let lock = NSLock()
@@ -94,6 +97,7 @@ final class MoverSpy: FileMoving, @unchecked Sendable {
         if script.delay > .zero {
             try? await Task.sleep(for: script.delay)
         }
+        await script.hold?.pass()
         defer { lock.withLock { _activePerforms -= 1 } }
 
         if script.isInterrupted {
@@ -204,8 +208,19 @@ final class JournalSpy: JournalStoring, @unchecked Sendable {
         self.log = log
     }
 
+    /// Set when reading the journal back should fail.
+    var failsReading = false
+    private var _readCount = 0
+
+    /// How many times the records have been read.
+    var readCount: Int { lock.withLock { _readCount } }
+
     func allRecords() async throws -> [TidyRecord] {
-        lock.withLock { records }
+        if failsReading { throw JournalFailure.scripted }
+        return lock.withLock {
+            _readCount += 1
+            return records
+        }
     }
 
     func unfinalisedIntents() async throws -> [TidyIntent] {
@@ -234,7 +249,10 @@ final class JournalSpy: JournalStoring, @unchecked Sendable {
         }
     }
 
+    var failsReplace = false
+
     func replace(_ record: TidyRecord) async throws {
+        if failsReplace { throw JournalFailure.scripted }
         lock.withLock {
             if let index = records.firstIndex(where: { $0.id == record.id }) {
                 records[index] = record
