@@ -195,6 +195,13 @@ public final class SettingsViewModel {
         await perform { try await self.store.setCustomRuleEnabled(isEnabled, id: id) }
     }
 
+    /// Everything on the Rules tab back as it was on a first run. Reloaded
+    /// rather than rebuilt here, so what the list shows is what the store kept.
+    public func resetRulesToShipped() async {
+        await perform { try await self.store.resetRulesToShipped() }
+        await reload()
+    }
+
     // MARK: Where tidied files go
 
     /// The wrapper folder today's tidy would use, asked of the setting itself.

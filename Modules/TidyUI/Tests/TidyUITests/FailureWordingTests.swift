@@ -41,6 +41,7 @@ private final class RefusingStore: SettingsStoring, @unchecked Sendable {
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState { throw error }
 
     func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws { throw error }
+    func resetRulesToShipped() async throws { throw error }
     func setDestinationInPlace() async throws { throw error }
     func setDestinationFolder(at url: URL) async throws { throw error }
     func setDestinationIsDated(_ isDated: Bool) async throws { throw error }
@@ -427,6 +428,7 @@ private final class PermissiveStore: SettingsStoring, @unchecked Sendable {
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState { achieved }
 
     func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws {}
+    func resetRulesToShipped() async throws {}
     func setDestinationInPlace() async throws {}
     func setDestinationFolder(at url: URL) async throws {}
     func setDestinationIsDated(_ isDated: Bool) async throws {}

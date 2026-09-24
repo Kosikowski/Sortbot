@@ -41,6 +41,7 @@ private final class RoundTripStoreSpy: SettingsStoring, @unchecked Sendable {
     func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
     func deleteCustomRule(id: RuleID) async throws {}
     func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws {}
+    func resetRulesToShipped() async throws {}
     func setDestinationInPlace() async throws {}
     func setDestinationFolder(at url: URL) async throws {}
     func setDestinationIsDated(_ isDated: Bool) async throws {}

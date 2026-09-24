@@ -203,6 +203,16 @@ struct AppSettingsStore: SettingsStoring {
         }
     }
 
+    func resetRulesToShipped() async throws {
+        try await changingWhatWatchingReads {
+            try await state.update { state in
+                state.customRules = AppState.firstRun.customRules
+                state.categoryOverrides = []
+                state.categoryOrder = []
+            }
+        }
+    }
+
     func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws {
         try await changingWhatWatchingReads {
             try await state.update { state in

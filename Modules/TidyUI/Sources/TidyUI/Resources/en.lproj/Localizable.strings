@@ -421,3 +421,7 @@
 "Into a folder for each year" = "Into a folder for each year";
 "Using the date" = "Using the date";
 "The folder is made inside the folder you tidy if it isn't there yet." = "The folder is made inside the folder you tidy if it isn't there yet.";
+"Restore Default Rules…" = "Restore Default Rules…";
+"Restore Default Rules" = "Restore Default Rules";
+"Restore the rules Tidy Folders came with?" = "Restore the rules Tidy Folders came with?";
+"Your own rules are deleted and the example rules come back, switched off. Every category is switched back on, in its own folder and its original place. Rules you gave a single folder are kept, and no files are moved." = "Your own rules are deleted and the example rules come back, switched off. Every category is switched back on, in its own folder and its original place. Rules you gave a single folder are kept, and no files are moved.";

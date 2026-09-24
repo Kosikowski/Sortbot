@@ -223,6 +223,7 @@ private struct GeneralSettingsTab: View {
 private struct RulesSettingsTab: View {
     @Bindable var viewModel: SettingsViewModel
     @State private var editor: RuleEditorViewModel?
+    @State private var isConfirmingReset = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -302,9 +303,32 @@ private struct RulesSettingsTab: View {
                 }
             }
             .listStyle(.inset)
+
+            Divider()
+
+            HStack {
+                Spacer()
+                Button(module: "Restore Default Rules…") { isConfirmingReset = true }
+                    .accessibilityIdentifier("rules.reset")
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
         }
         .sheet(item: $editor) { editor in
             RuleEditorView(viewModel: editor) { self.editor = nil }
+        }
+        // Says what goes and what stays before anything does: this deletes the
+        // user's own rules, and there is no undo for it.
+        .confirmationDialog(
+            Text(module: "Restore the rules Tidy Folders came with?"),
+            isPresented: $isConfirmingReset
+        ) {
+            Button(module: "Restore Default Rules", role: .destructive) {
+                Task { await viewModel.resetRulesToShipped() }
+            }
+            Button(module: "Cancel", role: .cancel) {}
+        } message: {
+            Text(module: "Your own rules are deleted and the example rules come back, switched off. Every category is switched back on, in its own folder and its original place. Rules you gave a single folder are kept, and no files are moved.")
         }
     }
 }

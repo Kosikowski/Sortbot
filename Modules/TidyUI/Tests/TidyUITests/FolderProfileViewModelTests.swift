@@ -134,6 +134,7 @@ private final class ProfileStoreSpy: SettingsStoring, @unchecked Sendable {
 
 
     func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws {}
+    func resetRulesToShipped() async throws {}
 
     func setDestinationInPlace() async throws {}
 

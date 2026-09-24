@@ -421,3 +421,7 @@
 "Into a folder for each year" = "Do osobnego folderu na każdy rok";
 "Using the date" = "Według daty";
 "The folder is made inside the folder you tidy if it isn't there yet." = "Jeśli folderu jeszcze nie ma, powstanie wewnątrz porządkowanego folderu.";
+"Restore Default Rules…" = "Przywróć domyślne reguły…";
+"Restore Default Rules" = "Przywróć domyślne reguły";
+"Restore the rules Tidy Folders came with?" = "Przywrócić reguły, z którymi dostarczono Tidy Folders?";
+"Your own rules are deleted and the example rules come back, switched off. Every category is switched back on, in its own folder and its original place. Rules you gave a single folder are kept, and no files are moved." = "Twoje własne reguły zostaną usunięte, a przykładowe reguły wrócą, wyłączone. Każda kategoria zostanie ponownie włączona, z własnym folderem i na swoim pierwotnym miejscu. Reguły przypisane do pojedynczego folderu zostaną zachowane, a żadne pliki nie zostaną przeniesione.";

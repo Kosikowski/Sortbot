@@ -5,6 +5,7 @@ import TidyDomain
 import TidyLoginItem
 import TidyNotifications
 import TidyPersistence
+import TidyUI
 @testable import TidyFolder
 
 /// A login item that answers instantly, so these tests measure the settings
@@ -173,6 +174,57 @@ struct AppSettingsStoreReminderTests {
         try await store.forgetFolder(id: folder.id)
 
         #expect(await spy.scheduledCounts == [1, 0])
+    }
+}
+
+@Suite("AppSettingsStore — restoring the rules the app ships")
+struct RestoreDefaultRulesTests {
+    @Test("The global rules and categories go back; a folder's own rules stay")
+    func restoresGlobalRulesOnly() async throws {
+        let directory = try TemporaryDirectory()
+        let state = try AppStateStore(directory: directory.url)
+        let store = await AppSettingsStore(
+            state: state,
+            loginItem: LoginItemService(backend: QuietLoginItem()),
+            reminders: ReminderScheduler(backend: QuietReminders()),
+            protectedLocations: ProtectedLocationPolicy(homeDirectoryPath: "/Users/tester"),
+            accessGate: AccessGateSpy()
+        )
+        let own = TidyRule(
+            id: RuleID("custom.mine"),
+            name: "Mine",
+            destinationSubpath: "Mine",
+            condition: .nameContains("mine")
+        )
+        let folder = try await state.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Downloads"),
+            bookmark: Data(),
+            now: Date(timeIntervalSince1970: 0)
+        )
+        try await store.addCustomRule(own)
+        try await store.deleteCustomRule(id: ExampleRules.invoices.id)
+        try await store.addFolderRule(own, to: folder.id)
+        try await store.setCategory(
+            CategorySetting(
+                id: BuiltInCategories.images.id,
+                name: "Images",
+                isEnabled: false,
+                destinationSubpath: "Pictures"
+            )
+        )
+        try await store.setCategoryOrder([BuiltInCategories.archives.id])
+
+        try await store.resetRulesToShipped()
+
+        let restored = await store.snapshot()
+        #expect(restored.customRules == ExampleRules.all)
+        #expect(restored.categories.map(\.id) == BuiltInCategories.defaultRules.map(\.id))
+        #expect(restored.categories.allSatisfy { $0.isEnabled })
+        #expect(
+            restored.categories.map(\.destinationSubpath)
+                == BuiltInCategories.defaultRules.map(\.destinationSubpath)
+        )
+        #expect(await store.folderRules(for: folder.id) == [own])
     }
 }
 

@@ -158,6 +158,18 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
     private(set) var enabledRules: [(id: RuleID, isEnabled: Bool)] = []
     private(set) var chosenDestinations: [URL] = []
 
+    /// What a reset puts back, in the spy's terms.
+    var shippedRules: [TidyRule] = []
+    private(set) var resetCount = 0
+
+    func resetRulesToShipped() async throws {
+        if failsWrites { throw Failure.scripted }
+        lock.withLock {
+            resetCount += 1
+            stored.customRules = shippedRules
+        }
+    }
+
     func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws {
         if failsWrites { throw Failure.scripted }
         lock.withLock {
@@ -377,6 +389,24 @@ struct SettingsViewModelTests {
 
         #expect(viewModel.snapshot.categories.map(\.name) == ["PDFs", "Images"])
         #expect(store.savedOrders.last == [RuleID("builtin.pdfs"), RuleID("builtin.images")])
+    }
+
+    @Test("Restoring the default rules asks the store, then shows what it kept")
+    func restoreDefaultRules() async {
+        let (viewModel, store) = makeViewModel()
+        let shipped = TidyRule(
+            id: RuleID("example.invoices"),
+            name: "Invoices",
+            destinationSubpath: "Finance/Invoices",
+            condition: .nameContains("invoice"),
+            isEnabled: false
+        )
+        store.shippedRules = [shipped]
+
+        await viewModel.resetRulesToShipped()
+
+        #expect(store.resetCount == 1)
+        #expect(viewModel.snapshot.customRules == [shipped])
     }
 
     @Test("Editing an unknown category is ignored")

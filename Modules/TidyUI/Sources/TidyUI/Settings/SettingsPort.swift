@@ -166,6 +166,11 @@ public protocol SettingsStoring: Sendable {
     /// Switches one of the user's own rules on or off. The example rules ship
     /// off, so this is how they are taken up.
     func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws
+    /// Puts the global rules back as the app ships them: the example rules,
+    /// switched off, in place of the user's own, and every category on, in its
+    /// own folder and its original place. A folder's own rules are left alone —
+    /// they belong to that folder's profile, not to this list.
+    func resetRulesToShipped() async throws
     /// Files tidies into the folder being tidied, the default.
     func setDestinationInPlace() async throws
     /// Files tidies into this folder instead. The URL comes from an open panel,
