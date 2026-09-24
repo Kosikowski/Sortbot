@@ -61,9 +61,24 @@ public struct FoundationModelsRuleSuggester: RuleSuggesting {
 
         // Grounded against what the model was actually shown, so a condition
         // cannot be justified by words beyond the cut that it never saw.
-        let suggestion = draft.asSuggestion
-            .grounded(in: description, kinds: KindVocabulary.forLanguage(locale))
-        guard suggestion.hasAnyCondition else { throw RuleSuggestionError.notUnderstood }
+        return try Self.kept(draft.asSuggestion, groundedIn: description, kinds: KindVocabulary.forLanguage(locale))
+    }
+
+    /// What of the model's answer is kept: only what the description bears
+    /// out, and refused only when that leaves nothing at all.
+    ///
+    /// A folder alone is still an answer. The editor opened on files picked in
+    /// the plan already has their clauses, and takes the folder for them; one
+    /// written from nothing says the answer did not come through.
+    static func kept(
+        _ answer: RuleSuggestion,
+        groundedIn description: String,
+        kinds: KindVocabulary?
+    ) throws -> RuleSuggestion {
+        let suggestion = answer.grounded(in: description, kinds: kinds)
+        guard suggestion.hasAnyCondition || !suggestion.destination.isEmpty else {
+            throw RuleSuggestionError.notUnderstood
+        }
         return suggestion
     }
 

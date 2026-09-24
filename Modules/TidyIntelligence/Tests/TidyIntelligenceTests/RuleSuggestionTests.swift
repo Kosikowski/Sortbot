@@ -50,6 +50,28 @@ struct FoundationModelsRuleSuggesterTests {
         #expect(suggester.availability.explanation?.contains("this language") == true)
     }
 
+    @Test("An answer whose conditions the description does not bear out still gives its folder")
+    func folderAloneIsKept() throws {
+        // Picked files, described by their extensions and names, none of
+        // which says PDF or "models".
+        let description = "Files with the extensions code-off-snippet, gguf, icon, named “Qwen3.gguf”"
+        let answer = RuleSuggestion(fileKind: "pdf", nameContains: "models", destination: "Tools")
+
+        let kept = try FoundationModelsRuleSuggester.kept(answer, groundedIn: description, kinds: .english)
+
+        #expect(!kept.hasAnyCondition)
+        #expect(kept.destination == "Tools")
+    }
+
+    @Test("An answer with neither a condition nor a folder is refused")
+    func nothingIsRefused() {
+        let answer = RuleSuggestion(fileKind: "pdf", destination: "")
+
+        #expect(throws: RuleSuggestionError.notUnderstood) {
+            try FoundationModelsRuleSuggester.kept(answer, groundedIn: "move these", kinds: .english)
+        }
+    }
+
     @Test("A description longer than the model can usefully read is cut, not refused")
     func capsALongDescription() throws {
         let rambling = String(repeating: "put invoices in Finance, ", count: 200)

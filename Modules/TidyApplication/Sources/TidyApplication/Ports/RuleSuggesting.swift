@@ -76,8 +76,9 @@ public struct RuleSuggestion: Hashable, Sendable {
         self.destination = destination
     }
 
-    /// A suggestion with no conditions would match every file, so it is refused
-    /// rather than offered.
+    /// A suggestion with no conditions would match every file, so it is never
+    /// made into a rule by itself; only a folder for files whose clauses the
+    /// editor already has.
     public var hasAnyCondition: Bool {
         fileKind != nil
             || !(nameContains ?? "").isEmpty

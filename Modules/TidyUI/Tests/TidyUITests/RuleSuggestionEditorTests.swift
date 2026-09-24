@@ -171,6 +171,26 @@ struct RuleSuggestionEditorTests {
         #expect(editor.destination.isEmpty)
     }
 
+    @Test("For picked files, an answer of only a folder is taken through Fill In")
+    func folderOnlyForPickedFiles() async {
+        let editor = RuleEditorViewModel(
+            seed: RuleSeed.from(
+                [FileCandidate(relativePath: "a.gguf"), FileCandidate(relativePath: "b.gguf")],
+                checksFirst: false
+            ),
+            store: SuggestionStoreSpy(),
+            suggester: SuggesterStub(result: .success(RuleSuggestion(destination: "Models"))),
+            folderID: FolderID(),
+            folderName: "Downloads"
+        )
+
+        await editor.suggestFromDescription()
+
+        #expect(editor.suggestionMessage == nil)
+        #expect(editor.destination == "Models")
+        #expect(editor.conditions.map(\.text) == ["gguf"])
+    }
+
     @Test("A model that did not understand says so without changing the draft")
     func reportsNotUnderstood() async {
         let (editor, _) = editor(SuggesterStub(result: .failure(.notUnderstood)))
