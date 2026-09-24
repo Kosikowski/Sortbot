@@ -123,16 +123,20 @@ struct LedgerFileRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
-                Toggle(isOn: selection) {
-                    HStack(spacing: 6) {
-                        LedgerKindGlyph(symbol: FileIcon.symbol(for: entry.candidate))
+                HStack(spacing: 6) {
+                    // The box alone, so a click on the name picks the file for
+                    // a rule rather than unticking it.
+                    Toggle(isOn: selection) {
                         Text(entry.candidate.name)
-                            .foregroundStyle(moves ? .primary : .secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
                     }
+                    .labelsHidden()
+                    .tidyCheckbox()
+                    LedgerKindGlyph(symbol: FileIcon.symbol(for: entry.candidate))
+                    Text(entry.candidate.name)
+                        .foregroundStyle(moves ? .primary : .secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                 }
-                .tidyCheckbox()
                 .help(ruleHelp(entry, in: group))
                 .layoutPriority(1)
 

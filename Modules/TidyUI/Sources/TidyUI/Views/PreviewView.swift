@@ -238,7 +238,7 @@ struct PreviewView: View {
 
     private func entryRow(_ entry: PlanEntry, in group: PlanGroup) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            entryLine(entry)
+            PreviewFileLine(entry: entry, viewModel: viewModel)
             if let destination = Self.destinationToShow(for: entry, in: group) {
                 destinationLine(destination)
             }
@@ -324,58 +324,6 @@ struct PreviewView: View {
         .padding(.leading, 20)
     }
 
-    private func entryLine(_ entry: PlanEntry) -> some View {
-        HStack(spacing: 8) {
-            Toggle(
-                isOn: Binding(
-                    get: { entry.isSelected },
-                    set: { viewModel.setSelected($0, entryID: entry.id) }
-                )
-            ) {
-                Text(entry.candidate.name)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            .toggleStyle(.checkbox)
-
-            Spacer()
-
-            if entry.conflict != nil {
-                conflictMenu(entry)
-            }
-
-            // Any file whose contents are not on disk, not only a fully
-            // dataless one: a download still in flight is equally not there
-            // yet, and the tidy will wait for it just the same.
-            //
-            // Reaching a group at all means the policy is "download, then
-            // move" — the planner skips these outright under the other one —
-            // so the badge can say what will happen rather than only that the
-            // file is in the cloud.
-            if entry.candidate.cloudStatus != .local {
-                Label(module: "Will be downloaded", systemImage: "icloud.and.arrow.down")
-                    .labelStyle(.iconOnly)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .help(Text(module: "Will be downloaded before it moves"))
-            }
-
-            Text(Self.formatBytes(entry.candidate.byteSize))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-        }
-        .contextMenu {
-            // Deselecting a file keeps it out of this tidy; this keeps it out of
-            // every tidy. Offered here because the preview is where a person
-            // actually notices the file they never want moved.
-            Button(module: "Never Move This") {
-                Task { await viewModel.neverMove(entry.candidate) }
-            }
-            CreateRuleMenuItem(viewModel: viewModel, path: entry.id)
-        }
-    }
-
     /// How many unreadable things are named before the rest become a count.
     private static let namedUnreadableLimit = 3
 
@@ -400,23 +348,6 @@ struct PreviewView: View {
         let named = names.prefix(namedUnreadableLimit).joined(separator: ", ")
         let rest = localised("\(names.count - namedUnreadableLimit) more")
         return localised("\(named) and \(rest)")
-    }
-
-    private func conflictMenu(_ entry: PlanEntry) -> some View {
-        Menu {
-            Button(module: "Keep Both") { viewModel.setResolution(.keepBoth, entryID: entry.id) }
-            Button(module: "Skip") { viewModel.setResolution(.skip, entryID: entry.id) }
-            if entry.offersReplace {
-                Button(module: "Replace", role: .destructive) {
-                    viewModel.setResolution(.replace, entryID: entry.id)
-                }
-            }
-        } label: {
-            Text(Self.describe(entry.resolution))
-                .font(.caption)
-        }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
     }
 
     private var actionBar: some View {
@@ -467,6 +398,88 @@ struct PreviewView: View {
                 "Already in the folder this rule would file it into, under the name the rule would give it."
             )
         }
+    }
+}
+
+/// One file in the classic preview: its checkbox, its name, and what the tidy
+/// will do about a name already taken where it lands.
+struct PreviewFileLine: View {
+    let entry: PlanEntry
+    @Bindable var viewModel: MainViewModel
+
+    var body: some View {
+        HStack(spacing: 8) {
+            // The box alone. As the toggle's label, the name took every click
+            // on it, so a ⌘-click meant to pick the file for a rule unticked it
+            // from the tidy instead.
+            Toggle(
+                isOn: Binding(
+                    get: { entry.isSelected },
+                    set: { viewModel.setSelected($0, entryID: entry.id) }
+                )
+            ) {
+                Text(entry.candidate.name)
+            }
+            .toggleStyle(.checkbox)
+            .labelsHidden()
+
+            Text(entry.candidate.name)
+                .lineLimit(1)
+                .truncationMode(.middle)
+
+            Spacer()
+
+            if entry.conflict != nil {
+                conflictMenu
+            }
+
+            // Any file whose contents are not on disk, not only a fully
+            // dataless one: a download still in flight is equally not there
+            // yet, and the tidy will wait for it just the same.
+            //
+            // Reaching a group at all means the policy is "download, then
+            // move" — the planner skips these outright under the other one —
+            // so the badge can say what will happen rather than only that the
+            // file is in the cloud.
+            if entry.candidate.cloudStatus != .local {
+                Label(module: "Will be downloaded", systemImage: "icloud.and.arrow.down")
+                    .labelStyle(.iconOnly)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .help(Text(module: "Will be downloaded before it moves"))
+            }
+
+            Text(Self.formatBytes(entry.candidate.byteSize))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+        }
+        .contextMenu {
+            // Deselecting a file keeps it out of this tidy; this keeps it out of
+            // every tidy. Offered here because the preview is where a person
+            // actually notices the file they never want moved.
+            Button(module: "Never Move This") {
+                Task { await viewModel.neverMove(entry.candidate) }
+            }
+            CreateRuleMenuItem(viewModel: viewModel, path: entry.id)
+        }
+    }
+
+    private var conflictMenu: some View {
+        Menu {
+            Button(module: "Keep Both") { viewModel.setResolution(.keepBoth, entryID: entry.id) }
+            Button(module: "Skip") { viewModel.setResolution(.skip, entryID: entry.id) }
+            if entry.offersReplace {
+                Button(module: "Replace", role: .destructive) {
+                    viewModel.setResolution(.replace, entryID: entry.id)
+                }
+            }
+        } label: {
+            Text(Self.describe(entry.resolution))
+                .font(.caption)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
     }
 
     private static func describe(_ resolution: ConflictResolution) -> String {
