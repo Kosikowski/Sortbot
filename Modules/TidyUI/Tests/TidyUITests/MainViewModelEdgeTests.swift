@@ -472,3 +472,84 @@ struct MainViewModelEdgeTests {
         #expect(shownFolder(viewModel) == downloads)
     }
 }
+
+/// Only what the protocol requires, so the defaults it supplies are the ones
+/// in play: no plan inputs to compare, and nothing done with folders set aside.
+private final class BareWorkflow: TidyWorkflowProviding, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _reopens = 0
+    let folder = FolderReference(id: FolderID(), url: URL(filePath: "/Users/tester/Downloads"))
+
+    var reopens: Int { lock.withLock { _reopens } }
+
+    private var preview: FolderPreview {
+        FolderPreview(folder: folder, plan: EdgeWorkflow.plan(for: folder.url))
+    }
+
+    func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview { preview }
+    func openRecentFolder(id: FolderID) async throws -> FolderPreview { preview }
+    func execute(plan: TidyPlan, folder: FolderReference, filing: PreviewedFiling) async throws -> TidyReceipt {
+        TidyReceipt(recordID: UUID(), movedCount: 0, folderCount: 0, failures: [], duration: 0)
+    }
+    func undo(recordID: UUID) async throws -> UndoReceipt {
+        UndoReceipt(recordID: recordID, restoredCount: 0, failures: [], state: .fullyUndone)
+    }
+    func canSuggestCategories() async -> Bool { false }
+    func suggestions(for plan: TidyPlan, folder: FolderReference) async -> [CategorySuggestion] { [] }
+    func reopenFolder(id: FolderID, acceptingSuggestions accepted: [String: String]) async throws -> FolderPreview {
+        lock.withLock { _reopens += 1 }
+        return preview
+    }
+    func recentFolders() async -> [RecentFolder] { [] }
+    func history() async throws -> [TidyRecord] { [] }
+    func unfinishedTidies() async throws -> [TidyIntent] { [] }
+    func historyWasLost() async -> Bool { false }
+    func clearHistory() async throws {}
+    func showInFinder(folderID: FolderID) async -> Bool { true }
+    func neverMove(relativePath: String) async throws {}
+    func tidyAccess() async -> TidyAccess { .unlocked }
+}
+
+@MainActor
+@Suite("MainViewModel — a workflow that leaves the optional parts out")
+struct MainViewModelBareWorkflowTests {
+    @Test("With no way to tell what a plan was made from, every settings change reads the folder again")
+    func everyChangeRereads() async {
+        let workflow = BareWorkflow()
+        let viewModel = MainViewModel(workflow: workflow)
+        await viewModel.open(url: workflow.folder.url, origin: .drop)
+
+        await viewModel.planInputsChanged()
+        await viewModel.planInputsChanged()
+
+        #expect(workflow.reopens == 2)
+        #expect(viewModel.plan != nil)
+    }
+
+    @Test("Several folders dropped still open the first and say so, with nothing to set the rest aside")
+    func severalDroppedWithNoSetAside() async {
+        let workflow = BareWorkflow()
+        let viewModel = MainViewModel(workflow: workflow)
+
+        await viewModel.open(urls: [workflow.folder.url, URL(filePath: "/Users/tester/Desktop")], origin: .drop)
+
+        #expect(viewModel.plan != nil)
+        #expect(viewModel.notice?.contains("Downloads") == true)
+    }
+}
+
+@MainActor
+@Suite("HistoryViewModel — a row that is no longer listed")
+struct HistoryGoneRowTests {
+    @Test("Show in Finder on a tidy no longer in the list opens nothing and says nothing")
+    func unknownRow() async {
+        let workflow = EdgeWorkflow()
+        let viewModel = HistoryViewModel(workflow: workflow)
+        await viewModel.load()
+
+        await viewModel.showInFinder(id: UUID())
+
+        #expect(workflow.shownInFinder.isEmpty)
+        #expect(viewModel.message == nil)
+    }
+}
