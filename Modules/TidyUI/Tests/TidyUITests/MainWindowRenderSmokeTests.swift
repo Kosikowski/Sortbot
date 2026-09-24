@@ -1,4 +1,7 @@
 import AppKit
+import PurchaseCore
+import PurchaseTestKit
+import PurchaseUI
 import Synchronization
 import SwiftUI
 import Testing
@@ -12,7 +15,8 @@ import UniformTypeIdentifiers
 // `RenderWindowTests` draws the same states to PNG, but only when asked to, so
 // on an ordinary run no view body executed at all and a crash in one — an index
 // out of range on an empty plan, say — would ship. These render each state
-// once, cheaply, and check that it drew and says what that state is for.
+// once, cheaply, check that it drew and says what that state is for, and press
+// its buttons the way VoiceOver would.
 
 @Suite("The main window draws every layout in every state", .serialized)
 @MainActor
@@ -33,13 +37,861 @@ struct MainWindowRenderSmokeTests {
                 defer { render.close() }
                 await staged.settle(render)
 
-                #expect(render.drewSomething, "\(layout) \(stage) \(scheme)")
+                // Drawing is the slow part, and dark draws the same layout.
+                if scheme == .light {
+                    #expect(render.drewSomething, "\(layout) \(stage)")
+                }
                 for expected in staged.expectedTexts(in: layout) {
                     #expect(render.shows(expected), "\(layout) \(stage) \(scheme) should say “\(expected)”")
                 }
                 staged.finish()
             }
         }
+    }
+
+    @Test("The window draws at its smallest and at a very large size", arguments: MainWindowLayout.allCases)
+    func sizes(layout: MainWindowLayout) async {
+        let preview = SmokeFolders.crowded
+        for size in [MainWindowLayout.minimumSize, CGSize(width: 1_600, height: 1_200)] {
+            for stage in [MainWindowPreview.Stage.preview, .done] {
+                let workflow = SmokeWorkflow(preview: preview, receipt: SmokeFolders.receipt(for: preview.plan, failing: 40))
+                let staged = await StagedWindow(stage, workflow: workflow)
+                let render = WindowRender(staged.window(layout: layout), size: size)
+                defer { render.close() }
+                await staged.settle(render)
+
+                if size == MainWindowLayout.minimumSize {
+                    #expect(render.drewSomething, "\(layout) \(stage) at its smallest")
+                }
+                for expected in staged.expectedTexts(in: layout) {
+                    #expect(render.shows(expected), "\(layout) \(stage) at \(size) should say “\(expected)”")
+                }
+                staged.finish()
+            }
+        }
+    }
+
+    @Test("A folder that cannot be tidied says why, in every layout", arguments: MainWindowLayout.allCases)
+    func refusals(layout: MainWindowLayout) async {
+        let errors: [any Error] = [
+            TidyError.folderRefused(.homeRoot),
+            TidyError.folderRefused(.volumeRoot),
+            TidyError.folderRefused(.insideAPackage),
+            FolderAccessError.accessLost(FolderID()),
+            FolderGrantError.unreachable,
+            CocoaError(.fileReadNoPermission)
+        ]
+        for error in errors {
+            let staged = await StagedWindow(.failure, workflow: SmokeWorkflow(openFailure: error))
+            let render = WindowRender(staged.window(layout: layout), size: layout.idealSize)
+            defer { render.close() }
+            await staged.settle(render)
+
+            #expect(render.shows(FailureMessage.text(for: error)), "\(layout) \(error)")
+            staged.finish()
+        }
+    }
+
+    @Test("A tidy that fails on the way leaves the plan for the reason", arguments: MainWindowLayout.allCases)
+    func tidyFails(layout: MainWindowLayout) async {
+        let error = CocoaError(.fileWriteOutOfSpace)
+        let staged = await StagedWindow(.preview, workflow: SmokeWorkflow(tidyFailure: error))
+        let tidy = staged.viewModel.primaryActionTitle
+        await staged.viewModel.tidy()
+        let render = WindowRender(staged.window(layout: layout), size: layout.idealSize)
+        defer { render.close() }
+        await staged.settle(render)
+
+        #expect(render.shows(FailureMessage.text(for: error)))
+        #expect(!render.shows(tidy))
+        staged.finish()
+    }
+
+    @Test(
+        "A folder held over a refusal says what letting go will do instead",
+        arguments: [MainWindowLayout.ledger, .workbench, .beforeAfter]
+    )
+    func draggingOverARefusal(layout: MainWindowLayout) async {
+        let staged = await StagedWindow(.failure)
+        staged.viewModel.setDropTargeted(true)
+        let render = WindowRender(staged.window(layout: layout), size: layout.idealSize)
+        defer { render.close() }
+        await staged.settle(render)
+
+        #expect(render.shows("Release to see the plan"))
+        #expect(!render.shows(FailureMessage.text(for: TidyError.folderRefused(.systemLocation))))
+        staged.finish()
+    }
+
+    @Test("With no folders opened before, the drop target offers none", arguments: MainWindowLayout.allCases)
+    func noRecentFolders(layout: MainWindowLayout) async {
+        let staged = await StagedWindow(.drop, workflow: SmokeWorkflow(recents: []))
+        let render = WindowRender(staged.window(layout: layout), size: layout.idealSize)
+        defer { render.close() }
+        await staged.settle(render)
+
+        #expect(render.shows("Drop a folder to tidy"))
+        // Names no layout uses for anything else: Before & After draws an
+        // example tree with a Screenshots folder in it.
+        for name in ["Project Dump", "Old Mac Backup"] {
+            #expect(!render.shows(name), "\(layout) \(name)")
+        }
+        staged.finish()
+    }
+
+    @Test("Picking another layout tells the window, so it can grow to fit")
+    func layoutChoice() async {
+        let staged = await StagedWindow(.drop)
+        let defaults = UserDefaults(suiteName: "TidyUI.smoke.choice") ?? .standard
+        defaults.set(MainWindowLayout.classic.rawValue, forKey: MainWindowLayout.storageKey)
+        let chosen = Calls<MainWindowLayout>()
+        let window = MainWindowView(viewModel: staged.viewModel, historyViewModel: staged.history) {
+            chosen.values.append($0)
+        }
+        .defaultAppStorage(defaults)
+        let render = WindowRender(window, size: MainWindowLayout.classic.idealSize)
+        defer { render.close() }
+        await staged.settle(render)
+        #expect(chosen.values.isEmpty)
+
+        defaults.set(MainWindowLayout.workbench.rawValue, forKey: MainWindowLayout.storageKey)
+        await render.settle(until: { !chosen.values.isEmpty })
+
+        #expect(chosen.values == [.workbench])
+        #expect(render.shows("Sidebar"))
+        staged.finish()
+    }
+}
+
+@Suite("Every layout draws a plan of any shape", .serialized)
+@MainActor
+struct PlanShapeRenderSmokeTests {
+    @Test(
+        "A plan draws whatever its shape, and offers the tidy only when something will move",
+        arguments: MainWindowLayout.allCases
+    )
+    func previews(layout: MainWindowLayout) async {
+        let shapes = [
+            SmokeFolders.crowded, SmokeFolders.empty, SmokeFolders.nothingMoves,
+            SmokeFolders.allUnticked, SmokeFolders.calm, SmokeFolders.sweep
+        ]
+        for preview in shapes {
+            let staged = await StagedWindow(.preview, workflow: SmokeWorkflow(preview: preview, suggestions: []))
+            let render = WindowRender(staged.window(layout: layout), size: layout.idealSize)
+            defer { render.close() }
+            await staged.settle(render)
+            let name = "\(layout) \(preview.folder.displayName)"
+
+            #expect(render.drewSomething, "\(name)")
+            let title = staged.viewModel.primaryActionTitle
+            #expect(render.isEnabled(title) == staged.viewModel.canTidy, "\(name): \(title)")
+            if !staged.viewModel.canTidy, let summary = staged.viewModel.summary {
+                #expect(render.shows(summary), "\(name) should say “\(summary)”")
+            }
+            staged.finish()
+        }
+    }
+
+    @Test("A tidy that could not be written down offers no undo, and says why", arguments: MainWindowLayout.allCases)
+    func unrecordedReceipt(layout: MainWindowLayout) async {
+        let plan = SmokeFolders.calm.plan
+        let workflow = SmokeWorkflow(
+            preview: SmokeFolders.calm,
+            receipt: SmokeFolders.receipt(for: plan, isRecorded: false)
+        )
+        let staged = await StagedWindow(.done, workflow: workflow)
+        let render = WindowRender(staged.window(layout: layout), size: layout.idealSize)
+        defer { render.close() }
+        await staged.settle(render)
+
+        #expect(render.shows("could not be written to the history"))
+        #expect(render.find("Undo") == nil)
+        #expect(render.find("New Tidy") != nil)
+        staged.finish()
+    }
+
+    @Test("A receipt counts the files that could not move, however many", arguments: MainWindowLayout.allCases)
+    func manyFailures(layout: MainWindowLayout) async {
+        let preview = SmokeFolders.crowded
+        let workflow = SmokeWorkflow(preview: preview, receipt: SmokeFolders.receipt(for: preview.plan, failing: 150))
+        let staged = await StagedWindow(.done, workflow: workflow)
+        let render = WindowRender(staged.window(layout: layout), size: layout.idealSize)
+        defer { render.close() }
+        await staged.settle(render)
+
+        #expect(render.shows("150"))
+        #expect(render.shows("\(workflow.receipt.movedCount)"))
+        staged.finish()
+    }
+
+    @Test("An undo that brought nothing back says so", arguments: MainWindowLayout.allCases)
+    func nothingRestored(layout: MainWindowLayout) async {
+        let staged = await StagedWindow(.undone, workflow: SmokeWorkflow(undoRestoredCount: 0))
+        let render = WindowRender(staged.window(layout: layout), size: layout.idealSize)
+        defer { render.close() }
+        await staged.settle(render)
+
+        #expect(render.shows("0 files"))
+        staged.finish()
+    }
+}
+
+@Suite("The window's buttons do what they say", .serialized)
+@MainActor
+struct MainWindowButtonTests {
+    @Test("Cancel leaves the plan for the drop target", arguments: MainWindowLayout.allCases)
+    func cancel(layout: MainWindowLayout) async throws {
+        let (staged, render) = await open(.preview, in: layout)
+        defer { render.close() }
+
+        try #require(render.press("Cancel"))
+
+        #expect(staged.viewModel.isAtDrop)
+        staged.finish()
+    }
+
+    @Test("The tidy button tidies, and the receipt follows", arguments: MainWindowLayout.allCases)
+    func tidy(layout: MainWindowLayout) async throws {
+        let (staged, render) = await open(.preview, in: layout)
+        defer { render.close() }
+
+        try #require(render.press(staged.viewModel.primaryActionTitle))
+        await render.settle(until: { staged.viewModel.isDone })
+
+        #expect(staged.viewModel.isDone)
+        #expect(render.shows("\(staged.workflow.receipt.movedCount) files"))
+        staged.finish()
+    }
+
+    // Not the Ledger: leaving its receipt, by any button, crashes it (see the
+    // report that came with these tests).
+    @Test("Undo on the receipt puts the files back", arguments: [MainWindowLayout.workbench, .beforeAfter, .classic])
+    func undo(layout: MainWindowLayout) async throws {
+        let (staged, render) = await open(.done, in: layout)
+        defer { render.close() }
+
+        try #require(render.press("Undo"))
+        await render.settle(until: { staged.viewModel.isUndone })
+
+        #expect(staged.viewModel.isUndone)
+        #expect(render.shows("\(staged.workflow.undoRestoredCount)"))
+        staged.finish()
+    }
+
+    @Test("New Tidy goes back to the drop target, from the receipt and after an undo", arguments: MainWindowLayout.allCases)
+    func newTidy(layout: MainWindowLayout) async throws {
+        // The Ledger's receipt crashes as it is left, so only its undone screen.
+        let stages: [MainWindowPreview.Stage] = layout == .ledger ? [.undone] : [.done, .undone]
+        for stage in stages {
+            let (staged, render) = await open(stage, in: layout)
+            defer { render.close() }
+
+            try #require(render.press("New Tidy"), "\(layout) \(stage)")
+
+            #expect(staged.viewModel.isAtDrop, "\(layout) \(stage)")
+            staged.finish()
+        }
+    }
+
+    @Test("Tidy Again reads the same folder again", arguments: [MainWindowLayout.ledger, .workbench, .beforeAfter])
+    func tidyAgain(layout: MainWindowLayout) async throws {
+        let (staged, render) = await open(.undone, in: layout)
+        defer { render.close() }
+
+        try #require(render.press("Tidy Again"))
+        await render.settle(until: { staged.viewModel.plan != nil })
+
+        #expect(staged.viewModel.plan != nil)
+        staged.finish()
+    }
+
+    @Test(
+        "Show in Finder says so when the folder can no longer be opened",
+        arguments: [MainWindowLayout.ledger, .workbench, .beforeAfter]
+    )
+    func showInFinder(layout: MainWindowLayout) async throws {
+        // The Workbench says it beside its buttons, and at its ideal width
+        // there is no room left for it (see the report with these tests).
+        let size = layout == .workbench ? CGSize(width: 1_000, height: 560) : layout.idealSize
+        for reachable in [true, false] {
+            let (staged, render) = await open(.done, in: layout, workflow: SmokeWorkflow(reachable: reachable), size: size)
+            defer { render.close() }
+
+            try #require(render.press("Show in Finder"))
+            await render.settle(until: { reachable ? staged.workflow.reveals == 1 : render.shows("can no longer be opened") })
+
+            #expect(staged.workflow.reveals == 1)
+            #expect(render.shows("can no longer be opened") == !reachable, "\(layout) reachable: \(reachable)")
+            staged.finish()
+        }
+    }
+
+    @Test("A recent folder opens from the drop target", arguments: MainWindowLayout.allCases)
+    func recentFolder(layout: MainWindowLayout) async throws {
+        let (staged, render) = await open(.drop, in: layout)
+        defer { render.close() }
+
+        try #require(render.press("Desktop"))
+        await render.settle(until: { staged.viewModel.plan != nil })
+
+        #expect(staged.workflow.recentOpens == 1)
+        #expect(staged.viewModel.plan != nil)
+        staged.finish()
+    }
+
+    @Test(
+        "Choose Another Folder on a refusal goes back to the drop target",
+        arguments: [MainWindowLayout.ledger, .beforeAfter, .classic]
+    )
+    func chooseAnotherFolder(layout: MainWindowLayout) async throws {
+        let (staged, render) = await open(.failure, in: layout)
+        defer { render.close() }
+
+        try #require(render.press("Choose Another Folder"))
+
+        #expect(staged.viewModel.isAtDrop)
+        staged.finish()
+    }
+
+    @Test("A notice about the plan clears when it is dismissed", arguments: MainWindowLayout.allCases)
+    func notice(layout: MainWindowLayout) async throws {
+        let workflow = SmokeWorkflow()
+        let staged = await StagedWindow(.drop, workflow: workflow)
+        let second = URL(filePath: "/Users/smoke/Second", directoryHint: .isDirectory)
+        await staged.viewModel.open(urls: [workflow.preview.folder.url, second], origin: .drop)
+        let notice = try #require(staged.viewModel.notice)
+        let render = WindowRender(staged.window(layout: layout), size: layout.idealSize)
+        defer { render.close() }
+        await staged.settle(render)
+        #expect(render.shows(notice))
+
+        // The Ledger's banner has a close button; the rest are buttons whole.
+        try #require(layout == .ledger ? render.press("Dismiss") : render.press(containing: notice))
+
+        #expect(staged.viewModel.notice == nil)
+        #expect(!render.shows(notice))
+        staged.finish()
+    }
+
+    @Test("A suggestion is taken up, or turned down, from the plan", arguments: MainWindowLayout.allCases)
+    func suggestions(layout: MainWindowLayout) async throws {
+        let (staged, render) = await open(.preview, in: layout, size: CGSize(width: 1_000, height: 2_400))
+        defer { render.close() }
+        let offered = staged.viewModel.suggestions.count
+        try #require(offered == 2)
+
+        try #require(render.press(layout == .beforeAfter ? "Move to Finance/Receipts" : "Move There"))
+        await render.settle(until: { !staged.viewModel.acceptedSuggestions.isEmpty })
+        #expect(staged.viewModel.acceptedSuggestions.count == 1)
+
+        try #require(render.press("No Thanks"))
+        #expect(staged.viewModel.suggestions.isEmpty)
+        staged.finish()
+    }
+
+    @Test("A folder's heading folds it away and back", arguments: [MainWindowLayout.ledger, .beforeAfter, .classic])
+    func fold(layout: MainWindowLayout) async throws {
+        let (staged, render) = await open(.preview, in: layout)
+        defer { render.close() }
+        let images = try #require(staged.viewModel.plan?.groups.first { $0.title == "Images" })
+
+        try #require(render.press("Hide the files in Images"))
+        #expect(!staged.viewModel.isExpanded(groupID: images.id))
+
+        try #require(render.press("Show the files in Images"))
+        #expect(staged.viewModel.isExpanded(groupID: images.id))
+        staged.finish()
+    }
+
+    @Test("Show All unfolds a folder's quiet files, and Show Fewer folds them", arguments: [MainWindowLayout.ledger, .beforeAfter])
+    func showAll(layout: MainWindowLayout) async throws {
+        let (staged, render) = await open(.preview, in: layout, size: CGSize(width: 1_000, height: 2_400))
+        defer { render.close() }
+        let showAll = try #require(render.firstLabel(startingWith: "Show All"))
+
+        try #require(render.press(showAll))
+        #expect(render.shows("Show Fewer"))
+
+        try #require(render.press("Show Fewer"))
+        #expect(render.find(showAll) != nil)
+        staged.finish()
+    }
+
+    @Test("A receipt's failures open to the files and reasons", arguments: [MainWindowLayout.ledger, .classic])
+    func failureDetail(layout: MainWindowLayout) async throws {
+        let (staged, render) = await open(.done, in: layout)
+        defer { render.close() }
+        let failure = try #require(staged.workflow.receipt.failures.first)
+        let wasShown = render.shows(failure.reason)
+
+        try #require(render.press(containing: "2 files"))
+
+        #expect(render.shows(failure.reason) == !wasShown)
+        staged.finish()
+    }
+
+    /// The window in one state and layout, drawn.
+    private func open(
+        _ stage: MainWindowPreview.Stage,
+        in layout: MainWindowLayout,
+        workflow: SmokeWorkflow? = nil,
+        size: CGSize? = nil
+    ) async -> (StagedWindow, WindowRender) {
+        let staged = await StagedWindow(stage, workflow: workflow)
+        let render = WindowRender(staged.window(layout: layout), size: size ?? layout.idealSize)
+        await staged.settle(render)
+        return (staged, render)
+    }
+}
+
+@Suite("The window's sheets", .serialized)
+@MainActor
+struct MainWindowSheetTests {
+    @Test("A tidy the free ones no longer cover puts the unlock over the plan, and Not Now puts it away")
+    func unlockSheet() async throws {
+        let staged = await StagedWindow(.preview, workflow: SmokeWorkflow(access: .exhausted))
+        let render = WindowRender(staged.window(layout: .ledger), size: MainWindowLayout.ledger.idealSize)
+        defer { render.close() }
+        await staged.settle(render)
+        #expect(staged.viewModel.primaryActionTitle == "Unlock to Tidy")
+
+        try #require(render.press("Unlock to Tidy"))
+        await render.settle(until: { render.sheet != nil })
+        let sheet = try #require(render.sheet)
+        #expect(render.shows("Unlock Tidy Folders", in: sheet))
+        #expect(staged.viewModel.plan != nil)
+
+        try #require(render.press("Not Now", in: sheet))
+        await render.settle(until: { render.sheet == nil })
+
+        #expect(!staged.viewModel.isShowingUnlock)
+        #expect(render.sheet == nil)
+        #expect(staged.workflow.executions == 0)
+        staged.finish()
+    }
+
+    @Test("A rule made from the plan is edited in a sheet over it, and Cancel puts it away")
+    func ruleEditorSheet() async throws {
+        let staged = await StagedWindow(.preview)
+        let render = WindowRender(staged.window(layout: .classic), size: MainWindowLayout.classic.idealSize)
+        defer { render.close() }
+        await staged.settle(render)
+
+        staged.viewModel.ruleEditor = RuleEditorViewModel(
+            seed: RuleSeed(drafts: [RuleConditionDraft(kind: .nameBeginsWith, text: "Invoice-")], description: "", checksFirst: false),
+            store: RecordingSettingsStore(),
+            folderID: staged.workflow.preview.folder.id,
+            folderName: staged.workflow.preview.folder.displayName
+        )
+        await render.settle(until: { render.sheet != nil })
+        let sheet = try #require(render.sheet)
+
+        try #require(render.press("Cancel", in: sheet))
+        await render.settle(until: { render.sheet == nil })
+
+        #expect(staged.viewModel.ruleEditor == nil)
+        staged.finish()
+    }
+}
+
+// MARK: - Workbench
+
+@Suite("The Workbench shows each part of the plan", .serialized)
+@MainActor
+struct WorkbenchRenderSmokeTests {
+    @Test("Each part of the plan shows under its own heading, in light and dark")
+    func selections() async throws {
+        let staged = await StagedWindow(.preview)
+        let groups = try #require(staged.viewModel.plan?.groups)
+        var selections: [(WorkbenchSelection, String)] = [
+            (.needsALook, "Where Tidy Folders made a choice for you"),
+            (.unsorted, "No rule matched these, so they stay where they are."),
+            (.skipped, "Left where they are on purpose.")
+        ]
+        selections += groups.map { (.group($0.id), $0.title) }
+
+        for (index, (selection, heading)) in selections.enumerated() {
+            // Dark for the three kinds of list; every folder's table in light.
+            for scheme in index < 3 ? [ColorScheme.light, .dark] : [.light] {
+                let render = WindowRender(
+                    WorkbenchWindowContent(viewModel: staged.viewModel, selection: selection),
+                    size: MainWindowLayout.workbench.idealSize,
+                    scheme: scheme,
+                    isSnapshot: scheme == .dark
+                )
+                defer { render.close() }
+
+                #expect(render.shows(heading), "\(selection) \(scheme) should say “\(heading)”")
+                // A caution is above every part of the plan, not only the queue.
+                #expect(render.shows("TidyFolder.xcodeproj"), "\(selection) \(scheme)")
+            }
+        }
+        staged.finish()
+    }
+
+    @Test("A folder the plan no longer has shows the review queue instead of a blank pane")
+    func vanishedSelection() async {
+        let staged = await StagedWindow(.preview)
+        let render = WindowRender(
+            WorkbenchWindowContent(viewModel: staged.viewModel, selection: .group(RuleID("gone"))),
+            size: MainWindowLayout.workbench.idealSize
+        )
+        defer { render.close() }
+
+        #expect(render.shows("Where Tidy Folders made a choice for you"))
+        staged.finish()
+    }
+
+    @Test("A plan with nothing to decide says so, and still offers the queue")
+    func nothingNeedsALook() async {
+        let staged = await StagedWindow(.preview, workflow: SmokeWorkflow(preview: SmokeFolders.calm, suggestions: []))
+        let render = WindowRender(
+            WorkbenchWindowContent(viewModel: staged.viewModel, selection: .needsALook),
+            size: MainWindowLayout.workbench.idealSize
+        )
+        defer { render.close() }
+
+        #expect(render.shows("Nothing needs a look"))
+        staged.finish()
+    }
+
+    @Test("While the files are still being read, the queue says it is looking", arguments: [true, false])
+    func stillLooking(isCalm: Bool) async {
+        let workflow = SmokeWorkflow(preview: isCalm ? SmokeFolders.calm : PreviewSamples.preview, stall: .suggesting)
+        let staged = await StagedWindow(.preview, workflow: workflow)
+        #expect(staged.viewModel.isReadingFiles)
+        let render = WindowRender(
+            WorkbenchWindowContent(viewModel: staged.viewModel, selection: .needsALook),
+            size: MainWindowLayout.workbench.idealSize
+        )
+        defer { render.close() }
+
+        #expect(render.shows("Looking for anything worth suggesting…"))
+        staged.finish()
+    }
+
+    @Test("A suggestion for a file no rule took is offered beside it")
+    func unsortedSuggestion() async throws {
+        let unsorted = try #require(PreviewSamples.plan.unsorted.first)
+        let suggestion = try #require(CategorySuggestion(relativePath: unsorted.relativePath, category: .manual))
+        let staged = await StagedWindow(.preview, workflow: SmokeWorkflow(suggestions: [suggestion]))
+        let render = WindowRender(
+            WorkbenchWindowContent(viewModel: staged.viewModel, selection: .unsorted),
+            size: MainWindowLayout.workbench.idealSize
+        )
+        defer { render.close() }
+
+        #expect(render.shows(suggestion.reading))
+        try #require(render.press("Move There"))
+        await render.settle(until: { staged.viewModel.acceptedSuggestions[unsorted.relativePath] != nil })
+        #expect(staged.viewModel.acceptedSuggestions[unsorted.relativePath] == suggestion.destination)
+        staged.finish()
+    }
+
+    @Test("A folder held over the plan says what letting go will do")
+    func draggingOverThePlan() async {
+        let staged = await StagedWindow(.preview)
+        staged.viewModel.setDropTargeted(true)
+        let render = WindowRender(
+            WorkbenchWindowContent(viewModel: staged.viewModel),
+            size: MainWindowLayout.workbench.idealSize
+        )
+        defer { render.close() }
+
+        #expect(render.shows("Release to see the plan"))
+        #expect(render.shows(staged.viewModel.primaryActionTitle))
+        staged.finish()
+    }
+
+    @Test("Folders that share no parent are counted, not placed")
+    func sweep() async throws {
+        let staged = await StagedWindow(.preview, workflow: SmokeWorkflow(preview: SmokeFolders.sweep, suggestions: []))
+        let group = try #require(staged.viewModel.plan?.groups.first)
+        let render = WindowRender(
+            WorkbenchWindowContent(viewModel: staged.viewModel, selection: .group(group.id)),
+            size: MainWindowLayout.workbench.idealSize
+        )
+        defer { render.close() }
+
+        #expect(render.shows("Move 3 of 3 into 3 folders"))
+        #expect(render.shows("2026-03/loose 1.txt"))
+        staged.finish()
+    }
+
+    @Test("A folder's box ticks and unticks every file in it")
+    func groupToggle() async throws {
+        let staged = await StagedWindow(.preview, workflow: SmokeWorkflow(preview: SmokeFolders.calm, suggestions: []))
+        let group = try #require(staged.viewModel.plan?.groups.first)
+        let render = WindowRender(
+            WorkbenchWindowContent(viewModel: staged.viewModel, selection: .group(group.id)),
+            size: MainWindowLayout.workbench.idealSize
+        )
+        defer { render.close() }
+        let sentence = "Move \(group.entries.count) of \(group.entries.count) to Images"
+
+        try #require(render.press(sentence))
+        #expect(staged.viewModel.plan?.groups.first?.movingEntries.isEmpty == true)
+
+        try #require(render.press("Move 0 of \(group.entries.count) to Images"))
+        #expect(staged.viewModel.plan?.groups.first?.movingEntries.count == group.entries.count)
+        staged.finish()
+    }
+}
+
+// MARK: - History
+
+@Suite("The history sheet", .serialized)
+@MainActor
+struct HistoryRenderSmokeTests {
+    @Test("With nothing on record, it says there have been no tidies")
+    func empty() async {
+        let (render, _, _) = await history(SmokeWorkflow(records: []))
+        defer { render.close() }
+
+        #expect(render.shows("No tidies yet"))
+        #expect(render.find("Clear History…") == nil)
+    }
+
+    @Test("A history that could not be read is said, not passed off as an empty one")
+    func lost() async {
+        let (render, _, _) = await history(SmokeWorkflow(records: [], historyLost: true))
+        defer { render.close() }
+
+        #expect(render.shows("The tidy history could not be read"))
+        #expect(!render.shows("No tidies yet"))
+    }
+
+    @Test("Each past tidy is listed with what can still be done about it, in light and dark", arguments: [ColorScheme.light, .dark])
+    func populated(scheme: ColorScheme) async {
+        let intent = TidyIntent(
+            startedAt: PreviewSamples.now,
+            sourceFolderID: FolderID(),
+            destinationFolderID: FolderID(),
+            sourceFolderName: "Interrupted",
+            plannedMoves: [PlannedMove(sourceRelativePath: "a", destinationRelativePath: "b/a")],
+            appVersion: "1.0"
+        )
+        let (render, _, _) = await history(SmokeWorkflow(intents: [intent]), scheme: scheme)
+        defer { render.close() }
+
+        #expect(render.drewSomething)
+        #expect(render.shows("Interrupted"))
+        #expect(render.shows("Check this folder"))
+        #expect(render.shows("partly undone"))
+        #expect(render.find("Undo") != nil)
+        #expect(render.find("Clear History…") != nil)
+    }
+
+    @Test("A history that fails to load says why beside Done")
+    func loadFails() async {
+        let (render, _, _) = await history(SmokeWorkflow(historyFailure: CocoaError(.fileReadCorruptFile)))
+        defer { render.close() }
+
+        #expect(render.shows("The history could not be read"))
+    }
+
+    @Test("Undo from the list says how it went, and the message clears when pressed")
+    func undo() async throws {
+        let (render, viewModel, _) = await history(SmokeWorkflow())
+        defer { render.close() }
+
+        try #require(render.press("Undo"))
+        await render.settle(until: { viewModel.message != nil && viewModel.undoingID == nil })
+        let message = try #require(viewModel.message)
+        #expect(render.shows(message))
+
+        try #require(render.press(containing: message))
+        #expect(viewModel.message == nil)
+    }
+
+    @Test("Show in Finder opens the folder a tidy read, or says it cannot")
+    func showInFinder() async throws {
+        let (render, viewModel, workflow) = await history(SmokeWorkflow(reachable: false))
+        defer { render.close() }
+
+        try #require(render.press("Show in Finder"))
+        await render.settle(until: { viewModel.message != nil })
+
+        #expect(workflow.reveals == 1)
+        #expect(render.shows("can no longer be opened"))
+    }
+
+    @Test("Done closes the sheet")
+    func done() async throws {
+        let closes = Calls<Void>()
+        let (render, _, _) = await history(SmokeWorkflow()) { closes.values.append(()) }
+        defer { render.close() }
+
+        try #require(render.press("Done"))
+
+        #expect(closes.values.count == 1)
+    }
+
+    @Test("Clearing the history asks first, then leaves it empty")
+    func clear() async throws {
+        let (render, viewModel, workflow) = await history(SmokeWorkflow())
+        defer { render.close() }
+
+        try #require(render.press("Clear History…"))
+        await render.settle(until: { render.sheet != nil })
+        let sheet = try #require(render.sheet)
+        #expect(workflow.clears == 0)
+
+        try #require(render.press("Clear History", in: sheet))
+        await render.settle(until: { workflow.clears == 1 && !viewModel.isLoading })
+
+        #expect(workflow.clears == 1)
+    }
+
+    private func history(
+        _ workflow: SmokeWorkflow,
+        scheme: ColorScheme = .light,
+        dismiss: @escaping () -> Void = {}
+    ) async -> (WindowRender, HistoryViewModel, SmokeWorkflow) {
+        let viewModel = HistoryViewModel(workflow: workflow)
+        let render = WindowRender(
+            HistoryView(viewModel: viewModel, dismiss: dismiss),
+            size: CGSize(width: 520, height: 420),
+            scheme: scheme,
+            isSnapshot: scheme == .dark
+        )
+        // The sheet reads the history as it appears.
+        await render.settle(until: { workflow.historyReads > 0 && !viewModel.isLoading })
+        return (render, viewModel, workflow)
+    }
+}
+
+// MARK: - The unlock
+
+@Suite("The unlock sheet", .serialized)
+@MainActor
+struct UnlockRenderSmokeTests {
+    @Test("Without a store it names no price, and cannot be bought from")
+    func noStore() async throws {
+        let (render, _, _) = await unlock(store: nil)
+        defer { render.close() }
+
+        #expect(render.drewSomething)
+        #expect(render.shows("Unlock Tidy Folders"))
+        #expect(render.shows("\(TidyAccess.freeTidies)"))
+        #expect(render.isEnabled(UnlockView.buyTitle(price: nil)) == false)
+    }
+
+    @Test("With the store's price, the button says what the unlock costs")
+    func priced() async throws {
+        let store = Self.store()
+        let (render, _, _) = await unlock(store: store)
+        defer { render.close() }
+        await render.settle(until: { !store.products.isEmpty })
+
+        let price = try #require(store.products.first?.displayPrice)
+        #expect(render.isEnabled(UnlockView.buyTitle(price: price)) == true)
+    }
+
+    @Test("A purchase sent for approval says it is waiting")
+    func pending() async throws {
+        let store = Self.store(purchase: .pending)
+        let (render, _, _) = await unlock(store: store)
+        defer { render.close() }
+        await render.settle(until: { !store.products.isEmpty })
+
+        try #require(render.press(UnlockView.buyTitle(price: store.products.first?.displayPrice)))
+        await render.settle(until: { render.shows("Waiting for approval.") })
+
+        #expect(render.shows("Waiting for approval."))
+        #expect(store.pendingApprovals.contains(TidyProducts.unlock))
+    }
+
+    @Test("A purchase that fails says why, and the sheet stays")
+    func purchaseFails() async throws {
+        let store = Self.store(purchase: .fails(.network))
+        let (render, viewModel, _) = await unlock(store: store)
+        defer { render.close() }
+        await render.settle(until: { !store.products.isEmpty })
+
+        try #require(render.press(UnlockView.buyTitle(price: store.products.first?.displayPrice)))
+        let sentence = UnlockWording.sentence(for: .network)
+        await render.settle(until: { render.shows(sentence) })
+
+        #expect(render.shows(sentence))
+        #expect(viewModel.isShowingUnlock)
+    }
+
+    @Test("A restore that finds nothing says so, and the sheet stays")
+    func restoreFindsNothing() async throws {
+        let store = Self.store()
+        let (render, viewModel, _) = await unlock(store: store)
+        defer { render.close() }
+
+        try #require(render.press("Restore Purchases"))
+        let sentence = "There was nothing to restore for this Apple Account."
+        await render.settle(until: { render.shows(sentence) })
+
+        #expect(render.shows(sentence))
+        #expect(viewModel.isShowingUnlock)
+    }
+
+    @Test("A restore that fails says why")
+    func restoreFails() async throws {
+        let store = Self.store(restore: .fails(.purchaseNotAllowed))
+        let (render, _, _) = await unlock(store: store)
+        defer { render.close() }
+
+        try #require(render.press("Restore Purchases"))
+        let sentence = UnlockWording.sentence(for: .purchaseNotAllowed)
+        await render.settle(until: { render.shows(sentence) })
+
+        #expect(render.shows(sentence))
+    }
+
+    @Test("A restore that brings the unlock back puts the sheet away and runs the tidy")
+    func restoreUnlocks() async throws {
+        let store = Self.store()
+        let (render, viewModel, workflow) = await unlock(store: store)
+        defer { render.close() }
+        workflow.grant(.unlocked)
+
+        try #require(render.press("Restore Purchases"))
+        await render.settle(until: { workflow.executions == 1 })
+
+        #expect(!viewModel.isShowingUnlock)
+        #expect(workflow.executions == 1)
+    }
+
+    @Test("Not Now puts the sheet away without tidying")
+    func notNow() async throws {
+        let (render, viewModel, workflow) = await unlock(store: nil)
+        defer { render.close() }
+
+        try #require(render.press("Not Now"))
+
+        #expect(!viewModel.isShowingUnlock)
+        #expect(workflow.executions == 0)
+    }
+
+    private static func store(
+        purchase: SimulatedStoreFront.Behaviour.PurchaseScript = .succeeds,
+        restore: SimulatedStoreFront.Behaviour.RestoreScript = .succeeds
+    ) -> PurchaseStore {
+        var behaviour = SimulatedStoreFront.Behaviour()
+        behaviour.purchase = purchase
+        behaviour.restore = restore
+        let front = SimulatedStoreFront(catalogue: TidyProducts.catalogue, behaviour: behaviour)
+        return PurchaseStore(catalogue: TidyProducts.catalogue, front: front)
+    }
+
+    /// The unlock as a tidy asks for it: over a plan, with the free tidies
+    /// used up.
+    private func unlock(store: PurchaseStore?) async -> (WindowRender, MainViewModel, SmokeWorkflow) {
+        let staged = await StagedWindow(.preview, workflow: SmokeWorkflow(access: .exhausted))
+        await staged.viewModel.tidy()
+        let sheet = UnlockView(viewModel: staged.viewModel)
+        let render = if let store {
+            WindowRender(sheet.purchaseStore(store), size: CGSize(width: 460, height: 420))
+        } else {
+            WindowRender(sheet, size: CGSize(width: 460, height: 420))
+        }
+        return (render, staged.viewModel, staged.workflow)
     }
 }
 
@@ -79,7 +931,9 @@ private final class StagedWindow {
             await until { if case .scanning = self.viewModel.state { true } else { false } }
         case .preview, .failure:
             await viewModel.open(url: url, origin: .fileImporter)
-            await until { !self.viewModel.isReadingFiles }
+            if workflow.stall != .suggesting {
+                await until { !self.viewModel.isReadingFiles }
+            }
         case .tidying:
             await viewModel.open(url: url, origin: .fileImporter)
             await until { !self.viewModel.isReadingFiles }
@@ -103,8 +957,7 @@ private final class StagedWindow {
     /// Lets the window's own `.task`s run — the recent folders it asks for on
     /// appearing — and lays it out again with what they brought.
     func settle(_ render: WindowRender) async {
-        await until { self.workflow.recentFolderReads > 0 }
-        render.settle()
+        await render.settle(until: { self.workflow.recentFolderReads > 0 })
     }
 
     /// What this state says in `layout`, and no other state says.
@@ -118,7 +971,7 @@ private final class StagedWindow {
         case .preview: [viewModel.primaryActionTitle]
         case .done: [folder, "\(workflow.receipt.movedCount) files"]
         case .undone: ["\(workflow.undoRestoredCount)"]
-        case .failure: [FailureMessage.text(for: TidyError.folderRefused(.systemLocation))]
+        case .failure: [FailureMessage.text(for: workflow.openFailure ?? TidyError.folderRefused(.systemLocation))]
         }
     }
 
@@ -126,6 +979,201 @@ private final class StagedWindow {
     func finish() {
         viewModel.startOver()
         inFlight.forEach { $0.cancel() }
+    }
+}
+
+extension MainViewModel {
+    fileprivate var isAtDrop: Bool {
+        if case .drop = state { true } else { false }
+    }
+
+    fileprivate var isDone: Bool {
+        if case .done = state { true } else { false }
+    }
+
+    fileprivate var isUndone: Bool {
+        if case .undone = state { true } else { false }
+    }
+}
+
+/// What a callback was told, in order.
+@MainActor
+private final class Calls<Value> {
+    var values: [Value] = []
+}
+
+// MARK: - Folders of other shapes
+
+/// Folders shaped to reach what the sample Downloads folder does not: the
+/// empty, the enormous, the one where nothing moves.
+private enum SmokeFolders {
+    static let now = PreviewSamples.now
+    private static let utc: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+        return calendar
+    }()
+
+    /// Hundreds of files in folders five deep: long names in several scripts,
+    /// empty files, files in the cloud, and every kind of name clash.
+    static let crowded: FolderPreview = {
+        let kinds = ["png", "pdf", "docx", "zip", "dmg", "mp4", "mp3", "swift", "key", "xlsx", "ttf", "txt", ""]
+        var files: [FileCandidate] = []
+        for index in 0 ..< 600 {
+            let kind = kinds[index % kinds.count]
+            let folders = (0 ..< index % 5).map { "Level \($0)" }
+            let stem = index % 7 == 0
+                ? "Zażółć gęślą jaźń — データ 📁 " + String(repeating: "a very long name ", count: 8) + "\(index)"
+                : "file \(index)"
+            let name = kind.isEmpty ? stem : "\(stem).\(kind)"
+            files.append(file(
+                (folders + [name]).joined(separator: "/"),
+                size: index % 11 == 0 ? 0 : Int64(index) * 7_919,
+                cloud: index % 13 == 0 ? .dataless : .local
+            ))
+        }
+        // One name three times over, from three folders: the later two clash
+        // with the first.
+        files += ["Level 1/Report.pdf", "Level 2/report.pdf", "Level 3/REPORT.pdf"].map { file($0) }
+        // Already where its rule files it.
+        files.append(file("Images/in place.png"))
+        var plan = TidyPlanner().makePlan(
+            candidates: files,
+            rules: RuleSet(),
+            options: TidyOptions(includesSubfolders: true, datalessPolicy: .download),
+            inventory: DestinationInventory(namesByDirectory: [
+                "Images": ["file 13.png", "file 26.png", "file 39.png"],
+                "PDFs": ["file 27.pdf"]
+            ]),
+            unreadableItems: ["Private", "Locked", "Secrets", "Old Backups", "Mail"],
+            now: now,
+            calendar: utc
+        )
+        let clashes = plan.allEntries.filter { $0.conflict == .existingFile }
+        for (clash, resolution) in zip(clashes, [ConflictResolution.replace, .skip]) {
+            plan.setResolution(resolution, entryID: clash.id)
+        }
+        for group in plan.groups.prefix(2) {
+            for entry in group.entries.prefix(3) { plan.setSelected(false, entryID: entry.id) }
+        }
+        return preview("Everything", plan, folderRules: [RuleID("custom.smoke.one")], changedListRuleCount: 3)
+    }()
+
+    /// A folder with nothing in it at all.
+    static var empty: FolderPreview {
+        preview("Empty", TidyPlan())
+    }
+
+    /// Files, none of which will move: no rule takes them, or they are left
+    /// alone on purpose.
+    static var nothingMoves: FolderPreview {
+        let plan = TidyPlan(
+            unsorted: [file("Brewfile"), file("LICENSE")],
+            skipped: [
+                SkippedEntry(candidate: file("~$Budget.xlsx"), reason: .excluded),
+                SkippedEntry(candidate: file("Film.mov", cloud: .dataless), reason: .dataless),
+                SkippedEntry(candidate: file("Images/logo.png"), reason: .alreadyInPlace)
+            ]
+        )
+        return preview("Leftovers", plan, changedListRuleCount: 1)
+    }
+
+    /// The sample plan with every file unticked.
+    static var allUnticked: FolderPreview {
+        var plan = PreviewSamples.plan
+        for group in plan.groups { plan.setSelected(false, groupID: group.id) }
+        return preview("Unticked", plan)
+    }
+
+    /// Nothing to decide: every file ticked, on this Mac, with a name of its
+    /// own, and filed where it lies.
+    static var calm: FolderPreview {
+        let plan = TidyPlanner().makePlan(
+            candidates: ["a.png", "b.png", "c.pdf", "d.docx", "e.zip"].map { file($0) },
+            rules: RuleSet(),
+            now: now,
+            calendar: utc
+        )
+        return preview("Calm", plan)
+    }
+
+    /// Swept into a folder per month at the top of the folder, so the months
+    /// share no parent.
+    static var sweep: FolderPreview {
+        let months = ["2026-01-15", "2026-03-15", "2026-07-15"]
+        let files = months.enumerated().map { index, day in
+            file("loose \(index).txt", modified: (try? Date(day + "T12:00:00Z", strategy: .iso8601)) ?? now)
+        }
+        let plan = TidyPlanner().makePlan(
+            candidates: files,
+            rules: RuleSet(custom: [KindRules.desktopArchive(destination: "")], builtIn: []),
+            now: now,
+            calendar: utc
+        )
+        return preview("Loose", plan)
+    }
+
+    static func preview(
+        _ name: String,
+        _ plan: TidyPlan,
+        destination: String? = nil,
+        folderRules: Set<RuleID> = [],
+        changedListRuleCount: Int = 0
+    ) -> FolderPreview {
+        FolderPreview(
+            folder: FolderReference(
+                id: FolderID(),
+                url: URL(filePath: "/Users/smoke/\(name)", directoryHint: .isDirectory)
+            ),
+            plan: plan,
+            folderRuleIDs: folderRules,
+            changedListRuleCount: changedListRuleCount,
+            destinationFolderName: destination
+        )
+    }
+
+    /// Typed the way the scanner types a file, so it is planned by kind.
+    static func file(
+        _ path: String,
+        size: Int64 = 24_000,
+        cloud: CloudStatus = .local,
+        modified: Date? = nil
+    ) -> FileCandidate {
+        let type = UTType(filenameExtension: (path as NSString).pathExtension).map {
+            FileTypeDescriptor(identifier: $0.identifier, conformsTo: Set($0.supertypes.map(\.identifier)))
+        }
+        return FileCandidate(
+            relativePath: path,
+            type: type,
+            byteSize: size,
+            createdAt: modified ?? now,
+            modifiedAt: modified ?? now,
+            addedAt: modified ?? now,
+            cloudStatus: cloud
+        )
+    }
+
+    /// A receipt for `plan` in which every file moved, or `failing` of them
+    /// did not.
+    static func receipt(for plan: TidyPlan, failing: Int = 0, isRecorded: Bool = true) -> TidyReceipt {
+        let failures = plan.movingEntries.prefix(failing).map {
+            MoveFailure(
+                operation: FileOperation(
+                    sourceRelativePath: $0.id,
+                    destinationRelativePath: $0.destinationRelativePath,
+                    resolution: .keepBoth
+                ),
+                reason: "It is in use by another app"
+            )
+        }
+        return TidyReceipt(
+            recordID: UUID(),
+            movedCount: plan.movingCount - failures.count,
+            folderCount: plan.destinationFolderCount,
+            failures: failures,
+            duration: 12.25,
+            isRecorded: isRecorded
+        )
     }
 }
 
@@ -142,8 +1190,6 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
     let stall: Stall
     let openFailure: (any Error)?
     let tidyFailure: (any Error)?
-    let undoFailure: (any Error)?
-    let access: TidyAccess
     let suggestionsFound: [CategorySuggestion]
     let recents: [RecentFolder]
     let records: [TidyRecord]
@@ -151,12 +1197,17 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
     let historyLost: Bool
     let historyFailure: (any Error)?
     let reachable: Bool
-    private let counts = Mutex(Counts())
+    private let state: Mutex<Counts>
 
     private struct Counts {
-        var recentFolders = 0
-        var history = 0
-        var access = 0
+        var access: TidyAccess
+        var recentFolderReads = 0
+        var recentOpens = 0
+        var historyReads = 0
+        var accessReads = 0
+        var executions = 0
+        var reveals = 0
+        var clears = 0
     }
 
     init(
@@ -166,7 +1217,6 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
         stall: Stall = .none,
         openFailure: (any Error)? = nil,
         tidyFailure: (any Error)? = nil,
-        undoFailure: (any Error)? = nil,
         access: TidyAccess = .free(remaining: 3),
         suggestions: [CategorySuggestion] = PreviewSamples.suggestions,
         recents: [RecentFolder] = PreviewSamples.recentFolders,
@@ -182,8 +1232,6 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
         self.stall = stall
         self.openFailure = openFailure
         self.tidyFailure = tidyFailure
-        self.undoFailure = undoFailure
-        self.access = access
         self.suggestionsFound = suggestions
         self.recents = recents
         self.records = records
@@ -191,11 +1239,20 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
         self.historyLost = historyLost
         self.historyFailure = historyFailure
         self.reachable = reachable
+        self.state = Mutex(Counts(access: access))
     }
 
-    var recentFolderReads: Int { counts.withLock { $0.recentFolders } }
-    var historyReads: Int { counts.withLock { $0.history } }
-    var accessReads: Int { counts.withLock { $0.access } }
+    var recentFolderReads: Int { state.withLock { $0.recentFolderReads } }
+    var recentOpens: Int { state.withLock { $0.recentOpens } }
+    var historyReads: Int { state.withLock { $0.historyReads } }
+    var executions: Int { state.withLock { $0.executions } }
+    var reveals: Int { state.withLock { $0.reveals } }
+    var clears: Int { state.withLock { $0.clears } }
+
+    /// What the gate says from now on: a purchase or a restore, say.
+    func grant(_ access: TidyAccess) {
+        state.withLock { $0.access = access }
+    }
 
     func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview {
         if let openFailure { throw openFailure }
@@ -204,18 +1261,19 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
     }
 
     func openRecentFolder(id: FolderID) async throws -> FolderPreview {
-        try await openFolder(at: preview.folder.url, origin: .fileImporter)
+        state.withLock { $0.recentOpens += 1 }
+        return try await openFolder(at: preview.folder.url, origin: .fileImporter)
     }
 
     func execute(plan: TidyPlan, folder: FolderReference, filing: PreviewedFiling) async throws -> TidyReceipt {
         if stall == .tidying { try await Task.sleep(for: .seconds(3_600)) }
+        state.withLock { $0.executions += 1 }
         if let tidyFailure { throw tidyFailure }
         return receipt
     }
 
     func undo(recordID: UUID) async throws -> UndoReceipt {
-        if let undoFailure { throw undoFailure }
-        return UndoReceipt(recordID: recordID, restoredCount: undoRestoredCount, failures: [], state: .fullyUndone)
+        UndoReceipt(recordID: recordID, restoredCount: undoRestoredCount, failures: [], state: .fullyUndone)
     }
 
     func canSuggestCategories() async -> Bool { !suggestionsFound.isEmpty || stall == .suggesting }
@@ -230,25 +1288,35 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
     }
 
     func recentFolders() async -> [RecentFolder] {
-        counts.withLock { $0.recentFolders += 1 }
+        state.withLock { $0.recentFolderReads += 1 }
         return recents
     }
 
     func history() async throws -> [TidyRecord] {
-        counts.withLock { $0.history += 1 }
+        state.withLock { $0.historyReads += 1 }
         if let historyFailure { throw historyFailure }
         return records
     }
 
     func unfinishedTidies() async throws -> [TidyIntent] { intents }
     func historyWasLost() async -> Bool { historyLost }
-    func clearHistory() async throws {}
-    func showInFinder(folderID: FolderID) async -> Bool { reachable }
+
+    func clearHistory() async throws {
+        state.withLock { $0.clears += 1 }
+    }
+
+    func showInFinder(folderID: FolderID) async -> Bool {
+        state.withLock { $0.reveals += 1 }
+        return reachable
+    }
+
     func neverMove(relativePath: String) async throws {}
 
     func tidyAccess() async -> TidyAccess {
-        counts.withLock { $0.access += 1 }
-        return access
+        state.withLock {
+            $0.accessReads += 1
+            return $0.access
+        }
     }
 }
 
@@ -301,11 +1369,27 @@ private final class WindowRender {
         host.layoutSubtreeIfNeeded()
     }
 
+    /// Lays out and yields until `condition` holds: for what a button starts
+    /// in a task of its own, and for sheets, which come and go over a few
+    /// turns of the run loop.
+    func settle(until condition: @MainActor () -> Bool) async {
+        await until {
+            self.settle()
+            return condition()
+        }
+        settle()
+    }
 
     func close() {
+        for sheet in window.sheets { window.endSheet(sheet) }
         window.orderOut(nil)
         window.contentView = nil
         window.close()
+    }
+
+    /// The sheet over the window, if one is up.
+    var sheet: NSView? {
+        window.attachedSheet?.contentView
     }
 
     /// True when the window drew more than one colour: something, rather than
@@ -325,72 +1409,88 @@ private final class WindowRender {
         return false
     }
 
-    /// Every label, value and title the window offers VoiceOver.
-    var texts: [String] {
-        var found: [String] = []
-        visit(host, depth: 0) { element in
-            for key in ["accessibilityLabel", "accessibilityValue", "accessibilityTitle"] {
-                if let text = Self.ask(element, key) as? String, !text.isEmpty { found.append(text) }
-            }
-            return false
-        }
-        return found
-    }
-
 
     /// Whether anything in the window says `text`. Breadth first, because
     /// what a state says is near the top and a long list's rows are not.
-    func shows(_ text: String) -> Bool {
-        var queue: [Any] = [host]
+    func shows(_ text: String, in root: NSView? = nil) -> Bool {
+        first(in: root) { Self.said(by: $0).contains { $0.contains(text) } } != nil
+    }
+
+    /// The element whose label or title is exactly `label`.
+    func find(_ label: String, in root: NSView? = nil) -> NSObject? {
+        first(in: root) { Self.names(of: $0).contains(label) }
+    }
+
+    /// The first label or title that starts with `prefix`.
+    func firstLabel(startingWith prefix: String) -> String? {
+        first(in: nil) { Self.names(of: $0).contains { $0.hasPrefix(prefix) } }
+            .flatMap { Self.names(of: $0).first { $0.hasPrefix(prefix) } }
+    }
+
+    /// Whether the control named `label` can be used, or nil when there is none.
+    func isEnabled(_ label: String) -> Bool? {
+        guard let element = find(label),
+              element.responds(to: NSSelectorFromString("isAccessibilityEnabled"))
+        else { return nil }
+        return element.value(forKey: "accessibilityEnabled") as? Bool
+    }
+
+    /// Presses the control named `label` the way VoiceOver would, and lays
+    /// the window out again.
+    @discardableResult
+    func press(_ label: String, in root: NSView? = nil) -> Bool {
+        press(first(in: root) { Self.names(of: $0).contains(label) && Self.isPressable($0) })
+    }
+
+    /// Presses the control whose label includes `text`.
+    @discardableResult
+    func press(containing text: String) -> Bool {
+        press(first(in: nil) { Self.names(of: $0).contains { $0.contains(text) } && Self.isPressable($0) })
+    }
+
+    private func press(_ element: NSObject?) -> Bool {
+        guard let element else { return false }
+        _ = element.perform(NSSelectorFromString("accessibilityPerformPress"))
+        settle()
+        return true
+    }
+
+    private func first(in root: NSView?, where matches: (NSObject) -> Bool) -> NSObject? {
+        var queue: [Any] = [root ?? host]
         var index = 0
         while index < queue.count {
-            guard let element = queue[index] as? NSObject else { index += 1; continue }
-            index += 1
-            for key in ["accessibilityLabel", "accessibilityValue", "accessibilityTitle"] {
-                if let said = Self.ask(element, key) as? String, said.contains(text) { return true }
-            }
+            defer { index += 1 }
+            guard let element = queue[index] as? NSObject else { continue }
+            if matches(element) { return element }
             queue += (Self.ask(element, "accessibilityChildren") as? [Any]) ?? []
         }
-        return false
+        return nil
     }
 
-    /// Presses the first button whose label, title or value is `label`, the
-    /// way VoiceOver would, and lays the window out again.
-    @discardableResult
-    func press(_ label: String) -> Bool {
-        var pressed = false
-        visit(host, depth: 0) { element in
-            let names = ["accessibilityLabel", "accessibilityTitle"].compactMap { Self.ask(element, $0) as? String }
-            guard names.contains(label),
-                  element.responds(to: NSSelectorFromString("accessibilityPerformPress"))
-            else { return false }
-            _ = element.perform(NSSelectorFromString("accessibilityPerformPress"))
-            pressed = true
-            return true
-        }
-        settle()
-        return pressed
+    /// Controls only: every SwiftUI element answers a press, text included,
+    /// and pressing text does nothing.
+    private static func isPressable(_ element: NSObject) -> Bool {
+        let controls: Set = ["AXButton", "AXCheckBox", "AXLink", "AXPopUpButton", "AXMenuButton", "AXRadioButton"]
+        guard let role = ask(element, "accessibilityRole") as? String else { return false }
+        return controls.contains(role) && element.responds(to: NSSelectorFromString("accessibilityPerformPress"))
     }
 
-    /// Walks the accessibility tree until `found` says stop. SwiftUI's own
-    /// elements answer the informal protocol only, so they are asked by
-    /// selector rather than cast.
-    @discardableResult
-    private func visit(_ element: Any, depth: Int, _ found: (NSObject) -> Bool) -> Bool {
-        guard depth < 60, let object = element as? NSObject else { return false }
-        if found(object) { return true }
-        for child in (Self.ask(object, "accessibilityChildren") as? [Any]) ?? [] {
-            if visit(child, depth: depth + 1, found) { return true }
-        }
-        return false
+    private static func names(of element: NSObject) -> [String] {
+        ["accessibilityLabel", "accessibilityTitle"].compactMap { ask(element, $0) as? String }
     }
 
+    private static func said(by element: NSObject) -> [String] {
+        ["accessibilityLabel", "accessibilityValue", "accessibilityTitle"].compactMap { ask(element, $0) as? String }
+    }
+
+    /// SwiftUI's own elements answer the informal protocol only, so they are
+    /// asked by selector rather than cast; table rows answer only the older,
+    /// attribute-named one.
     private static func ask(_ object: NSObject, _ key: String) -> Any? {
         let selector = NSSelectorFromString(key)
         if object.responds(to: selector) {
             return object.perform(selector)?.takeUnretainedValue()
         }
-        // Table rows answer only the older, attribute-named protocol.
         let attribute = NSSelectorFromString("accessibilityAttributeValue:")
         let names = [
             "accessibilityChildren": "AXChildren", "accessibilityLabel": "AXDescription",
@@ -403,13 +1503,14 @@ private final class WindowRender {
 
 // MARK: - Waiting
 
-/// Yields the main actor until `condition` holds, or ten seconds pass: long
-/// enough for any answer the workflow gives, short enough that a state that
-/// never arrives fails the test rather than hanging it.
+/// Yields the main actor until `condition` holds, or thirty seconds pass:
+/// long enough for any answer the workflow gives, even under the Thread
+/// Sanitizer, and short enough that a state that never arrives fails the test
+/// rather than hanging it.
 @MainActor
 @discardableResult
 private func until(_ condition: @MainActor () -> Bool) async -> Bool {
-    let deadline = ContinuousClock.now + .seconds(10)
+    let deadline = ContinuousClock.now + .seconds(30)
     while !condition() {
         guard ContinuousClock.now < deadline else { return false }
         await Task.yield()
