@@ -42,6 +42,18 @@ struct TidyRuleDestinationTests {
         #expect(rule("  Finance  ").destinationDirectory(for: candidate) == "Finance")
     }
 
+    @Test("A stored prefix cannot climb out of the folder either")
+    func prefixTraversalIsDropped() {
+        #expect(rule("Images").destinationDirectory(for: candidate, prefix: "../Up") == "Up/Images")
+    }
+
+    @Test("A dated rule with no date to go on files into its own folder")
+    func datedRuleWithoutADate() {
+        let undated = FileCandidate(relativePath: "notes.txt", createdAt: nil, modifiedAt: nil)
+
+        #expect(KindRules.desktopArchive().destinationDirectory(for: undated) == "Desktop Archive")
+    }
+
     @Test("An ordinary destination is left exactly as it is")
     func ordinaryDestinationsSurvive() {
         #expect(rule("v1.2 Archive").destinationDirectory(for: candidate) == "v1.2 Archive")
@@ -49,5 +61,43 @@ struct TidyRuleDestinationTests {
             rule("Finance/Invoices").destinationDirectory(for: candidate, prefix: "Tidied")
                 == "Tidied/Finance/Invoices"
         )
+    }
+}
+
+@Suite("TidyRule — storage")
+struct TidyRuleStorageTests {
+    private let dated = TidyRule(
+        id: RuleID("custom.shots"),
+        name: "Screenshots",
+        destinationSubpath: "Screenshots",
+        condition: .nameMatchesGlob("screenshot*"),
+        isEnabled: false,
+        renameStyle: .sortableDate(field: .created),
+        destinationStyle: .dated(field: .created, granularity: .day)
+    )
+
+    @Test("A rule survives a round trip with every field it has")
+    func roundTrip() throws {
+        let data = try JSONEncoder().encode(dated)
+
+        #expect(try JSONDecoder().decode(TidyRule.self, from: data) == dated)
+    }
+
+    @Test("A rule saved before dated folders existed still decodes, filing into one folder")
+    func decodesRulesWithoutDestinationStyle() throws {
+        // Built by encoding a current rule and dropping the new key, so the
+        // fixture cannot drift from the real encoding.
+        let encoded = try JSONEncoder().encode(dated)
+        var fields = try #require(
+            try JSONSerialization.jsonObject(with: encoded) as? [String: Any]
+        )
+        fields.removeValue(forKey: "destinationStyle")
+        let legacy = try JSONSerialization.data(withJSONObject: fields)
+
+        let rule = try JSONDecoder().decode(TidyRule.self, from: legacy)
+
+        #expect(rule.destinationStyle == .fixed)
+        #expect(rule.renameStyle == .sortableDate(field: .created))
+        #expect(!rule.isEnabled)
     }
 }

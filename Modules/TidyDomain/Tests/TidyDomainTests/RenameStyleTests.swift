@@ -85,7 +85,11 @@ struct RenameStyleTests {
         arguments: [
             "Screenshot 2026-08-30 at 10.15.44.png",
             "Screenshot 30-08-2026.png",
-            "Screenshot 2026_08_30 10:15.png"
+            "Screenshot 2026_08_30 10:15.png",
+            // A 12-hour Mac writes the time with AM or PM after it — lately
+            // behind a narrow no-break space rather than an ordinary one.
+            "Screenshot 2026-08-30 at 9.05.07 AM.png",
+            "Screenshot 2026-08-30 at 10.15.44\u{202F}PM.png"
         ]
     )
     func stripsVariousDateFormats(name: String) {
@@ -109,6 +113,20 @@ struct RenameStyleTests {
             .newName(for: file("README"), calendar: calendar)
 
         #expect(name == "2026-08-29 README")
+    }
+
+    @Test("The sortable style moves the date of an extensionless name to the front too")
+    func sortableDateWithoutAnExtension() {
+        let name = RenameStyle.sortableDate(field: .created)
+            .newName(for: file("Notes 2026-08-30"), calendar: calendar)
+
+        #expect(name == "2026-08-29 Notes")
+    }
+
+    @Test("Only keeping the original name is not a rename")
+    func whichStylesRename() {
+        #expect(RenameStyle.datePrefix(field: .modified).isRenaming)
+        #expect(RenameStyle.sortableDate(field: .added).isRenaming)
     }
 
     @Test("A name that is nothing but a date keeps something to identify it")

@@ -46,6 +46,63 @@ struct DestinationStyleTests {
         #expect(style.subfolder(for: undated, calendar: calendar) == nil)
     }
 
+    @Test("Filing by date added falls back to the creation date when there is none")
+    func addedFallsBackToCreated() {
+        let file = FileCandidate(
+            relativePath: "a.png",
+            createdAt: Fixture.instant("2026-05-10T12:00:00Z"),
+            modifiedAt: Fixture.instant("2026-09-10T12:00:00Z"),
+            addedAt: nil
+        )
+        let style = DestinationStyle.dated(field: .added, granularity: .month)
+
+        #expect(style.subfolder(for: file, calendar: Fixture.utc) == "2026-05")
+    }
+
+    /// New Year's Eve, half an hour before midnight UTC: already next year in
+    /// Warsaw, so every granularity turns over at once.
+    @Test(
+        "The period is the one the given calendar is in",
+        arguments: [
+            (DateGranularity.year, "2026", "2027"),
+            (.month, "2026-12", "2027-01"),
+            (.day, "2026-12-31", "2027-01-01")
+        ]
+    )
+    func periodFollowsTheCalendar(granularity: DateGranularity, inUTC: String, inWarsaw: String) {
+        let instant = Fixture.instant("2026-12-31T23:30:00Z")
+        let file = FileCandidate(relativePath: "a.png", createdAt: instant, modifiedAt: instant)
+        let style = DestinationStyle.dated(field: .modified, granularity: granularity)
+
+        #expect(style.subfolder(for: file, calendar: Fixture.utc) == inUTC)
+        #expect(style.subfolder(for: file, calendar: Fixture.warsaw) == inWarsaw)
+    }
+
+    @Test("A leap day gets a folder of its own")
+    func leapDay() {
+        let instant = Fixture.instant("2028-02-29T12:00:00Z")
+        let file = FileCandidate(relativePath: "a.png", createdAt: instant, modifiedAt: instant)
+
+        #expect(
+            DestinationStyle.dated(field: .modified, granularity: .day)
+                .subfolder(for: file, calendar: Fixture.utc) == "2028-02-29"
+        )
+    }
+
+    @Test(
+        "Both styles survive a round trip through storage",
+        arguments: [
+            DestinationStyle.fixed,
+            .dated(field: .added, granularity: .year),
+            .dated(field: .modified, granularity: .day)
+        ]
+    )
+    func codableRoundTrip(style: DestinationStyle) throws {
+        let data = try JSONEncoder().encode(style)
+
+        #expect(try JSONDecoder().decode(DestinationStyle.self, from: data) == style)
+    }
+
     @Test("A rule's directory combines the prefix, its folder and the dated part")
     func ruleDestinationDirectory() {
         let rule = KindRules.desktopArchive()
