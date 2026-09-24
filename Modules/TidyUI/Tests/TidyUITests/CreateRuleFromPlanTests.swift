@@ -4,11 +4,23 @@ import TidyApplication
 import TidyDomain
 @testable import TidyUI
 
+extension [TidyRule] {
+    /// Where a settings store puts a rule it is told to add.
+    mutating func place(_ rule: TidyRule, _ placement: RulePlacement) {
+        switch placement {
+        case .last: append(rule)
+        case .first: insert(rule, at: 0)
+        }
+    }
+}
+
 /// A settings store that keeps what it is told, for the rule-from-files tests.
 final class RecordingSettingsStore: SettingsStoring, @unchecked Sendable {
     private let lock = NSLock()
     var customRules: [TidyRule] = []
     var folderRulesByFolder: [FolderID: [TidyRule]] = [:]
+    /// Every reorder asked for, so a test can tell one write from two.
+    private(set) var reorders = 0
 
     func snapshot() async -> SettingsSnapshot {
         lock.withLock {
@@ -17,21 +29,25 @@ final class RecordingSettingsStore: SettingsStoring, @unchecked Sendable {
     }
     func setOptions(_ options: TidyOptions) async throws {}
     func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
-    func addCustomRule(_ rule: TidyRule) async throws { lock.withLock { customRules.append(rule) } }
+    func addCustomRule(_ rule: TidyRule, at placement: RulePlacement) async throws { lock.withLock { customRules.place(rule, placement) } }
     func setCustomRuleOrder(_ ids: [RuleID]) async throws {
-        lock.withLock { customRules = ids.compactMap { id in customRules.first { $0.id == id } } }
+        lock.withLock {
+            reorders += 1
+            customRules = ids.compactMap { id in customRules.first { $0.id == id } }
+        }
     }
     func deleteCustomRule(id: RuleID) async throws {}
     func updateCustomRule(_ rule: TidyRule) async throws {}
     func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {}
     func forgetFolder(id: FolderID) async throws {}
     func folderRules(for id: FolderID) async -> [TidyRule] { lock.withLock { folderRulesByFolder[id] ?? [] } }
-    func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws {
-        lock.withLock { folderRulesByFolder[id, default: []].append(rule) }
+    func addFolderRule(_ rule: TidyRule, to id: FolderID, at placement: RulePlacement) async throws {
+        lock.withLock { folderRulesByFolder[id, default: []].place(rule, placement) }
     }
     func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {}
     func setFolderRuleOrder(_ ids: [RuleID], for id: FolderID) async throws {
         lock.withLock {
+            reorders += 1
             let rules = folderRulesByFolder[id] ?? []
             folderRulesByFolder[id] = ids.compactMap { wanted in rules.first { $0.id == wanted } }
         }
@@ -101,6 +117,9 @@ struct CreateRuleFromPlanTests {
 
         #expect(store.customRules.count == 3)
         #expect(store.customRules.first?.destinationSubpath == "Finance")
+        // Put there as it is added: a move after the add could fail with the
+        // rule already saved, and saving again would make a second one.
+        #expect(store.reorders == 0)
     }
 
     @Test("A rule for files another rule has is put first among the folder's own")
@@ -113,6 +132,8 @@ struct CreateRuleFromPlanTests {
         #expect(await editor.save())
 
         #expect(store.folderRulesByFolder[folder]?.first?.destinationSubpath == "Finance")
+        #expect(store.folderRulesByFolder[folder]?.count == 2)
+        #expect(store.reorders == 0)
     }
 
     @Test("A rule for files no rule took goes at the end, where it changes nothing else")

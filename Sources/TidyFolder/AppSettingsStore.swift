@@ -125,9 +125,9 @@ struct AppSettingsStore: SettingsStoring {
         }
     }
 
-    func addCustomRule(_ rule: TidyRule) async throws {
+    func addCustomRule(_ rule: TidyRule, at placement: RulePlacement) async throws {
         try await changingWhatWatchingReads {
-            try await state.update { $0.customRules.append(rule) }
+            try await state.update { $0.customRules.place(rule, placement) }
         }
     }
 
@@ -296,9 +296,9 @@ struct AppSettingsStore: SettingsStoring {
         }
     }
 
-    func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws {
+    func addFolderRule(_ rule: TidyRule, to id: FolderID, at placement: RulePlacement) async throws {
         try await changingWhatWatchingReads {
-            try await state.updateProfile(for: id) { $0.customRules.append(rule) }
+            try await state.updateProfile(for: id) { $0.customRules.place(rule, placement) }
         }
     }
 
@@ -437,6 +437,15 @@ struct AppSettingsStore: SettingsStoring {
                 isOn: service.status.isOn,
                 remediation: service.status.remediation ?? service.lastError
             )
+        }
+    }
+}
+
+private extension [TidyRule] {
+    mutating func place(_ rule: TidyRule, _ placement: RulePlacement) {
+        switch placement {
+        case .last: append(rule)
+        case .first: insert(rule, at: 0)
         }
     }
 }

@@ -788,18 +788,11 @@ public final class RuleEditorViewModel: Identifiable {
         let target = appliesToFolderOnly ? folderID : nil
 
         guard editing != nil else {
+            let placement: RulePlacement = checksFirst ? .first : .last
             if let target {
-                try await store.addFolderRule(rule, to: target)
-                if checksFirst {
-                    let others = await store.folderRules(for: target).map(\.id).filter { $0 != rule.id }
-                    try await store.setFolderRuleOrder([rule.id] + others, for: target)
-                }
+                try await store.addFolderRule(rule, to: target, at: placement)
             } else {
-                try await store.addCustomRule(rule)
-                if checksFirst {
-                    let others = await store.snapshot().customRules.map(\.id).filter { $0 != rule.id }
-                    try await store.setCustomRuleOrder([rule.id] + others)
-                }
+                try await store.addCustomRule(rule, at: placement)
             }
             return
         }

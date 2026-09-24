@@ -148,12 +148,24 @@ public struct SettingsSnapshot: Sendable {
     }
 }
 
+/// Where a new rule goes in its list. Order is priority: the first rule to
+/// claim a file wins.
+public enum RulePlacement: Sendable {
+    /// After every rule already there, taking only what none of them claims.
+    case last
+    /// Ahead of every rule already there, so it takes the files they would.
+    case first
+}
+
 /// What the settings window needs from the rest of the app.
 public protocol SettingsStoring: Sendable {
     func snapshot() async -> SettingsSnapshot
     func setOptions(_ options: TidyOptions) async throws
     func setExclusions(_ exclusions: ExclusionPolicy) async throws
-    func addCustomRule(_ rule: TidyRule) async throws
+    /// Adds a rule where it is to be checked, in one write: added and then
+    /// moved, a failure between the two left the rule saved but reported as
+    /// not, and saving again made a second copy.
+    func addCustomRule(_ rule: TidyRule, at placement: RulePlacement) async throws
     /// Puts the list in this order. Order is priority: the first rule to claim a
     /// file wins, so this is how a user says which of two overlapping rules
     /// they meant.
@@ -193,7 +205,7 @@ public protocol SettingsStoring: Sendable {
     /// Drops this folder's change, so the rule follows the global list again —
     /// including changes made to it later.
     func clearFolderRuleSetting(_ ruleID: RuleID, for id: FolderID) async throws
-    func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws
+    func addFolderRule(_ rule: TidyRule, to id: FolderID, at placement: RulePlacement) async throws
     func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws
     func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws
     /// Puts one folder's own rules in this order — which of two that could
@@ -222,4 +234,16 @@ public protocol SettingsStoring: Sendable {
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState
     /// Unlocked, free tidies left, or neither — for the settings window to say.
     func tidyAccess() async -> TidyAccess
+}
+
+extension SettingsStoring {
+    /// Adds a rule at the end of the list.
+    public func addCustomRule(_ rule: TidyRule) async throws {
+        try await addCustomRule(rule, at: .last)
+    }
+
+    /// Adds a rule at the end of one folder's own.
+    public func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws {
+        try await addFolderRule(rule, to: id, at: .last)
+    }
 }

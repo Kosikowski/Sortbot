@@ -55,9 +55,9 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
     }
 
 
-    func addCustomRule(_ rule: TidyRule) async throws {
+    func addCustomRule(_ rule: TidyRule, at placement: RulePlacement) async throws {
         if failsWrites { throw Failure.scripted }
-        lock.withLock { stored.customRules.append(rule) }
+        lock.withLock { stored.customRules.place(rule, placement) }
     }
 
     private(set) var savedOrders: [[RuleID]] = []
@@ -127,9 +127,9 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
         lock.withLock { folderRulesByFolder[id] ?? [] }
     }
 
-    func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws {
+    func addFolderRule(_ rule: TidyRule, to id: FolderID, at placement: RulePlacement) async throws {
         if failsWrites { throw Failure.scripted }
-        lock.withLock { folderRulesByFolder[id, default: []].append(rule) }
+        lock.withLock { folderRulesByFolder[id, default: []].place(rule, placement) }
     }
 
     func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {

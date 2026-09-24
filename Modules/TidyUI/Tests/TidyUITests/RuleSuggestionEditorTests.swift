@@ -264,8 +264,8 @@ private final class SuggestionStoreSpy: SettingsStoring, @unchecked Sendable {
         )
     }
 
-    func addCustomRule(_ rule: TidyRule) async throws {
-        lock.withLock { addedRules.append(rule) }
+    func addCustomRule(_ rule: TidyRule, at placement: RulePlacement) async throws {
+        lock.withLock { addedRules.place(rule, placement) }
     }
 
     func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
@@ -277,7 +277,7 @@ private final class SuggestionStoreSpy: SettingsStoring, @unchecked Sendable {
     func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {}
     func forgetFolder(id: FolderID) async throws {}
     func folderRules(for id: FolderID) async -> [TidyRule] { [] }
-    func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws {}
+    func addFolderRule(_ rule: TidyRule, to id: FolderID, at placement: RulePlacement) async throws {}
     func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {}
     func setFolderRuleOrder(_ ids: [RuleID], for id: FolderID) async throws {}
     func folderRuleSettings(for id: FolderID) async -> [FolderRuleSetting] { [] }

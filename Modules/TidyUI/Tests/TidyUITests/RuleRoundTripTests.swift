@@ -28,9 +28,9 @@ private final class RoundTripStoreSpy: SettingsStoring, @unchecked Sendable {
     func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {
         lock.withLock { updated.append(rule) }
     }
-    func addCustomRule(_ rule: TidyRule) async throws { lock.withLock { added.append(rule) } }
-    func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws {
-        lock.withLock { added.append(rule) }
+    func addCustomRule(_ rule: TidyRule, at placement: RulePlacement) async throws { lock.withLock { added.place(rule, placement) } }
+    func addFolderRule(_ rule: TidyRule, to id: FolderID, at placement: RulePlacement) async throws {
+        lock.withLock { added.place(rule, placement) }
     }
 
     func setOptions(_ options: TidyOptions) async throws {}

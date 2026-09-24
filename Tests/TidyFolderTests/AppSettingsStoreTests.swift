@@ -287,6 +287,25 @@ struct FolderRuleSettingTests {
         #expect(await state.profile(for: folder).customRules.map(\.id.rawValue) == ["b", "a"])
     }
 
+    @Test("A rule added first is first, in the main list and among a folder's own")
+    func addedFirst() async throws {
+        let directory = try TemporaryDirectory()
+        let (store, state, folder) = try await makeStore(directory.url)
+        func rule(_ id: String) -> TidyRule {
+            TidyRule(id: RuleID(id), name: id, destinationSubpath: id, condition: .nameContains(id))
+        }
+        try await store.addFolderRule(rule("a"), to: folder)
+
+        try await store.addFolderRule(rule("b"), to: folder, at: .first)
+        try await store.addCustomRule(rule("c"), at: .first)
+        try await store.addCustomRule(rule("d"))
+
+        #expect(await state.profile(for: folder).customRules.map(\.id.rawValue) == ["b", "a"])
+        let list = await state.currentState().customRules.map(\.id.rawValue)
+        #expect(list.first == "c")
+        #expect(list.last == "d")
+    }
+
     @Test("A change that leaves nothing different is no change at all")
     func noDifferenceNoOverride() async throws {
         let directory = try TemporaryDirectory()
