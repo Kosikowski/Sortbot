@@ -417,4 +417,67 @@ struct ExecuteGuardTests {
         let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
         #expect(plan.movingCount == 1)
     }
+
+    @Test(
+        "A refused grant stops a preview before it reads anything",
+        arguments: [
+            FolderAccessError.accessLost(FolderID()),
+            .notGranted(FolderID()),
+            .unreachable(FolderID())
+        ]
+    )
+    func refusedGrantStopsThePreview(refusal: FolderAccessError) async {
+        let scanner = ScriptableScanner()
+        let coordinator = makeCoordinator(scanner: scanner, access: ScriptedAccess(failure: refusal))
+
+        // Passed on as it is: which of these it was decides whether the user
+        // is asked to grant the folder again or only to plug its disk back in.
+        await #expect(throws: refusal) {
+            _ = try await coordinator.preview(folder: TestFixture.folder(), rules: RuleSet())
+        }
+        #expect(scanner.scanCount == 0)
+    }
+}
+
+@Suite("TidyCoordinator — a plan and the folder it came from", .timeLimit(.minutes(1)))
+struct PlanAndFolderTests {
+    @Test("A tidy moves what was previewed without reading the folder again")
+    func aTidyTrustsItsPlan() async throws {
+        let scanner = ScriptableScanner(candidates: [TestFixture.file("a.png", type: TestFixture.png)])
+        let mover = MoverSpy()
+        let coordinator = makeCoordinator(scanner: scanner, mover: mover)
+        let folder = TestFixture.folder()
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+
+        // The folder changes after the preview. What moves is what the user
+        // was shown and agreed to; a file that has since gone is the mover's
+        // to report, not a reason to plan again behind the user's back.
+        scanner.candidates = [TestFixture.file("b.pdf", type: TestFixture.pdf)]
+        _ = try await coordinator.execute(plan: plan, folder: folder)
+
+        #expect(scanner.scanCount == 1)
+        #expect(mover.requests.first?.operations.map(\.sourceRelativePath) == ["a.png"])
+    }
+
+    @Test("A folder named as its own destination does not wait on itself")
+    func ownDestinationDoesNotDeadlock() async throws {
+        let journal = JournalSpy()
+        let mover = MoverSpy()
+        let coordinator = makeCoordinator(
+            scanner: ScannerStub(candidates: [TestFixture.file("a.png", type: TestFixture.png)]),
+            mover: mover,
+            journal: journal
+        )
+        let folder = TestFixture.folder()
+
+        let plan = try await coordinator.preview(folder: folder, destination: folder, rules: RuleSet())
+        let receipt = try await coordinator.execute(plan: plan, folder: folder, destination: folder)
+        let undo = try await coordinator.undo(
+            recordID: receipt.recordID, folder: folder, destination: folder
+        )
+
+        #expect(receipt.movedCount == 1)
+        #expect(undo.state == .fullyUndone)
+        #expect(try await journal.allRecords().first?.destinationFolderID == folder.id)
+    }
 }

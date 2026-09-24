@@ -79,6 +79,23 @@ struct RepeatedUndoTests {
         #expect(mover.requests.last?.operations.isEmpty == true)
     }
 
+    @Test("Undo never writes over whatever now stands in a file's old place")
+    func undoSkipsRatherThanReplaces() async throws {
+        let journal = JournalSpy()
+        let folder = TestFixture.folder()
+        let receipt = try await tidy(folder, journal: journal)
+        let mover = MoverSpy()
+
+        _ = try await makeCoordinator(mover: mover, journal: journal)
+            .undo(recordID: receipt.recordID, folder: folder)
+
+        // A new file of the same name may have arrived since. Keeping both
+        // would restore a folder that never existed; replacing would lose it.
+        let operations = try #require(mover.requests.first).operations
+        #expect(operations.count == 2)
+        #expect(operations.allSatisfy { $0.resolution == .skip })
+    }
+
     @Test("Retrying a partial undo attempts only the files still out")
     func retryAttemptsOnlyWhatIsLeft() async throws {
         let journal = JournalSpy()
