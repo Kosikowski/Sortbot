@@ -27,11 +27,10 @@ final class CompositionHarness {
     let access = Access()
     let bookmarks = Bookmarks()
     let folderChanges = FolderChanges()
-    let reminders: Reminders
-    let loginItems: LoginItems
+    let reminders = Reminders()
+    private let loginItems = LoginItems()
     let mover = Mover()
     let journal = Journal()
-    let finder = Finder()
     let menuBar = MenuBarViewModel()
     private let scenario: String
     private(set) var composition: AppComposition!
@@ -48,15 +47,11 @@ final class CompositionHarness {
         state: AppState? = nil,
         stateFile: Data? = nil,
         scenario: String = CompositionHarness.unlocked,
-        reminders: ReminderAuthorization = .allowed,
-        loginItem: LoginItemStatus = .notRegistered,
         builds: Bool = true
     ) throws {
         directory = URL(fileURLWithPath: NSTemporaryDirectory())
             .appending(path: "CompositionHarness-\(UUID().uuidString)", directoryHint: .isDirectory)
         self.scenario = scenario
-        self.reminders = Reminders(authorization: reminders)
-        self.loginItems = LoginItems(status: loginItem)
         try FileManager().createDirectory(at: directory, withIntermediateDirectories: true)
         if let state {
             try JSONDocumentStore<AppState>(url: stateFileURL).save(state)
@@ -96,7 +91,7 @@ final class CompositionHarness {
             journal: journal,
             folderAccess: { [access] _ in access },
             bookmarks: bookmarks,
-            finder: finder,
+            finder: NoFinder(),
             folderChanges: folderChanges,
             loginItems: loginItems,
             reminders: reminders,
@@ -247,20 +242,16 @@ final class CompositionHarness {
         }
     }
 
+    /// Allows every reminder, and records what it was asked to hold.
     final class Reminders: ReminderBackend, Sendable {
-        private let authorization: ReminderAuthorization
         private let calls = Mutex<(scheduled: [[Reminder]], cancelled: Int)>(([], 0))
-
-        init(authorization: ReminderAuthorization) {
-            self.authorization = authorization
-        }
 
         /// Each set of reminders the system was asked to hold, in order.
         var scheduled: [[Reminder]] { calls.withLock { $0.scheduled } }
         var cancelled: Int { calls.withLock { $0.cancelled } }
 
-        func currentAuthorization() async -> ReminderAuthorization { authorization }
-        func requestAuthorization() async -> ReminderAuthorization { authorization }
+        func currentAuthorization() async -> ReminderAuthorization { .allowed }
+        func requestAuthorization() async -> ReminderAuthorization { .allowed }
 
         func replaceScheduled(_ reminders: [Reminder]) async -> ReminderSchedulingOutcome {
             calls.withLock { $0.scheduled.append(reminders) }
@@ -272,12 +263,8 @@ final class CompositionHarness {
         }
     }
 
-    final class LoginItems: LoginItemBackend, Sendable {
-        private let status: Mutex<LoginItemStatus>
-
-        init(status: LoginItemStatus) {
-            self.status = Mutex(status)
-        }
+    private final class LoginItems: LoginItemBackend, Sendable {
+        private let status = Mutex(LoginItemStatus.notRegistered)
 
         var currentStatus: LoginItemStatus { status.withLock { $0 } }
         func register() throws { status.withLock { $0 = .enabled } }
@@ -348,10 +335,8 @@ final class CompositionHarness {
         }
     }
 
-    final class Finder: FinderRevealing, Sendable {
-        private let revealed = Mutex<[URL]>([])
-        var shown: [URL] { revealed.withLock { $0 } }
-        func reveal(_ url: URL) { revealed.withLock { $0.append(url) } }
+    private struct NoFinder: FinderRevealing {
+        func reveal(_ url: URL) {}
     }
 
     private struct Materializer: FileMaterializing {

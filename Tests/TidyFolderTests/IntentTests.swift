@@ -123,7 +123,7 @@ struct IntentTests {
         let downloads = CompositionHarness.folder(Self.downloads)
         let harness = try registeredApp([downloads])
         harness.files.put(["report-1.txt"], in: Self.downloads)
-        var intent = TidyFolderIntent()
+        let intent = TidyFolderIntent()
         intent.folder = RememberedFolderEntity(id: downloads.id.rawValue.uuidString, name: "Downloads", path: Self.downloads)
         let windowAsked = WindowRequests()
         let observer = NotificationCenter.default.addObserver(
@@ -163,7 +163,7 @@ struct IntentTests {
     @Test("Running the shortcut on a folder the app has since forgotten says how to get it back")
     func performOnAForgottenFolder() async throws {
         let harness = try registeredApp([CompositionHarness.folder(Self.downloads)])
-        var intent = TidyFolderIntent()
+        let intent = TidyFolderIntent()
         intent.folder = RememberedFolderEntity(id: UUID().uuidString, name: "Old Projects", path: "/Users/tester/Old Projects")
 
         do {
