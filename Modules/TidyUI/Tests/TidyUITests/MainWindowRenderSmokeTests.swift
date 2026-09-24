@@ -267,7 +267,7 @@ extension MainWindowRenderSmokeTests {
         func previews(layout: MainWindowLayout) async {
             let shapes = [
                 SmokeFolders.crowded, SmokeFolders.empty, SmokeFolders.nothingMoves,
-                SmokeFolders.allUnticked, SmokeFolders.calm, SmokeFolders.sweep
+                SmokeFolders.allUnticked, SmokeFolders.calm, SmokeFolders.sweep, SmokeFolders.shared
             ]
             for preview in shapes {
                 let staged = await StagedWindow(.preview, workflow: SmokeWorkflow(preview: preview, suggestions: []))
@@ -803,6 +803,109 @@ extension MainWindowRenderSmokeTests {
             await render.settle(until: { render.sheet == nil })
 
             #expect(staged.viewModel.ruleEditor == nil)
+            staged.finish()
+        }
+    }
+}
+
+extension MainWindowRenderSmokeTests {
+    /// The items of the plan's context menus, drawn outside a menu: a menu
+    /// opened in a test would hold the main thread until it closed.
+    @Suite("The plan's menu items open the rules they name")
+    @MainActor
+    struct MenuItems {
+        @Test("Edit Rule… opens the one rule that filled a folder, in the folder on screen")
+        func editOneRule() async throws {
+            let staged = await StagedWindow(.preview)
+            let group = try #require(staged.viewModel.plan?.groups.first { $0.title == "Images" })
+            let navigator = SettingsNavigator()
+            let render = WindowRender(
+                VStack { RuleEditMenuItems(group: group, viewModel: staged.viewModel) }.environment(navigator),
+                size: CGSize(width: 400, height: 120)
+            )
+            defer { render.close() }
+
+            try #require(render.press("Edit Rule…"))
+
+            #expect(navigator.tab == .rules)
+            #expect(navigator.takePendingRule() == .init(id: group.ruleID, folder: staged.workflow.preview.folder.id))
+            staged.finish()
+        }
+
+        @Test("A folder two rules filled offers each by name")
+        func editEitherRule() async throws {
+            let staged = await StagedWindow(.preview, workflow: SmokeWorkflow(preview: SmokeFolders.shared, suggestions: []))
+            let group = try #require(staged.viewModel.plan?.groups.first)
+            try #require(group.rules.count == 2)
+            let navigator = SettingsNavigator()
+            let render = WindowRender(
+                VStack { RuleEditMenuItems(group: group, viewModel: staged.viewModel) }.environment(navigator),
+                size: CGSize(width: 400, height: 120)
+            )
+            defer { render.close() }
+            #expect(render.find("Edit Rule…") == nil)
+
+            try #require(render.press("Edit Rule “Receipts”…"))
+
+            #expect(navigator.takePendingRule()?.id == RuleID("custom.receipts"))
+            staged.finish()
+        }
+
+        @Test("Without the settings to open, a folder offers no Edit Rule")
+        func noNavigator() async throws {
+            let staged = await StagedWindow(.preview)
+            let group = try #require(staged.viewModel.plan?.groups.first)
+            let render = WindowRender(
+                VStack { RuleEditMenuItems(group: group, viewModel: staged.viewModel) },
+                size: CGSize(width: 400, height: 120)
+            )
+            defer { render.close() }
+
+            #expect(render.find("Edit Rule…") == nil)
+            staged.finish()
+        }
+
+        @Test("Create Rule… from one file, or from every file picked, opens the editor on them")
+        func createRule() async throws {
+            let staged = await StagedWindow(.preview)
+            let viewModel = staged.viewModel
+            let names = ["logo.png", "report.pdf"]
+            let render = WindowRender(
+                VStack { CreateRuleMenuItem(viewModel: viewModel, path: names[0]) },
+                size: CGSize(width: 400, height: 120)
+            )
+            defer { render.close() }
+            // No way to make a rule, no item.
+            #expect(render.firstLabel(startingWith: "Create Rule") == nil)
+
+            let seeds = Calls<RuleSeed>()
+            viewModel.ruleEditorFactory = { seed, folder, _ in
+                seeds.values.append(seed)
+                return RuleEditorViewModel(
+                    seed: seed,
+                    store: RecordingSettingsStore(),
+                    folderID: folder.id,
+                    folderName: folder.displayName
+                )
+            }
+            render.settle()
+            try #require(render.press("Create Rule from “logo.png”…"))
+            await render.settle(until: { viewModel.ruleEditor != nil })
+            #expect(seeds.values.last?.files.map(\.name) == ["logo.png"])
+
+            // The item is made with the row, so a row made after the picks.
+            viewModel.ruleEditor = nil
+            viewModel.pick(names[0], .alone)
+            viewModel.pick(names[1], .toggle)
+            let picked = WindowRender(
+                VStack { CreateRuleMenuItem(viewModel: viewModel, path: names[0]) },
+                size: CGSize(width: 400, height: 120)
+            )
+            defer { picked.close() }
+            try #require(picked.press("Create Rule from These Files…"))
+            await picked.settle(until: { viewModel.ruleEditor != nil })
+
+            #expect(Set(seeds.values.last?.files.map(\.name) ?? []) == Set(names))
             staged.finish()
         }
     }
@@ -1467,6 +1570,21 @@ private enum SmokeFolders {
         return preview("Calm", plan)
     }
 
+    /// Two rules of the user's that file into one folder, which the plan shows
+    /// as one group made by both.
+    static var shared: FolderPreview {
+        let rules = [("invoices", "Invoices", "invoice"), ("receipts", "Receipts", "receipt")].map { id, name, word in
+            TidyRule(id: RuleID("custom.\(id)"), name: name, destinationSubpath: "Finance", condition: .nameContains(word))
+        }
+        let plan = TidyPlanner().makePlan(
+            candidates: ["invoice 1.pdf", "invoice 2.pdf", "receipt 1.pdf", "notes.txt"].map { file($0) },
+            rules: RuleSet(custom: rules),
+            now: now,
+            calendar: utc
+        )
+        return preview("Shared", plan)
+    }
+
     /// Swept into a folder per month at the top of the folder, so the months
     /// share no parent.
     static var sweep: FolderPreview {
@@ -1738,7 +1856,7 @@ private final class WindowRender {
     let host: NSView
 
     init(_ content: some View, size: CGSize, scheme: ColorScheme = .light, isSnapshot: Bool = true) {
-        Self.exposeAccessibility()
+        Self.exposeAccessibility(true)
         window = NSWindow(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.borderless],
@@ -1761,11 +1879,12 @@ private final class WindowRender {
     }
 
     /// SwiftUI builds its accessibility tree only for an app something is
-    /// reading with — which is what this attribute tells it.
-    private static func exposeAccessibility() {
+    /// reading with — which is what this attribute tells it. Put back as each
+    /// window closes, so the tests in other files run as they would alone.
+    private static func exposeAccessibility(_ isExposed: Bool) {
         _ = NSApplication.shared.perform(
             NSSelectorFromString("accessibilitySetValue:forAttribute:"),
-            with: NSNumber(value: true),
+            with: NSNumber(value: isExposed),
             with: "AXEnhancedUserInterface"
         )
     }
@@ -1794,6 +1913,7 @@ private final class WindowRender {
         window.orderOut(nil)
         window.contentView = nil
         window.close()
+        Self.exposeAccessibility(false)
     }
 
     /// The sheet over the window, if one is up.
@@ -1845,6 +1965,7 @@ private final class WindowRender {
     func find(_ label: String, in root: NSView? = nil) -> NSObject? {
         first(in: root) { Self.names(of: $0).contains(label) }
     }
+
 
     /// The first label or title that starts with `prefix`.
     func firstLabel(startingWith prefix: String) -> String? {
