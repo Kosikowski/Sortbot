@@ -50,6 +50,43 @@ struct AppCompositionLaunchStateTests {
         #expect(settings.snapshot.customRules == KindRules.editableRules)
     }
 
+    @Test("An empty settings file is a first run, not a loss")
+    func emptyFileIsAFirstRun() async throws {
+        let harness = try CompositionHarness(stateFile: Data())
+
+        #expect(await harness.composition.damagedSettingsFile() == nil)
+        #expect(await harness.composition.makeSettingsViewModel().snapshot.customRules == ShippedRules.all)
+    }
+
+    @Test("A settings file from an older build is taken as it stands, and saved at the current number")
+    func olderSchemaIsTakenUp() async throws {
+        var older = AppState(customRules: [report], folders: [CompositionHarness.folder(downloads)])
+        older.schemaVersion = AppState.currentSchemaVersion - 1
+        let harness = try CompositionHarness(state: older)
+
+        #expect(await harness.composition.damagedSettingsFile() == nil)
+        let saved = try harness.savedState()
+        #expect(saved.schemaVersion == AppState.currentSchemaVersion)
+        #expect(saved.customRules == [report])
+        #expect(saved.folders.map(\.lastKnownPath) == [downloads])
+    }
+
+    /// Starting fresh over it would overwrite the only record of the user's
+    /// rules and folders the moment anything was saved.
+    @Test("A damaged settings file that cannot be set aside stops the launch, and is left where it is")
+    func unpreservableDamageIsRefused() throws {
+        let unreadable = Data("not json at all".utf8)
+        let harness = try CompositionHarness(stateFile: unreadable, builds: false)
+        let manager = FileManager()
+        try manager.setAttributes([.posixPermissions: 0o555], ofItemAtPath: harness.directory.path)
+        defer { try? manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: harness.directory.path) }
+
+        #expect(throws: RecordStoreError.damagedFileNotPreserved(harness.stateFileURL)) {
+            try harness.build()
+        }
+        #expect(try Data(contentsOf: harness.stateFileURL) == unreadable)
+    }
+
     /// Opening it anyway would save over fields this build does not know, and
     /// the newer build that wrote them would find them gone.
     @Test("A settings file written by a newer build stops the launch, and is left exactly as it was")
@@ -262,6 +299,39 @@ struct AppCompositionSettingsWiringTests {
         await harness.until { harness.reminders.cancelled > cancelledBefore }
     }
 
+    @Test("A folder forgotten in Settings leaves the menu bar")
+    func forgottenFolderLeavesTheMenuBar() async throws {
+        let folder = CompositionHarness.folder(downloads)
+        let kept = CompositionHarness.folder(desktop)
+        let harness = try CompositionHarness(state: AppState(folders: [folder, kept]))
+        harness.composition.startWatching()
+        await harness.until { harness.menuBar.recentFolders.count == 2 }
+
+        let settings = await harness.composition.makeSettingsViewModel()
+        await settings.forgetFolder(id: folder.id)
+
+        await harness.until { harness.menuBar.recentFolders.map(\.id) == [kept.id] }
+        await harness.composition.stopWatching()
+    }
+
+    /// The folder tidies file into is somewhere files arrive, not somewhere
+    /// to offer a tidy of.
+    @Test("A folder chosen in Settings as where tidies file drops out of the menu bar's list")
+    func destinationLeavesTheMenuBar() async throws {
+        let folder = CompositionHarness.folder(downloads)
+        let target = CompositionHarness.folder(archive)
+        let harness = try CompositionHarness(state: AppState(folders: [folder, target]))
+        harness.composition.startWatching()
+        await harness.until { harness.menuBar.recentFolders.count == 2 }
+
+        let settings = await harness.composition.makeSettingsViewModel()
+        await settings.setDestinationFolder(at: URL(fileURLWithPath: archive))
+
+        await harness.until { harness.menuBar.recentFolders.map(\.id) == [folder.id] }
+        #expect(try harness.savedState().destination.folderID == target.id)
+        await harness.composition.stopWatching()
+    }
+
     @Test("A rule deleted while its plan is on screen is taken out of the plan")
     func onScreenPlanFollowsTheRules() async throws {
         let folder = CompositionHarness.folder(downloads)
@@ -377,6 +447,16 @@ struct AppCompositionOpeningTests {
         #expect(harness.bookmarks.minted == [.init(path: downloads, origin: .finder)])
         #expect(harness.bookmarks.setAside == [.init(path: desktop, origin: .finder)])
         #expect(try harness.savedState().folders.map(\.lastKnownPath) == [downloads])
+    }
+
+    @Test("A folder opened in the window is listed in the menu bar at once")
+    func openedFolderReachesTheMenuBar() async throws {
+        let harness = try CompositionHarness()
+
+        harness.composition.openFolders([URL(fileURLWithPath: downloads)], origin: .drop)
+
+        await harness.until { harness.menuBar.recentFolders.map(\.path) == [downloads] }
+        #expect(harness.bookmarks.minted == [.init(path: downloads, origin: .drop)])
     }
 
     @Test("Clearing the history empties the journal the root was given")

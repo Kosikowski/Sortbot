@@ -178,6 +178,15 @@ struct IntentTests {
         }
     }
 
+    @Test("A folder named by its identifier in lower case is still the folder")
+    func lowerCaseIdentifier() async throws {
+        let downloads = CompositionHarness.folder(Self.downloads)
+        let harness = try registeredApp([downloads])
+
+        #expect(await IntentBridge.shared.openFolder(id: downloads.id.rawValue.uuidString.lowercased()))
+        #expect(harness.composition.mainViewModel.previewedFolderID == downloads.id)
+    }
+
     @Test("Shortcuts is given the one action, the tidy that stops for approval")
     func oneShortcut() {
         #expect(TidyFolderShortcuts.appShortcuts.count == 1)
