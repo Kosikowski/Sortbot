@@ -1387,3 +1387,55 @@ struct AppTidyWorkflowFreeTidyTests {
         #expect(partlyGate.returned.isEmpty)
     }
 }
+
+/// Rules saved for one folder reach that folder's plan, and no other's. The
+/// layering itself is tested in the persistence package; this is the path from
+/// a remembered folder, through the workflow, to what the planner is handed.
+@Suite("AppTidyWorkflow — a folder's own rules")
+struct AppTidyWorkflowFolderRuleTests {
+    @Test("A folder's own rule and its change to the main list reach its plan alone")
+    func folderRulesStayWithTheirFolder() async throws {
+        let own = TidyRule(
+            id: RuleID("custom.statements"),
+            name: "Bank statements",
+            destinationSubpath: "Finance/Statements",
+            condition: .nameContains("statement")
+        )
+        let downloads = RememberedFolder(
+            bookmark: Data("downloads".utf8),
+            lastKnownPath: "/Users/tester/Downloads",
+            displayName: "Downloads",
+            lastUsedAt: Sample.now,
+            profile: FolderProfile(
+                customRules: [own],
+                ruleOverrides: [
+                    RuleOverride(ruleID: KindRules.pdfs.id, isEnabled: false, destinationSubpath: nil)
+                ]
+            )
+        )
+        let desktop = RememberedFolder(
+            bookmark: Data("desktop".utf8),
+            lastKnownPath: "/Users/tester/Desktop",
+            displayName: "Desktop",
+            lastUsedAt: Sample.now
+        )
+        var state = AppState(customRules: ShippedRules.all)
+        state.folders = [downloads, desktop]
+        let coordinator = CoordinatorSpy()
+        let workflow = Sample.makeWorkflow(coordinator: coordinator, stateStore: StateStoreSpy(state: state))
+
+        let downloadsPreview = try await workflow.openRecentFolder(id: downloads.id)
+        _ = try await workflow.openRecentFolder(id: desktop.id)
+
+        let inDownloads = try #require(coordinator.previews.first?.rules)
+        let inDesktop = try #require(coordinator.previews.last?.rules)
+        #expect(inDownloads.folderScoped.map(\.id) == [own.id])
+        #expect(inDownloads.resolutionOrder.first?.id == own.id)
+        #expect(!inDownloads.resolutionOrder.contains { $0.id == KindRules.pdfs.id })
+        #expect(downloadsPreview.folderScopedRuleCount == 1)
+
+        #expect(inDesktop.folderScoped.isEmpty)
+        #expect(inDesktop.resolutionOrder.contains { $0.id == KindRules.pdfs.id })
+        #expect(!inDesktop.resolutionOrder.contains { $0.id == own.id })
+    }
+}
