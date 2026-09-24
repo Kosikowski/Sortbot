@@ -123,9 +123,7 @@ final class ScriptedAccess: FolderAccessing, @unchecked Sendable {
     private var _failure: (any Error)?
     private var _omitsURLs = false
     private var _hold: TestHold?
-    private var _resolvedURLs: [FolderID: URL] = [:]
     private var _openCount = 0
-    private var _callCount = 0
 
     init(failure: (any Error)? = nil) {
         _failure = failure
@@ -148,29 +146,20 @@ final class ScriptedAccess: FolderAccessing, @unchecked Sendable {
         set { lock.withLock { _hold = newValue } }
     }
 
-    var resolvedURLs: [FolderID: URL] {
-        get { lock.withLock { _resolvedURLs } }
-        set { lock.withLock { _resolvedURLs = newValue } }
-    }
-
-    var callCount: Int { lock.withLock { _callCount } }
     var isBalanced: Bool { lock.withLock { _openCount == 0 } }
 
     func withAccess<T: Sendable>(
         to folders: [FolderReference],
         perform: sending ([FolderID: URL]) async throws -> T
     ) async throws -> T {
-        let hold = lock.withLock {
-            _callCount += 1
-            return _hold
-        }
         await hold?.pass()
 
         let urls: [FolderID: URL] = try lock.withLock {
             if let failure = _failure { throw failure }
             guard !_omitsURLs else { return [:] }
             return Dictionary(
-                uniqueKeysWithValues: folders.map { ($0.id, _resolvedURLs[$0.id] ?? $0.url) }
+                folders.map { ($0.id, $0.url) },
+                uniquingKeysWith: { first, _ in first }
             )
         }
 
