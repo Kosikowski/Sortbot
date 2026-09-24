@@ -3,6 +3,7 @@ import Foundation
 import PurchaseCore
 import PurchaseTestKit
 import Testing
+import TidyPersistence
 import TidyUI
 @testable import TidyFolder
 
@@ -95,6 +96,74 @@ struct StoreTidyAccessGateTests {
         await store.refresh()
 
         #expect(await gate.access() == .exhausted)
+    }
+}
+
+/// A count that can never be written, as a full disk would leave it.
+private actor UnwritableCount: FreeTidyStoring {
+    struct Refusal: Error {}
+
+    private let used: Set<UUID>
+
+    init(used count: Int) {
+        used = Set((0 ..< count).map { _ in UUID() })
+    }
+
+    func freeTidiesUsed() -> Set<UUID> { used }
+    func recordFreeTidy(_ recordID: UUID) throws { throw Refusal() }
+    func returnFreeTidy(_ recordID: UUID) throws { throw Refusal() }
+}
+
+@MainActor
+@Suite("StoreTidyAccessGate — counting the free tidies")
+struct StoreTidyAccessGateCountTests {
+    private func unboughtStore() -> PurchaseStore {
+        PurchaseStore(
+            catalogue: TidyProducts.catalogue,
+            front: SimulatedStoreFront(catalogue: TidyProducts.catalogue)
+        )
+    }
+
+    @Test("One left after four, none from five on, and never fewer than none", arguments: [
+        (4, TidyAccess.free(remaining: 1)),
+        (5, .exhausted),
+        (6, .exhausted),
+    ])
+    func boundary(used: Int, expected: TidyAccess) async {
+        let gate = StoreTidyAccessGate(store: unboughtStore(), freeTidies: FixedFreeTidies(used: used))
+        #expect(await gate.access() == expected)
+    }
+
+    @Test("A tidy is counted once however often it is reported, and given back once")
+    func countedOnce() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: "StoreTidyAccessGateTests-\(UUID().uuidString)")
+        defer { try? FileManager().removeItem(at: directory) }
+        let gate = StoreTidyAccessGate(store: unboughtStore(), freeTidies: try AppStateStore(directory: directory))
+        let tidy = UUID()
+
+        await gate.useFreeTidy(tidy)
+        await gate.useFreeTidy(tidy)
+        #expect(await gate.access() == .free(remaining: TidyAccess.freeTidies - 1))
+
+        await gate.returnFreeTidy(UUID())
+        #expect(await gate.access() == .free(remaining: TidyAccess.freeTidies - 1))
+
+        await gate.returnFreeTidy(tidy)
+        await gate.returnFreeTidy(tidy)
+        #expect(await gate.access() == .free(remaining: TidyAccess.freeTidies))
+    }
+
+    /// The files have already moved; failing the tidy over its count would
+    /// be worse than giving one away.
+    @Test("A count that cannot be written gives the tidy away rather than failing it")
+    func unwritableCount() async {
+        let gate = StoreTidyAccessGate(store: unboughtStore(), freeTidies: UnwritableCount(used: 2))
+
+        await gate.useFreeTidy(UUID())
+        await gate.returnFreeTidy(UUID())
+
+        #expect(await gate.access() == .free(remaining: TidyAccess.freeTidies - 2))
     }
 }
 #endif

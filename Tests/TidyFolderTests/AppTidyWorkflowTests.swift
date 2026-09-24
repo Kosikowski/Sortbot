@@ -1528,3 +1528,72 @@ struct AppTidyWorkflowFolderRuleTests {
         #expect(preview.folderRuleIDs.isEmpty)
     }
 }
+
+/// Records what the workflow asked for suggestions with, and answers with one.
+private final class SuggestionSpy: SuggestionProviding, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _asked: [(rules: RuleSet, folder: FolderReference)] = []
+    private let isAvailable: Bool
+
+    init(isAvailable: Bool = true) {
+        self.isAvailable = isAvailable
+    }
+
+    var asked: [(rules: RuleSet, folder: FolderReference)] { lock.withLock { _asked } }
+
+    var availability: IntelligenceAvailability {
+        get async { isAvailable ? .available : .modelNotReady }
+    }
+
+    func suggestions(for plan: TidyPlan, rules: RuleSet, folder: FolderReference) async -> [CategorySuggestion] {
+        lock.withLock { _asked.append((rules, folder)) }
+        return [CategorySuggestion(relativePath: "scan.pdf", category: .invoice)].compactMap { $0 }
+    }
+}
+
+@Suite("AppTidyWorkflow — what the on-device model is asked")
+struct AppTidyWorkflowSuggestionTests {
+    private func workflow(_ state: StateStoreSpy, suggestions: SuggestionSpy) -> AppTidyWorkflow {
+        AppTidyWorkflow(
+            coordinator: CoordinatorSpy(),
+            stateStore: state,
+            suggestionService: suggestions,
+            access: GrantingAccess(),
+            accessGate: AccessGateSpy(),
+            bookmarks: BookmarkSpy(),
+            finder: FinderSpy(),
+            now: { Sample.now }
+        )
+    }
+
+    @Test("Whether files can be read for suggestions is the model's answer", arguments: [true, false])
+    func availabilityIsPassedOn(isAvailable: Bool) async {
+        let workflow = workflow(StateStoreSpy(), suggestions: SuggestionSpy(isAvailable: isAvailable))
+        #expect(await workflow.canSuggestCategories() == isAvailable)
+    }
+
+    /// Suggested against the global list alone, the model would offer to
+    /// file what the folder's own rule already claims.
+    @Test("Suggestions are asked for with the folder's own rules and changes, and passed on as given")
+    func suggestionsUseTheFoldersRules() async throws {
+        let own = TidyRule(id: RuleID("own"), name: "Own", destinationSubpath: "Own", condition: .nameContains("own"))
+        var folder = Sample.folder()
+        folder.profile = FolderProfile(
+            customRules: [own],
+            ruleOverrides: [RuleOverride(ruleID: KindRules.pdfs.id, isEnabled: false, destinationSubpath: nil)]
+        )
+        let state = AppState(customRules: [KindRules.pdfs], folders: [folder])
+        let suggestions = SuggestionSpy()
+        let reference = FolderReference(id: folder.id, url: Sample.url)
+
+        let offered = await workflow(StateStoreSpy(state: state), suggestions: suggestions)
+            .suggestions(for: TidyPlan(), folder: reference)
+
+        #expect(offered.map(\.relativePath) == ["scan.pdf"])
+        let asked = try #require(suggestions.asked.first)
+        #expect(asked.folder == reference)
+        #expect(asked.rules == state.ruleSet(forFolder: folder.id))
+        #expect(asked.rules.folderScoped == [own])
+        #expect(asked.rules.custom.first?.isEnabled == false)
+    }
+}
