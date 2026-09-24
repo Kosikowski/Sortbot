@@ -130,6 +130,7 @@ struct LedgerFileRow: View {
                     }
                 }
                 .tidyCheckbox()
+                .help(ruleHelp(entry, in: group))
                 .layoutPriority(1)
 
                 Spacer(minLength: 8)

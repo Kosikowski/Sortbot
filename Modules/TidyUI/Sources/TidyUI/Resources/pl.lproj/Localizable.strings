@@ -432,3 +432,4 @@
 "Sorts files by kind" = "Sortuje pliki według rodzaju";
 "What these match and their order are fixed. Switch any off, or change its folder." = "To, co obejmują, i ich kolejność są stałe. Możesz wyłączyć dowolną z nich lub zmienić jej folder.";
 "Your own rules are deleted and the example rules come back, switched off. Every built-in rule is switched back on and files into its own folder again. Rules you gave a single folder are kept, and no files are moved." = "Twoje własne reguły zostaną usunięte, a przykładowe reguły wrócą, wyłączone. Każda reguła wbudowana zostanie ponownie włączona i znów będzie przenosić pliki do własnego folderu. Reguły przypisane do pojedynczego folderu zostaną zachowane, a żadne pliki nie zostaną przeniesione.";
+"Taken by the rule “%@”" = "Objęty regułą „%@”";

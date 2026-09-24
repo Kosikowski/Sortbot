@@ -272,10 +272,35 @@ public struct TidyPlanner: Sendable {
         // already grouped would republish that group's entries — and every
         // operation in them — under a second heading.
         var grouped: Set<RuleID> = []
-        return orderedRules.compactMap { rule in
+        var groups: [PlanGroup] = []
+        var groupIndexByFolder: [String: Int] = [:]
+        for rule in orderedRules {
             guard let entries = entriesByRule[rule.id], !entries.isEmpty,
-                  grouped.insert(rule.id).inserted else { return nil }
-            return PlanGroup(ruleID: rule.id, title: rule.name, entries: entries)
+                  grouped.insert(rule.id).inserted else { continue }
+            let folder = Self.groupingFolder(of: rule)
+            if let folder, let index = groupIndexByFolder[folder] {
+                groups[index].absorb(ruleID: rule.id, name: rule.name, entries: entries)
+            } else {
+                if let folder { groupIndexByFolder[folder] = groups.count }
+                groups.append(PlanGroup(ruleID: rule.id, title: rule.name, entries: entries))
+            }
         }
+        return groups
+    }
+
+    /// The folder a rule's group is known by, or `nil` for a rule that keeps a
+    /// group of its own.
+    ///
+    /// Compared without regard to case, like the volume: "pdfs" and "PDFs" are
+    /// one folder there. A dated rule is grouped by the folder its periods sit
+    /// in. Two kinds of rule are never merged — an accepted suggestion, which
+    /// leads the preview as the thing the user just asked for, and a rule that
+    /// renames files where they are, which has no folder to share.
+    static func groupingFolder(of rule: TidyRule) -> String? {
+        guard !rule.id.rawValue.hasPrefix("suggestion.") else { return nil }
+        let folder = RelativePath.sanitisedComponents(rule.destinationSubpath)
+            .joined(separator: "/")
+            .lowercased()
+        return folder.isEmpty ? nil : folder
     }
 }

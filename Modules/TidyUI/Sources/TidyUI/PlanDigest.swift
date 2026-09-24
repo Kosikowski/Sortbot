@@ -162,3 +162,9 @@ public struct TidiedFolder: Hashable, Sendable, Identifiable {
         }
     }
 }
+
+/// Which rule took a file, for a group several rules filed into — and nothing
+/// for one a single rule filled, whose heading already says so.
+func ruleHelp(_ entry: PlanEntry, in group: PlanGroup) -> String {
+    group.ruleName(of: entry).map { localised("Taken by the rule “\($0)”") } ?? ""
+}

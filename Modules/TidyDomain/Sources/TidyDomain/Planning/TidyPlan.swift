@@ -103,10 +103,22 @@ public struct SkippedEntry: Hashable, Sendable, Identifiable, Codable {
     }
 }
 
+/// The files headed for one folder.
+///
+/// Grouped by where files go rather than by which rule sent them: several rules
+/// can file into one folder, and the preview is about folders — two headings
+/// both ending "→ PDFs/" read as two places when there is one.
 public struct PlanGroup: Hashable, Sendable, Identifiable, Codable {
+    /// The first rule, in resolution order, that files into this folder. It
+    /// identifies the group and chooses its icon.
     public let ruleID: RuleID
-    public let title: String
+    /// Every rule whose files are in this group, in resolution order.
+    public private(set) var ruleIDs: [RuleID]
+    /// The rules' names, as a list when there is more than one.
+    public private(set) var title: String
     public var entries: [PlanEntry]
+    private var ruleNames: [String]
+    private var namesByRule: [RuleID: String]
 
     public var id: RuleID { ruleID }
 
@@ -151,8 +163,29 @@ public struct PlanGroup: Hashable, Sendable, Identifiable, Codable {
 
     public init(ruleID: RuleID, title: String, entries: [PlanEntry]) {
         self.ruleID = ruleID
+        self.ruleIDs = [ruleID]
         self.title = title
+        self.ruleNames = [title]
+        self.namesByRule = [ruleID: title]
         self.entries = entries
+    }
+
+    /// The rule that took this entry, named only where there is a choice to
+    /// tell apart — in a group one rule filled, the heading already says it.
+    public func ruleName(of entry: PlanEntry) -> String? {
+        ruleIDs.count > 1 ? namesByRule[entry.ruleID] : nil
+    }
+
+    /// Takes in another rule's files for the same folder, after this group's
+    /// own — the order they would be checked in.
+    mutating func absorb(ruleID: RuleID, name: String, entries: [PlanEntry]) {
+        ruleIDs.append(ruleID)
+        namesByRule[ruleID] = name
+        self.entries += entries
+        if !ruleNames.contains(name) {
+            ruleNames.append(name)
+            title = ruleNames.formatted(.list(type: .and))
+        }
     }
 }
 

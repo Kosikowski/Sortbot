@@ -84,6 +84,12 @@ struct BeforeAfterTileField: Sendable {
             digest.plan.allEntries.map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
         )
+        // A group can hold several rules' files, so a file's group is looked
+        // up, not assumed to be named after the rule that took it.
+        let groupOfEntry = Dictionary(
+            digest.plan.groups.flatMap { group in group.entries.map { ($0.id, group.id) } },
+            uniquingKeysWith: { first, _ in first }
+        )
         let cautionSubjects = cautionSubjects(of: digest.plan)
         return Self(tiles: digest.candidatesByName.map { candidate in
             let entry = entries[candidate.id]
@@ -94,7 +100,7 @@ struct BeforeAfterTileField: Sendable {
                 look: entry.map(moves) == true ? .filled : .outlined,
                 isFlagged: fate == .needsALook,
                 isCautionSubject: cautionSubjects.contains(candidate.name),
-                groupID: entry?.ruleID,
+                groupID: groupOfEntry[candidate.id],
                 directory: entry?.destinationDirectory
             )
         })

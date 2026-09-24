@@ -432,3 +432,4 @@
 "Sorts files by kind" = "Sorts files by kind";
 "What these match and their order are fixed. Switch any off, or change its folder." = "What these match and their order are fixed. Switch any off, or change its folder.";
 "Your own rules are deleted and the example rules come back, switched off. Every built-in rule is switched back on and files into its own folder again. Rules you gave a single folder are kept, and no files are moved." = "Your own rules are deleted and the example rules come back, switched off. Every built-in rule is switched back on and files into its own folder again. Rules you gave a single folder are kept, and no files are moved.";
+"Taken by the rule “%@”" = "Taken by the rule “%@”";

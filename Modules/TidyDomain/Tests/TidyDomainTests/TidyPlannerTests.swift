@@ -40,6 +40,46 @@ struct TidyPlannerTests {
         )
     }
 
+    @Test("Rules that file into one folder share one group, led by the first")
+    func rulesSharingAFolderShareAGroup() throws {
+        let invoices = TidyRule(
+            id: RuleID("custom.invoices"),
+            name: "Invoices",
+            destinationSubpath: "pdfs",
+            condition: .nameContains("invoice")
+        )
+        let result = plan(
+            [
+                Fixture.file("invoice.txt", type: Fixture.UTI.plainText),
+                Fixture.file("report.pdf", type: Fixture.UTI.pdf)
+            ],
+            rules: RuleSet(custom: [invoices])
+        )
+
+        let group = try #require(result.groups.first)
+        #expect(result.groups.count == 1)
+        #expect(group.ruleID == invoices.id)
+        #expect(group.ruleIDs == [invoices.id, BuiltInCategories.pdfs.id])
+        #expect(group.title.contains("Invoices") && group.title.contains("PDFs"))
+        #expect(group.entries.map(\.candidate.name) == ["invoice.txt", "report.pdf"])
+        // Each file still knows which rule took it.
+        #expect(group.entries.map(\.ruleID) == [invoices.id, BuiltInCategories.pdfs.id])
+    }
+
+    @Test("A rule that renames in place keeps a group of its own")
+    func renamingInPlaceIsNotMerged() {
+        let first = TidyRule(
+            id: RuleID("custom.a"), name: "A", destinationSubpath: "",
+            condition: .nameContains("a"), renameStyle: .datePrefix(field: .created)
+        )
+        let second = TidyRule(
+            id: RuleID("custom.b"), name: "B", destinationSubpath: "",
+            condition: .nameContains("b"), renameStyle: .datePrefix(field: .created)
+        )
+        #expect(TidyPlanner.groupingFolder(of: first) == nil)
+        #expect(TidyPlanner.groupingFolder(of: second) == nil)
+    }
+
     @Test("Every entry lands in its rule's destination with its original name")
     func entryDestinations() throws {
         let result = plan([Fixture.file("photo.png", type: Fixture.UTI.png)])

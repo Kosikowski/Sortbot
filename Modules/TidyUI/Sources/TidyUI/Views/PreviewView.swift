@@ -237,6 +237,7 @@ struct PreviewView: View {
                 suggestionRow(suggestion)
             }
         }
+        .help(ruleHelp(entry, in: group))
     }
 
     /// Where this file is actually going, when the heading above does not
