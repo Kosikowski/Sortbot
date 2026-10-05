@@ -6,8 +6,7 @@
 # REQUIREMENTS & TRAPS (all verified — every failure below produces a GREEN build):
 #   * XcodeGen >= 2.45.1. 2.44.x silently shreds an Icon Composer .icon package
 #     into loose resources -> the app ships with NO icon (issue #1556). The icon
-#     here is an asset-catalog AppIcon.appiconset, which is unaffected, but moving
-#     to Icon Composer would bring the trap back. `brew upgrade xcodegen` first.
+#     is Resources/AppIcon.icon, so this applies: `brew upgrade xcodegen` first.
 #   * XcodeGen ignores unknown/typo'd keys silently — there is no --validate.
 #     Diff the regenerated project when editing this file.
 #   * Never use INFOPLIST_KEY_* build settings here — GENERATE_INFOPLIST_FILE is NO
@@ -18,10 +17,10 @@
 # Sortbot.xcodeproj is a build artifact — never edit it by hand, never commit it.
 # The Sources/, Resources/, Config/, and Tests/ directories must exist before the
 # first generation. Resources/ must contain:
-#   * Assets.xcassets     — with AppIcon.appiconset, whose basename MUST match
+#   * AppIcon.icon        — the Icon Composer icon, whose basename MUST match
 #                           ASSETCATALOG_COMPILER_APPICON_NAME (a mismatch silently
-#                           produces no icon: actool exits 0), and the AccentColor
-#                           colorset ("Tidy Mint")
+#                           produces no icon: actool exits 0)
+#   * Assets.xcassets     — with the AccentColor colorset ("Tidy Mint")
 #   * Localizable.xcstrings — en + pl (localized regions derive from resources;
 #                           there is no knownRegions key in XcodeGen)
 #   * PrivacyInfo.xcprivacy — the reasons for the required-reason APIs the app

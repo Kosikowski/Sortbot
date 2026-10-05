@@ -250,12 +250,13 @@ than an abstract logo.
   isolating the coloured artwork and filling its interior, which keeps the white
   sparkle and text lines inside the folder, then trimmed to the artwork bounds
   and centred on a square canvas with a 6% margin.
-- **Format:** an `AppIcon.appiconset` in `Resources/Assets.xcassets` (16–512 pt,
-  @1x and @2x, 1024 px master). Icon Composer's layered `.icon` is the newer
-  route and would add Dark and Mono variants; it is a GUI tool, so this stays an
-  appiconset until someone runs it.
+- **Format:** an Icon Composer `AppIcon.icon` in `Resources/`, one layer of robot
+  artwork on a red gradient, which the system renders for light, dark and tinted
+  appearances. An `.xcassets` is still needed for the AccentColor colorset. The
+  earlier `AppIcon.appiconset` is gone; keep only one of the two, since the
+  basename `AppIcon` must match `ASSETCATALOG_COMPILER_APPICON_NAME`.
 - **A copy in TidyUI.** The drop card draws `Modules/TidyUI/Sources/TidyUI/Resources/AppIconArt.png`
-  (the 512 px entry), so previews and `RenderWindowTests` show the icon too.
+  (the `.icon`'s layer, transparent, at 512 px), so previews and `RenderWindowTests` show the icon too.
   Replace it whenever the icon changes.
 - **Verified** to compile into `AppIcon.icns` plus all 11 catalog entries up to
   1024 px, and to stay legible down to 16 px on light and dark backgrounds.

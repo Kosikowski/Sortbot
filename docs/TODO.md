@@ -277,8 +277,8 @@ Non-obvious things that cost time once and would cost it again.
 
 - **XcodeGen ≥ 2.45.1 is required.** 2.44.x silently shreds an Icon Composer
   `.icon` package into loose resources, and the app ships with no icon. The icon
-  here is an `AppIcon.appiconset`, which it handles, but a move to Icon Composer
-  brings the trap back. XcodeGen also ignores unknown keys without a word, so
+  is now `Resources/AppIcon.icon`, so this is live: after regenerating, check the
+  built app has `Assets.car` and `AppIcon.icns`. XcodeGen also ignores unknown keys without a word, so
   diff the regenerated project after editing `project.yml`.
 - **Two Swift toolchains are on this machine** — `swift` (swiftly) and
   `xcrun swift` (Xcode's, 6.4 with Xcode 27 as of 2026-09-22). Always
