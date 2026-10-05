@@ -6,7 +6,7 @@ import PurchaseTestKit
 import Testing
 import TidyPersistence
 import TidyUI
-@testable import TidyFolder
+@testable import Sortbot
 
 /// One domain per test, emptied first: a name made up per run would leave a
 /// file behind in the app's container every time the tests ran.

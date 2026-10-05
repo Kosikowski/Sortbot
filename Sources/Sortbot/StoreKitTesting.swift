@@ -269,7 +269,7 @@ struct StoreKitTestingTab: View {
             HStack {
                 Spacer()
                 Button { NSApplication.shared.terminate(nil) } label: {
-                    Text(verbatim: "Quit Tidy Folders")
+                    Text(verbatim: "Quit Sortbot")
                 }
             }
         } header: {

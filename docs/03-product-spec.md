@@ -1,6 +1,6 @@
-# Tidy Folders — Product Specification
+# Sortbot — Product Specification
 
-Working title: **Tidy Folders** · Platform: macOS 26+ · Distribution: Mac App Store (sandboxed) · Pricing: five free tidies, then a one-time £9.99 unlock
+Working title: **Sortbot** · Platform: macOS 26+ · Distribution: Mac App Store (sandboxed) · Pricing: five free tidies, then a one-time £9.99 unlock
 Companion docs: [01-competitive-research.md](01-competitive-research.md) · [04-design-spec.md](04-design-spec.md) · [05-technical-foundations.md](05-technical-foundations.md)
 
 ---
@@ -9,7 +9,7 @@ Companion docs: [01-competitive-research.md](01-competitive-research.md) · [04-
 
 **One click from mess to order — and you see exactly what will happen before it does.**
 
-Tidy Folders takes a cluttered folder (Downloads, Desktop, a project dump) and sorts its files into clean category subfolders. It differs from every incumbent in one deliberate way: **nothing ever moves without a preview**. The preview *is* the product; the move is just confirmation.
+Sortbot takes a cluttered folder (Downloads, Desktop, a project dump) and sorts its files into clean category subfolders. It differs from every incumbent in one deliberate way: **nothing ever moves without a preview**. The preview *is* the product; the move is just confirmation.
 
 ### Positioning
 > Folder Tidy's simplicity and one-time price, a genuine preview-first trust model, and modern macOS 26 design — 100% on-device, no subscription, no account.
@@ -17,15 +17,15 @@ Tidy Folders takes a cluttered folder (Downloads, Desktop, a project dump) and s
 ### Design pillars
 1. **Preview first.** Every tidy is a reviewed plan, not an act of faith. (Direct answer to Folder Tidy's "files disappeared" reviews and its act-then-undo model.)
 2. **Reversible always.** Journaled undo that survives quit and restart, for any past tidy.
-3. **Your folders, your structure.** Tidy Folders organizes *within* the folder you give it. It never imposes a taxonomy across your Mac (anti-Sparkle).
+3. **Your folders, your structure.** Sortbot organizes *within* the folder you give it. It never imposes a taxonomy across your Mac (anti-Sparkle).
 4. **Simple with no cliff.** Zero configuration required; light customization one click away; never a rule-scripting manual (anti-Hazel).
 5. **Private by architecture.** No network, no accounts, no telemetry. "Your files never leave your Mac" is structurally true.
 
 ### Release policy (decision, 2026-09-02)
-**Tidy Folders 1.0 ships only when the complete feature set — Phase 1 (§4) and Phase 2 (§5) — is delivered.** There is no MVP release with a paid follow-up; the phases below are development milestones, not release stages. The app is **menu-bar resident from day one** (see §4.8).
+**Sortbot 1.0 ships only when the complete feature set — Phase 1 (§4) and Phase 2 (§5) — is delivered.** There is no MVP release with a paid follow-up; the phases below are development milestones, not release stages. The app is **menu-bar resident from day one** (see §4.8).
 
 ### Non-goals
-- No forced automation — background watching exists, but only opt-in, per folder, with a visible menu-bar presence. Tidy Folders never rearranges anything the user didn't explicitly delegate.
+- No forced automation — background watching exists, but only opt-in, per folder, with a visible menu-bar presence. Sortbot never rearranges anything the user didn't explicitly delegate.
 - No cloud AI — all intelligence is on-device (Foundation Models, Vision). Nothing ever leaves the Mac.
 - No duplicate finding, disk cleaning, or app uninstalling — this is a folder organizer, not a "Mac cleaner."
 - No Windows/cross-platform.
@@ -55,7 +55,7 @@ A single window with three states. No wizard, no steps counter.
 ```
 
 1. **Drop.** The empty state is the hero: "Drop a folder to tidy." Also: a `Choose Folder…` button and quick-access chips for previously granted folders (Downloads, Desktop, …). Dropping or choosing a folder *is* the sandbox permission grant — no permission dialogs.
-2. **Preview.** Tidy Folders scans instantly (direct filesystem enumeration — never Spotlight) and shows the plan: category groups with file counts, expandable to individual files, each with a source → destination line. Everything is opt-out-able via checkboxes at the category or file level. Unmatched files are shown honestly in an "Unsorted — will not move" group. The primary button reads exactly what it will do: **"Tidy 214 Files."**
+2. **Preview.** Sortbot scans instantly (direct filesystem enumeration — never Spotlight) and shows the plan: category groups with file counts, expandable to individual files, each with a source → destination line. Everything is opt-out-able via checkboxes at the category or file level. Unmatched files are shown honestly in an "Unsorted — will not move" group. The primary button reads exactly what it will do: **"Tidy 214 Files."**
 3. **Done.** A receipt: "Downloads is now tidy — 214 files sorted into 9 folders, 0.8 s." Buttons: `Undo`, `Show in Finder`, `New Tidy`. The tidy is journaled; undo works now or weeks later from History.
 
 **Repeat use** (the retention loop): reopening the app shows recent folders as chips (up to 5, LRU-evicted) with a one-click `Tidy again` that jumps straight to a fresh preview. A chip's context menu removes it, deleting its stored bookmark and profile.
@@ -144,7 +144,7 @@ A single window with three states. No wizard, no steps counter.
 - **Launch at login is user-initiated, default off.** Enabling watch mode or a schedule offers to turn it on with a one-line explanation; a toggle lives in Settings → General. `SMAppService.mainApp.status` is the source of truth (the user can revoke in System Settings at any time), and registration failures (e.g. the app not in /Applications) surface inline instead of silently reverting the toggle.
 - Scenes: `MenuBarExtra` + `Settings` (⌘,). There is deliberately **no `WindowGroup`** — an accessory app has to control its own activation policy and fronting, so the main window is owned by an `NSWindowController` instead (rationale in [05-technical-foundations.md](05-technical-foundations.md) §3).
 - **Finder integration:** drop a folder on the main window, or Finder "Open With" (the app registers as a folder viewer via `CFBundleDocumentTypes`). The Dock icon also accepts drags whenever it is visible — but it is not the primary path, since in the resident-idle state there is no Dock icon.
-- **Shortcuts action:** `Tidy Folder (with confirmation)` — its parameter is a `RememberedFolderEntity` (an AppEntity enumerating folders the user has already granted); running it foregrounds the app in Preview for that folder and returns nothing; a never-granted folder returns an error telling the user to open it in Tidy Folders once. Keeps automation inside the sandbox rules.
+- **Shortcuts action:** `Tidy Folder (with confirmation)` — its parameter is a `RememberedFolderEntity` (an AppEntity enumerating folders the user has already granted); running it foregrounds the app in Preview for that folder and returns nothing; a never-granted folder returns an error telling the user to open it in Sortbot once. Keeps automation inside the sandbox rules.
 - Localized: English + Polish at launch, via String Catalogs (`.xcstrings`). The localized screenshot-name patterns (§4.1) ship as a localized resource list, not hard-coded strings.
 
 ### 4.9 Settings (⌘,)
@@ -176,7 +176,7 @@ Built after Phase 1 is stable, but **1.0 does not ship without them** (release p
 
 ## 6. Business model
 
-- **A free download with five free tidies, then a one-time £9.99 unlock** (decision, 2026-09-22). One non-consumable in-app purchase, `com.mateuszkosikowski.TidyFolder.unlock`, with Family Sharing on. No subscription, no trial clock: research says users reject subscriptions for utilities, and a count of tidies lets someone judge the app on their own folders at their own pace.
+- **A free download with five free tidies, then a one-time £9.99 unlock** (decision, 2026-09-22). One non-consumable in-app purchase, `com.mateuszkosikowski.Sortbot.unlock`, with Family Sharing on. No subscription, no trial clock: research says users reject subscriptions for utilities, and a count of tidies lets someone judge the app on their own folders at their own pace.
 - **Only the Tidy button is gated.** Everything that shows what the app would do, or takes it back, stays free for good: the preview, undo, History, watching and reminders. The paywall appears on the preview the person just approved, so they are asked to pay while looking at exactly what they would get — and dismissing it leaves that preview where it was.
 - **What counts as a tidy:** one that moved at least one file. A tidy that moved nothing costs nothing, and a tidy undone in full gives its free tidy back, since it delivered nothing. A partial undo keeps it counted. The count is kept in the app's own state by record ID, so it is idempotent and survives restarts. A state file that has to be started fresh starts the count fresh with it — accepted: an on-device count has nothing to check it against, and the alternative is a server.
 - **Whether it is bought is the App Store's answer, never a guess.** The gate waits for StoreKit's first answer before deciding, because assuming "not bought" would show a paying customer the paywall. Restore Purchases is on the sheet and in Settings.

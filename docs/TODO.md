@@ -1,4 +1,4 @@
-# Tidy Folders — what is delivered, and what is not
+# Sortbot — what is delivered, and what is not
 
 The release policy (spec 03 §1) gates 1.0 on the whole of spec 03 §4 **and** §5.
 This file is the ledger against that spec, re-audited feature by feature against
@@ -139,8 +139,8 @@ code comments where the fix is. What it turned into:
 ## 4. Needs Mateusz, not more code
 
 - [ ] **Create the unlock in App Store Connect**: a non-consumable with the
-  product ID `com.mateuszkosikowski.TidyFolder.unlock`, £9.99, Family Sharing
-  on, with the English and Polish names from `StoreKit/TidyFolders.storekit`.
+  product ID `com.mateuszkosikowski.Sortbot.unlock`, £9.99, Family Sharing
+  on, with the English and Polish names from `StoreKit/Sortbot.storekit`.
   Sign the Paid Apps Agreement first; until it is active, sandbox purchases
   fail. A test fails if the StoreKit file and the app's catalogue disagree, so
   change them together.

@@ -12,10 +12,10 @@ struct ProjectFolderPolicyTests {
     func projectIsNoticed() {
         let caution = ProjectFolderPolicy.caution(for: [
             Fixture.file("notes.txt", type: Fixture.UTI.plainText),
-            project("TidyFolder.xcodeproj")
+            project("Sortbot.xcodeproj")
         ])
 
-        #expect(caution == .holdsAProject(name: "TidyFolder.xcodeproj"))
+        #expect(caution == .holdsAProject(name: "Sortbot.xcodeproj"))
     }
 
     @Test("A workspace counts too — it is the same folder for the same reason")
@@ -38,7 +38,7 @@ struct ProjectFolderPolicyTests {
     @Test("A project nested inside the folder is not what the user is rearranging")
     func nestedProjectIsIgnored() {
         let caution = ProjectFolderPolicy.caution(for: [
-            project("Work/Side/TidyFolder.xcodeproj")
+            project("Work/Side/Sortbot.xcodeproj")
         ])
 
         // Warning about it would be exactly the noise that stops a warning
@@ -85,10 +85,10 @@ struct PlannerCautionTests {
     func planCarriesTheCaution() {
         let result = plan([
             Fixture.file("notes.txt", type: Fixture.UTI.plainText),
-            Fixture.file("TidyFolder.xcodeproj", isPackage: true, isDirectory: true)
+            Fixture.file("Sortbot.xcodeproj", isPackage: true, isDirectory: true)
         ])
 
-        #expect(result.cautions == [.holdsAProject(name: "TidyFolder.xcodeproj")])
+        #expect(result.cautions == [.holdsAProject(name: "Sortbot.xcodeproj")])
         // A caution, not a refusal: the plan still does its work.
         #expect(result.movingCount == 1)
     }

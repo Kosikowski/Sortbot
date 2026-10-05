@@ -12,5 +12,5 @@ enum AppLog {
     static let watching = Logger(subsystem: subsystem, category: "Watching")
     static let purchases = Logger(subsystem: subsystem, category: "Purchases")
 
-    private static let subsystem = "com.mateuszkosikowski.TidyFolder"
+    private static let subsystem = "com.mateuszkosikowski.Sortbot"
 }

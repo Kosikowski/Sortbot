@@ -388,7 +388,7 @@ public final class FolderProfileViewModel: Identifiable {
 
     // MARK: Being here to do it
 
-    /// Offers to open TidyFolder at login, if it is not already set to.
+    /// Offers to open Sortbot at login, if it is not already set to.
     ///
     /// Raised at the moment it starts to mattter and nowhere else: watching a
     /// folder and sending a reminder are both things a quit app cannot do, and
@@ -404,7 +404,7 @@ public final class FolderProfileViewModel: Identifiable {
 
         hasOfferedLaunchAtLogin = true
         launchAtLoginOffer = localised(
-            "Tidy Folders has to be running to watch a folder or remind you about one. Open it at login?"
+            "Sortbot has to be running to watch a folder or remind you about one. Open it at login?"
         )
     }
 

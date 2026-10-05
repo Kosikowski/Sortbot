@@ -1,7 +1,7 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// Design mocks for TidyFolder's main window. Self-contained on purpose: no
+// Design mocks for Sortbot's main window. Self-contained on purpose: no
 // dependency on the app's modules, so the mocks build on their own and can
 // never drift into the product.
 let package = Package(

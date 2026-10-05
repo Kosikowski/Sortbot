@@ -164,7 +164,7 @@ enum SampleData {
             destinationFolder: s.sorted,
             destinationParent: s.documents,
             folderRuleCount: 2,
-            projectName: "TidyFolder.xcodeproj"
+            projectName: "Sortbot.xcodeproj"
         )
     }
 
@@ -285,7 +285,7 @@ enum SampleData {
     }
 
     static let unsorted: [PlanFile] = [
-        PlanFile(name: "TidyFolder.xcodeproj", size: 412_000, kind: .project),
+        PlanFile(name: "Sortbot.xcodeproj", size: 412_000, kind: .project),
         PlanFile(name: "Brewfile", size: 1_200, kind: .generic),
         PlanFile(name: "LICENSE", size: 1_100, kind: .generic),
         PlanFile(name: "Untitled", size: 0, kind: .generic),

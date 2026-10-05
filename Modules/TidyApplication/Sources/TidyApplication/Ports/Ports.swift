@@ -326,7 +326,7 @@ public protocol JournalStoring: Sendable {
     func deleteAll() async throws
 }
 
-/// How TidyFolder's own records — the journal and the saved settings — can fail
+/// How Sortbot's own records — the journal and the saved settings — can fail
 /// to be readable.
 ///
 /// One type for both stores, and defined here rather than in whichever store

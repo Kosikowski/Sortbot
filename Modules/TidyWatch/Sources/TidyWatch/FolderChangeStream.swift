@@ -157,7 +157,7 @@ public struct FSEventsFolderObserver: FolderChangeObserving {
             // a folder — the loggers all keep it, and this was the one place a
             // user's path escaped anyway.
             let queue = DispatchQueue(
-                label: "com.mateuszkosikowski.TidyFolder.watch.\(Self.nextStreamNumber())"
+                label: "com.mateuszkosikowski.Sortbot.watch.\(Self.nextStreamNumber())"
             )
             FSEventStreamSetDispatchQueue(stream, queue)
             FSEventStreamStart(stream)

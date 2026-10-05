@@ -29,40 +29,40 @@ public enum FailureMessage {
         // the tidy is still on record, and re-opening the folder restores it.
         case TidyError.undoFolderUnavailable:
             localised(
-                "That tidy can't be undone until Tidy Folders can reach both folders again. Open them once to restore access."
+                "That tidy can't be undone until Sortbot can reach both folders again. Open them once to restore access."
             )
         // Records written by a newer build. The user's files are untouched; it
-        // is TidyFolder's own account of them this version cannot read.
+        // is Sortbot's own account of them this version cannot read.
         case RecordStoreError.unsupportedSchema:
             localised(
-                "These records were written by a newer version of Tidy Folders, so this one can't read them. Update Tidy Folders to carry on."
+                "These records were written by a newer version of Sortbot, so this one can't read them. Update Sortbot to carry on."
             )
         case let RecordStoreError.damagedFileNotPreserved(url):
             localised(
-                "Tidy Folders could not read \(url.lastPathComponent), and could not move it aside either. Move it somewhere safe by hand and Tidy Folders will start again."
+                "Sortbot could not read \(url.lastPathComponent), and could not move it aside either. Move it somewhere safe by hand and Sortbot will start again."
             )
         // A grant that will not resolve and a grant that was revoked are one
         // thing to the person looking at the screen: the folder is out of
         // reach, and re-opening it is what puts it back.
         case FolderAccessError.accessLost, FolderAccessFailure.unresolved:
             localised(
-                "Tidy Folders has lost access to that folder. Open it again to restore access."
+                "Sortbot has lost access to that folder. Open it again to restore access."
             )
         // Not a grant problem, so not sent to re-open the folder: the disk is
         // what is missing, and plugging it back in is all it takes.
         case FolderAccessError.unreachable, FolderGrantError.unreachable:
             localised(
-                "Tidy Folders can't reach that folder right now. If it's on an external or network disk, connect it and try again."
+                "Sortbot can't reach that folder right now. If it's on an external or network disk, connect it and try again."
             )
         case FolderGrantError.notKept:
-            localised("Tidy Folders couldn't keep access to that folder. Try choosing it again.")
+            localised("Sortbot couldn't keep access to that folder. Try choosing it again.")
         // The window offers the unlock before a tidy gets this far; this is
         // for the rare tidy that reaches the last gate anyway.
         case TidyAccessError.unlockRequired:
-            localised("Unlock Tidy Folders to tidy more folders. Previews, undo and history stay free.")
+            localised("Unlock Sortbot to tidy more folders. Previews, undo and history stay free.")
         case FolderAccessError.notGranted:
             localised(
-                "Tidy Folders doesn't have access to that folder. Open it once to grant access."
+                "Sortbot doesn't have access to that folder. Open it once to grant access."
             )
         default:
             (error as NSError).localizedDescription
@@ -73,13 +73,13 @@ public enum FailureMessage {
         switch reason {
         case .homeRoot:
             localised(
-                "Tidy Folders can't tidy your home folder — choose a folder inside it, like Downloads."
+                "Sortbot can't tidy your home folder — choose a folder inside it, like Downloads."
             )
         case .volumeRoot:
-            localised("Tidy Folders can't tidy the root of a disk — choose a folder on it instead.")
+            localised("Sortbot can't tidy the root of a disk — choose a folder on it instead.")
         case .systemLocation, .libraryFolder:
             localised(
-                "Tidy Folders can't tidy system folders, which macOS needs to stay as they are."
+                "Sortbot can't tidy system folders, which macOS needs to stay as they are."
             )
         case .insideAPackage:
             localised("That item is an app or a library bundle, not a folder to tidy.")

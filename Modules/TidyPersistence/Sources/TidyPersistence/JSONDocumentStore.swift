@@ -86,7 +86,7 @@ public enum ApplicationSupportLocation {
     /// `~/Library/Application Support/<bundle id>` — inside the sandbox container
     /// when sandboxed, which is where this app's state belongs.
     public static func directory(
-        bundleIdentifier: String = Bundle.main.bundleIdentifier ?? "TidyFolder"
+        bundleIdentifier: String = Bundle.main.bundleIdentifier ?? "Sortbot"
     ) -> URL {
         let base = FileManager().urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())

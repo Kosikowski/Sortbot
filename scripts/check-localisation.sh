@@ -16,4 +16,4 @@ exec python3 scripts/localisation-keys.py check \
     TidyLoginItem \
     TidyNotifications \
     TidyUI \
-    TidyFolder
+    Sortbot

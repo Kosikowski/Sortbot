@@ -22,7 +22,7 @@ struct UnlockView: View {
                     .background(Theme.mintWash, in: .rect(cornerRadius: 12))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(module: "Unlock Tidy Folders")
+                    Text(module: "Unlock Sortbot")
                         .font(.title2.bold())
                     Text(localised("You’ve used all \(TidyAccess.freeTidies) free tidies."))
                         .foregroundStyle(.secondary)

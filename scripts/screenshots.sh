@@ -3,7 +3,7 @@
 # App Store screenshots (docs/06-app-store-screenshots.md).
 #
 # Builds the Debug-Screenshots configuration, drives it into every scene with
-# the TidyFolderScreenshots UI tests, exports the captures from the result
+# the SortbotScreenshots UI tests, exports the captures from the result
 # bundle and composes the 2880 x 1800 panels App Store Connect takes.
 #
 #   scripts/screenshots.sh                      shoot everything, then compose
@@ -26,7 +26,7 @@ readonly OUT="$REPO_ROOT/build/screenshots"
 readonly CAPTURES="$OUT/captures"
 readonly PANELS="$OUT/panels"
 readonly SPEC="$REPO_ROOT/scripts/screenshots"
-readonly XCODEBUILD=(xcodebuild -project TidyFolder.xcodeproj -scheme TidyFolderScreenshots
+readonly XCODEBUILD=(xcodebuild -project Sortbot.xcodeproj -scheme SortbotScreenshots
     -destination 'platform=macOS')
 
 MODE=all
@@ -41,7 +41,7 @@ for arg in "$@"; do
     case "$arg" in
         --build-only) MODE=build ;;
         --compose-only) MODE=compose ;;
-        --only=*) ONLY+=("-only-testing:TidyFolderScreenshots/AppStoreScreenshots/${arg#*=}") ;;
+        --only=*) ONLY+=("-only-testing:SortbotScreenshots/AppStoreScreenshots/${arg#*=}") ;;
         --locales=*) LOCALES="${arg#*=}"; LOCALES="${LOCALES//,/ }" ;;
         --appearances=*) APPEARANCES="${arg#*=}"; APPEARANCES="${APPEARANCES//,/ }" ;;
         *) echo "unknown flag: $arg" >&2; exit 64 ;;

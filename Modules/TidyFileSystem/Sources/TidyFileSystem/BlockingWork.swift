@@ -14,7 +14,7 @@ internal import Synchronization
 /// is what this work actually needs.
 enum BlockingWork {
     private static let queue = DispatchQueue(
-        label: "com.mateuszkosikowski.TidyFolder.filesystem",
+        label: "com.mateuszkosikowski.Sortbot.filesystem",
         qos: .userInitiated,
         attributes: .concurrent
     )

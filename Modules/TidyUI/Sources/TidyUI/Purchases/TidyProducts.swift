@@ -5,7 +5,7 @@ public import PurchaseCore
 public enum TidyProducts {
     /// One purchase, for good: unlimited tidies. Shared with the family, as a
     /// one-time purchase of a utility should be.
-    public static let unlock: ProductID = "com.mateuszkosikowski.TidyFolder.unlock"
+    public static let unlock: ProductID = "com.mateuszkosikowski.Sortbot.unlock"
 
     public static let catalogue: Catalogue = [.unlock(unlock)]
 }

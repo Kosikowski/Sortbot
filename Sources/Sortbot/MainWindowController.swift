@@ -30,7 +30,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "Tidy Folders"
+        window.title = "Sortbot"
         #if SCREENSHOTS
         ScreenshotStage.mark(window, isSimulatedStore: isSimulatedStore)
         #else
@@ -96,7 +96,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private func installFrameAutosaveIfNeeded() {
         guard let window, window.frameAutosaveName.isEmpty else { return }
         window.center()
-        window.setFrameAutosaveName("TidyFolderMainWindow")
+        window.setFrameAutosaveName("SortbotMainWindow")
     }
 
     func windowWillClose(_ notification: Notification) {

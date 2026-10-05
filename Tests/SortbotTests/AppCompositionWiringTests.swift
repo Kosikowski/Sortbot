@@ -4,7 +4,7 @@ import TidyApplication
 import TidyDomain
 import TidyPersistence
 import TidyUI
-@testable import TidyFolder
+@testable import Sortbot
 
 private let downloads = "/Users/tester/Downloads"
 private let desktop = "/Users/tester/Desktop"

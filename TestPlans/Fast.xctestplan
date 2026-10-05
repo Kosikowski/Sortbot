@@ -10,17 +10,17 @@
   ],
   "defaultOptions" : {
     "targetForVariableExpansion" : {
-      "containerPath" : "container:TidyFolder.xcodeproj",
-      "identifier" : "TidyFolder",
-      "name" : "TidyFolder"
+      "containerPath" : "container:Sortbot.xcodeproj",
+      "identifier" : "Sortbot",
+      "name" : "Sortbot"
     }
   },
   "testTargets" : [
     {
       "target" : {
-        "containerPath" : "container:TidyFolder.xcodeproj",
-        "identifier" : "TidyFolderTests",
-        "name" : "TidyFolderTests"
+        "containerPath" : "container:Sortbot.xcodeproj",
+        "identifier" : "SortbotTests",
+        "name" : "SortbotTests"
       }
     }
   ],

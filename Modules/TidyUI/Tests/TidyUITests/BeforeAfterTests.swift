@@ -41,7 +41,7 @@ struct BeforeAfterTileTests {
     func cautionSubject() {
         let field = BeforeAfterTileField.preview(digest)
 
-        #expect(field.tiles.filter(\.isCautionSubject).map(\.id) == ["TidyFolder.xcodeproj"])
+        #expect(field.tiles.filter(\.isCautionSubject).map(\.id) == ["Sortbot.xcodeproj"])
     }
 
     @Test("After the tidy, moved files leave their places empty and failures stay flagged")

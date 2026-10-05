@@ -148,7 +148,7 @@ enum PreviewSamples {
         ].map { file($0, size: 180_000_000) }
 
         let loose = [
-            file("TidyFolder.xcodeproj", size: 412_000, isPackage: true),
+            file("Sortbot.xcodeproj", size: 412_000, isPackage: true),
             file("Brewfile", size: 1_200), file("LICENSE", size: 1_100), file("Untitled", size: 0),
             file("backup.bak", size: 2_300_000), file("data.bin", size: 5_100_000),
             file("config.local", size: 400), file("export-2026-09-18", size: 88_000)

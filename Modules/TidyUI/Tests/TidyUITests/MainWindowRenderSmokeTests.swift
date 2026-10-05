@@ -770,7 +770,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             try #require(render.press("Unlock to Tidy"))
             await render.settle(until: { render.sheet != nil })
             let sheet = try #require(render.sheet)
-            #expect(render.shows("Unlock Tidy Folders", in: sheet))
+            #expect(render.shows("Unlock Sortbot", in: sheet))
             #expect(staged.viewModel.plan != nil)
 
             try #require(render.press("Not Now", in: sheet))
@@ -935,7 +935,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             let staged = await StagedWindow(.preview)
             let groups = try #require(staged.viewModel.plan?.groups)
             var selections: [(WorkbenchSelection, String)] = [
-                (.needsALook, "Where Tidy Folders made a choice for you"),
+                (.needsALook, "Where Sortbot made a choice for you"),
                 (.unsorted, "No rule matched these, so they stay where they are."),
                 (.skipped, "Left where they are on purpose.")
             ]
@@ -954,7 +954,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
 
                     #expect(render.shows(heading), "\(selection) \(scheme) should say “\(heading)”")
                     // A caution is above every part of the plan, not only the queue.
-                    #expect(render.shows("TidyFolder.xcodeproj"), "\(selection) \(scheme)")
+                    #expect(render.shows("Sortbot.xcodeproj"), "\(selection) \(scheme)")
                 }
             }
             staged.finish()
@@ -969,7 +969,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             )
             defer { render.close() }
 
-            #expect(render.shows("Where Tidy Folders made a choice for you"))
+            #expect(render.shows("Where Sortbot made a choice for you"))
             staged.finish()
         }
 
@@ -1243,7 +1243,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             defer { render.close() }
 
             #expect(render.drewSomething)
-            #expect(render.shows("Unlock Tidy Folders"))
+            #expect(render.shows("Unlock Sortbot"))
             #expect(render.shows("\(TidyAccess.freeTidies)"))
             #expect(render.isEnabled(UnlockView.buyTitle(price: nil)) == false)
         }

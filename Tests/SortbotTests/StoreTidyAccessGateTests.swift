@@ -5,7 +5,7 @@ import PurchaseTestKit
 import Testing
 import TidyPersistence
 import TidyUI
-@testable import TidyFolder
+@testable import Sortbot
 
 /// A count that stays put, so the store's answer is the only thing that moves.
 private actor FixedFreeTidies: FreeTidyStoring {

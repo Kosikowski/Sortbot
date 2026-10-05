@@ -359,7 +359,7 @@ struct MoverLinkTests {
 
 @Suite("FileSystemMover — what travels with a file")
 struct MoverMetadataTests {
-    private static let attributeName = "com.mateuszkosikowski.TidyFolder.test"
+    private static let attributeName = "com.mateuszkosikowski.Sortbot.test"
 
     private func tag(_ url: URL, _ tags: [String]) throws {
         try (url as NSURL).setResourceValue(tags, forKey: .tagNamesKey)

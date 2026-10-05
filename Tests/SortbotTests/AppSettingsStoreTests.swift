@@ -6,7 +6,7 @@ import TidyLoginItem
 import TidyNotifications
 import TidyPersistence
 import TidyUI
-@testable import TidyFolder
+@testable import Sortbot
 
 /// A login item that answers instantly, so these tests measure the settings
 /// store rather than launchd.
@@ -391,7 +391,7 @@ private struct TemporaryDirectory: ~Copyable {
 
     init() throws {
         url = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appending(path: "TidyFolderSettings-\(UUID().uuidString)", directoryHint: .isDirectory)
+            .appending(path: "SortbotSettings-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager().createDirectory(at: url, withIntermediateDirectories: true)
     }
 

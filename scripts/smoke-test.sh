@@ -27,7 +27,7 @@
 set -euo pipefail
 
 readonly REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-readonly BUNDLE_ID="com.mateuszkosikowski.TidyFolder"
+readonly BUNDLE_ID="com.mateuszkosikowski.Sortbot"
 
 BUILD=1
 SETTLE_SECONDS=5
@@ -47,8 +47,8 @@ cleanup() {
     if [[ -n "$APP_PID" ]] && kill -0 "$APP_PID" 2>/dev/null; then
         kill -9 "$APP_PID" 2>/dev/null || true
     fi
-    if [[ -d "$WORK_DIR/Tidy Folders.app" ]]; then
-        lsregister -u "$WORK_DIR/Tidy Folders.app" 2>/dev/null || true
+    if [[ -d "$WORK_DIR/Sortbot.app" ]]; then
+        lsregister -u "$WORK_DIR/Sortbot.app" 2>/dev/null || true
     fi
     rm -rf "$WORK_DIR"
 }
@@ -61,13 +61,13 @@ cd "$REPO_ROOT"
 if [[ "$BUILD" -eq 1 ]]; then
     echo "==> building"
     xcodegen generate >/dev/null
-    xcodebuild -project TidyFolder.xcodeproj -scheme TidyFolder \
+    xcodebuild -project Sortbot.xcodeproj -scheme Sortbot \
         -destination 'platform=macOS' build >/dev/null
 fi
 
-BUILT_APP="$(xcodebuild -project TidyFolder.xcodeproj -scheme TidyFolder \
+BUILT_APP="$(xcodebuild -project Sortbot.xcodeproj -scheme Sortbot \
     -destination 'platform=macOS' -showBuildSettings 2>/dev/null \
-    | awk -F' = ' '/ BUILT_PRODUCTS_DIR /{print $2; exit}')/Tidy Folders.app"
+    | awk -F' = ' '/ BUILT_PRODUCTS_DIR /{print $2; exit}')/Sortbot.app"
 
 if [[ ! -d "$BUILT_APP" ]]; then
     echo "FAIL: no built app at $BUILT_APP" >&2
@@ -75,7 +75,7 @@ if [[ ! -d "$BUILT_APP" ]]; then
 fi
 
 # Run a copy: the real product directory must not gain launch state.
-ditto "$BUILT_APP" "$WORK_DIR/Tidy Folders.app"
+ditto "$BUILT_APP" "$WORK_DIR/Sortbot.app"
 
 launch_in() {
     local language="$1"
@@ -83,7 +83,7 @@ launch_in() {
 
     echo "==> launching in $language"
     mkdir -p "$home"
-    HOME="$home" "$WORK_DIR/Tidy Folders.app/Contents/MacOS/Tidy Folders" \
+    HOME="$home" "$WORK_DIR/Sortbot.app/Contents/MacOS/Sortbot" \
         -AppleLanguages "($language)" &
     APP_PID=$!
     # Detach from job control so the app's exit is not reported as if the run
@@ -99,7 +99,7 @@ launch_in() {
     fi
     echo "    still running after ${SETTLE_SECONDS}s"
 
-    # By process, never by bundle id: a copy of Tidy Folders the user is running
+    # By process, never by bundle id: a copy of Sortbot the user is running
     # has the same id, and must not be the one that quits.
     if ! osascript -l JavaScript -e "ObjC.import('AppKit');
         \$.NSRunningApplication.runningApplicationWithProcessIdentifier($APP_PID).terminate" \

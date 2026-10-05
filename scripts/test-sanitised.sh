@@ -22,7 +22,7 @@ for module in "${MODULES[@]}"; do
 done
 
 printf '==> app test bundle\n'
-xcodebuild -project TidyFolder.xcodeproj -scheme TidyFolder \
+xcodebuild -project Sortbot.xcodeproj -scheme Sortbot \
     -destination 'platform=macOS' -testPlan Sanitised test || failed=1
 
 if [ "$failed" -ne 0 ]; then

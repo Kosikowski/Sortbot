@@ -47,7 +47,7 @@ struct LedgerReceiptView: View {
                 actions
 
                 if revealFailed {
-                    Text(module: "That folder can no longer be opened. Open it in Tidy Folders once to restore access.")
+                    Text(module: "That folder can no longer be opened. Open it in Sortbot once to restore access.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)

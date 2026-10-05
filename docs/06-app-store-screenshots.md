@@ -1,4 +1,4 @@
-# Tidy Folders — App Store screenshots
+# Sortbot — App Store screenshots
 
 The Mac App Store listing's panels are made by a pipeline, not by hand: a build
 configuration that describes an invented Mac, a UI test target that walks it into
@@ -46,7 +46,7 @@ see [what the run found](#what-the-first-run-found).
 
 **A configuration, not `#if DEBUG`.** `Debug-Screenshots` is Debug plus the
 `SCREENSHOTS` condition and its own bundle ID,
-`com.mateuszkosikowski.TidyFolder.screenshots`. The bundle ID is its own sandbox
+`com.mateuszkosikowski.Sortbot.screenshots`. The bundle ID is its own sandbox
 container: a run moves and resizes windows, and macOS saves window frames, so
 sharing the development build's container would leave every ordinary launch at
 screenshot geometry. The name begins with `Debug` because Xcode gives a package
@@ -57,7 +57,7 @@ the bundle, not only the main executable, which in a debug build is a stub.
 
 **Adapters, not data.** `AppAdapters.forThisLaunch()` returns the screenshot
 adapters under `SCREENSHOTS` and the live ones otherwise — decided by the build,
-never by an argument. The screenshot adapters (`Sources/TidyFolder/Screenshots/`)
+never by an argument. The screenshot adapters (`Sources/Sortbot/Screenshots/`)
 describe an invented Mac held in memory: four folders of made-up files, a disk a
 tidy really moves files on and an undo really puts back, a journal with four past
 tidies, grants that always resolve, and a model that says what it would about two
@@ -83,7 +83,7 @@ rather than shooting a paywall. The menu bar's window is glass, so the stage sli
 the main window under it: the glass then shows the app, not whatever else is open
 on the Mac taking the pictures.
 
-**The tests.** `TidyFolderScreenshots` has one test per scene, each looping over
+**The tests.** `SortbotScreenshots` has one test per scene, each looping over
 `SCREENSHOT_LOCALES` and `SCREENSHOT_APPEARANCES`. They drive the real UI — the
 Downloads chip, ⌘↩ for Tidy, the toolbar's History button — through labels that do
 not change with the language: folder names, keyboard shortcuts and accessibility

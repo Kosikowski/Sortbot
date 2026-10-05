@@ -3,7 +3,7 @@ import Testing
 import TidyDomain
 import TidyPersistence
 import TidyUI
-@testable import TidyFolder
+@testable import Sortbot
 
 /// A directory of its own, removed afterwards.
 private struct Scratch: ~Copyable {

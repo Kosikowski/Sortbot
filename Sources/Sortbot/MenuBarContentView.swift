@@ -19,7 +19,7 @@ struct MenuBarContentView: View {
         VStack(alignment: .leading, spacing: 10) {
             // The product name, which is not translated.
             Label {
-                Text(verbatim: "Tidy Folders")
+                Text(verbatim: "Sortbot")
             } icon: {
                 Image(nsImage: NSApp.applicationIconImage)
                     .resizable()
@@ -53,7 +53,7 @@ struct MenuBarContentView: View {
 
             HStack {
                 if viewModel.folders.isEmpty {
-                    Button("Open Tidy Folders", action: openMainWindow)
+                    Button("Open Sortbot", action: openMainWindow)
                         .buttonStyle(.glass)
                 }
 

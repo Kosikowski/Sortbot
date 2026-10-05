@@ -64,7 +64,7 @@ final class AppDelegate:
         // A Shortcuts run needs the window brought forward; the intent itself
         // has no reference to the window controller.
         NotificationCenter.default.addObserver(
-            forName: .tidyFolderShowMainWindow,
+            forName: .sortbotShowMainWindow,
             object: nil,
             queue: .main
         ) { [weak self] _ in
@@ -104,7 +104,7 @@ final class AppDelegate:
         guard let composition, let file = await composition.damagedSettingsFile() else { return }
 
         let alert = NSAlert()
-        alert.messageText = String(localized: "Tidy Folders couldn\u{2019}t read your settings")
+        alert.messageText = String(localized: "Sortbot couldn\u{2019}t read your settings")
         alert.informativeText = String(
             localized: "Your rules, folders and exclusions have been started fresh. The file that could not be read was kept as \(file.lastPathComponent), in case it can still be recovered by hand. Your files have not been changed."
         )
@@ -156,7 +156,7 @@ final class AppDelegate:
         await MainActor.run { self.openRememberedFolder(FolderID(rawValue: uuid)) }
     }
 
-    /// Show the reminder even when TidyFolder is frontmost; the menu bar is easy
+    /// Show the reminder even when Sortbot is frontmost; the menu bar is easy
     /// to miss, and the reminder is the whole point of the schedule.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
@@ -230,7 +230,7 @@ final class AppDelegate:
     /// nothing else to go on.
     private func presentFatal(_ error: any Error) {
         let alert = NSAlert()
-        alert.messageText = String(localized: "Tidy Folders can't start")
+        alert.messageText = String(localized: "Sortbot can't start")
         alert.informativeText = FailureMessage.text(for: error)
         alert.alertStyle = .critical
         alert.runModal()

@@ -12,5 +12,5 @@ enum ApplicationLog {
     static let watch = Logger(subsystem: subsystem, category: "FolderWatchService")
     static let rules = Logger(subsystem: subsystem, category: "Rules")
 
-    private static let subsystem = "com.mateuszkosikowski.TidyFolder.TidyApplication"
+    private static let subsystem = "com.mateuszkosikowski.Sortbot.TidyApplication"
 }

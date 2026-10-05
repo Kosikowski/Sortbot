@@ -13,7 +13,7 @@ public enum ReminderAuthorization: Hashable, Sendable {
     public var remediation: String? {
         switch self {
         case .denied:
-            localised("Turn on notifications for Tidy Folders in System Settings › Notifications to be reminded.")
+            localised("Turn on notifications for Sortbot in System Settings › Notifications to be reminded.")
         case .notDetermined, .allowed:
             nil
         }
@@ -47,7 +47,7 @@ public struct Reminder: Hashable, Sendable {
     /// Shared rather than written out at each end: the name a reminder is filed
     /// under and the name it is looked up by have to be the same string, and two
     /// copies of a literal is how they stop being.
-    static let identifierPrefix = "tidyfolder.reminder."
+    static let identifierPrefix = "sortbot.reminder."
 
     public let folderID: FolderID
     public let folderName: String
@@ -77,7 +77,7 @@ public struct Reminder: Hashable, Sendable {
     /// Says plainly that nothing has happened yet — the reminder is an offer,
     /// not a report of work already done.
     public var body: String {
-        localised("Open Tidy Folders to see what would move. Nothing has been moved.")
+        localised("Open Sortbot to see what would move. Nothing has been moved.")
     }
 }
 

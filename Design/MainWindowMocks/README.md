@@ -1,6 +1,6 @@
 # Main window — three design directions
 
-SwiftUI mocks of Tidy Folders' main window, in three directions, with every state of the window in each. They are views only. There is no dependency on the app's modules: every mock runs on the static sample plan in `SampleData.swift`, so the package builds on its own and cannot drift into the product.
+SwiftUI mocks of Sortbot' main window, in three directions, with every state of the window in each. They are views only. There is no dependency on the app's modules: every mock runs on the static sample plan in `SampleData.swift`, so the package builds on its own and cannot drift into the product.
 
 The sample plan adds up, because the button label is the contract. Downloads holds 144 items: 131 match across six groups, 9 are unsorted and 4 are skipped. Three are unticked, so 128 move into 7 folders (two dated screenshot folders plus five category folders). The receipt reports 126 moved and 2 skipped mid-tidy. Images has 48 files, to test density.
 
@@ -130,7 +130,7 @@ Files: `DirectionC_BeforeAfter/`.
 2. **Then add the Now pane to the left** and widen the window to about 840 pt. C's right pane is Ledger's list in Finder's clothes, so step 1 is not thrown away.
 
 Why C over the others:
-- Tidy Folders' whole differentiation is preview-first trust, and C is the only direction where the preview *looks* like its promise. That matters for trust in use and for App Store screenshots, which the spec's risk table calls out.
+- Sortbot' whole differentiation is preview-first trust, and C is the only direction where the preview *looks* like its promise. That matters for trust in use and for App Store screenshots, which the spec's risk table calls out.
 - Workbench is the better tool for someone with 1,400 files, but its review-queue idea travels well: it can become a "Needs a look" filter in C's After header.
 
 ## Files
@@ -175,7 +175,7 @@ The Xcode canvas never sets the flag and shows the real APIs. Use the PNGs to ju
 
 ## How to view
 
-1. Open `TidyFolder.xcodeproj` (run `xcodegen generate` first if it is not there) — the
+1. Open `Sortbot.xcodeproj` (run `xcodegen generate` first if it is not there) — the
    package is listed under **Packages** as `MainWindowMocks`. Or File › Open… and choose
    `Design/MainWindowMocks/Package.swift` to open it on its own.
 2. Pick the **MainWindowMocks** scheme and **My Mac** as the run destination.

@@ -8,7 +8,7 @@ import TidyLoginItem
 import TidyNotifications
 import TidyPersistence
 import TidyUI
-@testable import TidyFolder
+@testable import Sortbot
 
 /// The whole composition root, built over system boundaries held in memory.
 ///

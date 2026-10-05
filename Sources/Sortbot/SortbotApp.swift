@@ -4,13 +4,13 @@ import TidyUI
 
 /// Application entry point.
 ///
-/// No `WindowGroup` is declared — TidyFolder is a menu-bar resident
+/// No `WindowGroup` is declared — Sortbot is a menu-bar resident
 /// (`LSUIElement`). The only Scene is the `MenuBarExtra`; the main window is
 /// presented imperatively by `MainWindowController`, which is what lets the app
 /// raise its activation policy, front the window, and drop back to `.accessory`
 /// when the window closes.
 @main
-struct TidyFolderApp: App {
+struct SortbotApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
@@ -28,7 +28,7 @@ struct TidyFolderApp: App {
                 ? "folder.badge.plus"
                 : "folder")
                 .accessibilityLabel(
-                    appDelegate.menuBarViewModel.badgeSummary ?? "Tidy Folders"
+                    appDelegate.menuBarViewModel.badgeSummary ?? "Sortbot"
                 )
         }
         .menuBarExtraStyle(.window)

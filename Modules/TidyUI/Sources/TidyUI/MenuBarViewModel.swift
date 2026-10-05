@@ -53,7 +53,7 @@ public struct WatchedFolderStatus: Identifiable, Hashable, Sendable {
         guard !hasLostAccess else {
             // Said plainly: silence here reads as a folder where nothing is
             // happening, which is the one thing it is not.
-            return localised("Tidy Folders can no longer open this folder")
+            return localised("Sortbot can no longer open this folder")
         }
 
         return switch (readyCount, waitingCount) {
@@ -81,7 +81,7 @@ public struct MenuBarFolder: Identifiable, Hashable, Sendable {
     /// give, so it says nothing unless it can no longer be opened.
     public var summary: String? {
         if let status { return status.summary }
-        return hasLostAccess ? localised("Tidy Folders can no longer open this folder") : nil
+        return hasLostAccess ? localised("Sortbot can no longer open this folder") : nil
     }
 
     /// Whether the row offers a preview. A watched folder does only when

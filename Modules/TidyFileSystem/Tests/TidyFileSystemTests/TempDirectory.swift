@@ -11,7 +11,7 @@ final class TempDirectory {
 
     init() throws {
         url = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appending(path: "TidyFolderTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+            .appending(path: "SortbotTests-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     }
 

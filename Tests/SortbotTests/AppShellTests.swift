@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 import Testing
 import TidyUI
-@testable import TidyFolder
+@testable import Sortbot
 
 @MainActor
 private final class Closes {
@@ -34,7 +34,7 @@ struct MainWindowControllerTests {
         let harness = try CompositionHarness()
         let window = try #require(controller(harness, isSimulatedStore: false).window)
 
-        #expect(window.title == "Tidy Folders")
+        #expect(window.title == "Sortbot")
     }
 
     @Test("Closing the window hands the app back to the menu bar, and the window can open again")

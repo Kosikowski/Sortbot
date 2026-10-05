@@ -38,7 +38,7 @@ public struct MockStrings: Sendable {
 
     // MARK: Folders and places
 
-    var appName: String { "Tidy Folders" }
+    var appName: String { "Sortbot" }
     var downloads: String { pick("Downloads", "Pobrane") }
     var desktop: String { pick("Desktop", "Biurko") }
     var documents: String { pick("Documents", "Dokumenty") }
@@ -228,7 +228,7 @@ public struct MockStrings: Sendable {
 
     // MARK: Failure
 
-    var cantTidyHome: String { pick("Tidy Folders can’t tidy your home folder", "Tidy Folders nie może uporządkować folderu domowego") }
+    var cantTidyHome: String { pick("Sortbot can’t tidy your home folder", "Sortbot nie może uporządkować folderu domowego") }
     var cantTidyHomeWhy: String {
         pick("Your home folder holds your whole account. Choose a folder inside it, like Downloads or Desktop.",
              "Folder domowy zawiera całe Twoje konto. Wybierz folder wewnątrz niego, na przykład Pobrane lub Biurko.")

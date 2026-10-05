@@ -18,36 +18,36 @@
         }
       }
     },
-    "Open Tidy Folders": {
+    "Open Sortbot": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Tidy Folders"
+            "value": "Open Sortbot"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otwórz Tidy Folders"
+            "value": "Otwórz Sortbot"
           }
         }
       }
     },
-    "Opens Tidy Folders showing exactly what would move. Nothing is moved until you approve the plan.": {
+    "Opens Sortbot showing exactly what would move. Nothing is moved until you approve the plan.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opens Tidy Folders showing exactly what would move. Nothing is moved until you approve the plan."
+            "value": "Opens Sortbot showing exactly what would move. Nothing is moved until you approve the plan."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Otwiera Tidy Folders, pokazując dokładnie, co zostałoby przeniesione. Nic nie jest przenoszone, dopóki nie zatwierdzisz planu."
+            "value": "Otwiera Sortbot, pokazując dokładnie, co zostałoby przeniesione. Nic nie jest przenoszone, dopóki nie zatwierdzisz planu."
           }
         }
       }
@@ -171,53 +171,53 @@
         }
       }
     },
-    "Tidy Folders can't start": {
+    "Sortbot can't start": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tidy Folders can't start"
+            "value": "Sortbot can't start"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tidy Folders nie może wystartować"
+            "value": "Sortbot nie może wystartować"
           }
         }
       }
     },
-    "Tidy Folders couldn’t read your settings": {
+    "Sortbot couldn’t read your settings": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tidy Folders couldn’t read your settings"
+            "value": "Sortbot couldn’t read your settings"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tidy Folders nie mógł odczytać Twoich ustawień"
+            "value": "Sortbot nie mógł odczytać Twoich ustawień"
           }
         }
       }
     },
-    "Tidy Folders no longer has access to “%@”. Open it in Tidy Folders once to restore access.": {
+    "Sortbot no longer has access to “%@”. Open it in Sortbot once to restore access.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tidy Folders no longer has access to “%@”. Open it in Tidy Folders once to restore access."
+            "value": "Sortbot no longer has access to “%@”. Open it in Sortbot once to restore access."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tidy Folders nie ma już dostępu do „%@”. Otwórz ten folder raz w Tidy Folders, aby przywrócić dostęp."
+            "value": "Sortbot nie ma już dostępu do „%@”. Otwórz ten folder raz w Sortbot, aby przywrócić dostęp."
           }
         }
       }

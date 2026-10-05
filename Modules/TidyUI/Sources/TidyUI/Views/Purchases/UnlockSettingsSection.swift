@@ -11,7 +11,7 @@ struct UnlockSettingsSection: View {
     @State private var notice: String?
 
     var body: some View {
-        Section(module: "Tidy Folders") {
+        Section(module: "Sortbot") {
             switch viewModel.tidyAccess {
             case nil:
                 // The store has not answered: say neither "unlocked" nor "free".
@@ -19,7 +19,7 @@ struct UnlockSettingsSection: View {
                     .controlSize(.small)
             case .unlocked?:
                 Label(
-                    module: "Unlocked. Thank you for buying Tidy Folders.",
+                    module: "Unlocked. Thank you for buying Sortbot.",
                     systemImage: "checkmark.seal"
                 )
             case let .free(remaining)?:

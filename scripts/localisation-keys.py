@@ -353,7 +353,7 @@ def key_for(file_name: str, parts: list[tuple[str, str]]) -> tuple[str, list[str
 
 def call_sites_for(module: str) -> re.Pattern[str]:
     """Which call sites say a localised string in this module."""
-    return APP_CALL_SITES if module == "TidyFolder" else CALL_SITES
+    return APP_CALL_SITES if module == "Sortbot" else CALL_SITES
 
 
 def keys_in(
@@ -422,7 +422,7 @@ COMPOSED_PREFIXES = {"TidyDomain": ("category.", "example.")}
 # intent string could simply be left off, invisible to the whole gate.
 NOT_DECLARED_TEXT = {
     "wand.and.sparkles",
-    "TidyFolderShowMainWindow",
+    "SortbotShowMainWindow",
 }
 
 
@@ -488,8 +488,8 @@ def declared_keys(sources: pathlib.Path) -> tuple[set[str], list[str]]:
 
 def module_paths(module: str) -> tuple[pathlib.Path, pathlib.Path]:
     # The app target is not under Modules/ and keeps the .xcstrings it had.
-    if module == "TidyFolder":
-        return pathlib.Path("Sources/TidyFolder"), pathlib.Path("Resources")
+    if module == "Sortbot":
+        return pathlib.Path("Sources/Sortbot"), pathlib.Path("Resources")
     root = pathlib.Path("Modules") / module / "Sources" / module
     return root, root / "Resources"
 
@@ -504,7 +504,7 @@ def main() -> int:
     for module in modules:
         sources, resources = module_paths(module)
         used, problems = keys_in(sources, calls=call_sites_for(module))
-        if module == "TidyFolder":
+        if module == "Sortbot":
             declared, declaration_problems = declared_keys(sources)
             used |= declared
             problems += declaration_problems

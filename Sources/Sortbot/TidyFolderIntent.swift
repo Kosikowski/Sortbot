@@ -44,7 +44,7 @@ struct TidyFolderIntent: AppIntent {
 
     static let description = IntentDescription(
         """
-        Opens Tidy Folders showing exactly what would move. Nothing is moved until \
+        Opens Sortbot showing exactly what would move. Nothing is moved until \
         you approve the plan.
         """
     )
@@ -70,7 +70,7 @@ enum TidyFolderIntentError: Error, CustomLocalizedStringResourceConvertible {
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case let .folderNoLongerAvailable(name):
-            "Tidy Folders no longer has access to “\(name)”. Open it in Tidy Folders once to restore access."
+            "Sortbot no longer has access to “\(name)”. Open it in Sortbot once to restore access."
         }
     }
 }
@@ -127,12 +127,12 @@ final class IntentBridge {
             return false
         }
 
-        NotificationCenter.default.post(name: .tidyFolderShowMainWindow, object: nil)
+        NotificationCenter.default.post(name: .sortbotShowMainWindow, object: nil)
         await composition.openRecentFolder(id: folderID)
         return true
     }
 }
 
 extension Notification.Name {
-    static let tidyFolderShowMainWindow = Notification.Name("TidyFolderShowMainWindow")
+    static let sortbotShowMainWindow = Notification.Name("SortbotShowMainWindow")
 }

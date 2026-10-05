@@ -64,7 +64,7 @@ struct WorkbenchReviewList<Facts: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             WorkbenchDetailHeader(
                 title: localised("Needs a look"),
-                subtitle: localised("Where Tidy Folders made a choice for you")
+                subtitle: localised("Where Sortbot made a choice for you")
             )
             facts
             if sections.isEmpty {

@@ -1,4 +1,4 @@
-# Tidy Folders
+# Sortbot
 
 A simple, modern macOS app that tidies messy folders — files sorted into clean category subfolders, with a **preview before anything moves** and **undo that survives restarts**. Native to macOS 26 (Liquid Glass), five free tidies then a one-time unlock, 100% on-device.
 
@@ -9,8 +9,8 @@ A simple, modern macOS app that tidies messy folders — files sorted into clean
 ## Build
 
 ```sh
-xcodegen generate                                  # regenerate TidyFolder.xcodeproj from project.yml
-xcodebuild -scheme TidyFolder -destination 'platform=macOS' build
+xcodegen generate                                  # regenerate Sortbot.xcodeproj from project.yml
+xcodebuild -scheme Sortbot -destination 'platform=macOS' build
 xcrun swift test --package-path Modules/TidyDomain  # …and each other module
 scripts/check-layering.sh                          # module dependencies point inward only
 scripts/check-localisation.sh                      # every string a module says, it has
@@ -20,8 +20,6 @@ scripts/screenshots.sh --build-only                # the screenshot configuratio
 scripts/screenshots.sh                             # App Store panels, English and Polish (docs/06)
 ```
 
-The app is called **Tidy Folders**. The Xcode project, target, scheme, Swift module and bundle ID keep the name it was built under, `TidyFolder`, on purpose: the bundle ID is what the sandbox container, folder grants and login item hang on.
-
 Requires Xcode 26+ and XcodeGen ≥ 2.45.1. Use `xcrun swift` so tests run on the same toolchain as Xcode.
 
 Bookmarks and security-scoped access come from [swift-bookmarks](https://github.com/Kosikowski/swift-bookmarks), pinned to `0.1.0` in both `project.yml` and `Modules/TidyFileSystem/Package.swift`. Change the two together.
@@ -30,9 +28,9 @@ Bookmarks and security-scoped access come from [swift-bookmarks](https://github.
 
 Five free tidies, then a one-time £9.99 unlock (spec 03 §6). The store comes from [swift-storekit](https://github.com/Kosikowski/swift-storekit), held to `0.3.x` because its API may still move before 1.0. `Package.resolved` is gitignored, so a fresh clone resolves the newest 0.3 release.
 
-- **Running from Xcode** uses `StoreKit/TidyFolders.storekit`, so purchases are local and free. The scheme sets it; nothing else needs setting up.
+- **Running from Xcode** uses `StoreKit/Sortbot.storekit`, so purchases are local and free. The scheme sets it; nothing else needs setting up.
 - **Settings › StoreKit**, in a debug build only, uses up or gives back the free tidies, shows what the store says, opens the store package's purchase panel, and picks the store the next launch runs on: the StoreKit file, or a simulated store that is empty, already unlocked, unlocked by Family Sharing, or never answers. On a simulated store the panel refunds, approves Ask to Buy and scripts the next purchase, and the main window's subtitle says *Simulated store*.
-- **In a debug build**, `-PurchaseScenario "owns=com.mateuszkosikowski.TidyFolder.unlock"` starts the app already unlocked, against a simulated store. A release build ignores the argument.
+- **In a debug build**, `-PurchaseScenario "owns=com.mateuszkosikowski.Sortbot.unlock"` starts the app already unlocked, against a simulated store. A release build ignores the argument.
 - The product ID lives in `TidyProducts`; a test fails if the StoreKit file sells something else.
 
 ## Architecture
@@ -50,12 +48,12 @@ Clean layering, one SPM package per layer, dependencies pointing inward only. Ev
 | `Modules/TidyNotifications` | Infrastructure | `ReminderScheduler` over `UNUserNotificationCenter`, behind a `ReminderBackend` seam |
 | `Modules/TidyPersistence` | Data | `JSONDocumentStore`, `JournalStore`, `AppStateStore` (also the bookmark store) — depends on Domain and Application only |
 | `Modules/TidyUI` | Presentation | `MainViewModel`, `SettingsViewModel` + SwiftUI views, the unlock sheet (`TidyAccess`, `TidyProducts`), behind the `TidyWorkflowProviding` / `SettingsStoring` ports |
-| `Sources/TidyFolder` | Composition root | `MenuBarExtra` + `Settings` scenes, `AppDelegate`, `MainWindowController`, `AppComposition`, `AppSettingsStore`, `StoreTidyAccessGate` (the unlock, and the free tidies used) |
+| `Sources/Sortbot` | Composition root | `MenuBarExtra` + `Settings` scenes, `AppDelegate`, `MainWindowController`, `AppComposition`, `AppSettingsStore`, `StoreTidyAccessGate` (the unlock, and the free tidies used) |
 
 **Key decisions (2026-09-02):**
 - **Single release:** 1.0 ships only when the complete feature set (Phase 1 core + Phase 2 extended) is delivered — no MVP-then-update releases.
 - **Menu-bar resident from 1.0:** `MenuBarExtra` icon visible whenever the app runs; launch-at-login is user-controlled (`SMAppService`, default off); hidden Dock icon while no window is open; single process, no helper agent, no XPC service (rationale in docs/05 §3).
-- **Project generation:** [`project.yml`](project.yml) (XcodeGen ≥ 2.45.1) is the source of truth; `TidyFolder.xcodeproj` is generated via `xcodegen generate` and never committed.
+- **Project generation:** [`project.yml`](project.yml) (XcodeGen ≥ 2.45.1) is the source of truth; `Sortbot.xcodeproj` is generated via `xcodegen generate` and never committed.
 - **App Store distribution for 1.0:** every shipped feature is sandbox-audited (docs/03 §6); security-scoped bookmark handling is a first-class component (docs/05 §2); features that can't pass App Review are deferred to a non-MAS candidate list, and a possible second Developer ID release is a post-1.0 decision kept open via a capability layer.
 
 ## Documentation

@@ -6,14 +6,14 @@ internal import TidyDomain
 /// Nothing about the folder or its files: a scheduling failure is the system's,
 /// and its domain and code are what identify it.
 private let log = Logger(
-    subsystem: "com.mateuszkosikowski.TidyFolder.TidyNotifications",
+    subsystem: "com.mateuszkosikowski.Sortbot.TidyNotifications",
     category: "UserNotificationBackend"
 )
 
 /// The real notification centre.
 ///
 /// A calendar trigger rather than a timer the app owns: the system delivers it
-/// whether or not TidyFolder is running, and delivering a reminder is the only
+/// whether or not Sortbot is running, and delivering a reminder is the only
 /// thing that needs to happen while the app is asleep — the tidy itself always
 /// waits for the person.
 public struct UserNotificationBackend: ReminderBackend {
@@ -22,9 +22,9 @@ public struct UserNotificationBackend: ReminderBackend {
 
     /// The category every reminder is filed under, which is what gives it the
     /// Preview button.
-    public static let categoryIdentifier = "tidyfolder.reminder"
+    public static let categoryIdentifier = "sortbot.reminder"
     /// The button spec 03 §5.1 asks for by name.
-    public static let previewActionIdentifier = "tidyfolder.reminder.preview"
+    public static let previewActionIdentifier = "sortbot.reminder.preview"
 
     public init() {}
 

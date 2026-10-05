@@ -202,13 +202,13 @@ struct MainViewModelTests {
 
     @Test("A project folder's caution reaches the preview")
     func cautionIsCarriedToThePreview() async {
-        let plan = TidyPlan(cautions: [.holdsAProject(name: "TidyFolder.xcodeproj")])
+        let plan = TidyPlan(cautions: [.holdsAProject(name: "Sortbot.xcodeproj")])
         let stub = WorkflowStub(plan: plan)
         let (viewModel, _) = makeViewModel(stub)
 
         await viewModel.open(url: stub.folder.url, origin: .drop)
 
-        #expect(viewModel.plan?.cautions == [.holdsAProject(name: "TidyFolder.xcodeproj")])
+        #expect(viewModel.plan?.cautions == [.holdsAProject(name: "Sortbot.xcodeproj")])
         // A caution, never a refusal: the folder is still previewed and still
         // tidyable, which is the whole difference from a protected location.
         guard case .preview = viewModel.state else {

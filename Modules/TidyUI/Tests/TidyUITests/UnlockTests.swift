@@ -58,7 +58,7 @@ struct StoreKitConfigurationTests {
             .deletingLastPathComponent()  // TidyUI
             .deletingLastPathComponent()  // Modules
             .deletingLastPathComponent()  // the repository
-            .appending(path: "StoreKit/TidyFolders.storekit")
+            .appending(path: "StoreKit/Sortbot.storekit")
     }
 
     @Test("Every product in the catalogue is in the file, as the catalogue declares it")

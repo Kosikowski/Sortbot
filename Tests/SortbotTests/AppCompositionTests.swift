@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import TidyFolder
+@testable import Sortbot
 
 /// The app target holds only wiring; the behaviour it wires is covered by each
 /// module's own suite. This asserts the wiring itself stands up.

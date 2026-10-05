@@ -11,16 +11,16 @@
       "localizations" : [
         {
           "description" : "Unlimited tidies, for good. Previews, undo and history are always free.",
-          "displayName" : "Tidy Folders Unlock",
+          "displayName" : "Sortbot Unlock",
           "locale" : "en_GB"
         },
         {
           "description" : "Nieograniczone porządkowanie, na zawsze. Podgląd, cofanie i historia są zawsze bezpłatne.",
-          "displayName" : "Odblokowanie Tidy Folders",
+          "displayName" : "Odblokowanie Sortbot",
           "locale" : "pl"
         }
       ],
-      "productID" : "com.mateuszkosikowski.TidyFolder.unlock",
+      "productID" : "com.mateuszkosikowski.Sortbot.unlock",
       "referenceName" : "Unlock",
       "type" : "NonConsumable"
     }

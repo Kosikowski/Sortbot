@@ -205,7 +205,7 @@ private struct GeneralSettingsTab: View {
 
             Section(module: "Starting up") {
                 Toggle(
-                    module: "Keep Tidy Folders in the menu bar after logging in",
+                    module: "Keep Sortbot in the menu bar after logging in",
                     isOn: binding(\.snapshot.loginItem.isOn, viewModel.setLaunchAtLogin)
                 )
                 Text(
@@ -360,7 +360,7 @@ private struct RulesSettingsTab: View {
         // Says what goes and what stays before anything does: this deletes the
         // user's own rules, and there is no undo for it.
         .confirmationDialog(
-            Text(module: "Restore the rules Tidy Folders came with?"),
+            Text(module: "Restore the rules Sortbot came with?"),
             isPresented: $isConfirmingReset
         ) {
             Button(module: "Restore Default Rules", role: .destructive) {
@@ -368,7 +368,7 @@ private struct RulesSettingsTab: View {
             }
             Button(module: "Cancel", role: .cancel) {}
         } message: {
-            Text(module: "The list goes back to the rules Tidy Folders came with, in their original order and folders: the kinds switched on, the examples switched off. Rules you wrote are deleted. Rules you gave a single folder are kept, and no files are moved.")
+            Text(module: "The list goes back to the rules Sortbot came with, in their original order and folders: the kinds switched on, the examples switched off. Rules you wrote are deleted. Rules you gave a single folder are kept, and no files are moved.")
         }
     }
 }
@@ -709,7 +709,7 @@ private struct FolderProfileView: View {
                             set: { value in Task { await viewModel.setWatching(value) } }
                         )
                     )
-                    Text(module: "Tidy Folders will tell you when files are ready, and never move anything on its own.")
+                    Text(module: "Sortbot will tell you when files are ready, and never move anything on its own.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
@@ -1127,7 +1127,7 @@ private struct ExclusionsSettingsTab: View {
                             }
                             .labelStyle(.iconOnly)
                             .buttonStyle(.borderless)
-                            .help(Text(module: "Let Tidy Folders move this again"))
+                            .help(Text(module: "Let Sortbot move this again"))
                         }
                     }
                 }

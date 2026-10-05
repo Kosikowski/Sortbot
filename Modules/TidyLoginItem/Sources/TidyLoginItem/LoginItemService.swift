@@ -22,9 +22,9 @@ public enum LoginItemStatus: Hashable, Sendable {
     public var remediation: String? {
         switch self {
         case .requiresApproval:
-            localised("Approve Tidy Folders in System Settings › General › Login Items.")
+            localised("Approve Sortbot in System Settings › General › Login Items.")
         case .notFound:
-            localised("Move Tidy Folders to your Applications folder to open it at login.")
+            localised("Move Sortbot to your Applications folder to open it at login.")
         case let .unknown(rawValue):
             localised("Login item status unavailable (code \(rawValue)).")
         case .notRegistered, .enabled:
@@ -44,7 +44,7 @@ public protocol LoginItemBackend: Sendable {
 /// Nothing the user typed or opened: a login item failure is a launchd fault,
 /// and the domain and code are what identify it.
 private let log = Logger(
-    subsystem: "com.mateuszkosikowski.TidyFolder.TidyLoginItem",
+    subsystem: "com.mateuszkosikowski.Sortbot.TidyLoginItem",
     category: "LoginItemService"
 )
 

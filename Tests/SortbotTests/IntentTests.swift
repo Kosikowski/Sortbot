@@ -5,7 +5,7 @@ import Testing
 import TidyDomain
 import TidyPersistence
 import TidyUI
-@testable import TidyFolder
+@testable import Sortbot
 
 /// Counts the requests to bring the main window forward.
 private final class WindowRequests: Sendable {
@@ -127,7 +127,7 @@ struct IntentTests {
         intent.folder = RememberedFolderEntity(id: downloads.id.rawValue.uuidString, name: "Downloads", path: Self.downloads)
         let windowAsked = WindowRequests()
         let observer = NotificationCenter.default.addObserver(
-            forName: .tidyFolderShowMainWindow, object: nil, queue: nil
+            forName: .sortbotShowMainWindow, object: nil, queue: nil
         ) { _ in windowAsked.count() }
         defer { NotificationCenter.default.removeObserver(observer) }
 

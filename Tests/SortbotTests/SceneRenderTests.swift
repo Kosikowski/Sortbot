@@ -4,7 +4,7 @@ import Testing
 import TidyDomain
 import TidyPersistence
 import TidyUI
-@testable import TidyFolder
+@testable import Sortbot
 
 /// A view hosted in a borderless window far off screen, never made key.
 ///
@@ -109,7 +109,7 @@ struct MenuBarContentViewTests {
         defer { stage.close() }
 
         let controls = stage.controls
-        // Open Tidy Folders, Settings, Quit.
+        // Open Sortbot, Settings, Quit.
         try #require(controls.count == 3)
 
         try stage.click(controls[0])
@@ -148,7 +148,7 @@ struct MenuBarContentViewTests {
         defer { stage.close() }
 
         // Settings and Quit only: two folders listed, neither with a Preview,
-        // and no Open Tidy Folders either, since the list is not empty.
+        // and no Open Sortbot either, since the list is not empty.
         #expect(stage.controls.count == 2)
     }
 }

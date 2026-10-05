@@ -1,7 +1,7 @@
 // Day-1 architecture spike (throwaway — see docs/05-technical-foundations.md §3).
 //
 // Answers three runtime questions that documentation cannot settle and whose
-// failure would force a scene-architecture change in TidyFolder:
+// failure would force a scene-architecture change in Sortbot:
 //   1. Does .accessory <-> .regular switching work alongside a live MenuBarExtra,
 //      and does the main menu populate after the switch?
 //   2. Does openWindow, called while the app is .accessory, both open AND front
@@ -26,7 +26,7 @@ struct MenuBarSpikeApp: App {
         // view having appeared, which is the real app's situation at launch.
         let _ = ProbeCoordinator.shared.captureOpenWindow(openWindow)
 
-        MenuBarExtra("TidyFolder Spike", systemImage: "folder") {
+        MenuBarExtra("Sortbot Spike", systemImage: "folder") {
             VStack(alignment: .leading) {
                 Text("Spike panel")
                 Button("No-op") {}
@@ -37,7 +37,7 @@ struct MenuBarSpikeApp: App {
 
         // Mirrors the real app's main window: must NOT appear at launch.
         WindowGroup(id: "main") {
-            Text("TidyFolder main window stand-in")
+            Text("Sortbot main window stand-in")
                 .frame(width: 420, height: 260)
         }
         .defaultLaunchBehavior(.suppressed)

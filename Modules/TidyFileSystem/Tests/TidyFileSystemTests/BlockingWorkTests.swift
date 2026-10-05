@@ -31,7 +31,7 @@ struct BlockingWorkTests {
 
         // The whole point: whatever thread the caller was using is free again
         // for the duration, rather than parked inside a `FileManager` call.
-        #expect(label.contains("TidyFolder.filesystem"))
+        #expect(label.contains("Sortbot.filesystem"))
     }
 
     @Test("Cancellable work is told when nobody is waiting for it any more")

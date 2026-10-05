@@ -63,7 +63,7 @@ struct MenuBarViewModelTests {
 
         // Silence, or a stale count, reads as a folder where nothing is
         // happening — the one thing it is not.
-        #expect(lost.summary == "Tidy Folders can no longer open this folder")
+        #expect(lost.summary == "Sortbot can no longer open this folder")
         #expect(!lost.isReady)
     }
 
@@ -170,7 +170,7 @@ struct MenuBarViewModelTests {
     func lostRecentFolder() {
         let viewModel = MenuBarViewModel(recentFolders: [recent("Backup", hasLostAccess: true)])
 
-        #expect(viewModel.folders.first?.summary == "Tidy Folders can no longer open this folder")
+        #expect(viewModel.folders.first?.summary == "Sortbot can no longer open this folder")
         #expect(viewModel.folders.first?.offersPreview == false)
     }
 

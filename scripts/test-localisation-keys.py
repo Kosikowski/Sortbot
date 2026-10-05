@@ -205,11 +205,11 @@ class DeclaredStrings(unittest.TestCase):
         self.assertEqual(found, {"A new action"})
 
     def test_the_app_declares_what_its_catalog_carries(self):
-        found, problems = keys.declared_keys(pathlib.Path("Sources/TidyFolder"))
+        found, problems = keys.declared_keys(pathlib.Path("Sources/Sortbot"))
         self.assertEqual(problems, [])
         self.assertIn("Tidy Folder (with confirmation)", found)
         self.assertIn(
-            "Opens Tidy Folders showing exactly what would move. Nothing is moved until you approve the plan.",
+            "Opens Sortbot showing exactly what would move. Nothing is moved until you approve the plan.",
             found,
         )
 

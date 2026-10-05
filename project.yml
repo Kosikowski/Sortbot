@@ -1,4 +1,4 @@
-# Tidy Folders — XcodeGen project definition (single source of truth for the Xcode project).
+# Sortbot — XcodeGen project definition (single source of truth for the Xcode project).
 #
 # Regenerate the project after any change here:
 #   xcodegen generate
@@ -15,7 +15,7 @@
 #   * Any *undeclared* .plist dropped into Sources/ silently ships as a bundle
 #     resource. Keep stray plists out of Sources/.
 #
-# TidyFolder.xcodeproj is a build artifact — never edit it by hand, never commit it.
+# Sortbot.xcodeproj is a build artifact — never edit it by hand, never commit it.
 # The Sources/, Resources/, Config/, and Tests/ directories must exist before the
 # first generation. Resources/ must contain:
 #   * Assets.xcassets     — with AppIcon.appiconset, whose basename MUST match
@@ -28,7 +28,7 @@
 #                           and its packages call (UserDefaults, file timestamps).
 #                           Nothing is collected and nothing tracks.
 
-name: TidyFolder
+name: Sortbot
 
 packages:
   TidyDomain:
@@ -91,11 +91,11 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 
 targets:
-  TidyFolder:
+  Sortbot:
     type: application
     platform: macOS
     sources:
-      - Sources/TidyFolder
+      - Sources/Sortbot
       - Resources
     dependencies:
       - package: TidyDomain
@@ -134,13 +134,12 @@ targets:
         SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
         SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY: YES
         SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT: YES
-        # The app is called Tidy Folders; the target, module and bundle ID keep
-        # the name it was built under. The bundle ID is what the sandbox
-        # container, folder grants and login item hang on, so it does not move,
-        # and the module name is what the tests import.
-        PRODUCT_NAME: "Tidy Folders"
-        PRODUCT_MODULE_NAME: TidyFolder
-        PRODUCT_BUNDLE_IDENTIFIER: com.mateuszkosikowski.TidyFolder
+        # The bundle ID is what the sandbox container, folder grants and login
+        # item hang on, so it must not change once 1.0 ships. The module name is
+        # what the tests import.
+        PRODUCT_NAME: "Sortbot"
+        PRODUCT_MODULE_NAME: Sortbot
+        PRODUCT_BUNDLE_IDENTIFIER: com.mateuszkosikowski.Sortbot
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor   # .glassProminent is tint-driven
         ENABLE_HARDENED_RUNTIME: YES       # safe for MAS (TN3125); add no com.apple.security.cs.* entitlements
@@ -150,11 +149,11 @@ targets:
         # build's, and the demo adapters compile into nothing else.
         Debug-Screenshots:
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG SCREENSHOTS
-          PRODUCT_BUNDLE_IDENTIFIER: com.mateuszkosikowski.TidyFolder.screenshots
+          PRODUCT_BUNDLE_IDENTIFIER: com.mateuszkosikowski.Sortbot.screenshots
     info:
       path: Config/Info.plist
       properties:
-        CFBundleDisplayName: Tidy Folders
+        CFBundleDisplayName: Sortbot
         # XcodeGen hardcodes version literals otherwise — these wire the build settings in:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
@@ -176,7 +175,7 @@ targets:
             LSItemContentTypes:
               - public.folder
     entitlements:
-      path: Config/TidyFolder.entitlements
+      path: Config/Sortbot.entitlements
       properties:
         com.apple.security.app-sandbox: true
         com.apple.security.files.user-selected.read-write: true
@@ -184,24 +183,24 @@ targets:
         # Deliberately NO network entitlement — the privacy claim "your files never
         # leave your Mac" is enforced by the sandbox itself (docs/05 §9).
 
-  TidyFolderTests:
+  SortbotTests:
     type: bundle.unit-test
     platform: macOS
     sources:
-      - Tests/TidyFolderTests
+      - Tests/SortbotTests
     # A test bundle still needs a plist to be code-signed; XcodeGen does not
     # generate one implicitly (GENERATE_INFOPLIST_FILE is NO for these projects).
     info:
-      path: Config/TidyFolderTests-Info.plist
+      path: Config/SortbotTests-Info.plist
       properties:
-        CFBundleName: TidyFolderTests
+        CFBundleName: SortbotTests
     settings:
       base:
         # XcodeGen builds the host path from the target name, not the product's,
         # and the app is no longer called what its target is.
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Tidy Folders.app/Contents/MacOS/Tidy Folders"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Sortbot.app/Contents/MacOS/Sortbot"
     dependencies:
-      - target: TidyFolder
+      - target: Sortbot
       # The simulated store and its scenarios, for tests that need a store. A
       # test target is the one place that may link it.
       - package: swift-storekit
@@ -209,36 +208,36 @@ targets:
 
   # Drives the Debug-Screenshots app into each App Store panel and keeps the
   # captures as attachments; scripts/screenshots.sh runs it and composes them.
-  TidyFolderScreenshots:
+  SortbotScreenshots:
     type: bundle.ui-testing
     platform: macOS
     sources:
-      - Tests/TidyFolderScreenshots
+      - Tests/SortbotScreenshots
     info:
-      path: Config/TidyFolderScreenshots-Info.plist
+      path: Config/SortbotScreenshots-Info.plist
       properties:
-        CFBundleName: TidyFolderScreenshots
+        CFBundleName: SortbotScreenshots
     settings:
       base:
-        TEST_TARGET_NAME: TidyFolder
+        TEST_TARGET_NAME: Sortbot
         SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
         # Signed to run locally, the runner refuses a hardened test bundle:
         # "mapping process and mapped file (non-platform) have different Team IDs".
         ENABLE_HARDENED_RUNTIME: NO
     dependencies:
-      - target: TidyFolder
+      - target: Sortbot
 
 schemes:
-  TidyFolder:
+  Sortbot:
     build:
       targets:
-        TidyFolder: all
+        Sortbot: all
     run:
       config: Debug
       # Only for builds launched from Xcode, which then buy from this file. An
       # unsigned build started any other way asks the App Store, which has
       # never heard of it and sells it nothing.
-      storeKitConfiguration: StoreKit/TidyFolders.storekit
+      storeKitConfiguration: StoreKit/Sortbot.storekit
     test:
       config: Debug
       # Sanitised is the default so a data race fails a normal test run rather
@@ -249,21 +248,21 @@ schemes:
           defaultPlan: true
         - path: TestPlans/Fast.xctestplan
       targets:
-        - TidyFolderTests
+        - SortbotTests
     archive:
       config: Release
 
-  # Takes over the desktop while it runs, so it is kept out of the TidyFolder
+  # Takes over the desktop while it runs, so it is kept out of the Sortbot
   # scheme's tests. scripts/screenshots.sh --build-only compiles it without
   # launching anything.
-  TidyFolderScreenshots:
+  SortbotScreenshots:
     build:
       targets:
-        TidyFolder: all
-        TidyFolderScreenshots: [test]
+        Sortbot: all
+        SortbotScreenshots: [test]
     run:
       config: Debug-Screenshots
     test:
       config: Debug-Screenshots
       targets:
-        - TidyFolderScreenshots
+        - SortbotScreenshots

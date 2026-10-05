@@ -604,7 +604,7 @@ extension DrawnWindows {
             .rules: "Restore Default Rules…",
             .folders: "Remembered folders",
             .exclusions: "Never move these",
-            .pro: "Unlocked. Thank you for buying Tidy Folders."
+            .pro: "Unlocked. Thank you for buying Sortbot."
         ]
 
         @Test(
@@ -747,13 +747,13 @@ extension DrawnWindows {
 
         @Test("A login item waiting for approval says what to do, under the switch and in the bar")
         func loginItemNeedsApproval() async {
-            let remediation = "Approve Tidy Folders in System Settings › General › Login Items."
+            let remediation = "Approve Sortbot in System Settings › General › Login Items."
             let store = SmokeSettingsStore(SmokeSample.snapshot())
             store.setLoginResult(LoginItemState(isOn: false, remediation: remediation))
             let (stage, viewModel, _) = await settingsStage(store)
             defer { stage.close() }
 
-            #expect(await stage.pressCheckbox(after: "Keep Tidy Folders in the menu bar after logging in"))
+            #expect(await stage.pressCheckbox(after: "Keep Sortbot in the menu bar after logging in"))
             await stage.settle(until: { viewModel.warning != nil })
 
             #expect(store.launchAtLoginWrites == [true])
@@ -1120,7 +1120,7 @@ extension DrawnWindows {
                 schedule: TidySchedule(isEnabled: true, cadence: .weekly(weekday: 2), hour: 9)
             )
             let store = SmokeSettingsStore(SmokeSample.snapshot(rules: Self.mainList, folders: [folder]))
-            store.setHint("Notifications are switched off for Tidy Folders.")
+            store.setHint("Notifications are switched off for Sortbot.")
             store.setDestination(
                 FolderDestination(setting: .folder(id: FolderID(), isDated: true), folderPath: "/Volumes/Archive/Downloads"),
                 for: downloads
@@ -1137,7 +1137,7 @@ extension DrawnWindows {
             #expect(screen.shows("Files you moved back (2)"))
             #expect(screen.shows("How often"))
             #expect(screen.shows(FolderProfileViewModel.describe(folder.schedule)))
-            #expect(screen.shows("Notifications are switched off for Tidy Folders."))
+            #expect(screen.shows("Notifications are switched off for Sortbot."))
             #expect(!screen.shows("A reminder only offers"))
 
             #expect(await stage.pressCheckbox(after: "Give each tidy its own dated folder"))
@@ -1389,7 +1389,7 @@ extension DrawnWindows {
             #expect(viewModel.tidyAccess == nil)
             #expect(!stage.shows("Unlocked"))
             #expect(!stage.shows("free tidies"))
-            #expect(stage.shows("Tidy Folders"))
+            #expect(stage.shows("Sortbot"))
 
             store.releaseAccess()
             await stage.settle(until: { stage.shows("Unlocked") })
@@ -1401,7 +1401,7 @@ extension DrawnWindows {
             arguments: [
                 (TidyAccess.free(remaining: 3), "3 free tidies left"),
                 (.exhausted, "You’ve used your free tidies."),
-                (.unlocked, "Unlocked. Thank you for buying Tidy Folders.")
+                (.unlocked, "Unlocked. Thank you for buying Sortbot.")
             ]
         )
         func standings(access: TidyAccess, sentence: String) async {
@@ -1503,7 +1503,7 @@ extension DrawnWindows {
             #expect(await stage.press("Restore Purchases"))
             await stage.settle(until: { stage.shows("Unlocked.") })
 
-            #expect(stage.shows("Unlocked. Thank you for buying Tidy Folders."))
+            #expect(stage.shows("Unlocked. Thank you for buying Sortbot."))
         }
     }
 }

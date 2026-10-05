@@ -11,5 +11,5 @@ enum IntelligenceLog {
     static let vision = Logger(subsystem: subsystem, category: "VisionTextExtractor")
     static let model = Logger(subsystem: subsystem, category: "FoundationModels")
 
-    private static let subsystem = "com.mateuszkosikowski.TidyFolder.TidyIntelligence"
+    private static let subsystem = "com.mateuszkosikowski.Sortbot.TidyIntelligence"
 }

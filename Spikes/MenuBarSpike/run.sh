@@ -17,7 +17,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <plist version="1.0">
 <dict>
     <key>CFBundleExecutable</key><string>MenuBarSpike</string>
-    <key>CFBundleIdentifier</key><string>com.mateuszkosikowski.TidyFolder.MenuBarSpike</string>
+    <key>CFBundleIdentifier</key><string>com.mateuszkosikowski.Sortbot.MenuBarSpike</string>
     <key>CFBundleName</key><string>MenuBarSpike</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>1.0</string>

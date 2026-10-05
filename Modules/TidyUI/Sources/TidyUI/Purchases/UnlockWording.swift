@@ -12,7 +12,7 @@ enum UnlockWording {
         case .pending:
             localised("Waiting for approval.")
         case .notCounted:
-            localised("This purchase doesn’t unlock Tidy Folders for this Apple Account.")
+            localised("This purchase doesn’t unlock Sortbot for this Apple Account.")
         case .cancelled, .owned, .trialRunning, .trialUsed, .subscribed, .offerNotApplied,
              .planChangeScheduled, .nonRenewing:
             nil
