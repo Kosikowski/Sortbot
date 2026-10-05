@@ -16,6 +16,10 @@ public struct RuleConditionDraft: Identifiable, Hashable, Sendable {
         case newerThan
         case largerThan
         case smallerThan
+        case narrowerThan
+        case widerThan
+        case shorterThan
+        case tallerThan
         case hasTag
 
         public var id: String { rawValue }
@@ -32,6 +36,10 @@ public struct RuleConditionDraft: Identifiable, Hashable, Sendable {
             case .newerThan: localised("newer than")
             case .largerThan: localised("larger than")
             case .smallerThan: localised("smaller than")
+            case .narrowerThan: localised("narrower than")
+            case .widerThan: localised("wider than")
+            case .shorterThan: localised("shorter than")
+            case .tallerThan: localised("taller than")
             case .hasTag: localised("tagged")
             }
         }
@@ -57,7 +65,28 @@ public struct RuleConditionDraft: Identifiable, Hashable, Sendable {
         var usesNumber: Bool {
             switch self {
             case .olderThan, .newerThan, .largerThan, .smallerThan: true
+            case .narrowerThan, .widerThan, .shorterThan, .tallerThan: true
             default: false
+            }
+        }
+
+        /// Whether the clause measures an image in pixels.
+        var usesPixels: Bool {
+            switch self {
+            case .narrowerThan, .widerThan, .shorterThan, .tallerThan: true
+            default: false
+            }
+        }
+
+        /// The number a clause starts at when it is chosen. Thirty days or
+        /// megabytes is a sensible start; thirty pixels is no image anyone
+        /// means, so a width starts at 800 and a height at 600 — the sizes in
+        /// "smaller than 800×600".
+        var startingNumber: Int {
+            switch self {
+            case .narrowerThan, .widerThan: 800
+            case .shorterThan, .tallerThan: 600
+            default: RuleConditionDraft.defaultNumber
             }
         }
 
@@ -78,10 +107,14 @@ public struct RuleConditionDraft: Identifiable, Hashable, Sendable {
             switch self {
             case .olderThan, .newerThan: localised("days")
             case .largerThan, .smallerThan: localised("MB")
+            case .narrowerThan, .widerThan, .shorterThan, .tallerThan: localised("px")
             default: nil
             }
         }
     }
+
+    /// What a clause's number starts at: thirty days, or thirty megabytes.
+    public static let defaultNumber = 30
 
     public let id: UUID
     public var kind: Kind
@@ -94,7 +127,7 @@ public struct RuleConditionDraft: Identifiable, Hashable, Sendable {
         id: UUID = UUID(),
         kind: Kind = .fileKind,
         text: String = "",
-        number: Int = 30,
+        number: Int = RuleConditionDraft.defaultNumber,
         fileKind: RuleFileKind = .image,
         dateField: DateField = .modified
     ) {
@@ -157,6 +190,17 @@ public struct RuleConditionDraft: Identifiable, Hashable, Sendable {
             return Self.bytes(megabytes: number).map { .largerThan(bytes: $0) }
         case .smallerThan:
             return Self.bytes(megabytes: number).map { .smallerThan(bytes: $0) }
+        // Zero is refused like any other number here that is not a size: no
+        // image is narrower than nothing, and "wider than 0" is every image —
+        // a rule that would claim them all.
+        case .narrowerThan:
+            return number > 0 ? .narrowerThan(pixels: number) : nil
+        case .widerThan:
+            return number > 0 ? .widerThan(pixels: number) : nil
+        case .shorterThan:
+            return number > 0 ? .shorterThan(pixels: number) : nil
+        case .tallerThan:
+            return number > 0 ? .tallerThan(pixels: number) : nil
         case .hasTag:
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? nil : .hasTag(trimmed)
@@ -624,11 +668,26 @@ public final class RuleEditorViewModel: Identifiable {
             return
         }
 
+        // The clauses are replaced, so what was known about the old ones goes.
+        defer { numberIsPixels = numberIsPixels.filter { id, _ in conditions.contains { $0.id == id } } }
+
         // Opened on files picked in the plan and not changed since, the clauses
         // are exact about those files: the model adds to them, and does not get
         // to swap six extensions for the one it happened to name.
+        var unmeasured = false
         if isUntouchedSeed, let seeded = seedDrafts {
             conditions = Self.merging(drafts, into: seeded, keeping: seedFiles)
+            // A size clause is kept only if every picked file fits it, and a
+            // file nobody has measured fits none — the plan was read without
+            // sizes, since no rule asked for them. Left out in silence, it
+            // looked as though the size had not been understood.
+            // Only an image nobody measured is the reason: a PDF among the
+            // picks has no size to measure, and an image that was measured and
+            // did not fit is a different reason, which the clause's absence
+            // already shows.
+            unmeasured = drafts.contains { draft in
+                draft.kind.usesPixels && !conditions.contains { $0.kind == draft.kind }
+            } && seedFiles.contains { $0.pixelSize == nil && $0.type?.conforms(to: "public.image") == true }
         } else {
             conditions = drafts
         }
@@ -644,7 +703,9 @@ public final class RuleEditorViewModel: Identifiable {
         if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             name = suggestion.destination
         }
-        suggestionMessage = nil
+        suggestionMessage = unmeasured
+            ? localised("The size in pixels was left out: the files you picked haven't been measured yet. Add it below if you want it.")
+            : nil
     }
 
     /// Says plainly how far the rule reaches, so a rule for one folder is
@@ -801,12 +862,44 @@ public final class RuleEditorViewModel: Identifiable {
         // Always leave one clause: a rule with no conditions would claim every file.
         guard conditions.count > 1 else { return }
         conditions.removeAll { $0.id == id }
+        numberIsPixels[id] = nil
     }
 
     public func update(_ condition: RuleConditionDraft) {
         guard let index = conditions.firstIndex(where: { $0.id == condition.id }) else { return }
-        conditions[index] = condition
+        var updated = condition
+        // A clause whose kind alone was changed — the picker, which carries
+        // the old number across — starts at a number for its new kind: into
+        // pixels at a size rather than at thirty days or megabytes, and out of
+        // pixels at thirty rather than at 800 days. Changed between widths and
+        // heights, or between days and megabytes, it keeps what was typed. A
+        // number given with the change is the one wanted, and is kept.
+        //
+        // Which it is is remembered past a clause with no number: "older than
+        // 90 days", switched to "name contains" and back, is still 90 days —
+        // the number it carried was always a number of days.
+        let previous = conditions[index]
+        // The unit the clause holds now, before this change — recorded here as
+        // well as below, because a clause can arrive holding a number without
+        // ever having been changed into it: one opened from a saved rule, a
+        // seed, or Fill In.
+        if previous.kind.usesNumber {
+            numberIsPixels[previous.id] = previous.kind.usesPixels
+        }
+        if updated.kind.usesNumber {
+            let isPixels = updated.kind.usesPixels
+            let wasPixels = numberIsPixels[updated.id] ?? false
+            if updated.kind != previous.kind, updated.number == previous.number, isPixels != wasPixels {
+                updated.number = updated.kind.startingNumber
+            }
+            numberIsPixels[updated.id] = isPixels
+        }
+        conditions[index] = updated
     }
+
+    /// For each clause, whether the number it last held was in pixels, so a
+    /// detour through a clause with no number does not lose track.
+    @ObservationIgnored private var numberIsPixels: [RuleConditionDraft.ID: Bool] = [:]
 
     public func save() async -> Bool {
         guard !isSaving else { return false }
@@ -992,6 +1085,14 @@ public final class RuleEditorViewModel: Identifiable {
             return localised("larger than \(draft.number) MB")
         case .smallerThan:
             return localised("smaller than \(draft.number) MB")
+        case .narrowerThan:
+            return localised("narrower than \(draft.number) px")
+        case .widerThan:
+            return localised("wider than \(draft.number) px")
+        case .shorterThan:
+            return localised("shorter than \(draft.number) px")
+        case .tallerThan:
+            return localised("taller than \(draft.number) px")
         case .hasTag:
             return localised("tagged “\(draft.text)”")
         }

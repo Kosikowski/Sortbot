@@ -157,6 +157,18 @@ enum RuleRoundTrip {
         case let .smallerThan(bytes):
             return RuleConditionDraft(kind: .smallerThan, number: Int(bytes / bytesPerMegabyte))
 
+        case let .narrowerThan(pixels):
+            return RuleConditionDraft(kind: .narrowerThan, number: pixels)
+
+        case let .widerThan(pixels):
+            return RuleConditionDraft(kind: .widerThan, number: pixels)
+
+        case let .shorterThan(pixels):
+            return RuleConditionDraft(kind: .shorterThan, number: pixels)
+
+        case let .tallerThan(pixels):
+            return RuleConditionDraft(kind: .tallerThan, number: pixels)
+
         case let .hasTag(tag):
             return RuleConditionDraft(kind: .hasTag, text: tag)
 

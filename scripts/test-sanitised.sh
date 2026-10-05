@@ -5,21 +5,14 @@
 # where the concurrency is — the coordinator, the watch service, the suggestion
 # pipeline. Sanitising only the scheme's test plan would sanitise almost nothing,
 # so the packages are run explicitly.
+#
+# Flags after the script's name go to scripts/test-modules.sh — on CI,
+# --allow-failure=TidyIntelligence, which needs what a hosted runner lacks.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-MODULES=(
-    TidyDomain TidyApplication TidyFileSystem TidyIntelligence
-    TidyLoginItem TidyNotifications TidyPersistence TidyUI TidyWatch
-)
-
 failed=0
-for module in "${MODULES[@]}"; do
-    printf '==> %s\n' "$module"
-    if ! xcrun swift test --package-path "Modules/$module" --sanitize=thread; then
-        failed=1
-    fi
-done
+scripts/test-modules.sh --sanitize --limit=25 "$@" || failed=1
 
 printf '==> app test bundle\n'
 xcodebuild -project Sortbot.xcodeproj -scheme Sortbot \

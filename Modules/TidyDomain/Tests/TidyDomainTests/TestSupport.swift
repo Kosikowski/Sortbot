@@ -44,7 +44,8 @@ enum Fixture {
         isHidden: Bool = false,
         isSymbolicLink: Bool = false,
         tags: [String] = [],
-        cloudStatus: CloudStatus = .local
+        cloudStatus: CloudStatus = .local,
+        pixels: PixelSize? = nil
     ) -> FileCandidate {
         FileCandidate(
             relativePath: relativePath,
@@ -58,7 +59,8 @@ enum Fixture {
             isHidden: isHidden,
             isSymbolicLink: isSymbolicLink,
             tags: tags,
-            cloudStatus: cloudStatus
+            cloudStatus: cloudStatus,
+            pixelSize: pixels
         )
     }
 

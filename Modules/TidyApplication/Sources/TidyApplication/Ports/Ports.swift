@@ -20,10 +20,26 @@ public struct FolderReference: Hashable, Sendable {
 public struct ScanRequest: Sendable {
     public let sourceRoot: URL
     public let options: TidyOptions
+    /// Whether to read each image's size. Asked for only when a rule needs it:
+    /// it is a read of every image's header, which a folder whose rules never
+    /// ask about size should not pay for. No default, so a new way into the
+    /// scanner has to decide rather than quietly plan size rules without sizes.
+    public let readsPixelSizes: Bool
+    /// What the plan will leave out whatever its size, so the scan does not
+    /// open those files to measure them. No default either: a default here
+    /// would quietly leave unmeasured the hidden files a person chose to tidy.
+    public let exclusions: ExclusionPolicy
 
-    public init(sourceRoot: URL, options: TidyOptions) {
+    public init(
+        sourceRoot: URL,
+        options: TidyOptions,
+        readsPixelSizes: Bool,
+        exclusions: ExclusionPolicy
+    ) {
         self.sourceRoot = sourceRoot
         self.options = options
+        self.readsPixelSizes = readsPixelSizes
+        self.exclusions = exclusions
     }
 }
 

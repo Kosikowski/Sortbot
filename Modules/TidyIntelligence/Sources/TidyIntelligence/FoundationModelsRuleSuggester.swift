@@ -97,7 +97,12 @@ public struct FoundationModelsRuleSuggester: RuleSuggesting {
     filing rule.
 
     Capture every constraint the description states: a kind of file, a word that \
-    appears in the name, specific file types, an age, a size. Use the empty \
+    appears in the name, specific file types, an age, a size, an image's width \
+    or height in pixels. A resolution written as 800x600 is 800 wide and 600 \
+    high: "smaller than 800x600" is narrower than 800 and shorter than 600, \
+    "larger than 800x600" is wider than 800 and taller than 600. The limits \
+    are strict, so "at least 1920 wide" is wider than 1919 and "at most 800 \
+    wide" is narrower than 801. Use the empty \
     value — empty text, an empty list, or 0 — for anything the description does \
     not mention. The destination is a folder name, never a path that goes \
     outside the folder being tidied.
@@ -139,6 +144,32 @@ private struct DraftRule {
     )
     var largerThanMegabytes: Int
 
+    // Four limits rather than one "resolution": a person says "narrower than
+    // 800" as often as "smaller than 800x600", and each side is its own clause.
+    @Guide(
+        description: "Images must be narrower than this many pixels wide, or 0 if no maximum width is mentioned",
+        .range(0 ... 100_000)
+    )
+    var narrowerThanPixels: Int
+
+    @Guide(
+        description: "Images must be wider than this many pixels, or 0 if no minimum width is mentioned",
+        .range(0 ... 100_000)
+    )
+    var widerThanPixels: Int
+
+    @Guide(
+        description: "Images must be shorter than this many pixels high, or 0 if no maximum height is mentioned",
+        .range(0 ... 100_000)
+    )
+    var shorterThanPixels: Int
+
+    @Guide(
+        description: "Images must be taller than this many pixels, or 0 if no minimum height is mentioned",
+        .range(0 ... 100_000)
+    )
+    var tallerThanPixels: Int
+
     @Guide(description: "The destination folder name")
     var destination: String
 
@@ -151,6 +182,10 @@ private struct DraftRule {
             fileExtensions: fileExtensions,
             olderThanDays: olderThanDays > 0 ? olderThanDays : nil,
             largerThanMegabytes: largerThanMegabytes > 0 ? largerThanMegabytes : nil,
+            narrowerThanPixels: narrowerThanPixels > 0 ? narrowerThanPixels : nil,
+            widerThanPixels: widerThanPixels > 0 ? widerThanPixels : nil,
+            shorterThanPixels: shorterThanPixels > 0 ? shorterThanPixels : nil,
+            tallerThanPixels: tallerThanPixels > 0 ? tallerThanPixels : nil,
             destination: destination.trimmingCharacters(in: .whitespacesAndNewlines)
         )
     }

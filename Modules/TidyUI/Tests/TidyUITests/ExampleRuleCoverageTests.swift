@@ -25,6 +25,10 @@ struct ExampleRuleCoverageTests {
         case .newerThan: [.newerThan]
         case .largerThan: [.largerThan]
         case .smallerThan: [.smallerThan]
+        case .narrowerThan: [.narrowerThan]
+        case .widerThan: [.widerThan]
+        case .shorterThan: [.shorterThan]
+        case .tallerThan: [.tallerThan]
         case .hasTag: [.hasTag]
         case .nameMatchesGlob: [.nameMatches]
         // No clause offers this.

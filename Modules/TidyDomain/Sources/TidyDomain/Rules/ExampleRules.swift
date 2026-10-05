@@ -36,7 +36,7 @@ public enum ExampleRules {
     /// afterwards is the user's business, not the app's.
     public static var all: [TidyRule] {
         [invoices, receipts, contracts, scans, drafts, cameraImports,
-         taggedForReview, smallImages, recentDownloads,
+         taggedForReview, smallImages, miniatures, wallpapers, recentDownloads,
          oldInstallers, datedScreenshots, largeFiles]
     }
 
@@ -127,6 +127,38 @@ public enum ExampleRules {
                 .conformsToType("public.image"),
                 // A whole megabyte, so the sentence builder can hold it.
                 .smallerThan(bytes: 1_048_576)
+            ])
+        )
+    }
+
+    /// Small by what is shown rather than what is stored: thumbnails and
+    /// icons, smaller than 800×600 — narrower than 800 and shorter than 600,
+    /// measured as displayed.
+    public static var miniatures: TidyRule {
+        rule(
+            "miniatures",
+            destination: "Miniatures",
+            condition: .all([
+                .conformsToType("public.image"),
+                .narrowerThan(pixels: 800),
+                .shorterThan(pixels: 600)
+            ])
+        )
+    }
+
+    /// The other two sides: pictures at least the size of a 1920×1080 screen,
+    /// which is what a wallpaper is. A limit is strict, so "at least 1920"
+    /// is "wider than 1919" — written "wider than 1920", the commonest
+    /// wallpaper of all, exactly 1920×1080, would not be one. The name says
+    /// "1920×1080 or larger", so the 1919 in its sentence explains itself.
+    public static var wallpapers: TidyRule {
+        rule(
+            "wallpapers",
+            destination: "Images/Wallpapers",
+            condition: .all([
+                .conformsToType("public.image"),
+                .widerThan(pixels: 1_919),
+                .tallerThan(pixels: 1_079)
             ])
         )
     }

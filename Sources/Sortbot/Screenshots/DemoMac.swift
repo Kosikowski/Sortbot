@@ -155,11 +155,20 @@ struct DemoMac {
         } + [screenshot(hoursAgo: 5)]
 
         let images = [
-            file("logo.png", 86_000, addedAgo: days(12)),
+            // Sizes as displayed, for rules about them: two small enough for
+            // Miniatures, a banner too wide for it, and a photo in the cloud
+            // whose size nobody knows until it is downloaded.
+            file("logo.png", 86_000, addedAgo: days(12), pixels: PixelSize(width: 512, height: 512)),
             file("IMG_2231.HEIC", 3_140_000, addedAgo: days(15), cloud: .dataless),
-            file(n("wallpaper-KEEP.png", "tapeta-ZACHOWAJ.png"), 7_900_000, addedAgo: days(40), tags: [keepTag]),
-            file(n("profile photo.jpg", "zdjęcie profilowe.jpg"), 420_000, addedAgo: days(7)),
-            file("banner@2x.png", 1_250_000, addedAgo: days(18))
+            file(
+                n("wallpaper-KEEP.png", "tapeta-ZACHOWAJ.png"), 7_900_000, addedAgo: days(40), tags: [keepTag],
+                pixels: PixelSize(width: 3_840, height: 2_160)
+            ),
+            file(
+                n("profile photo.jpg", "zdjęcie profilowe.jpg"), 420_000, addedAgo: days(7),
+                pixels: PixelSize(width: 400, height: 400)
+            ),
+            file("banner@2x.png", 1_250_000, addedAgo: days(18), pixels: PixelSize(width: 2_400, height: 600))
         ] + (4401 ... 4424).map(photo)
 
         let pdfs = [
@@ -343,7 +352,7 @@ struct DemoMac {
         let age: TimeInterval = number > 4421
             ? hours(Double(4425 - number) * 2)
             : days(Double(4425 - number) + 2)
-        return file("IMG_\(number).HEIC", size, addedAgo: age)
+        return file("IMG_\(number).HEIC", size, addedAgo: age, pixels: PixelSize(width: 4_032, height: 3_024))
     }
 
     /// A screenshot named the way macOS names one in the run's language, and
@@ -383,7 +392,8 @@ struct DemoMac {
         created: Date? = nil,
         addedAgo: TimeInterval,
         cloud: CloudStatus = .local,
-        tags: [String] = []
+        tags: [String] = [],
+        pixels: PixelSize? = nil
     ) -> FileCandidate {
         let added = now.addingTimeInterval(-addedAgo)
         let type = UTType(filenameExtension: (relativePath as NSString).pathExtension).map {
@@ -397,7 +407,8 @@ struct DemoMac {
             modifiedAt: created ?? added,
             addedAt: added,
             tags: tags,
-            cloudStatus: cloud
+            cloudStatus: cloud,
+            pixelSize: pixels
         )
     }
 }

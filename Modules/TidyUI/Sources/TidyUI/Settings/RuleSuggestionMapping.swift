@@ -67,6 +67,18 @@ extension RuleSuggestion {
         if let largerThanMegabytes {
             drafts.append(RuleConditionDraft(kind: .largerThan, number: largerThanMegabytes))
         }
+        if let narrowerThanPixels {
+            drafts.append(RuleConditionDraft(kind: .narrowerThan, number: narrowerThanPixels))
+        }
+        if let widerThanPixels {
+            drafts.append(RuleConditionDraft(kind: .widerThan, number: widerThanPixels))
+        }
+        if let shorterThanPixels {
+            drafts.append(RuleConditionDraft(kind: .shorterThan, number: shorterThanPixels))
+        }
+        if let tallerThanPixels {
+            drafts.append(RuleConditionDraft(kind: .tallerThan, number: tallerThanPixels))
+        }
 
         return drafts
     }

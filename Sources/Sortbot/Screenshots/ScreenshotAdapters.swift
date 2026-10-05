@@ -171,8 +171,10 @@ private extension FileCandidate {
 struct DemoScanner: FolderScanning {
     let disk: DemoDisk
 
+    /// Sizes only when asked for, as the real scanner gives them.
     func scan(_ request: ScanRequest) async throws -> ScanResult {
-        ScanResult(candidates: await disk.files(in: request.sourceRoot, recursive: request.options.includesSubfolders))
+        let files = await disk.files(in: request.sourceRoot, recursive: request.options.includesSubfolders)
+        return ScanResult(candidates: request.readsPixelSizes ? files : files.map { $0.withPixelSize(nil) })
     }
 
     func inventory(at root: URL, directories: [String]) async -> InventoryResult {

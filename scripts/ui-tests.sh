@@ -16,6 +16,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 ONLY=()
 for arg in "$@"; do
     case "$arg" in
+        # A test name, or Class/test for one outside RuleScopeUITests.
+        --only=*/*) ONLY+=("-only-testing:SortbotUITests/${arg#*=}") ;;
         --only=*) ONLY+=("-only-testing:SortbotUITests/RuleScopeUITests/${arg#*=}") ;;
         *) echo "unknown flag: $arg" >&2; exit 64 ;;
     esac

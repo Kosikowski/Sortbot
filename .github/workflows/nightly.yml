@@ -20,7 +20,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
       - run: xcodegen generate
-      - run: scripts/test-sanitised.sh
+      # TidyIntelligence needs what a hosted runner lacks; see ci.yml.
+      - run: scripts/test-sanitised.sh --allow-failure=TidyIntelligence
 
   smoke:
     name: Cold-launch smoke test

@@ -24,7 +24,27 @@ public struct FileSystemScanner: FolderScanning {
         .ubiquitousItemDownloadingStatusKey
     ]
 
-    public init() {}
+    /// The sizes read by this scanner, kept for its next scan. One scanner
+    /// lives as long as the app, so a watched folder's refreshes share it.
+    private let sizes: PixelSizeMemory
+    private let measure: @Sendable (URL) -> ImageSizeReader.Measurement
+    private let status: @Sendable (URL) -> FileStatus?
+
+    public init() {
+        self.init(measure: ImageSizeReader.measure)
+    }
+
+    /// With the measuring and the file system stood in for, so a test can
+    /// count the reads and play a dataless file.
+    init(
+        measure: @escaping @Sendable (URL) -> ImageSizeReader.Measurement,
+        memory: PixelSizeMemory = PixelSizeMemory(),
+        status: @escaping @Sendable (URL) -> FileStatus? = FileStatus.of
+    ) {
+        self.measure = measure
+        self.sizes = memory
+        self.status = status
+    }
 
     /// Reads the folder, off the cooperative pool and stoppable.
     ///
@@ -38,9 +58,27 @@ public struct FileSystemScanner: FolderScanning {
             let fileManager = FileManager()
             let unreadable = UnreadableEntryLog()
 
+            let sizes = self.sizes
+            let measure = self.measure
+            let statusOf = self.status
+            let exclusions = request.exclusions
+            let scan = sizes.beginScan()
+            let sizeOf: ((FileCandidate, URL) -> PixelSize?)? = request.readsPixelSizes
+                ? { candidate, url in
+                    // Asked twice whether the file is all here: of the cloud
+                    // status the enumeration read, and of the file system's
+                    // own dataless flag — a File Provider that did not report
+                    // its placeholder as one must not get it downloaded.
+                    guard Self.isWorthMeasuring(candidate, excluding: exclusions),
+                          let status = statusOf(url), !status.isDataless
+                    else { return nil }
+                    return sizes.size(for: status, scan: scan) { measure(url) }
+                }
+                : nil
             let candidates = try Self.enumerateCandidates(
                 root: request.sourceRoot,
                 recursive: request.options.includesSubfolders,
+                sizeOf: sizeOf,
                 fileManager: fileManager,
                 unreadable: unreadable,
                 isCancelled: isCancelled
@@ -92,6 +130,7 @@ public struct FileSystemScanner: FolderScanning {
     private static func enumerateCandidates(
         root: URL,
         recursive: Bool,
+        sizeOf: ((FileCandidate, URL) -> PixelSize?)?,
         fileManager: FileManager,
         unreadable: UnreadableEntryLog,
         isCancelled: @Sendable () -> Bool
@@ -152,7 +191,7 @@ public struct FileSystemScanner: FolderScanning {
             }
             do {
                 if let candidate = try makeCandidate(url: url, relativePath: relativePath) {
-                    candidates.append(candidate)
+                    candidates.append(sizeOf.map { candidate.withPixelSize($0(candidate, url)) } ?? candidate)
                 }
             } catch {
                 unreadable.record(url, error)
@@ -194,6 +233,21 @@ public struct FileSystemScanner: FolderScanning {
             tags: values.tagNames ?? [],
             cloudStatus: Self.cloudStatus(from: values)
         )
+    }
+
+    /// Whether a file is worth opening to measure, by what the scan already
+    /// knows of it.
+    ///
+    /// Only an image, by its type: a header read of anything else is a wasted
+    /// open, and a folder is never a picture whatever it claims. Only one the
+    /// plan will consider: an excluded file goes nowhere, whatever its size.
+    /// And only one the cloud keys say is all here — the file system is asked
+    /// too, before it is opened.
+    static func isWorthMeasuring(_ candidate: FileCandidate, excluding exclusions: ExclusionPolicy) -> Bool {
+        candidate.cloudStatus == .local
+            && !candidate.isDirectory
+            && candidate.type?.conforms(to: "public.image") == true
+            && !exclusions.excludes(candidate)
     }
 
     /// The full transitive conformance chain, so the domain can ask

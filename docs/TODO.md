@@ -10,7 +10,7 @@ Legend: `[x]` delivered · `[ ]` not delivered · `[~]` partly delivered · `[?]
 
 **Status at a glance:** every feature in spec 03 §4 and §5 is built, and the
 fourth code review is closed — 1 Critical, 6 Major, 12 Minor and 9 Nit, one of
-them argued rather than obeyed. 2,205 tests, both gate scripts clean, no race
+them argued rather than obeyed. 2,323 tests, both gate scripts clean, no race
 reported in any package under the Thread Sanitizer, and the app cold-launches
 and quits cleanly in English and Polish. Nothing is left that is code. The
 things in §4 need Mateusz.
@@ -203,12 +203,14 @@ Everything below is built, tested, and verified in the running app.
   has a way back off, "Never Move This" in the preview's context menu, a pinned
   Finder tag, and glob name patterns.
 - [x] **§4.7 Custom rules** — one ordered list, first match wins, drag to
-  reorder. The sentence builder has eleven clauses (kind, extension, name
+  reorder. The sentence builder has fifteen clauses (kind, extension, name
   contains/begins/ends/matches a pattern list, older/newer than with a choice of
-  date field, larger/smaller than, tag), composed as all-of or any-of, and a
-  folder per day, month or year. Every shipped rule opens in it — the twelve
-  examples, switched off, and the sixteen kinds — gated on a round trip that must
-  come back equal. The destination field suggests folders in use, moving a
+  date field, larger/smaller than, narrower/wider/shorter/taller than in pixels
+  as displayed, tag), composed as all-of or any-of, and a folder per day, month
+  or year. Every shipped rule opens in it — the fourteen examples, switched off,
+  among them Miniatures and Wallpapers for the pixel clauses, and the sixteen
+  kinds — gated on a round trip that must come back equal. Image sizes are read
+  from headers only when an active rule asks. The destination field suggests folders in use, moving a
   rule's folder offers to take along rules sharing it, and Restore Default
   Rules puts the shipped list back.
 - [x] **§4.8 App shape** — menu-bar resident, `.accessory` policy with the Dock
@@ -265,6 +267,11 @@ Everything below is built, tested, and verified in the running app.
 - [x] `scripts/check-localisation.sh` failing the build when a module — the app
   target included, App Intents declarations and all — asks for a string its
   catalogs do not carry.
+- [x] `scripts/test-modules.sh` running every package against a time limit of
+  its own, stopping a hung test process tree and naming it, so one package
+  cannot cost the whole CI job. TidyIntelligence is allowed to fail on CI: its
+  tests reach Apple Intelligence and Vision's text recognition, which a hosted
+  runner lacks, and the first CI run hung in them for 43 minutes.
 - [x] `scripts/test-sanitised.sh` running every package under Thread and
   Undefined Behaviour sanitizers; `TestPlans/Sanitised.xctestplan` is the
   scheme's default so a race fails an ordinary run.
@@ -274,7 +281,7 @@ Everything below is built, tested, and verified in the running app.
 - [x] `scripts/ui-tests.sh` — XCUITest driving the Debug-Screenshots build
   through giving rules to folders and taking them away, checking what every
   screen then says. Takes over the desktop, so it is its own scheme.
-- [x] 2,205 tests: 1,995 across the nine packages, 202 in the app target, 8 UI
+- [x] 2,323 tests: 2,112 across the nine packages, 202 in the app target, 9 UI
   tests.
 
 ---
@@ -320,6 +327,12 @@ Non-obvious things that cost time once and would cost it again.
   "denied". Without one extra stop, every drop leaks a scope toward the system
   cap. The main window's drop is AppKit's now (`FolderDropWindow`), recorded
   with swift-bookmarks' `.appKitDrop` origin, which balances the same way.
+- **Swift's `Regex` has no lookbehind.** `(?<!\d)` fails to compile ("lookbehind
+  is not currently supported"); anchor on `(?:^|[^\d])` and capture instead.
+- **A size clause cannot simply answer "no" for a file with no size.** Negated,
+  "no" becomes "yes" and claims every unmeasured file. `FileCondition` answers
+  three ways inside (`answer(for:now:)`: yes, no, cannot tell) and only the
+  outermost question turns "cannot tell" into "does not match".
 - **SwiftUI's `dropDestination` answers every drag with "copy".** A folder
   dragged out of the Finder's sidebar does not offer one, so the drop was
   refused — and the Finder removed the sidebar item, as it does for one let go

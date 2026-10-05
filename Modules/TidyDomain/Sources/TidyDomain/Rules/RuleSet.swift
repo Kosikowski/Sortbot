@@ -40,6 +40,13 @@ public struct RuleSet: Hashable, Sendable, Codable {
             .filter(\.isEnabled)
     }
 
+    /// Whether planning with this set needs images' sizes: some rule that is
+    /// switched on asks about one. A switched-off rule never claims a file, so
+    /// it costs no reads.
+    public var readsPixelSizes: Bool {
+        resolutionOrder.contains { $0.condition.readsPixelSize }
+    }
+
     /// The ids carried by more than one rule, in a stable order.
     ///
     /// Empty for a well-formed set. A rule set is assembled from stored layers

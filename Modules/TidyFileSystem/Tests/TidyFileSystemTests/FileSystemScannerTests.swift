@@ -12,7 +12,7 @@ struct FileSystemScannerTests {
         _ directory: TempDirectory,
         options: TidyOptions = .standard
     ) async throws -> ScanResult {
-        try await scanner.scan(ScanRequest(sourceRoot: directory.url, options: options))
+        try await scanner.scan(ScanRequest(sourceRoot: directory.url, options: options, readsPixelSizes: false, exclusions: .standard))
     }
 
     @Test("Files are returned with paths relative to the scanned folder")
@@ -174,7 +174,7 @@ struct FileSystemScannerTests {
 
         await #expect(throws: ScanError.unreadableFolder(missing)) {
             try await scanner.scan(
-                ScanRequest(sourceRoot: missing, options: .standard)
+                ScanRequest(sourceRoot: missing, options: .standard, readsPixelSizes: false, exclusions: .standard)
             )
         }
     }
@@ -186,7 +186,7 @@ struct FileSystemScannerTests {
 
         await #expect(throws: ScanError.unreadableFolder(file)) {
             try await scanner.scan(
-                ScanRequest(sourceRoot: file, options: .standard)
+                ScanRequest(sourceRoot: file, options: .standard, readsPixelSizes: false, exclusions: .standard)
             )
         }
     }
@@ -265,7 +265,9 @@ struct UnreadableScanTests {
         let result = try await scanner.scan(
             ScanRequest(
                 sourceRoot: directory.url,
-                options: TidyOptions(includesSubfolders: true)
+                options: TidyOptions(includesSubfolders: true),
+                readsPixelSizes: false,
+                exclusions: .standard
             )
         )
 
@@ -290,7 +292,7 @@ struct UnreadableScanTests {
         try lock(locked)
 
         let result = try await scanner.scan(
-            ScanRequest(sourceRoot: directory.url, options: .standard)
+            ScanRequest(sourceRoot: directory.url, options: .standard, readsPixelSizes: false, exclusions: .standard)
         )
 
         // Nothing in the plan comes from inside that folder, so nothing about
@@ -373,7 +375,9 @@ struct SymbolicLinkScanTests {
         let result = try await scanner.scan(
             ScanRequest(
                 sourceRoot: directory.url,
-                options: TidyOptions(includesSubfolders: true)
+                options: TidyOptions(includesSubfolders: true),
+                readsPixelSizes: false,
+                exclusions: .standard
             )
         )
 
@@ -396,7 +400,9 @@ struct SymbolicLinkScanTests {
         let result = try await scanner.scan(
             ScanRequest(
                 sourceRoot: directory.url,
-                options: .standard
+                options: .standard,
+                readsPixelSizes: false,
+                exclusions: .standard
             )
         )
 
@@ -438,7 +444,9 @@ struct ScannerCancellationTests {
             try await scanner.scan(
                 ScanRequest(
                     sourceRoot: directory.url,
-                    options: .standard
+                    options: .standard,
+                    readsPixelSizes: false,
+                    exclusions: .standard
                 )
             )
         }
@@ -463,7 +471,9 @@ struct ScannerCancellationTests {
         let result = try await FileSystemScanner().scan(
             ScanRequest(
                 sourceRoot: directory.url,
-                options: .standard
+                options: .standard,
+                readsPixelSizes: false,
+                exclusions: .standard
             )
         )
 

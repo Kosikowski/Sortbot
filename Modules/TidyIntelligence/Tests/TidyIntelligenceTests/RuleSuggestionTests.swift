@@ -240,3 +240,36 @@ struct FoundationModelsRuleSuggesterTests {
         ])
     }
 }
+
+@Suite("FoundationModelsRuleSuggester — sizes in pixels")
+struct PixelSuggestionKeptTests {
+    @Test("A resolution the person typed is kept as the two limits it names")
+    func resolutionKept() throws {
+        let answer = RuleSuggestion(
+            fileKind: "image", narrowerThanPixels: 800, shorterThanPixels: 600, destination: "Miniatures"
+        )
+
+        let kept = try FoundationModelsRuleSuggester.kept(
+            answer,
+            groundedIn: "Put all images with resolution lower than 800x600 to Miniatures folder.",
+            kinds: .english
+        )
+
+        #expect(kept.fileKind == "image")
+        #expect(kept.narrowerThanPixels == 800)
+        #expect(kept.shorterThanPixels == 600)
+        #expect(kept.widerThanPixels == nil)
+        #expect(kept.tallerThanPixels == nil)
+    }
+
+    @Test("An answer whose only condition is an invented size is a folder and nothing else")
+    func inventedSizeLeavesOnlyTheFolder() throws {
+        let answer = RuleSuggestion(widerThanPixels: 1_920, destination: "Wallpapers")
+
+        let kept = try FoundationModelsRuleSuggester.kept(answer, groundedIn: "big pictures to Wallpapers", kinds: .english)
+
+        #expect(kept.widerThanPixels == nil)
+        #expect(!kept.hasAnyCondition)
+        #expect(kept.destination == "Wallpapers")
+    }
+}

@@ -289,8 +289,16 @@ public actor TidyCoordinator {
                 )
             }
 
+            // Sizes are read only when this folder's rules ask about one —
+            // the one place it is decided, so the preview, the tidy and the
+            // watch all read them, or all do not.
             let result = try await scanner.scan(
-                ScanRequest(sourceRoot: roots.source, options: options)
+                ScanRequest(
+                    sourceRoot: roots.source,
+                    options: options,
+                    readsPixelSizes: rules.readsPixelSizes,
+                    exclusions: exclusions
+                )
             )
 
             // Classify first, then inventory exactly where the files are headed:

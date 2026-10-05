@@ -147,8 +147,11 @@ public struct AppState: Codable, Sendable {
 
     /// Never lowered: a state file already written at a number is refused by
     /// any build that reads a lower one. 2 marks the kinds becoming rules in
-    /// the list; with nothing released, no migration goes with it.
-    public static let currentSchemaVersion = 2
+    /// the list; 3 marks rules about an image's size, which a build before
+    /// them cannot decode — refused by number, its settings file is left as it
+    /// is, where a failed decode would have set it aside as damaged and started
+    /// fresh. With nothing released, no migration goes with either.
+    public static let currentSchemaVersion = 3
 
     /// The state a machine that has never run this app starts from.
     ///

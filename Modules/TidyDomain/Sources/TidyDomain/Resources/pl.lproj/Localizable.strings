@@ -36,5 +36,7 @@
 "example.recent-downloads.name" = "Z tego tygodnia";
 "example.scans.name" = "Skany";
 "example.small-images.name" = "Małe obrazy";
+"example.miniatures.name" = "Miniatury";
+"example.wallpapers.name" = "Tapety (1920×1080 lub większe)";
 "example.tagged-for-review.name" = "Oznaczone do przeglądu";
 "example.tagged-for-review.word" = "Do przeglądu";

@@ -458,3 +458,13 @@
 "Using: the archive sweep for %@" = "Używane: zgarnianie folderu %@ do folderów z datą";
 "While the sweep is on, it takes every file before any of these rules." = "Gdy zgarnianie jest włączone, zabiera każdy plik przed którąkolwiek z tych reguł.";
 "uses every rule" = "używa wszystkich reguł";
+"narrower than" = "węższe niż";
+"wider than" = "szersze niż";
+"shorter than" = "niższe niż";
+"taller than" = "wyższe niż";
+"narrower than %lld px" = "węższe niż %lld px";
+"wider than %lld px" = "szersze niż %lld px";
+"shorter than %lld px" = "niższe niż %lld px";
+"taller than %lld px" = "wyższe niż %lld px";
+"px" = "px";
+"The size in pixels was left out: the files you picked haven't been measured yet. Add it below if you want it." = "Rozmiar w pikselach pominięto: wybrane pliki nie zostały jeszcze zmierzone. Jeśli go potrzebujesz, dodaj go niżej.";

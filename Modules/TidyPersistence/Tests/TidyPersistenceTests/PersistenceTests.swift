@@ -328,6 +328,22 @@ struct AppStateStoreTests {
         #expect(await store.currentState().options.includesSubfolders)
     }
 
+    @Test("A rule about an image's size survives a relaunch, scope and all")
+    func sizeRuleSurvivesRelaunch() async throws {
+        let directory = try TempDirectory()
+        let rule = TidyRule(
+            id: RuleID("custom.thumbs"), name: "Thumbs", destinationSubpath: "Thumbs",
+            condition: .any([.all([.narrowerThan(pixels: 800), .shorterThan(pixels: 600)]), .not(.widerThan(pixels: 10))]),
+            scope: .folders([FolderID()])
+        )
+        try await AppStateStore(directory: directory.url).update { $0.customRules = [rule] }
+
+        let reopened = try AppStateStore(directory: directory.url)
+
+        #expect(await reopened.currentState().customRules == [rule])
+        #expect(await reopened.damagedStateFile == nil)
+    }
+
     @Test("A rule given to one folder applies to that folder only")
     func scopedRuleAppliesToItsFolderOnly() {
         let downloads = FolderID()

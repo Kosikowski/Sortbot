@@ -117,8 +117,8 @@ final class RuleScopeUITests: XCTestCase {
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         XCTAssertTrue(text("Applies to Desktop only.", in: editor).waitForExistence(timeout: 5))
 
-        try type("wallpaper", into: editor.textFields["value"], in: editor)
-        try type("Wallpapers", into: editor.textFields["Folder, e.g. Finance/Invoices"], in: editor)
+        try type("backdrop", into: editor.textFields["value"], in: editor)
+        try type("Backdrops", into: editor.textFields["Folder, e.g. Finance/Invoices"], in: editor)
         editor.buttons["Add Rule"].click()
         XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
         try close(desktop)
@@ -127,15 +127,15 @@ final class RuleScopeUITests: XCTestCase {
         try selectTab(1, in: settings)
         let first = settings.checkBoxes.matching(NSPredicate(format: "identifier BEGINSWITH 'rules.rule.'")).firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 5))
-        XCTAssertTrue(first.label.contains("Wallpapers"), first.label)
+        XCTAssertTrue(first.label.contains("Backdrops"), first.label)
         XCTAssertTrue(first.label.contains("Desktop"), first.label)
         XCTAssertFalse(first.label.contains("Every folder"), first.label)
 
         try selectTab(2, in: settings)
         let downloads = try openFolder("Downloads", in: settings)
-        let wallpapers = downloads.checkBoxes.matching(NSPredicate(format: "label BEGINSWITH 'Wallpapers'")).firstMatch
-        XCTAssertTrue(wallpapers.waitForExistence(timeout: 5))
-        XCTAssertEqual(wallpapers.value as? Int, 0)
+        let backdrops = downloads.checkBoxes.matching(NSPredicate(format: "label BEGINSWITH 'Backdrops'")).firstMatch
+        XCTAssertTrue(backdrops.waitForExistence(timeout: 5))
+        XCTAssertEqual(backdrops.value as? Int, 0)
         try close(downloads)
     }
 

@@ -6,7 +6,7 @@ import TidyDomain
 
 private func scanFolder(_ root: URL, recursive: Bool = false) async throws -> ScanResult {
     try await FileSystemScanner().scan(
-        ScanRequest(sourceRoot: root, options: TidyOptions(includesSubfolders: recursive))
+        ScanRequest(sourceRoot: root, options: TidyOptions(includesSubfolders: recursive), readsPixelSizes: false, exclusions: .standard)
     )
 }
 

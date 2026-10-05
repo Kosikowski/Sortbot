@@ -458,3 +458,13 @@
 "Using: the archive sweep for %@" = "Using: the archive sweep for %@";
 "While the sweep is on, it takes every file before any of these rules." = "While the sweep is on, it takes every file before any of these rules.";
 "uses every rule" = "uses every rule";
+"narrower than" = "narrower than";
+"wider than" = "wider than";
+"shorter than" = "shorter than";
+"taller than" = "taller than";
+"narrower than %lld px" = "narrower than %lld px";
+"wider than %lld px" = "wider than %lld px";
+"shorter than %lld px" = "shorter than %lld px";
+"taller than %lld px" = "taller than %lld px";
+"px" = "px";
+"The size in pixels was left out: the files you picked haven't been measured yet. Add it below if you want it." = "The size in pixels was left out: the files you picked haven't been measured yet. Add it below if you want it.";

@@ -26,6 +26,11 @@ public struct FileCandidate: Hashable, Sendable, Identifiable, Codable {
     public let isSymbolicLink: Bool
     public let tags: [String]
     public let cloudStatus: CloudStatus
+    /// The image's size as displayed, when it is an image and the scan was
+    /// asked to read sizes. `nil` for everything else — including an image
+    /// whose size could not be read, or one still in the cloud, which is never
+    /// downloaded only to be measured.
+    public let pixelSize: PixelSize?
 
     public var id: String { relativePath }
 
@@ -41,7 +46,8 @@ public struct FileCandidate: Hashable, Sendable, Identifiable, Codable {
         isHidden: Bool = false,
         isSymbolicLink: Bool = false,
         tags: [String] = [],
-        cloudStatus: CloudStatus = .local
+        cloudStatus: CloudStatus = .local,
+        pixelSize: PixelSize? = nil
     ) {
         self.relativePath = relativePath
         self.type = type
@@ -55,6 +61,26 @@ public struct FileCandidate: Hashable, Sendable, Identifiable, Codable {
         self.isSymbolicLink = isSymbolicLink
         self.tags = tags
         self.cloudStatus = cloudStatus
+        self.pixelSize = pixelSize
+    }
+
+    /// The same file, with its size as displayed.
+    public func withPixelSize(_ size: PixelSize?) -> FileCandidate {
+        FileCandidate(
+            relativePath: relativePath,
+            type: type,
+            byteSize: byteSize,
+            createdAt: createdAt,
+            modifiedAt: modifiedAt,
+            addedAt: addedAt,
+            isPackage: isPackage,
+            isDirectory: isDirectory,
+            isHidden: isHidden,
+            isSymbolicLink: isSymbolicLink,
+            tags: tags,
+            cloudStatus: cloudStatus,
+            pixelSize: size
+        )
     }
 
     public var name: String {
