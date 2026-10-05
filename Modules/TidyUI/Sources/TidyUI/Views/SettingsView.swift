@@ -264,7 +264,7 @@ private struct RulesSettingsTab: View {
         VStack(alignment: .leading, spacing: 0) {
             // One list, one order, said once: there is nothing else deciding
             // where a file goes.
-            Text(module: "Files are checked against these rules from the top. The first rule that fits decides which folder a file goes into, and a file no rule fits stays where it is. A folder's own rules, set in Folders, are checked ahead of these.")
+            Text(module: "Files are checked against these rules from the top. The first rule that fits decides which folder a file goes into, and a file no rule fits stays where it is. A rule applies to every folder unless you give it to particular ones.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -368,16 +368,18 @@ private struct RulesSettingsTab: View {
             }
             Button(module: "Cancel", role: .cancel) {}
         } message: {
-            Text(module: "The list goes back to the rules Sortbot came with, in their original order and folders: the kinds switched on, the examples switched off. Rules you wrote are deleted. Rules you gave a single folder are kept, and no files are moved.")
+            Text(module: "The list goes back to the rules Sortbot came with, in their original order and folders, every one for every folder: the kinds switched on, the examples switched off. Rules you wrote are deleted, including ones you gave particular folders, and no files are moved.")
         }
     }
 }
 
-/// One rule in the list: switched on or off by its checkbox, and read back as
-/// the sentence that built it, since its name is often just its folder.
+/// One rule in the list: switched on or off by its checkbox, read back as the
+/// sentence that built it, since its name is often just its folder, and with
+/// the folders it applies to beside it.
 private struct CustomRuleRow: View {
     let rule: TidyRule
     @Bindable var viewModel: SettingsViewModel
+    @State private var isConfirmingDelete = false
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
@@ -403,58 +405,47 @@ private struct CustomRuleRow: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                         .help(summary)
+                    // Said on every row, "every folder" included: a rule that
+                    // reaches only some folders must never look like one that
+                    // reaches them all.
+                    Label(viewModel.scopeSummary(for: rule), systemImage: "folder")
+                        .font(.caption)
+                        .foregroundStyle(rule.scope.appliesNowhere ? .orange : .secondary)
+                        .lineLimit(1)
                 }
             }
             .toggleStyle(.checkbox)
+            .accessibilityIdentifier("rules.rule.\(rule.id.rawValue)")
 
             Spacer()
 
             EditRuleButton(rule: rule) { viewModel.makeRuleEditor(editing: rule) }
             Button(role: .destructive) {
-                Task { await viewModel.deleteCustomRule(id: rule.id) }
+                isConfirmingDelete = true
             } label: {
                 Label(module: "Delete", systemImage: "trash")
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
+            .accessibilityIdentifier("rules.delete.\(rule.id.rawValue)")
+        }
+        // Asked first: one rule, so every folder it applies to loses it.
+        .confirmationDialog(
+            Text(module: "Delete “\(rule.name)”?"),
+            isPresented: $isConfirmingDelete
+        ) {
+            Button(module: "Delete Rule", role: .destructive) {
+                Task { await viewModel.deleteCustomRule(id: rule.id) }
+            }
+            Button(module: "Cancel", role: .cancel) {}
+        } message: {
+            Text(viewModel.deletionMessage(for: rule))
         }
     }
 
     private var summary: String {
         RuleEditorViewModel.sentence(for: rule)
             ?? localised("Moves the files it matches to \(rule.destinationSubpath)")
-    }
-}
-
-/// A rule's folder, marked as a folder so it does not read as a second copy of
-/// the rule's name beside it.
-private struct RuleFolderField: View {
-    /// The folder glyph and the gap after it, so a column header can sit over
-    /// the text rather than the glyph.
-    static let iconWidth: CGFloat = 24
-
-    @Binding var destination: String
-    var isEditing: FocusState<Bool>.Binding
-    let ruleName: String
-    let commit: () -> Void
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "folder")
-                .foregroundStyle(.secondary)
-                .frame(width: Self.iconWidth - 6)
-                .accessibilityHidden(true)
-            TextField(module: "Folder", text: $destination)
-                .textFieldStyle(.roundedBorder)
-                .labelsHidden()
-                .focused(isEditing)
-                .onSubmit(commit)
-                .onChange(of: isEditing.wrappedValue) { _, focused in
-                    if !focused { commit() }
-                }
-                .accessibilityLabel(Text(module: "Folder for \(ruleName)"))
-                .help(Text(module: "The folder these files go into, inside the folder you tidy"))
-        }
     }
 }
 
@@ -474,6 +465,7 @@ private struct FoldersSettingsTab: View {
                     ForEach(viewModel.snapshot.folders) { folder in
                         FolderRow(
                             folder: folder,
+                            ruleSummary: viewModel.ruleSummary(for: folder),
                             edit: { editingProfile = viewModel.makeProfileEditor(for: folder) },
                             forget: { Task { await viewModel.forgetFolder(id: folder.id) } }
                         )
@@ -500,6 +492,7 @@ private struct FoldersSettingsTab: View {
 
 private struct FolderRow: View {
     let folder: FolderSummary
+    let ruleSummary: String
     let edit: () -> Void
     let forget: () -> Void
 
@@ -540,17 +533,8 @@ private struct FolderRow: View {
         if folder.watchPolicy.isEnabled {
             parts.append(localised("Watched"))
         }
-        guard !folder.usesGlobalRulesOnly else {
-            parts.append(localised("uses the global rules"))
-            return parts.joined(separator: " · ")
-        }
-        if folder.ownRuleCount > 0 {
-            parts.append(localised("\(folder.ownRuleCount) own rules"))
-        }
-        if folder.ownRuleOverrideCount > 0 {
-            parts.append(localised("Main list changes: \(folder.ownRuleOverrideCount)"))
-        }
-        return parts.joined(separator: ", ")
+        parts.append(ruleSummary)
+        return parts.joined(separator: " · ")
     }
 }
 
@@ -809,62 +793,45 @@ private struct FolderProfileView: View {
                             set: { value in Task { await viewModel.setArchiveSweep(value) } }
                         )
                     )
+                    .accessibilityIdentifier("folder.archiveSweep")
                     // Read at render time: a month written into the catalog is
                     // right for one month and stale for every one after it.
                     Text(FolderProfileViewModel.archiveSweepDescription())
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                .listRowBackground(
+                    // Asked for from the plan: the sweep has no editor, so the
+                    // switch is what is pointed at.
+                    viewModel.highlightedRule == KindRules.desktopArchive().id
+                        ? Color.accentColor.opacity(0.16)
+                        : nil
+                )
 
                 Section {
-                    ForEach(viewModel.ruleSettings) { rule in
+                    ForEach(viewModel.rules) { rule in
                         FolderRuleRow(rule: rule, viewModel: viewModel)
                     }
-                    Text(module: "Switch a rule off here, or send its files somewhere else, without changing it for other folders. Untouched rules follow the main list, including changes made to it later.")
+                    Text(module: "Tick the rules this folder uses. Each is one rule wherever it applies: editing it changes it in every folder that uses it. The order is the main list's, set in Rules.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    if viewModel.hasArchiveSweep {
+                        Text(module: "While the sweep is on, it takes every file before any of these rules.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 } header: {
                     HStack {
-                        Text(module: "The main list, in this folder")
+                        Text(module: "Rules this folder uses")
                         Spacer()
-                        Text(module: "Folder they go into")
-                    }
-                }
-
-                Section(module: "Rules for this folder only") {
-                    if viewModel.hasNoOwnRules {
-                        Text(module: "Add a rule here to change what happens in this folder without affecting the others. It is checked ahead of the global rules.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        // A List of its own, sized to its rows: in a Form
-                        // `onMove` is no drag at all, and order is priority.
-                        List {
-                            ForEach(viewModel.rules) { rule in
-                                FolderOwnRuleRow(rule: rule, viewModel: viewModel)
-                            }
-                            .onMove { source, destination in
-                                Task { await viewModel.moveOwnRules(fromOffsets: source, toOffset: destination) }
-                            }
+                        Button {
+                            editor = viewModel.makeRuleEditor()
+                        } label: {
+                            Label(module: "Add Rule…", systemImage: "plus")
                         }
-                        .listStyle(.plain)
-                        .scrollDisabled(true)
-                        .scrollContentBackground(.hidden)
-                        .frame(height: CGFloat(viewModel.rules.count) * FolderOwnRuleRow.height)
-
-                        if viewModel.rules.count > 1 {
-                            Text(module: "Checked from the top, ahead of the main list. Drag a rule to change its place.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("folder.rules.add")
                     }
-
-                    Button {
-                        editor = viewModel.makeRuleEditor()
-                    } label: {
-                        Label(module: "Add Rule…", systemImage: "plus")
-                    }
-                    .buttonStyle(.borderless)
                 }
             }
             .formStyle(.grouped)
@@ -904,12 +871,10 @@ private struct FolderProfileView: View {
     }
 }
 
-/// One of a folder's own rules: on or off, read back as its sentence, with
-/// Edit and Delete — the same row the main list has.
-private struct FolderOwnRuleRow: View {
-    /// A row's height in the list sized to hold them all.
-    static let height: CGFloat = 50
-
+/// One rule of the list as a folder sees it: ticked when the folder uses it,
+/// read back as its sentence, with the other folders that use it beside it
+/// and an Edit that changes it for all of them.
+private struct FolderRuleRow: View {
     let rule: TidyRule
     @Bindable var viewModel: FolderProfileViewModel
 
@@ -917,8 +882,8 @@ private struct FolderOwnRuleRow: View {
         HStack(alignment: .firstTextBaseline) {
             Toggle(
                 isOn: Binding(
-                    get: { rule.isEnabled },
-                    set: { value in Task { await viewModel.setOwnRuleEnabled(value, id: rule.id) } }
+                    get: { viewModel.applies(rule) },
+                    set: { value in Task { await viewModel.setApplies(value, rule: rule.id) } }
                 )
             ) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -930,99 +895,29 @@ private struct FolderOwnRuleRow: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .help(summary)
+                    // Switched off is the list's, for every folder; ticking it
+                    // here would otherwise look as though it did something.
+                    if !rule.isEnabled {
+                        Text(module: "Switched off in the list, so it does nothing anywhere")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
                 }
             }
             .toggleStyle(.checkbox)
+            .accessibilityIdentifier("folder.rule.\(rule.id.rawValue)")
 
             Spacer()
 
             EditRuleButton(rule: rule) { viewModel.makeRuleEditor(editing: rule) }
-            Button(role: .destructive) {
-                Task { await viewModel.deleteRule(rule.id) }
-            } label: {
-                Label(module: "Delete", systemImage: "trash")
-            }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
-        }
-        .frame(height: Self.height - 8)
-    }
-}
-
-/// One rule of the main list as a single folder sees it: the effective setting,
-/// plus a way back to the global one when this folder has taken it over.
-private struct FolderRuleRow: View {
-    let rule: FolderRuleSetting
-    @Bindable var viewModel: FolderProfileViewModel
-
-    @State private var destination: String = ""
-    @FocusState private var isEditing: Bool
-
-    var body: some View {
-        HStack {
-            Toggle(
-                rule.setting.name,
-                isOn: Binding(
-                    get: { rule.setting.isEnabled },
-                    set: { value in
-                        Task { await viewModel.setRuleEnabled(value, id: rule.id) }
-                    }
-                )
-            )
-            .toggleStyle(.checkbox)
-            // The rule as it now reads, not as the kind shipped: an edited
-            // Images may no longer take every image.
-            .help(rule.rule.flatMap(RuleEditorViewModel.sentence(for:)) ?? "")
-
-            Spacer()
-
-            RuleFolderField(
-                destination: $destination,
-                isEditing: $isEditing,
-                ruleName: rule.setting.name,
-                commit: commit
-            )
-            .frame(width: 180)
-
-            // Shown only where there is something to undo: a rule this
-            // folder has taken over has stopped following the global setting,
-            // and nothing else on screen would say so.
-            if rule.isOverridden {
-                Button {
-                    Task { await viewModel.resetRule(id: rule.id) }
-                } label: {
-                    Label(module: "Use the global setting", systemImage: "arrow.uturn.backward")
-                }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .help(Text(module: "Use the global setting"))
-            }
         }
         .background {
-            // Asked for from the plan, which it is changing for this folder.
+            // Asked for from the plan.
             if viewModel.highlightedRule == rule.id {
                 RoundedRectangle(cornerRadius: 6)
                     .fill(Color.accentColor.opacity(0.16))
                     .padding(-4)
             }
-        }
-        .onAppear { destination = rule.setting.destinationSubpath }
-        // The stored value is the truth, and a refused edit leaves it untouched.
-        // Skipped while the field has focus, so a resync never overwrites live
-        // typing.
-        .onChange(of: rule.setting.destinationSubpath) { _, stored in
-            guard !isEditing else { return }
-            destination = stored
-        }
-    }
-
-    @MainActor
-    private func commit() {
-        let edited = destination
-        guard edited != rule.setting.destinationSubpath else { return }
-        Task {
-            await viewModel.setRuleDestination(edited, id: rule.id)
-            destination = viewModel.destination(forRule: rule.id) ?? edited
         }
     }
 }

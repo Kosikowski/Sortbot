@@ -497,27 +497,63 @@ struct UnlockWordingEdgeTests {
 @MainActor
 @Suite("Small values the windows read")
 struct SmallValuesEdgeTests {
-    @Test("A folder with no rules or changes of its own uses the global rules only")
-    func usesGlobalRulesOnly() {
-        let id = FolderID()
-        let summary = { (own: Int, changed: Int) in
-            FolderSummary(id: id, displayName: "D", path: "/D", hasLostAccess: false, ownRuleCount: own, ownRuleOverrideCount: changed)
-        }
-
-        #expect(summary(0, 0).usesGlobalRulesOnly)
-        #expect(!summary(1, 0).usesGlobalRulesOnly)
-        #expect(!summary(0, 1).usesGlobalRulesOnly)
+    @Test("A folder differs from the rest when it leaves a rule out or is swept, and only then")
+    func ruleUseDiffers() {
+        #expect(!RuleUse(applied: 5, listed: 5).differs)
+        #expect(!RuleUse.everyRule.differs)
+        #expect(RuleUse(applied: 4, listed: 5).differs)
+        #expect(RuleUse(applied: 0, listed: 5).differs)
+        #expect(RuleUse(applied: 5, listed: 5, sweeps: true).differs)
     }
 
-    @Test("A preview counts the folder's own rules it was made with")
-    func folderScopedRuleCount() {
+    @Test("Rules switched off count for no folder, and narrowed ones only for theirs")
+    func ruleUseCounting() {
+        let here = FolderID()
+        let elsewhere = FolderID()
+        let rule = { (name: String, enabled: Bool, scope: RuleScope) in
+            TidyRule(
+                id: RuleID(name), name: name, destinationSubpath: name,
+                condition: .isPackage, isEnabled: enabled, scope: scope
+            )
+        }
+        let list = [
+            rule("everywhere", true, .allFolders),
+            rule("here", true, .folders([here])),
+            rule("elsewhere", true, .folders([elsewhere])),
+            rule("nowhere", true, .folders([])),
+            rule("off here", false, .folders([here]))
+        ]
+
+        #expect(RuleUse.counting(list: list, folder: here, sweeps: false) == RuleUse(applied: 2, listed: 4))
+        #expect(RuleUse.counting(list: list, folder: elsewhere, sweeps: true) == RuleUse(applied: 2, listed: 4, sweeps: true))
+        #expect(RuleUse.counting(list: [], folder: here, sweeps: false) == RuleUse(applied: 0, listed: 0))
+    }
+
+    @Test("A preview carries the rule use it was made with")
+    func previewCarriesRuleUse() {
         let preview = FolderPreview(
             folder: FolderReference(id: FolderID(), url: URL(filePath: "/D")),
             plan: TidyPlan(),
-            folderRuleIDs: [RuleID("custom.a"), RuleID("custom.b")]
+            ruleUse: RuleUse(applied: 2, listed: 3)
         )
 
-        #expect(preview.folderScopedRuleCount == 2)
+        #expect(preview.ruleUse == RuleUse(applied: 2, listed: 3))
+    }
+
+    @Test("A rule's reach reads as every folder, the folders by name, or no folder")
+    func scopeWording() {
+        let downloads = FolderSummary(id: FolderID(), displayName: "Downloads", path: "/D", hasLostAccess: false)
+        let desktop = FolderSummary(id: FolderID(), displayName: "Desktop", path: "/E", hasLostAccess: false)
+        let folders = [downloads, desktop]
+
+        #expect(ScopeWording.short(.allFolders, among: folders) == "Every folder")
+        #expect(ScopeWording.short(.folders([]), among: folders) == "No folder")
+        #expect(ScopeWording.short(.folders([desktop.id]), among: folders) == "Desktop")
+        // In the order the app lists its folders, not the order of the set.
+        #expect(ScopeWording.folderNames(in: .folders([desktop.id, downloads.id]), among: folders) == ["Downloads", "Desktop"])
+        // A folder the app no longer knows has no name to give.
+        #expect(ScopeWording.short(.folders([FolderID()]), among: folders) == "No folder")
+        #expect(ScopeWording.folderNames(in: .allFolders, among: folders).isEmpty)
     }
 
     @Test("The main list asked for opens Rules, and leaves any pending rule alone")

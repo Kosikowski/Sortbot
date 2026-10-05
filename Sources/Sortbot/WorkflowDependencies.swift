@@ -146,7 +146,7 @@ struct SecurityScopedBookmarks: BookmarkMaking {
 private extension FolderOrigin {
     var grantOrigin: Grant.Origin {
         switch self {
-        case .drop: .swiftUIDrop
+        case .drop: .appKitDrop
         case .fileImporter: .fileImporter
         case .finder: .finderOpen
         }

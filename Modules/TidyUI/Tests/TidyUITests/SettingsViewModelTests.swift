@@ -15,9 +15,6 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
 
     private(set) var savedOptions: [TidyOptions] = []
     private(set) var forgottenFolders: [FolderID] = []
-    var folderRulesByFolder: [FolderID: [TidyRule]] = [:]
-    /// The main list's rules each folder has changed for itself.
-    var changedRulesByFolder: [FolderID: Set<RuleID>] = [:]
 
     init(snapshot: SettingsSnapshot) {
         self.stored = snapshot
@@ -48,6 +45,8 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
 
     private(set) var savedExclusions: [ExclusionPolicy] = []
 
+    func setRule(_ ruleID: RuleID, appliesTo folder: FolderID, _ applies: Bool) async throws {}
+    func setArchiveSweep(_ isEnabled: Bool, for id: FolderID) async throws {}
     func setExclusions(_ exclusions: ExclusionPolicy) async throws {
         if failsWrites { throw Failure.scripted }
         lock.withLock {
@@ -79,11 +78,6 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
             else { return }
             stored.customRules[index] = rule
         }
-    }
-
-    func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {
-        if failsWrites { throw Failure.scripted }
-        lock.withLock { updatedRules.append(rule) }
     }
 
     func deleteCustomRule(id: RuleID) async throws {
@@ -124,40 +118,6 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
         if failsWrites { throw Failure.scripted }
         lock.withLock { watchPolicies[id] = policy }
     }
-
-    func folderRules(for id: FolderID) async -> [TidyRule] {
-        lock.withLock { folderRulesByFolder[id] ?? [] }
-    }
-
-    func addFolderRule(_ rule: TidyRule, to id: FolderID, at placement: RulePlacement) async throws {
-        if failsWrites { throw Failure.scripted }
-        lock.withLock { folderRulesByFolder[id, default: []].place(rule, placement) }
-    }
-
-    func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {
-        if failsWrites { throw Failure.scripted }
-        lock.withLock { folderRulesByFolder[id]?.removeAll { $0.id == ruleID } }
-    }
-
-    func setFolderRuleOrder(_ ids: [RuleID], for id: FolderID) async throws {}
-
-    func folderRuleSettings(for id: FolderID) async -> [FolderRuleSetting] {
-        lock.withLock {
-            let changed = changedRulesByFolder[id] ?? []
-            return stored.customRules.map { rule in
-                FolderRuleSetting(
-                    setting: RuleSetting(
-                        id: rule.id, name: rule.name, isEnabled: rule.isEnabled,
-                        destinationSubpath: rule.destinationSubpath
-                    ),
-                    isOverridden: changed.contains(rule.id),
-                    rule: rule
-                )
-            }
-        }
-    }
-    func setFolderRuleSetting(_ setting: RuleSetting, for id: FolderID) async throws {}
-    func clearFolderRuleSetting(_ ruleID: RuleID, for id: FolderID) async throws {}
 
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState {
         if launchAtLoginThrows { throw Failure.scripted }
@@ -817,34 +777,44 @@ struct RuleOpeningTests {
         id: RuleID("custom.notdrafts"), name: "Finished", destinationSubpath: "Finished",
         condition: .not(.nameContains("draft"))
     )
-    private let own = TidyRule(id: RuleID("custom.local"), name: "Local", destinationSubpath: "Local", condition: .nameContains("x"))
-
-    private func model(changed: Set<RuleID> = []) -> SettingsViewModel {
-        let snapshot = SettingsSnapshot(
-            options: .standard, exclusions: .standard, customRules: [pdfs, notDrafts], folders: [], loginItem: .off
+    private var local: TidyRule {
+        TidyRule(
+            id: RuleID("custom.local"), name: "Local", destinationSubpath: "Local",
+            condition: .nameContains("x"), scope: .folders([folder])
         )
-        let store = SettingsStoreSpy(snapshot: snapshot)
-        store.folderRulesByFolder[folder] = [own]
-        store.changedRulesByFolder[folder] = changed
-        return SettingsViewModel(store: store, snapshot: snapshot)
     }
 
-    @Test("A rule of the main list the folder takes as it is opens in the editor")
-    func mainListRule() async {
+    private func model() -> SettingsViewModel {
+        let snapshot = SettingsSnapshot(
+            options: .standard, exclusions: .standard, customRules: [pdfs, notDrafts, local], folders: [], loginItem: .off
+        )
+        return SettingsViewModel(store: SettingsStoreSpy(snapshot: snapshot), snapshot: snapshot)
+    }
+
+    @Test("A rule of the list opens in the editor, from a folder's plan or none")
+    func listRule() async {
         #expect(await model().opening(rule: pdfs.id, from: folder) == .editor(pdfs))
         #expect(await model().opening(rule: pdfs.id, from: nil) == .editor(pdfs))
     }
 
-    @Test("A rule the folder has changed for itself is changed in the folder's settings")
-    func changedInTheFolder() async {
-        let viewModel = model(changed: [pdfs.id])
-
-        #expect(await viewModel.opening(rule: pdfs.id, from: folder) == .inFolder(folder))
+    /// One rule wherever it applies: there is no copy of it in the folder to
+    /// change instead.
+    @Test("A rule given to the folder alone opens in the same editor as any other")
+    func folderOnlyRuleOpensInTheEditor() async {
+        #expect(await model().opening(rule: local.id, from: folder) == .editor(local))
     }
 
-    @Test("One of the folder's own rules is changed in the folder's settings")
-    func folderOwnRule() async {
-        #expect(await model().opening(rule: own.id, from: folder) == .inFolder(folder))
+    @Test("The archive sweep is changed in the folder's settings, where its switch is")
+    func sweepOpensInTheFolder() async {
+        #expect(await model().opening(rule: KindRules.desktopArchive().id, from: folder) == .inFolder(folder))
+    }
+
+    @Test("The archive sweep asked for with no folder has nowhere to open")
+    func sweepWithoutAFolder() async {
+        let viewModel = model()
+
+        #expect(await viewModel.opening(rule: KindRules.desktopArchive().id, from: nil) == .unavailable)
+        #expect(viewModel.ruleNotice != nil)
     }
 
     @Test("A rule the editor cannot hold says so, rather than nothing happening")

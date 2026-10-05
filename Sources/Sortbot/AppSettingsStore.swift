@@ -88,10 +88,9 @@ struct AppSettingsStore: SettingsStoring {
                     displayName: $0.displayName,
                     path: $0.lastKnownPath,
                     hasLostAccess: $0.hasLostAccess,
-                    ownRuleCount: $0.profile.customRules.count,
-                    ownRuleOverrideCount: $0.profile.ruleOverrides.count,
                     watchPolicy: $0.profile.watchPolicy,
-                    schedule: $0.profile.schedule
+                    schedule: $0.profile.schedule,
+                    archivesInsteadOfSorting: $0.profile.archivesInsteadOfSorting
                 )
             },
             // The system's answer, not a remembered preference: the user can
@@ -173,7 +172,6 @@ struct AppSettingsStore: SettingsStoring {
         try await changingWhatWatchingReads {
             try await state.update { state in
                 state.customRules.removeAll { $0.id == id }
-                state.forgettingChangesToMissingRules()
             }
         }
     }
@@ -182,7 +180,6 @@ struct AppSettingsStore: SettingsStoring {
         try await changingWhatWatchingReads {
             try await state.update { state in
                 state.customRules = AppState.firstRun.customRules
-                state.forgettingChangesToMissingRules()
             }
         }
     }
@@ -236,102 +233,29 @@ struct AppSettingsStore: SettingsStoring {
         await onSchedulesChanged()
     }
 
-    func folderRules(for id: FolderID) async -> [TidyRule] {
-        await state.profile(for: id).customRules
-    }
-
-    /// The main list as one folder sees it.
+    /// Gives one rule to one folder, or takes it away, by changing the rule's
+    /// scope and nothing else about it.
     ///
-    /// The same layering the planner uses — the list, then the folder's own
-    /// changes to it — so what the settings window shows is what a tidy of that
-    /// folder will actually do.
-    func folderRuleSettings(for id: FolderID) async -> [FolderRuleSetting] {
-        let current = await state.currentState()
-        let profile = current.folders.first { $0.id == id }?.profile ?? .empty
-        let overridden = Set(profile.ruleOverrides.map(\.ruleID))
-
-        return current.globalRules(folderOverrides: profile.ruleOverrides).map {
-            FolderRuleSetting(
-                setting: RuleSetting(
-                    id: $0.id,
-                    name: $0.name,
-                    isEnabled: $0.isEnabled,
-                    destinationSubpath: $0.destinationSubpath
-                ),
-                isOverridden: overridden.contains($0.id),
-                rule: $0
-            )
-        }
-    }
-
-    /// Records only what differs from the main list: a folder is stored when
-    /// it is not the list's, and a change that leaves nothing different is no
-    /// change, so the rule goes back to following the list.
-    func setFolderRuleSetting(_ setting: RuleSetting, for id: FolderID) async throws {
-        let listed = await state.currentState().customRules.first { $0.id == setting.id }
-        let destination = setting.destinationSubpath == listed?.destinationSubpath
-            ? nil
-            : setting.destinationSubpath
-        let differs = destination != nil || setting.isEnabled != listed?.isEnabled
+    /// Worked out inside the write, from the state as it is then: "every folder
+    /// but this one" has to name the others, and they are the ones remembered
+    /// when the change lands, not when it was asked for.
+    func setRule(_ ruleID: RuleID, appliesTo folder: FolderID, _ applies: Bool) async throws {
         try await changingWhatWatchingReads {
-            try await state.updateProfile(for: id) { profile in
-                profile.ruleOverrides.removeAll { $0.ruleID == setting.id }
-                guard differs else { return }
-                profile.ruleOverrides.append(
-                    RuleOverride(
-                        ruleID: setting.id,
-                        isEnabled: setting.isEnabled,
-                        destinationSubpath: destination
-                    )
-                )
-            }
-        }
-    }
-
-    func clearFolderRuleSetting(_ ruleID: RuleID, for id: FolderID) async throws {
-        try await changingWhatWatchingReads {
-            try await state.updateProfile(for: id) { profile in
-                profile.ruleOverrides.removeAll { $0.ruleID == ruleID }
-            }
-        }
-    }
-
-    func addFolderRule(_ rule: TidyRule, to id: FolderID, at placement: RulePlacement) async throws {
-        try await changingWhatWatchingReads {
-            try await state.updateProfile(for: id) { $0.customRules.place(rule, placement) }
-        }
-    }
-
-    func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {
-        try await changingWhatWatchingReads {
-            try await state.updateProfile(for: id) { profile in
-                guard let index = profile.customRules.firstIndex(where: { $0.id == rule.id })
+            try await state.update { state in
+                guard state.folders.contains(where: { $0.id == folder }),
+                      let index = state.customRules.firstIndex(where: { $0.id == ruleID })
                 else { return }
-                profile.customRules[index] = rule
+                let scope = state.customRules[index].scope
+                state.customRules[index].scope = applies
+                    ? scope.adding(folder)
+                    : scope.removing(folder, known: state.rememberedFolderIDs)
             }
         }
     }
 
-    /// Reorders a folder's own rules, the way `setCustomRuleOrder` reorders the
-    /// main list: a rule added since the order was read keeps its place at the
-    /// end rather than vanishing.
-    func setFolderRuleOrder(_ ids: [RuleID], for id: FolderID) async throws {
-        let position = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+    func setArchiveSweep(_ isEnabled: Bool, for id: FolderID) async throws {
         try await changingWhatWatchingReads {
-            try await state.updateProfile(for: id) { profile in
-                profile.customRules = profile.customRules.enumerated().sorted { left, right in
-                    let leftPosition = position[left.element.id] ?? (ids.count + left.offset)
-                    let rightPosition = position[right.element.id] ?? (ids.count + right.offset)
-                    return leftPosition < rightPosition
-                }
-                .map(\.element)
-            }
-        }
-    }
-
-    func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {
-        try await changingWhatWatchingReads {
-            try await state.updateProfile(for: id) { $0.customRules.removeAll { $0.id == ruleID } }
+            try await state.updateProfile(for: id) { $0.archivesInsteadOfSorting = isEnabled }
         }
     }
 

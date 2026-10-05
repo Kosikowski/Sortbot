@@ -24,8 +24,8 @@ public struct RecentFolder: Hashable, Sendable, Identifiable {
 /// balanced accordingly — a stop too many takes access away, one too few leaks
 /// a scope toward the system's cap.
 public enum FolderOrigin: Hashable, Sendable {
-    /// SwiftUI's `dropDestination`. Arrives started, cannot be started again
-    /// on top, and owes one stop — checked in a sandboxed build.
+    /// Dropped on the main window, through AppKit (`FolderDropWindow`).
+    /// Arrives started, and owes one stop.
     case drop
     /// SwiftUI's `fileImporter`, which never starts the scope, even on macOS.
     case fileImporter
@@ -134,12 +134,23 @@ public struct PlanInputs: Hashable, Sendable {
     let exclusions: ExclusionPolicy
     let destination: FolderReference?
     let options: TidyOptions
+    /// What the preview says about the rules, beside the plan. A rule given to
+    /// another folder leaves this folder's rules as they were but changes the
+    /// "of" in "3 of 18", and a line left saying 17 would be wrong.
+    let ruleUse: RuleUse
 
-    public init(rules: RuleSet, exclusions: ExclusionPolicy, destination: FolderReference?, options: TidyOptions) {
+    public init(
+        rules: RuleSet,
+        exclusions: ExclusionPolicy,
+        destination: FolderReference?,
+        options: TidyOptions,
+        ruleUse: RuleUse = .everyRule
+    ) {
         self.rules = rules
         self.exclusions = exclusions
         self.destination = destination
         self.options = options
+        self.ruleUse = ruleUse
     }
 }
 
@@ -168,17 +179,10 @@ public struct FolderPreview: Sendable {
     public let plan: TidyPlan
     /// What this plan was built against, so the tidy cannot use anything else.
     public let filing: PreviewedFiling
-    /// This folder's own rules that are switched on. The preview counts them,
+    /// How many of the list's rules this folder uses. The preview says,
     /// because a folder quietly behaving differently from the rest is exactly
-    /// the kind of surprise this app is built to avoid. They are checked ahead
-    /// of the main list, so a file one of them takes can only be taken from it
-    /// by another of the folder's own.
-    public let folderRuleIDs: Set<RuleID>
-    public var folderScopedRuleCount: Int { folderRuleIDs.count }
-    /// How many rules of the main list this folder has changed for itself —
-    /// switched off, or sent elsewhere. Said for the same reason: a folder can
-    /// differ from the rest without a rule of its own.
-    public let changedListRuleCount: Int
+    /// the kind of surprise this app is built to avoid.
+    public let ruleUse: RuleUse
     /// What the plan was made from, when the workflow says. Nil is not known,
     /// and every settings change then reads the folder again.
     public let inputs: PlanInputs?
@@ -194,17 +198,57 @@ public struct FolderPreview: Sendable {
         folder: FolderReference,
         plan: TidyPlan,
         filing: PreviewedFiling = PreviewedFiling(destination: nil, options: .standard),
-        folderRuleIDs: Set<RuleID> = [],
-        changedListRuleCount: Int = 0,
+        ruleUse: RuleUse = .everyRule,
         inputs: PlanInputs? = nil,
         destinationFolderName: String? = nil
     ) {
         self.folder = folder
         self.plan = plan
         self.filing = filing
-        self.folderRuleIDs = folderRuleIDs
-        self.changedListRuleCount = changedListRuleCount
+        self.ruleUse = ruleUse
         self.inputs = inputs
         self.destinationFolderName = destinationFolderName
+    }
+}
+
+/// How much of the rule list one folder's plan was made with.
+///
+/// Counts of rules that are switched on: one switched off applies to nothing,
+/// and the plan must not say it is using it.
+public struct RuleUse: Hashable, Sendable {
+    /// Rules switched on that apply to this folder.
+    public let applied: Int
+    /// Rules switched on in the whole list, whichever folders they apply to.
+    public let listed: Int
+    /// Whether the folder is swept into dated folders instead of sorted, which
+    /// takes every file ahead of any rule.
+    public let sweeps: Bool
+
+    public init(applied: Int, listed: Int, sweeps: Bool = false) {
+        self.applied = applied
+        self.listed = listed
+        self.sweeps = sweeps
+    }
+
+    /// Every rule, and no sweep: nothing about this folder is different.
+    public static let everyRule = RuleUse(applied: 0, listed: 0)
+
+    /// Whether this folder does anything another folder would not.
+    public var differs: Bool {
+        sweeps || applied < listed
+    }
+
+    /// The counts for one folder, from the list and the rules it resolved to.
+    public static func counting(
+        list: [TidyRule],
+        folder: FolderID,
+        sweeps: Bool
+    ) -> RuleUse {
+        let enabled = list.filter(\.isEnabled)
+        return RuleUse(
+            applied: enabled.count { $0.scope.includes(folder) },
+            listed: enabled.count,
+            sweeps: sweeps
+        )
     }
 }

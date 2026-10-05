@@ -267,24 +267,58 @@ public final class RuleEditorViewModel: Identifiable {
     /// feature is not on offer here.
     public private(set) var suggestionMessage: String?
 
-    /// Whether this rule applies to the folder it is being written in, or to
-    /// every folder the user tidies (spec 03 §5.3).
-    ///
-    /// Offered only where there is a folder to narrow to — a rule written from
-    /// a folder's profile. The global Rules tab has no folder in hand, so there
-    /// would be nothing for "only Downloads" to mean there.
-    public var appliesToFolderOnly: Bool
+    /// Which folders the rule applies to (spec 03 §5.3): every one, or the
+    /// ones ticked. One rule, assigned — never a copy per folder, which would
+    /// drift from the others the first time one was edited.
+    public var scope: RuleScope
 
-    /// Whether the choice is on offer at all.
-    public var canChooseScope: Bool { folderID != nil }
+    /// The folders a scope can name: every folder the app remembers.
+    public let folders: [FolderSummary]
+
+    /// Whether there is any folder to narrow the rule to. With none remembered
+    /// there is nothing to tick, and a choice that cannot be made is not shown.
+    public var canChooseScope: Bool { !folders.isEmpty || folderID != nil }
+
+    /// Every folder, or only the ones ticked — the choice the picker shows.
+    ///
+    /// Narrowing starts from the folder the editor was opened in, when there is
+    /// one, and otherwise from every folder: ticking boxes down from "all of
+    /// them" changes nothing until a box is unticked, so the switch alone
+    /// never quietly takes a rule away from a folder.
+    public var appliesToEveryFolder: Bool {
+        get { scope == .allFolders }
+        set {
+            guard newValue != appliesToEveryFolder else { return }
+            if newValue {
+                scope = .allFolders
+            } else if let folderID {
+                scope = .folders([folderID])
+            } else {
+                scope = .folders(Set(folders.map(\.id)))
+            }
+        }
+    }
+
+    public func isChosen(_ folder: FolderID) -> Bool {
+        scope.includes(folder)
+    }
+
+    /// Ticks or unticks one folder. Only meaningful while the rule is narrowed
+    /// to chosen folders; for every folder there is nothing to tick.
+    public func setChosen(_ chosen: Bool, folder: FolderID) {
+        guard case let .folders(current) = scope else { return }
+        scope = .folders(chosen ? current.union([folder]) : current.subtracting([folder]))
+    }
 
     private let store: any SettingsStoring
     private let suggester: (any RuleSuggesting)?
     private let onSaved: @MainActor () async -> Void
-    /// The folder this editor was opened in, when it was opened in one. Where
-    /// the rule ends up is `appliesToFolderOnly`'s business, not this one's.
+    /// The folder this editor was opened in, when it was opened in one: a new
+    /// rule starts out given to it alone. Which folders the rule ends up on is
+    /// `scope`'s business, not this one's.
     private let folderID: FolderID?
-    /// The folder's name, for the picker to offer and the sentence to state.
+    /// That folder's name, for when it is not among `folders` — a snapshot
+    /// read before it was remembered.
     public let folderName: String?
     /// Folders other rules already file into, offered as the destination is
     /// typed so several rules can share one without retyping it.
@@ -384,6 +418,7 @@ public final class RuleEditorViewModel: Identifiable {
         suggester: (any RuleSuggesting)? = nil,
         folderID: FolderID? = nil,
         folderName: String? = nil,
+        folders: [FolderSummary] = [],
         knownFolders: [String] = [],
         onSaved: @escaping @MainActor () async -> Void = {}
     ) {
@@ -391,13 +426,14 @@ public final class RuleEditorViewModel: Identifiable {
         self.suggester = suggester
         self.folderID = folderID
         self.folderName = folderName
+        self.folders = folders
         self.knownFolders = knownFolders
         self.neighbours = []
         self.onSaved = onSaved
         self.editing = nil
-        // Opened from a folder, so a new rule starts scoped to it — which is
-        // what the person asked for by opening it there.
-        self.appliesToFolderOnly = folderID != nil
+        // Opened from a folder, so a new rule starts given to it alone — which
+        // is what the person asked for by opening it there.
+        self.scope = folderID.map { .folders([$0]) } ?? .allFolders
     }
 
     /// Opens the editor on a new rule drafted from files picked in the plan —
@@ -409,6 +445,7 @@ public final class RuleEditorViewModel: Identifiable {
         suggester: (any RuleSuggesting)? = nil,
         folderID: FolderID?,
         folderName: String?,
+        folders: [FolderSummary] = [],
         knownFolders: [String] = [],
         onSaved: @escaping @MainActor () async -> Void = {}
     ) {
@@ -417,6 +454,7 @@ public final class RuleEditorViewModel: Identifiable {
             suggester: suggester,
             folderID: folderID,
             folderName: folderName,
+            folders: folders,
             knownFolders: knownFolders,
             onSaved: onSaved
         )
@@ -425,24 +463,8 @@ public final class RuleEditorViewModel: Identifiable {
             seedDrafts = seed.drafts
         }
         seedFiles = seed.files
-        heldByFolderRules = seed.heldByFolderRules
         spokenDescription = seed.description
         checksFirst = seed.checksFirst
-    }
-
-    /// How many of the files this rule was made from a rule of the folder's
-    /// own takes.
-    private var heldByFolderRules = 0
-
-    /// Said under the scope when the rule, widened to every folder, would not
-    /// take every file it was made from: it goes into the main list, and the
-    /// folder's own rules are checked ahead of that.
-    public var scopeCaveat: String? {
-        guard !appliesToFolderOnly, heldByFolderRules > 0, let folderName else { return nil }
-        let files = localised("\(heldByFolderRules) files")
-        return localised(
-            "\(folderName) has a rule of its own that takes \(files) of these first. Keep this rule to \(folderName) to take them."
-        )
     }
 
     /// The clauses the editor was opened on from picked files, for Fill In to
@@ -488,10 +510,20 @@ public final class RuleEditorViewModel: Identifiable {
         return merged
     }
 
-    /// Whether a new rule goes to the top of its list rather than the end:
+    /// Whether a new rule goes to the top of the list rather than the end:
     /// made from files another rule already takes, it has to be checked ahead
     /// of that rule to take them. At the end, it would change nothing.
     public private(set) var checksFirst = false
+
+    /// Where a new rule goes in the list.
+    ///
+    /// A rule given to particular folders goes first, whatever it was made
+    /// from: it was written to change what happens in those folders, and at
+    /// the end of the list the sixteen kinds would claim its files before it
+    /// was ever asked — a rule that did nothing, with nothing to say why.
+    var placement: RulePlacement {
+        checksFirst || scope != .allFolders ? .first : .last
+    }
 
     /// Opens the editor on a rule that already exists.
     ///
@@ -505,6 +537,7 @@ public final class RuleEditorViewModel: Identifiable {
         suggester: (any RuleSuggesting)? = nil,
         folderID: FolderID? = nil,
         folderName: String? = nil,
+        folders: [FolderSummary] = [],
         knownFolders: [String] = [],
         neighbours: [TidyRule] = [],
         onSaved: @escaping @MainActor () async -> Void = {}
@@ -515,11 +548,14 @@ public final class RuleEditorViewModel: Identifiable {
         self.suggester = suggester
         self.folderID = folderID
         self.folderName = folderName
+        self.folders = folders
         self.knownFolders = knownFolders
         self.neighbours = neighbours.filter { $0.id != rule.id }
         self.onSaved = onSaved
         self.editing = rule
-        self.appliesToFolderOnly = folderID != nil
+        // The rule's own, wherever the editor was opened: a rule given to three
+        // folders and edited from one of them is still the rule for all three.
+        self.scope = rule.scope
 
         self.conditions = form.drafts
         self.matchesAny = form.matchesAny
@@ -611,13 +647,52 @@ public final class RuleEditorViewModel: Identifiable {
         suggestionMessage = nil
     }
 
-    /// Says plainly how far the rule reaches, so a folder-only rule is never
-    /// mistaken for a global one.
+    /// Says plainly how far the rule reaches, so a rule for one folder is
+    /// never mistaken for one for every folder — nor one for no folder for
+    /// one that does something.
     public var scopeDescription: String {
-        guard let folderName, appliesToFolderOnly else {
+        let names = ScopeWording.folderNames(in: scope, among: folders, fallback: fallbackFolder)
+        switch scope {
+        case .allFolders:
             return localised("Applies to every folder you tidy.")
+        case .folders where names.isEmpty:
+            return localised("Applies to no folder yet. Tick one for it to do anything.")
+        case .folders where names.count == 1:
+            let name = names[0]
+            return localised("Applies to \(name) only.")
+        case .folders:
+            let listed = ScopeWording.list(names)
+            return localised("Applies to \(listed).")
         }
-        return localised("Applies to \(folderName) only.")
+    }
+
+    /// Said when the rule being changed is one that more than one folder
+    /// uses: the change reaches all of them, because it is one rule.
+    public var sharedChangeNote: String? {
+        guard isEditing else { return nil }
+        switch scope {
+        case .allFolders:
+            return localised("Changes reach every folder this rule applies to.")
+        case let .folders(chosen) where chosen.count > 1:
+            return localised("Changes reach every folder this rule applies to.")
+        case .folders:
+            return nil
+        }
+    }
+
+    /// The folder the editor was opened in, named, for a scope that mentions
+    /// it before it is among `folders`.
+    private var fallbackFolder: FolderSummary? {
+        guard let folderID, let folderName, !folders.contains(where: { $0.id == folderID }) else {
+            return nil
+        }
+        return FolderSummary(id: folderID, displayName: folderName, path: "", hasLostAccess: false)
+    }
+
+    /// The folders offered for ticking: every remembered one, and the folder
+    /// the editor was opened in should the snapshot not have it yet.
+    public var choosableFolders: [FolderSummary] {
+        folders + [fallbackFolder].compactMap { $0 }
     }
 
     /// The sentence as it currently reads, so the user sees the rule they are
@@ -772,7 +847,8 @@ public final class RuleEditorViewModel: Identifiable {
             // the fields this screen happens to draw.
             isBuiltIn: editing?.isBuiltIn ?? false,
             renameStyle: renameStyle,
-            destinationStyle: destinationStyle
+            destinationStyle: destinationStyle,
+            scope: scope
         )
 
         isSaving = true
@@ -790,48 +866,14 @@ public final class RuleEditorViewModel: Identifiable {
         }
     }
 
-    /// Writes the rule where its scope says it belongs, moving it when the
-    /// scope is what changed.
-    ///
-    /// A move is written to its new home *before* it is removed from the old
-    /// one. The other order loses the rule outright if the second write fails;
-    /// this one can at worst leave it in both places, which the user can see
-    /// and undo.
+    /// Writes the rule into the one list: added where `placement` says, or
+    /// put back in its place when it already existed. Its scope travels with
+    /// it, so there is nowhere else for it to go.
     private func write(_ rule: TidyRule) async throws {
-        // Where it lives, and where the user has now said it should live. They
-        // differ only when the scope picker was used on a rule that exists.
-        let origin = folderID
-        let target = appliesToFolderOnly ? folderID : nil
-
-        guard editing != nil else {
-            let placement: RulePlacement = checksFirst ? .first : .last
-            if let target {
-                try await store.addFolderRule(rule, to: target, at: placement)
-            } else {
-                try await store.addCustomRule(rule, at: placement)
-            }
-            return
-        }
-
-        switch (origin, target) {
-        case let (.some(from), .some(to)) where from == to:
-            try await store.updateFolderRule(rule, in: to)
-        case (.none, .none):
+        if editing == nil {
+            try await store.addCustomRule(rule, at: placement)
+        } else {
             try await store.updateCustomRule(rule)
-        case let (.some(from), .none):
-            // Widened to every folder.
-            try await store.addCustomRule(rule)
-            try await store.deleteFolderRule(rule.id, from: from)
-        case let (.none, .some(to)):
-            // Narrowed to one folder. Not reachable from the screens as they
-            // stand — the global Rules tab has no folder in hand — but the
-            // scope is a value, and routing it should not depend on which
-            // screens happen to exist.
-            try await store.addFolderRule(rule, to: to)
-            try await store.deleteCustomRule(id: rule.id)
-        case let (.some(from), .some(to)):
-            try await store.addFolderRule(rule, to: to)
-            try await store.deleteFolderRule(rule.id, from: from)
         }
     }
 

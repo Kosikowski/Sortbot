@@ -72,7 +72,15 @@ shoot next year looks as fresh as this one. Nothing names a real person, project
 or product; the user is `/Users/alex`. File names follow the run's language — a
 Polish Mac's screenshots are "Zrzut ekranu", its invoices "Faktura" — and the
 on-device model is unavailable in Polish, as the real one is, so Polish panels
-show no suggestions and no rule described in words.
+show no suggestions and no rule described in words. Its rule list is the shipped
+one with "Bank statements" at the top, given to Downloads alone, so the list and
+Downloads' settings both show a rule that is not every folder's.
+
+**The UI tests.** `SortbotUITests` (`scripts/ui-tests.sh`) drives the same build on
+the same invented Mac, fresh on every launch, through giving rules to folders and
+taking them away, and checks what the Rules tab, each folder's settings and the
+plan then say. Its own scheme, because, like the screenshots, it takes over the
+mouse and keyboard.
 
 **The stage.** `ScreenshotStage` takes the look (`-ScreenshotAppearance`) and the
 main window's size (`-ScreenshotWindowSize 1100x720`) from launch arguments,
@@ -134,8 +142,8 @@ panels 5 and 6 need a fresh capture to show the fixes.
   name contains "invoice"…". Now the first kind is the noun and every other
   clause narrows it: "Move PDFs whose name contains "invoice"…".
 - **"1 days", "1 hours", "1 dni", "1 godzin".** Days and hours, and the two
-  date clauses, are plurals in the stringsdict now. A folder with one rule of
-  its own "adds a rule of its own, which takes priority".
+  date clauses, are plurals in the stringsdict now. (A folder's rule counts
+  have since become bare numbers — "Rules used: 16 of 18" — and need no plural.)
 - **The rule editor's text fields showed their titles as labels.** A grouped
   form puts a `TextField`'s title beside it. The title is the prompt as well
   now, and the label is hidden wherever a field sits in a form.

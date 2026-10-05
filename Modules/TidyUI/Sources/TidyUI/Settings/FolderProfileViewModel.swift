@@ -3,15 +3,24 @@ public import TidyApplication
 public import Observation
 public import TidyDomain
 
-/// Edits what one folder does differently from the global rules.
+/// Edits what one folder does differently from every other: which rules of
+/// the list it uses, where it files, whether it is watched or swept.
+///
+/// A rule is never edited *for* a folder here. It is one rule, given to
+/// folders; this folder can take it or leave it, and changing what it does
+/// changes it everywhere it applies — which the editor says.
 @MainActor
 @Observable
 public final class FolderProfileViewModel: Identifiable {
     public let id: FolderID
     public let displayName: String
+    /// The whole list, in its order, which is the order this folder checks
+    /// the ones it uses.
     public private(set) var rules: [TidyRule] = []
-    /// The main rule list as this folder sees it.
-    public private(set) var ruleSettings: [FolderRuleSetting] = []
+    /// Every folder the app remembers, for the editor's scope.
+    public private(set) var folders: [FolderSummary] = []
+    /// Swept into dated folders instead of sorted.
+    public private(set) var hasArchiveSweep: Bool
     public private(set) var watchPolicy: WatchPolicy
     public private(set) var schedule: TidySchedule
     /// Where this folder files what it moves (spec 03 §5.3), which is the
@@ -46,8 +55,7 @@ public final class FolderProfileViewModel: Identifiable {
 
     /// A rule asked for from this folder's plan, to open once loaded.
     @ObservationIgnored private var ruleToOpen: RuleID?
-    /// A rule of the main list this folder has changed for itself, drawn out
-    /// because it was asked for from the plan.
+    /// A rule drawn out because it was asked for from the plan.
     public private(set) var highlightedRule: RuleID?
 
     public init(
@@ -61,6 +69,7 @@ public final class FolderProfileViewModel: Identifiable {
         self.displayName = folder.displayName
         self.watchPolicy = folder.watchPolicy
         self.schedule = folder.schedule
+        self.hasArchiveSweep = folder.archivesInsteadOfSorting
         self.store = store
         self.suggester = suggester
         self.ruleToOpen = rule
@@ -68,23 +77,21 @@ public final class FolderProfileViewModel: Identifiable {
     }
 
     /// The rule asked for from the plan, once loaded, and only once: an editor
-    /// for one of this folder's own rules. One of the main list this folder
-    /// has changed is drawn out where that change is made, and one the editor
-    /// cannot hold says so.
+    /// on it. The archive sweep has no editor — it is the switch below — so it
+    /// is drawn out instead, as is a rule the sentence builder cannot hold.
     public func takeRuleToOpen() -> RuleEditorViewModel? {
         guard let id = ruleToOpen else { return nil }
         ruleToOpen = nil
-        if let rule = rules.first(where: { $0.id == id }) {
-            if let editor = makeRuleEditor(editing: rule) { return editor }
-            message = localised(
-                "“\(rule.name)” does more than the sentence builder can show, so it can't be edited here. Delete it and write a new one to change it."
-            )
-        } else if let setting = ruleSettings.first(where: { $0.id == id }) {
+        if id == KindRules.desktopArchive().id {
             highlightedRule = id
-            message = localised(
-                "“\(setting.setting.name)” is set for this folder under The main list, in this folder. Change it there to change this folder's plan."
-            )
+            return nil
         }
+        guard let rule = rules.first(where: { $0.id == id }) else { return nil }
+        if let editor = makeRuleEditor(editing: rule) { return editor }
+        highlightedRule = id
+        message = localised(
+            "“\(rule.name)” does more than the sentence builder can show, so it can't be edited here. Delete it and write a new one to change it."
+        )
         return nil
     }
 
@@ -101,46 +108,36 @@ public final class FolderProfileViewModel: Identifiable {
         return try await task.value
     }
 
-    /// True when this folder adds no rules of its own. Named for what it
-    /// measures rather than for "global only", which also depends on its
-    /// changes to the main list and is `FolderSummary.usesGlobalRulesOnly`'s job.
-    public var hasNoOwnRules: Bool {
-        rules.isEmpty
+    /// Whether this folder uses a rule of the list.
+    public func applies(_ rule: TidyRule) -> Bool {
+        rule.scope.includes(id)
     }
 
-    /// The rules of the main list this folder has taken into its own hands.
-    public var overriddenRuleCount: Int {
-        ruleSettings.count(where: \.isOverridden)
+    /// How many rules this folder uses, out of those switched on.
+    public var ruleUse: RuleUse {
+        RuleUse.counting(list: rules, folder: id, sweeps: hasArchiveSweep)
     }
 
     public var summary: String {
-        let ownRules = rules.count
-        let changed = overriddenRuleCount
-        // Counted words in their own right, so Polish gets its three plural
-        // forms rather than an "s" appended to an English noun.
-        let ruleText = localised("\(ownRules) rules")
-        let changedText = localised("\(changed) rules from the main list")
-
-        switch (ownRules, changed) {
-        case (0, 0):
-            return localised("\(displayName) uses the global rules.")
-        case (0, _):
-            return localised("\(displayName) changes \(changedText) for itself.")
-        case (1, 0):
-            // The relative clause agrees with one rule, in both languages.
-            return localised("\(displayName) adds a rule of its own, which takes priority.")
-        case (_, 0):
-            return localised("\(displayName) adds \(ruleText) of its own, which take priority.")
-        default:
-            return localised(
-                "\(displayName) adds \(ruleText) of its own and changes \(changedText)."
-            )
+        if hasArchiveSweep {
+            return localised("\(displayName) is swept into dated folders instead of being sorted.")
         }
+        let use = ruleUse
+        guard use.differs else { return localised("\(displayName) uses every rule in the list.") }
+        let applied = use.applied
+        let listed = use.listed
+        // Numbers without a noun after them, so neither language needs a
+        // plural form chosen by one count and a case chosen by the other.
+        return localised("Rules \(displayName) uses: \(applied) of \(listed).")
     }
 
     public func load() async {
-        rules = await store.folderRules(for: id)
-        ruleSettings = await store.folderRuleSettings(for: id)
+        let snapshot = await store.snapshot()
+        rules = snapshot.customRules
+        folders = snapshot.folders
+        if let folder = snapshot.folders.first(where: { $0.id == id }) {
+            hasArchiveSweep = folder.archivesInsteadOfSorting
+        }
         reminderHint = await store.reminderHint()
         destination = await store.folderDestination(for: id)
     }
@@ -198,69 +195,24 @@ public final class FolderProfileViewModel: Identifiable {
         await onChange()
     }
 
-    // MARK: The main list, for this folder only
+    // MARK: Which rules this folder uses
 
-    /// Switches a rule of the main list off — or back on — for this folder alone.
-    public func setRuleEnabled(_ isEnabled: Bool, id ruleID: RuleID) async {
-        guard var setting = ruleSettings.first(where: { $0.id == ruleID })?.setting else {
-            return
+    /// Gives a rule of the list to this folder, or takes it away. The rule
+    /// itself, and every other folder, stay exactly as they were.
+    public func setApplies(_ applies: Bool, rule ruleID: RuleID) async {
+        // Shown at once, worked out the way the store will: the reload below
+        // reads the whole snapshot, login item and all, which is a round trip
+        // to launchd a checkbox should not wait on. It then shows what was
+        // stored, which is what a refused write leaves.
+        if let index = rules.firstIndex(where: { $0.id == ruleID }) {
+            let scope = rules[index].scope
+            rules[index].scope = applies
+                ? scope.adding(id)
+                : scope.removing(id, known: Set(folders.map(\.id)))
         }
-        setting.isEnabled = isEnabled
-        await applyRuleSetting(setting)
-    }
-
-    /// Points a rule of the main list somewhere else for this folder alone.
-    public func setRuleDestination(_ destination: String, id ruleID: RuleID) async {
-        guard var setting = ruleSettings.first(where: { $0.id == ruleID })?.setting else {
-            return
-        }
-
-        let trimmed = destination.trimmingCharacters(in: .whitespacesAndNewlines)
-        // The same two guards the global editor has. An empty destination would
-        // move files to the folder root, and one that climbs out of the folder
-        // being tidied can never be honoured.
-        guard !trimmed.isEmpty else {
-            message = localised("A rule needs a folder name.")
-            return
-        }
-        guard let sanitised = RelativePath.sanitisedDirectory(trimmed) else {
-            message = localised("A folder name can't step outside the folder being tidied.")
-            return
-        }
-
-        setting.destinationSubpath = sanitised
-        await applyRuleSetting(setting)
-    }
-
-    /// Where a rule of the main list files for this folder right now.
-    ///
-    /// A rejected edit leaves the stored value untouched, so the field that was
-    /// typed into has nothing to observe changing; it reads the truth back from
-    /// here instead of going on showing what was refused.
-    public func destination(forRule ruleID: RuleID) -> String? {
-        ruleSettings.first { $0.id == ruleID }?.setting.destinationSubpath
-    }
-
-    /// Hands a rule back to the main list, later changes to it included.
-    public func resetRule(id ruleID: RuleID) async {
         do {
             try await inOrder { [store, id] in
-                try await store.clearFolderRuleSetting(ruleID, for: id)
-            }
-            message = nil
-        } catch {
-            message = localised(
-                "That rule could not be changed: \(FailureMessage.text(for: error))"
-            )
-        }
-        await load()
-        await onChange()
-    }
-
-    private func applyRuleSetting(_ setting: RuleSetting) async {
-        do {
-            try await inOrder { [store, id] in
-                try await store.setFolderRuleSetting(setting, for: id)
+                try await store.setRule(ruleID, appliesTo: id, applies)
             }
             message = nil
         } catch {
@@ -428,20 +380,19 @@ public final class FolderProfileViewModel: Identifiable {
         launchAtLoginOffer = nil
     }
 
-    /// Every folder this folder's rules — its own and the built-in ones as it
-    /// sees them — already file into.
+    /// Every folder a rule in the list already files into.
     var knownFolders: [String] {
-        RuleEditorViewModel.knownFolders(
-            in: ruleSettings.map(\.setting.destinationSubpath) + rules.map(\.destinationSubpath)
-        )
+        RuleEditorViewModel.knownFolders(in: rules.map(\.destinationSubpath))
     }
 
+    /// An editor for a new rule, given to this folder to start with.
     public func makeRuleEditor() -> RuleEditorViewModel {
         RuleEditorViewModel(
             store: store,
             suggester: suggester,
             folderID: id,
             folderName: displayName,
+            folders: folders,
             knownFolders: knownFolders
         ) { [weak self] in
             await self?.load()
@@ -449,9 +400,9 @@ public final class FolderProfileViewModel: Identifiable {
         }
     }
 
-    /// An editor opened on one of this folder's own rules, or `nil` when the
-    /// sentence builder cannot hold it exactly — the archive sweep, for one,
-    /// whose condition matches everything and decomposes to no clauses at all.
+    /// An editor opened on a rule of the list, or `nil` when the sentence
+    /// builder cannot hold it exactly. It is the rule everywhere it applies,
+    /// and the editor says so.
     public func makeRuleEditor(editing rule: TidyRule) -> RuleEditorViewModel? {
         RuleEditorViewModel(
             editing: rule,
@@ -459,7 +410,9 @@ public final class FolderProfileViewModel: Identifiable {
             suggester: suggester,
             folderID: id,
             folderName: displayName,
-            knownFolders: knownFolders
+            folders: folders,
+            knownFolders: knownFolders,
+            neighbours: rules
         ) { [weak self] in
             await self?.load()
             await self?.onChange()
@@ -506,81 +459,20 @@ public final class FolderProfileViewModel: Identifiable {
         await onChange()
     }
 
-    public var hasArchiveSweep: Bool {
-        rules.contains { $0.id == RuleID("builtin.desktoparchive") }
-    }
-
     /// Sweeping and sorting are different intentions, so this is offered per
     /// folder rather than mixed into the categories.
     public func setArchiveSweep(_ isEnabled: Bool) async {
+        let previous = hasArchiveSweep
+        hasArchiveSweep = isEnabled
         do {
-            if isEnabled {
-                try await inOrder { [store, id] in
-                    try await store.addFolderRule(KindRules.desktopArchive(), to: id)
-                }
-            } else {
-                try await inOrder { [store, id] in
-                    try await store.deleteFolderRule(RuleID("builtin.desktoparchive"), from: id)
-                }
+            try await inOrder { [store, id] in
+                try await store.setArchiveSweep(isEnabled, for: id)
             }
             message = nil
         } catch {
+            hasArchiveSweep = previous
             message = localised(
                 "The archive sweep could not be changed: \(FailureMessage.text(for: error))"
-            )
-        }
-        await load()
-        await onChange()
-    }
-
-    /// Switches one of this folder's own rules on or off — kept, for when it
-    /// is wanted again, rather than deleted and rewritten.
-    public func setOwnRuleEnabled(_ isEnabled: Bool, id ruleID: RuleID) async {
-        guard var rule = rules.first(where: { $0.id == ruleID }) else { return }
-        rule.isEnabled = isEnabled
-        let updated = rule
-        do {
-            try await inOrder { [store, id] in
-                try await store.updateFolderRule(updated, in: id)
-            }
-            message = nil
-        } catch {
-            message = localised(
-                "That rule could not be changed: \(FailureMessage.text(for: error))"
-            )
-        }
-        await load()
-        await onChange()
-    }
-
-    /// Reorders this folder's own rules: they are checked in this order,
-    /// ahead of the main list.
-    public func moveOwnRules(fromOffsets source: IndexSet, toOffset destination: Int) async {
-        rules.move(fromOffsets: source, toOffset: destination)
-        let order = rules.map(\.id)
-        do {
-            try await inOrder { [store, id] in
-                try await store.setFolderRuleOrder(order, for: id)
-            }
-            message = nil
-        } catch {
-            message = localised(
-                "That rule could not be changed: \(FailureMessage.text(for: error))"
-            )
-        }
-        await load()
-        await onChange()
-    }
-
-    public func deleteRule(_ ruleID: RuleID) async {
-        do {
-            try await inOrder { [store, id] in
-                try await store.deleteFolderRule(ruleID, from: id)
-            }
-            message = nil
-        } catch {
-            message = localised(
-                "The rule could not be deleted: \(FailureMessage.text(for: error))"
             )
         }
         await load()

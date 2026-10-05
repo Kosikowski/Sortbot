@@ -37,11 +37,8 @@ struct PluralLocalisationTests {
         #expect(try format("%lld files", "pl", 22) == "22 pliki")
     }
 
-    @Test("Rules and folders inflect too")
+    @Test("Folders inflect too")
     func otherNouns() throws {
-        #expect(try format("%lld rules", "pl", 1) == "1 regułę")
-        #expect(try format("%lld rules", "pl", 3) == "3 reguły")
-        #expect(try format("%lld rules", "pl", 7) == "7 reguł")
         #expect(try format("%lld folders", "pl", 1) == "1 folder")
         #expect(try format("%lld folders", "pl", 4) == "4 foldery")
         #expect(try format("%lld folders", "pl", 9) == "9 folderów")

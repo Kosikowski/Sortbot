@@ -73,7 +73,8 @@ struct TidyRuleStorageTests {
         condition: .nameMatchesGlob("screenshot*"),
         isEnabled: false,
         renameStyle: .sortableDate(field: .created),
-        destinationStyle: .dated(field: .created, granularity: .day)
+        destinationStyle: .dated(field: .created, granularity: .day),
+        scope: .folders([FolderID(), FolderID()])
     )
 
     @Test("A rule survives a round trip with every field it has")
@@ -99,5 +100,50 @@ struct TidyRuleStorageTests {
         #expect(rule.destinationStyle == .fixed)
         #expect(rule.renameStyle == .sortableDate(field: .created))
         #expect(!rule.isEnabled)
+    }
+
+    @Test("A rule saved without a scope applies to every folder")
+    func decodesRulesWithoutScope() throws {
+        let encoded = try JSONEncoder().encode(dated)
+        var fields = try #require(
+            try JSONSerialization.jsonObject(with: encoded) as? [String: Any]
+        )
+        fields.removeValue(forKey: "scope")
+        let legacy = try JSONSerialization.data(withJSONObject: fields)
+
+        let rule = try JSONDecoder().decode(TidyRule.self, from: legacy)
+
+        #expect(rule.scope == .allFolders)
+        #expect(rule.destinationStyle == dated.destinationStyle)
+    }
+
+    @Test(
+        "Every scope survives a round trip, an empty one included",
+        arguments: [
+            RuleScope.allFolders,
+            .folders([]),
+            .folders([FolderID()]),
+            .folders([FolderID(), FolderID(), FolderID()])
+        ]
+    )
+    func scopeRoundTrip(scope: RuleScope) throws {
+        var rule = dated
+        rule.scope = scope
+
+        let decoded = try JSONDecoder().decode(TidyRule.self, from: JSONEncoder().encode(rule))
+
+        #expect(decoded.scope == scope)
+    }
+
+    @Test("A new rule applies to every folder unless told otherwise")
+    func newRulesApplyEverywhere() {
+        let rule = TidyRule(
+            id: RuleID("custom.new"),
+            name: "New",
+            destinationSubpath: "New",
+            condition: .pathExtensionIn(["pdf"])
+        )
+
+        #expect(rule.scope == .allFolders)
     }
 }

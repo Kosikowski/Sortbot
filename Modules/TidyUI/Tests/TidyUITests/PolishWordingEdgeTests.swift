@@ -30,18 +30,18 @@ struct PolishWordingEdgeTests {
         #expect(try polish("Tidy %lld Files", count) == expected)
     }
 
+    /// Bare numbers, so "1 z 5", "2 z 5" and "5 z 5" all read right without a
+    /// plural form for one count and a case for the other.
     @Test(
-        "A folder's changes to the main list are counted in the accusative",
+        "How many rules a folder uses reads the same at every count",
         arguments: [
-            (1, "Pobrane zmienia dla siebie 1 regułę z głównej listy."),
-            (3, "Pobrane zmienia dla siebie 3 reguły z głównej listy."),
-            (13, "Pobrane zmienia dla siebie 13 reguł z głównej listy.")
+            (1, 5, "Reguły używane przez folder Pobrane: 1 z 5."),
+            (2, 5, "Reguły używane przez folder Pobrane: 2 z 5."),
+            (0, 22, "Reguły używane przez folder Pobrane: 0 z 22.")
         ]
     )
-    func changesForItself(count: Int, expected: String) throws {
-        let changed = try polish("%lld rules from the main list", count)
-
-        #expect(try polish("%@ changes %@ for itself.", "Pobrane" as NSString, changed as NSString) == expected)
+    func rulesUsed(applied: Int, listed: Int, expected: String) throws {
+        #expect(try polish("Rules %@ uses: %lld of %lld.", "Pobrane" as NSString, applied, listed) == expected)
     }
 
     @Test(
@@ -69,18 +69,10 @@ struct PolishWordingEdgeTests {
         #expect(try polish(key, count) == expected)
     }
 
-    @Test("A rule widened past a folder's own says how many files that folder keeps")
-    func scopeCaveat() throws {
-        let files = try polish("%lld files", 2)
-        let sentence = try polish(
-            "%@ has a rule of its own that takes %@ of these first. Keep this rule to %@ to take them.",
-            "Pobrane" as NSString, files as NSString, "Pobrane" as NSString
-        )
-
-        #expect(
-            sentence
-                == "Folder „Pobrane” ma własną regułę, która jako pierwsza bierze 2 pliki z wybranych. Ogranicz tę regułę do folderu „Pobrane”, aby je przejęła."
-        )
+    @Test("A rule's folders are named without declining them")
+    func scopeNamesFolders() throws {
+        #expect(try polish("Applies to %@.", "Pobrane i Biurko" as NSString) == "Dotyczy folderów: Pobrane i Biurko.")
+        #expect(try polish("It goes from %@.", "Pobrane i Biurko" as NSString) == "Zniknie z: Pobrane i Biurko.")
     }
 
     @Test(

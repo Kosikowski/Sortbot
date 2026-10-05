@@ -18,7 +18,6 @@ extension [TidyRule] {
 final class RecordingSettingsStore: SettingsStoring, @unchecked Sendable {
     private let lock = NSLock()
     var customRules: [TidyRule] = []
-    var folderRulesByFolder: [FolderID: [TidyRule]] = [:]
     /// Every reorder asked for, so a test can tell one write from two.
     private(set) var reorders = 0
 
@@ -28,6 +27,8 @@ final class RecordingSettingsStore: SettingsStoring, @unchecked Sendable {
         }
     }
     func setOptions(_ options: TidyOptions) async throws {}
+    func setRule(_ ruleID: RuleID, appliesTo folder: FolderID, _ applies: Bool) async throws {}
+    func setArchiveSweep(_ isEnabled: Bool, for id: FolderID) async throws {}
     func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
     func addCustomRule(_ rule: TidyRule, at placement: RulePlacement) async throws { lock.withLock { customRules.place(rule, placement) } }
     func setCustomRuleOrder(_ ids: [RuleID]) async throws {
@@ -38,23 +39,7 @@ final class RecordingSettingsStore: SettingsStoring, @unchecked Sendable {
     }
     func deleteCustomRule(id: RuleID) async throws {}
     func updateCustomRule(_ rule: TidyRule) async throws {}
-    func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {}
     func forgetFolder(id: FolderID) async throws {}
-    func folderRules(for id: FolderID) async -> [TidyRule] { lock.withLock { folderRulesByFolder[id] ?? [] } }
-    func addFolderRule(_ rule: TidyRule, to id: FolderID, at placement: RulePlacement) async throws {
-        lock.withLock { folderRulesByFolder[id, default: []].place(rule, placement) }
-    }
-    func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {}
-    func setFolderRuleOrder(_ ids: [RuleID], for id: FolderID) async throws {
-        lock.withLock {
-            reorders += 1
-            let rules = folderRulesByFolder[id] ?? []
-            folderRulesByFolder[id] = ids.compactMap { wanted in rules.first { $0.id == wanted } }
-        }
-    }
-    func folderRuleSettings(for id: FolderID) async -> [FolderRuleSetting] { [] }
-    func setFolderRuleSetting(_ setting: RuleSetting, for id: FolderID) async throws {}
-    func clearFolderRuleSetting(_ ruleID: RuleID, for id: FolderID) async throws {}
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {}
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {}
     func reminderHint() async -> String? { nil }
@@ -98,68 +83,60 @@ struct CreateRuleFromPlanTests {
 
     @Test("The editor opens on the seed's clauses and its description")
     func editorStartsFromTheSeed() {
-        let editor = seededEditor(checksFirst: false, store: RecordingSettingsStore(), folder: FolderID())
+        let folder = FolderID()
+        let editor = seededEditor(checksFirst: false, store: RecordingSettingsStore(), folder: folder)
 
         #expect(editor.conditions.map(\.text) == ["Invoice-"])
         #expect(editor.spokenDescription == "Files like “Invoice-1.pdf”")
-        // Made in a folder's plan, it starts as that folder's rule.
-        #expect(editor.appliesToFolderOnly)
+        // Made in a folder's plan, it starts given to that folder alone.
+        #expect(editor.scope == .folders([folder]))
+        #expect(!editor.appliesToEveryFolder)
     }
 
-    @Test("A rule for files another rule has is put first in the main list")
+    @Test("A rule for files another rule has is put first in the list, for every folder")
     func checksFirstGlobally() async {
         let store = RecordingSettingsStore()
         store.customRules = [rule("a"), rule("b")]
         let editor = seededEditor(checksFirst: true, store: store, folder: FolderID())
-        editor.appliesToFolderOnly = false
+        editor.appliesToEveryFolder = true
 
         #expect(await editor.save())
 
         #expect(store.customRules.count == 3)
         #expect(store.customRules.first?.destinationSubpath == "Finance")
+        #expect(store.customRules.first?.scope == .allFolders)
         // Put there as it is added: a move after the add could fail with the
         // rule already saved, and saving again would make a second one.
         #expect(store.reorders == 0)
     }
 
-    @Test("A rule for files another rule has is put first among the folder's own")
+    @Test("A rule for files another rule has is put first, given to the folder")
     func checksFirstInTheFolder() async {
         let store = RecordingSettingsStore()
         let folder = FolderID()
-        store.folderRulesByFolder[folder] = [rule("local")]
+        store.customRules = [rule("a")]
         let editor = seededEditor(checksFirst: true, store: store, folder: folder)
 
         #expect(await editor.save())
 
-        #expect(store.folderRulesByFolder[folder]?.first?.destinationSubpath == "Finance")
-        #expect(store.folderRulesByFolder[folder]?.count == 2)
+        #expect(store.customRules.map(\.destinationSubpath) == ["Finance", "a"])
+        #expect(store.customRules.first?.scope == .folders([folder]))
         #expect(store.reorders == 0)
     }
 
-    @Test("Widened to every folder, it says which files a rule of the folder's own will keep")
-    func widenedPastTheFolderRules() throws {
-        let editor = RuleEditorViewModel(
-            seed: RuleSeed(drafts: [], description: "", checksFirst: true, heldByFolderRules: 2),
-            store: RecordingSettingsStore(),
-            folderID: FolderID(),
-            folderName: "Downloads"
-        )
-        #expect(editor.scopeCaveat == nil)
+    /// At the end of the list, the kinds would take the files first and the
+    /// rule would do nothing in the very folder it was written for.
+    @Test("A rule for one folder goes first even when no rule had its files")
+    func folderRuleGoesFirstEvenUnplaced() async {
+        let store = RecordingSettingsStore()
+        let folder = FolderID()
+        store.customRules = KindRules.editableRules
+        let editor = seededEditor(checksFirst: false, store: store, folder: folder)
 
-        editor.appliesToFolderOnly = false
+        #expect(await editor.save())
 
-        let caveat = try #require(editor.scopeCaveat)
-        #expect(caveat.contains("Downloads"))
-        #expect(caveat.contains("2 files"))
-    }
-
-    @Test("With no file held by a rule of the folder's own, widening needs no word")
-    func widenedWithNothingHeld() {
-        let editor = seededEditor(checksFirst: true, store: RecordingSettingsStore(), folder: FolderID())
-
-        editor.appliesToFolderOnly = false
-
-        #expect(editor.scopeCaveat == nil)
+        #expect(store.customRules.first?.destinationSubpath == "Finance")
+        #expect(store.customRules.first?.scope == .folders([folder]))
     }
 
     @Test("A rule for files no rule took goes at the end, where it changes nothing else")

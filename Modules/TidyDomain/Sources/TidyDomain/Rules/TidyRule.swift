@@ -35,6 +35,8 @@ public struct TidyRule: Hashable, Sendable, Codable, Identifiable {
     public let isBuiltIn: Bool
     public var renameStyle: RenameStyle
     public var destinationStyle: DestinationStyle
+    /// Which folders the rule applies to. Every folder unless it was narrowed.
+    public var scope: RuleScope
 
     public init(
         id: RuleID,
@@ -44,7 +46,8 @@ public struct TidyRule: Hashable, Sendable, Codable, Identifiable {
         isEnabled: Bool = true,
         isBuiltIn: Bool = false,
         renameStyle: RenameStyle = .keepOriginal,
-        destinationStyle: DestinationStyle = .fixed
+        destinationStyle: DestinationStyle = .fixed,
+        scope: RuleScope = .allFolders
     ) {
         self.id = id
         self.name = name
@@ -54,10 +57,11 @@ public struct TidyRule: Hashable, Sendable, Codable, Identifiable {
         self.isBuiltIn = isBuiltIn
         self.renameStyle = renameStyle
         self.destinationStyle = destinationStyle
+        self.scope = scope
     }
 
-    /// Decoded by hand so rules saved before renaming existed still load, rather
-    /// than the whole rule set failing on one missing key.
+    /// Decoded by hand so rules saved before renaming — or scopes — existed
+    /// still load, rather than the whole rule set failing on one missing key.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(RuleID.self, forKey: .id)
@@ -70,6 +74,7 @@ public struct TidyRule: Hashable, Sendable, Codable, Identifiable {
             ?? .keepOriginal
         destinationStyle = try container
             .decodeIfPresent(DestinationStyle.self, forKey: .destinationStyle) ?? .fixed
+        scope = try container.decodeIfPresent(RuleScope.self, forKey: .scope) ?? .allFolders
     }
 
     /// Where this rule sends one file, which for a dated rule depends on the

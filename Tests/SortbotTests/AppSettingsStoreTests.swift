@@ -179,8 +179,8 @@ struct AppSettingsStoreReminderTests {
 
 @Suite("AppSettingsStore — restoring the rules the app ships")
 struct RestoreDefaultRulesTests {
-    @Test("The list goes back as shipped; a folder's own rules stay")
-    func restoresGlobalRulesOnly() async throws {
+    @Test("The list goes back as shipped, rules given to folders included; a folder's sweep stays")
+    func restoresTheWholeList() async throws {
         let directory = try TemporaryDirectory()
         let state = try AppStateStore(directory: directory.url)
         let store = await AppSettingsStore(
@@ -201,9 +201,12 @@ struct RestoreDefaultRulesTests {
             bookmark: Data(),
             now: Date(timeIntervalSince1970: 0)
         )
-        try await store.addCustomRule(own)
+        var scoped = own
+        scoped.scope = .folders([folder.id])
+        try await store.addCustomRule(scoped)
         try await store.deleteCustomRule(id: ExampleRules.invoices.id)
-        try await store.addFolderRule(own, to: folder.id)
+        try await store.setRule(KindRules.pdfs.id, appliesTo: folder.id, false)
+        try await store.setArchiveSweep(true, for: folder.id)
         try await store.setCustomRuleEnabled(false, id: KindRules.images.id)
         try await store.setCustomRuleOrder([own.id])
 
@@ -211,7 +214,9 @@ struct RestoreDefaultRulesTests {
 
         let restored = await store.snapshot()
         #expect(restored.customRules == ShippedRules.all)
-        #expect(await store.folderRules(for: folder.id) == [own])
+        #expect(restored.customRules.allSatisfy { $0.scope == .allFolders })
+        // Where a folder files, and whether it is swept, are the folder's own.
+        #expect(restored.folders.first?.archivesInsteadOfSorting == true)
     }
 
     @Test("An order is stored, and a rule it did not know of keeps its place at the end")
@@ -238,85 +243,215 @@ struct RestoreDefaultRulesTests {
     }
 }
 
-@Suite("AppSettingsStore — a folder's changes to the main list")
-struct FolderRuleSettingTests {
-    private func makeStore(_ directory: URL) async throws -> (AppSettingsStore, AppStateStore, FolderID) {
+@Suite("AppSettingsStore — giving rules to folders")
+struct RuleScopeStoreTests {
+    private struct Fixture {
+        let store: AppSettingsStore
+        let state: AppStateStore
+        let downloads: FolderID
+        let desktop: FolderID
+        let notifier: WatchCounter
+    }
+
+    /// Counts how often the watch is told to read the settings again.
+    private actor WatchCounter {
+        private(set) var count = 0
+        func notify() { count += 1 }
+    }
+
+    private func makeFixture(_ directory: URL) async throws -> Fixture {
         let state = try AppStateStore(directory: directory)
+        let notifier = WatchCounter()
         let store = await AppSettingsStore(
             state: state,
             loginItem: LoginItemService(backend: QuietLoginItem()),
             reminders: ReminderScheduler(backend: QuietReminders()),
             protectedLocations: ProtectedLocationPolicy(homeDirectoryPath: "/Users/tester"),
-            accessGate: AccessGateSpy()
+            accessGate: AccessGateSpy(),
+            onWatchedConfigurationChanged: { await notifier.notify() }
         )
-        let folder = try await state.remember(
-            url: URL(fileURLWithPath: "/Users/tester/Downloads"),
-            bookmark: Data(),
-            now: Date(timeIntervalSince1970: 0)
+        let downloads = try await state.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Downloads"), bookmark: Data(), now: Date(timeIntervalSince1970: 0)
         )
-        return (store, state, folder.id)
+        let desktop = try await state.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Desktop"), bookmark: Data(), now: Date(timeIntervalSince1970: 0)
+        )
+        return Fixture(store: store, state: state, downloads: downloads.id, desktop: desktop.id, notifier: notifier)
     }
 
-    @Test("Switching a rule off stores no folder, so the folder keeps following the list")
-    func switchingOffStoresNoFolder() async throws {
-        let directory = try TemporaryDirectory()
-        let (store, state, folder) = try await makeStore(directory.url)
-
-        try await store.setFolderRuleSetting(
-            RuleSetting(id: KindRules.pdfs.id, name: "PDFs", isEnabled: false, destinationSubpath: "PDFs"),
-            for: folder
-        )
-
-        let override = await state.profile(for: folder).ruleOverrides.first
-        #expect(override?.isEnabled == false)
-        #expect(override?.destinationSubpath == nil)
+    private func rule(_ id: String, scope: RuleScope = .allFolders) -> TidyRule {
+        TidyRule(id: RuleID(id), name: id, destinationSubpath: id, condition: .nameContains(id), scope: scope)
     }
 
-    @Test("A folder's own rules are stored in the order asked for")
-    func folderRuleOrder() async throws {
+    private func scope(of id: String, in state: AppStateStore) async -> RuleScope? {
+        await state.currentState().customRules.first { $0.id == RuleID(id) }?.scope
+    }
+
+    @Test("Taking a folder out of a rule for every folder leaves it on every other folder remembered")
+    func untickFromEveryFolder() async throws {
         let directory = try TemporaryDirectory()
-        let (store, state, folder) = try await makeStore(directory.url)
-        func rule(_ id: String) -> TidyRule {
-            TidyRule(id: RuleID(id), name: id, destinationSubpath: id, condition: .nameContains(id))
+        let fixture = try await makeFixture(directory.url)
+        try await fixture.state.update { $0.customRules = [self.rule("a")] }
+
+        try await fixture.store.setRule(RuleID("a"), appliesTo: fixture.downloads, false)
+
+        #expect(await scope(of: "a", in: fixture.state) == .folders([fixture.desktop]))
+        let state = await fixture.state.currentState()
+        #expect(state.ruleSet(forFolder: fixture.downloads).custom.isEmpty)
+        #expect(state.ruleSet(forFolder: fixture.desktop).custom.map(\.id) == [RuleID("a")])
+    }
+
+    @Test("Giving a rule for every folder to one of them changes nothing")
+    func tickWhileEveryFolder() async throws {
+        let directory = try TemporaryDirectory()
+        let fixture = try await makeFixture(directory.url)
+        try await fixture.state.update { $0.customRules = [self.rule("a")] }
+
+        try await fixture.store.setRule(RuleID("a"), appliesTo: fixture.downloads, true)
+
+        #expect(await scope(of: "a", in: fixture.state) == .allFolders)
+    }
+
+    @Test("Ticking and unticking chosen folders adds and takes away only that folder")
+    func tickAndUntickChosen() async throws {
+        let directory = try TemporaryDirectory()
+        let fixture = try await makeFixture(directory.url)
+        try await fixture.state.update { $0.customRules = [self.rule("a", scope: .folders([]))] }
+
+        try await fixture.store.setRule(RuleID("a"), appliesTo: fixture.downloads, true)
+        #expect(await scope(of: "a", in: fixture.state) == .folders([fixture.downloads]))
+
+        try await fixture.store.setRule(RuleID("a"), appliesTo: fixture.desktop, true)
+        #expect(await scope(of: "a", in: fixture.state) == .folders([fixture.downloads, fixture.desktop]))
+
+        try await fixture.store.setRule(RuleID("a"), appliesTo: fixture.downloads, false)
+        #expect(await scope(of: "a", in: fixture.state) == .folders([fixture.desktop]))
+
+        try await fixture.store.setRule(RuleID("a"), appliesTo: fixture.desktop, false)
+        #expect(await scope(of: "a", in: fixture.state) == .folders([]))
+    }
+
+    @Test("Only the rule asked about changes; the others, and the rule's own fields, stay")
+    func onlyTheScopeChanges() async throws {
+        let directory = try TemporaryDirectory()
+        let fixture = try await makeFixture(directory.url)
+        var paused = rule("a", scope: .folders([fixture.desktop]))
+        paused.isEnabled = false
+        paused.destinationStyle = .dated(field: .modified, granularity: .month)
+        let other = rule("b", scope: .folders([fixture.desktop]))
+        try await fixture.state.update { [paused, other] in $0.customRules = [paused, other] }
+
+        try await fixture.store.setRule(RuleID("a"), appliesTo: fixture.downloads, true)
+
+        let rules = await fixture.state.currentState().customRules
+        var expected = paused
+        expected.scope = .folders([fixture.desktop, fixture.downloads])
+        #expect(rules == [expected, other])
+    }
+
+    @Test("A folder remembered after a rule was taken from another does not pick the rule up")
+    func laterFolderIsNotChosen() async throws {
+        let directory = try TemporaryDirectory()
+        let fixture = try await makeFixture(directory.url)
+        try await fixture.state.update { $0.customRules = [self.rule("a")] }
+        try await fixture.store.setRule(RuleID("a"), appliesTo: fixture.downloads, false)
+
+        let later = try await fixture.state.remember(
+            url: URL(fileURLWithPath: "/Users/tester/Documents"), bookmark: Data(), now: Date(timeIntervalSince1970: 0)
+        )
+
+        let state = await fixture.state.currentState()
+        #expect(state.ruleSet(forFolder: later.id).custom.isEmpty)
+        #expect(await scope(of: "a", in: fixture.state) == .folders([fixture.desktop]))
+    }
+
+    @Test("A rule or folder that is not there is left alone, and nothing is written")
+    func unknownRuleOrFolder() async throws {
+        let directory = try TemporaryDirectory()
+        let fixture = try await makeFixture(directory.url)
+        try await fixture.state.update { $0.customRules = [self.rule("a", scope: .folders([]))] }
+
+        try await fixture.store.setRule(RuleID("gone"), appliesTo: fixture.downloads, true)
+        try await fixture.store.setRule(RuleID("a"), appliesTo: FolderID(), true)
+
+        #expect(await fixture.state.currentState().customRules.map(\.scope) == [.folders([])])
+    }
+
+    @Test("Giving a rule to a folder tells the watch to read the settings again")
+    func scopeChangeTellsTheWatch() async throws {
+        let directory = try TemporaryDirectory()
+        let fixture = try await makeFixture(directory.url)
+        try await fixture.state.update { $0.customRules = [self.rule("a")] }
+
+        try await fixture.store.setRule(RuleID("a"), appliesTo: fixture.downloads, false)
+        try await fixture.store.setArchiveSweep(true, for: fixture.downloads)
+
+        while await fixture.notifier.count < 2 { await Task.yield() }
+        #expect(await fixture.notifier.count == 2)
+    }
+
+    @Test("A sweep is stored on the folder, said in the snapshot, and planned ahead of every rule")
+    func sweepIsAFolderSetting() async throws {
+        let directory = try TemporaryDirectory()
+        let fixture = try await makeFixture(directory.url)
+
+        try await fixture.store.setArchiveSweep(true, for: fixture.downloads)
+
+        let snapshot = await fixture.store.snapshot()
+        #expect(snapshot.folders.first { $0.id == fixture.downloads }?.archivesInsteadOfSorting == true)
+        #expect(snapshot.folders.first { $0.id == fixture.desktop }?.archivesInsteadOfSorting == false)
+        #expect(!snapshot.customRules.contains { $0.id == KindRules.desktopArchive().id })
+        let state = await fixture.state.currentState()
+        #expect(state.ruleSet(forFolder: fixture.downloads).resolutionOrder.first?.id == KindRules.desktopArchive().id)
+
+        try await fixture.store.setArchiveSweep(false, for: fixture.downloads)
+        #expect(await fixture.state.profile(for: fixture.downloads).archivesInsteadOfSorting == false)
+    }
+
+    @Test("Deleting a rule given to folders takes it from every one of them")
+    func deletingAScopedRule() async throws {
+        let directory = try TemporaryDirectory()
+        let fixture = try await makeFixture(directory.url)
+        try await fixture.state.update {
+            $0.customRules = [self.rule("a", scope: .folders([fixture.downloads, fixture.desktop])), self.rule("b")]
         }
-        try await store.addFolderRule(rule("a"), to: folder)
-        try await store.addFolderRule(rule("b"), to: folder)
 
-        try await store.setFolderRuleOrder([RuleID("b"), RuleID("a")], for: folder)
+        try await fixture.store.deleteCustomRule(id: RuleID("a"))
 
-        #expect(await state.profile(for: folder).customRules.map(\.id.rawValue) == ["b", "a"])
+        let state = await fixture.state.currentState()
+        #expect(state.customRules.map(\.id) == [RuleID("b")])
+        #expect(state.ruleSet(forFolder: fixture.downloads).custom.map(\.id) == [RuleID("b")])
+        #expect(state.ruleSet(forFolder: fixture.desktop).custom.map(\.id) == [RuleID("b")])
     }
 
-    @Test("A rule added first is first, in the main list and among a folder's own")
+    @Test("Editing a rule given to two folders changes it for both, and it stays one rule")
+    func editingASharedRule() async throws {
+        let directory = try TemporaryDirectory()
+        let fixture = try await makeFixture(directory.url)
+        let shared = rule("a", scope: .folders([fixture.downloads, fixture.desktop]))
+        try await fixture.state.update { $0.customRules = [shared] }
+
+        var edited = shared
+        edited.destinationSubpath = "Elsewhere"
+        try await fixture.store.updateCustomRule(edited)
+
+        let state = await fixture.state.currentState()
+        #expect(state.customRules.count == 1)
+        #expect(state.ruleSet(forFolder: fixture.downloads).custom.first?.destinationSubpath == "Elsewhere")
+        #expect(state.ruleSet(forFolder: fixture.desktop).custom.first?.destinationSubpath == "Elsewhere")
+    }
+
+    @Test("A rule added first is first in the list, and one added last is last")
     func addedFirst() async throws {
         let directory = try TemporaryDirectory()
-        let (store, state, folder) = try await makeStore(directory.url)
-        func rule(_ id: String) -> TidyRule {
-            TidyRule(id: RuleID(id), name: id, destinationSubpath: id, condition: .nameContains(id))
-        }
-        try await store.addFolderRule(rule("a"), to: folder)
+        let fixture = try await makeFixture(directory.url)
+        try await fixture.state.update { $0.customRules = [self.rule("a")] }
 
-        try await store.addFolderRule(rule("b"), to: folder, at: .first)
-        try await store.addCustomRule(rule("c"), at: .first)
-        try await store.addCustomRule(rule("d"))
+        try await fixture.store.addCustomRule(rule("b", scope: .folders([fixture.downloads])), at: .first)
+        try await fixture.store.addCustomRule(rule("c"))
 
-        #expect(await state.profile(for: folder).customRules.map(\.id.rawValue) == ["b", "a"])
-        let list = await state.currentState().customRules.map(\.id.rawValue)
-        #expect(list.first == "c")
-        #expect(list.last == "d")
-    }
-
-    @Test("A change that leaves nothing different is no change at all")
-    func noDifferenceNoOverride() async throws {
-        let directory = try TemporaryDirectory()
-        let (store, state, folder) = try await makeStore(directory.url)
-
-        try await store.setFolderRuleSetting(
-            RuleSetting(id: KindRules.pdfs.id, name: "PDFs", isEnabled: true, destinationSubpath: "PDFs"),
-            for: folder
-        )
-
-        #expect(await state.profile(for: folder).ruleOverrides.isEmpty)
+        let list = await fixture.state.currentState().customRules.map(\.id.rawValue)
+        #expect(list == ["b", "a", "c"])
     }
 }
 

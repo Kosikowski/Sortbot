@@ -10,7 +10,7 @@ Legend: `[x]` delivered · `[ ]` not delivered · `[~]` partly delivered · `[?]
 
 **Status at a glance:** every feature in spec 03 §4 and §5 is built, and the
 fourth code review is closed — 1 Critical, 6 Major, 12 Minor and 9 Nit, one of
-them argued rather than obeyed. 2,146 tests, both gate scripts clean, no race
+them argued rather than obeyed. 2,205 tests, both gate scripts clean, no race
 reported in any package under the Thread Sanitizer, and the app cold-launches
 and quits cleanly in English and Polish. Nothing is left that is code. The
 things in §4 need Mateusz.
@@ -234,9 +234,11 @@ Everything below is built, tested, and verified in the running app.
 - [x] **§5.2 Gentle watch mode** — FSEvents watching, a grace period, learned
   exceptions from dragging a file back, per-folder settings, and menu-bar
   status. It counts; it never moves.
-- [x] **§5.3 Folder profiles** — per-folder rules, and per-folder changes to any
-  rule of the main list (switched off, or filing elsewhere), layered over it, keyed by a stable folder UUID, with the preview naming
-  its rule sources. 
+- [x] **§5.3 Folder profiles** — one rule list, each rule given to every folder
+  or to chosen ones, and assigned rather than copied: a folder ticks the rules it
+  uses, an edit reaches every folder the rule applies to, and a delete names
+  them first. No per-folder versions of a rule (decided 2026-10-05). Keyed by a
+  stable folder UUID, with the preview naming its rule sources.
 - [x] **§5.4 On-device smart categorization** — filename plus Vision OCR plus
   the on-device model, proposing a category beside a file in the preview,
   accepted one at a time. A closed list of readings rather than a folder name in
@@ -249,8 +251,10 @@ Everything below is built, tested, and verified in the running app.
   because a model asked to fill in a form fills in the whole form.
 - [x] **§5.6 Smart renaming per rule** — opt-in date prefixes and a sortable
   rewrite; conflict numbering applies to the new name. The preview names the file it will produce (§1).
-- [x] **§5.7 Desktop archive sweep** — an opt-in per-folder rule sweeping
-  everything into dated folders instead of sorting by kind.
+- [x] **§5.7 Desktop archive sweep** — an opt-in per-folder switch sweeping
+  everything into dated folders instead of sorting by kind, checked ahead of
+  every rule. A switch on the folder rather than a rule in the list, because a
+  rule that takes every file only works first, and the list can be reordered.
 
 ### Engineering
 
@@ -267,7 +271,11 @@ Everything below is built, tested, and verified in the running app.
 - [x] `scripts/smoke-test.sh` — a cold launch against a throwaway `HOME`, run
   twice, once in each language, because a localised app can die on launch in one
   language only, then quit through `applicationShouldTerminate` as ⌘Q would.
-- [x] 2,146 tests: 1,950 across the nine packages, 196 in the app target.
+- [x] `scripts/ui-tests.sh` — XCUITest driving the Debug-Screenshots build
+  through giving rules to folders and taking them away, checking what every
+  screen then says. Takes over the desktop, so it is its own scheme.
+- [x] 2,205 tests: 1,995 across the nine packages, 202 in the app target, 8 UI
+  tests.
 
 ---
 
@@ -310,7 +318,16 @@ Non-obvious things that cost time once and would cost it again.
 - **A dropped URL arrives with its security scope already started**, so
   `startAccessingSecurityScopedResource()` returns `false` — "already open", not
   "denied". Without one extra stop, every drop leaks a scope toward the system
-  cap.
+  cap. The main window's drop is AppKit's now (`FolderDropWindow`), recorded
+  with swift-bookmarks' `.appKitDrop` origin, which balances the same way.
+- **SwiftUI's `dropDestination` answers every drag with "copy".** A folder
+  dragged out of the Finder's sidebar does not offer one, so the drop was
+  refused — and the Finder removed the sidebar item, as it does for one let go
+  over nothing — while the window, never told the drag had gone, stayed lit.
+  `FolderDropWindow` answers with generic, link or copy, whichever the drag
+  allows, never move or delete, and dims whenever a drag ends. A drag of files
+  it still has to refuse is logged (category "Drops") with the operations it
+  allowed.
 - **Inspecting a URL during drag validation voids the sandbox grant.** The
   protected-location check has to run *after* the drop is accepted.
 - **FSEvents delivery can stall for the whole machine.** On 2026-09-22 a

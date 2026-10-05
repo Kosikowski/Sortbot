@@ -156,8 +156,9 @@ final class AppComposition {
         // The plan can make a rule from files picked in it. The editor saves
         // through the settings store, whose change re-plans the preview.
         mainViewModel.ruleEditorFactory = { [settingsStore, ruleSuggester = adapters.ruleSuggester] seed, folder, onCreated in
+            let snapshot = await settingsStore.snapshot()
             let knownFolders = RuleEditorViewModel.knownFolders(
-                in: await settingsStore.snapshot().customRules.map(\.destinationSubpath)
+                in: snapshot.customRules.map(\.destinationSubpath)
             )
             return RuleEditorViewModel(
                 seed: seed,
@@ -165,6 +166,7 @@ final class AppComposition {
                 suggester: ruleSuggester,
                 folderID: folder.id,
                 folderName: folder.displayName,
+                folders: snapshot.folders,
                 knownFolders: knownFolders,
                 onSaved: onCreated
             )
@@ -468,31 +470,33 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         )
     }
 
-    /// The folder's changes to rules still in the main list. One left behind
-    /// by a rule since deleted changes nothing, and is not counted.
+    /// What a preview of the folder would be planned with now, to compare with
+    /// the one on screen.
     func planInputs(forFolder id: FolderID) async -> PlanInputs? {
         let state = await stateStore.currentState()
         guard state.folders.contains(where: { $0.id == id }),
               let filing = try? Filing.resolve(from: state, forFolder: id, now: now())
         else { return nil }
-        return Self.planInputs(rules: state.ruleSet(forFolder: id), state: state, filing: filing)
+        return Self.planInputs(forFolder: id, state: state, filing: filing)
     }
 
     /// The one mapping from what a preview is planned with to what it is
     /// compared by, so the two cannot come to differ.
-    private static func planInputs(rules: RuleSet, state: AppState, filing: Filing) -> PlanInputs {
+    private static func planInputs(forFolder id: FolderID, state: AppState, filing: Filing) -> PlanInputs {
         PlanInputs(
-            rules: rules,
+            rules: state.ruleSet(forFolder: id),
             exclusions: state.exclusions,
             destination: filing.destination,
-            options: filing.options
+            options: filing.options,
+            ruleUse: ruleUse(in: state, forFolder: id)
         )
     }
 
-    static func changedListRuleCount(in state: AppState, forFolder id: FolderID) -> Int {
-        let listed = Set(state.customRules.map(\.id))
-        let profile = state.folders.first { $0.id == id }?.profile ?? .empty
-        return profile.ruleOverrides.filter { listed.contains($0.ruleID) }.count
+    /// How much of the list a folder's plan was made with, for the preview
+    /// to say.
+    static func ruleUse(in state: AppState, forFolder id: FolderID) -> RuleUse {
+        let sweeps = state.folders.first { $0.id == id }?.profile.archivesInsteadOfSorting ?? false
+        return RuleUse.counting(list: state.customRules, folder: id, sweeps: sweeps)
     }
 
     private func preview(
@@ -523,11 +527,8 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
                     destination: filing.destination,
                     options: filing.options
                 ),
-                // Only the ones switched on: one switched off applies to
-                // nothing, and the plan must not say it is using it.
-                folderRuleIDs: Set(rules.folderScoped.filter(\.isEnabled).map(\.id)),
-                changedListRuleCount: Self.changedListRuleCount(in: state, forFolder: folderID),
-                inputs: Self.planInputs(rules: rules, state: state, filing: filing),
+                ruleUse: Self.ruleUse(in: state, forFolder: folderID),
+                inputs: Self.planInputs(forFolder: folderID, state: state, filing: filing),
                 destinationFolderName: filing.destination?.displayName
             )
         } catch FolderAccessError.accessLost {

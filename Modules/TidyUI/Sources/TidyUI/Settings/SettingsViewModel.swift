@@ -107,9 +107,15 @@ public final class SettingsViewModel {
     }
 
     /// Hands the editor the same store, and reloads once a rule is added so the
-    /// list reflects it immediately.
+    /// list reflects it immediately. A rule added here is for every folder
+    /// until it is narrowed.
     public func makeRuleEditor() -> RuleEditorViewModel {
-        RuleEditorViewModel(store: store, suggester: suggester, knownFolders: knownFolders) { [weak self] in
+        RuleEditorViewModel(
+            store: store,
+            suggester: suggester,
+            folders: snapshot.folders,
+            knownFolders: knownFolders
+        ) { [weak self] in
             await self?.reload()
         }
     }
@@ -124,11 +130,45 @@ public final class SettingsViewModel {
             editing: rule,
             store: store,
             suggester: suggester,
+            folders: snapshot.folders,
             knownFolders: knownFolders,
             neighbours: snapshot.customRules
         ) { [weak self] in
             await self?.reload()
         }
+    }
+
+    /// Which folders a rule in the list applies to, as its row says it.
+    public func scopeSummary(for rule: TidyRule) -> String {
+        ScopeWording.short(rule.scope, among: snapshot.folders)
+    }
+
+    /// What deleting a rule takes away, said before it is deleted: one rule,
+    /// so every folder it applies to loses it at once.
+    public func deletionMessage(for rule: TidyRule) -> String {
+        let names = ScopeWording.folderNames(in: rule.scope, among: snapshot.folders)
+        switch rule.scope {
+        case .allFolders:
+            return localised("It is used by every folder you tidy, and goes from all of them.")
+        case .folders where names.isEmpty:
+            return localised("No folder uses it.")
+        case .folders:
+            let folderList = ScopeWording.list(names)
+            return localised("It goes from \(folderList).")
+        }
+    }
+
+    /// How many rules switched on apply to one folder, out of all those
+    /// switched on — for the Folders tab to say beside it.
+    public func ruleSummary(for folder: FolderSummary) -> String {
+        if folder.archivesInsteadOfSorting {
+            return localised("Swept into dated folders")
+        }
+        let use = RuleUse.counting(list: snapshot.customRules, folder: folder.id, sweeps: false)
+        guard use.differs else { return localised("uses every rule") }
+        let applied = use.applied
+        let listed = use.listed
+        return localised("Rules used: \(applied) of \(listed)")
     }
 
     /// - Parameter rule: a rule to open once the folder's settings are shown,
@@ -147,11 +187,11 @@ public final class SettingsViewModel {
     /// Where a rule asked for from a folder's plan is changed, so that the
     /// change reaches that plan.
     public enum RuleOpening: Equatable, Sendable {
-        /// In the editor, here: a rule of the main list, as the folder takes it.
+        /// In the editor, here: the rule, which is the same rule in every
+        /// folder it applies to.
         case editor(TidyRule)
-        /// In the folder's settings: one of its own rules, or one of the main
-        /// list it has changed for itself. A change to the main list's rule
-        /// would not reach its plan.
+        /// In the folder's settings: the archive sweep, which is not a rule in
+        /// the list but a switch on the folder.
         case inFolder(FolderID)
         /// Nowhere. `ruleNotice` says why.
         case unavailable
@@ -167,12 +207,8 @@ public final class SettingsViewModel {
 
     public func opening(rule id: RuleID, from folder: FolderID?) async -> RuleOpening {
         ruleNotice = nil
-        if let folder {
-            let own = await store.folderRules(for: folder)
-            let changed = await store.folderRuleSettings(for: folder).filter(\.isOverridden)
-            if own.contains(where: { $0.id == id }) || changed.contains(where: { $0.id == id }) {
-                return .inFolder(folder)
-            }
+        if let folder, id == KindRules.desktopArchive().id {
+            return .inFolder(folder)
         }
         await reload()
         guard let rule = snapshot.customRules.first(where: { $0.id == id }) else {
@@ -334,16 +370,12 @@ public final class SettingsViewModel {
     // MARK: Folders
 
     public func forgetFolder(id: FolderID) async {
-        // Forgetting the folder tidies file *into* resets that setting in the
-        // store, and the General tab would go on naming a folder the app no
-        // longer has. Reloaded rather than guessed at, for the same reason
-        // choosing a destination is.
-        let wasDestination = snapshot.destination.folderID == id
         snapshot.folders.removeAll { $0.id == id }
         await perform { try await self.store.forgetFolder(id: id) }
-        if wasDestination {
-            await reload()
-        }
+        // Reloaded whatever the folder was: rules given to it no longer are,
+        // and a row still naming it would name a folder the app has let go —
+        // as would the General tab, were it the folder tidies file into.
+        await reload()
     }
 
     public func dismissWarning() {

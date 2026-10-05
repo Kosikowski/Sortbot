@@ -81,7 +81,7 @@ struct SuggestionScopeTests {
         let sweep = KindRules.desktopArchive()
         let open = SuggestionScope.candidatesOpenToSuggestion(
             in: plan(groups: [group(ruleID: sweep.id, candidates: [candidate("notes.txt")])]),
-            rules: RuleSet(folderScoped: [sweep], builtIn: [])
+            rules: RuleSet(custom: [sweep], builtIn: [])
         )
 
         #expect(open.isEmpty)
@@ -103,17 +103,18 @@ struct SuggestionScopeTests {
         #expect(open.isEmpty)
     }
 
-    @Test("A rule scoped to this folder is the user's decision too")
+    @Test("A rule given to particular folders is the user's decision too")
     func excludesFolderRulePlacements() {
         let rule = TidyRule(
-            id: RuleID("folder.mine"),
+            id: RuleID("custom.mine"),
             name: "Mine",
             destinationSubpath: "Mine",
-            condition: .pathExtensionIn(["pdf"])
+            condition: .pathExtensionIn(["pdf"]),
+            scope: .folders([FolderID()])
         )
         let open = SuggestionScope.candidatesOpenToSuggestion(
             in: plan(groups: [group(ruleID: rule.id, candidates: [candidate("receipt.pdf")])]),
-            rules: RuleSet(folderScoped: [rule], builtIn: KindRules.defaultRules)
+            rules: RuleSet(custom: [rule], builtIn: KindRules.defaultRules)
         )
 
         #expect(open.isEmpty)
@@ -142,6 +143,19 @@ struct SuggestionScopeTests {
         let open = SuggestionScope.candidatesOpenToSuggestion(
             in: plan(groups: [group(ruleID: pdfs.id, candidates: [candidate("receipt.pdf")])]),
             rules: RuleSet(custom: others + [pdfs], builtIn: [])
+        )
+
+        #expect(open.map(\.relativePath) == ["receipt.pdf"])
+    }
+
+    @Test("A kind given to fewer folders still takes the same files, so stays open")
+    func narrowingAKindKeepsItOpen() {
+        var pdfs = KindRules.editableRules.first { $0.id == KindRules.pdfs.id }!
+        pdfs.scope = .folders([FolderID()])
+
+        let open = SuggestionScope.candidatesOpenToSuggestion(
+            in: plan(groups: [group(ruleID: pdfs.id, candidates: [candidate("receipt.pdf")])]),
+            rules: RuleSet(custom: [pdfs], builtIn: [])
         )
 
         #expect(open.map(\.relativePath) == ["receipt.pdf"])

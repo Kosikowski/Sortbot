@@ -1409,73 +1409,94 @@ struct AppTidyWorkflowFreeTidyTests {
     }
 }
 
-/// Rules saved for one folder reach that folder's plan, and no other's. The
-/// layering itself is tested in the persistence package; this is the path from
-/// a remembered folder, through the workflow, to what the planner is handed.
-@Suite("AppTidyWorkflow — a folder's own rules")
+/// A rule given to some folders reaches those folders' plans, and no other's.
+/// The resolution itself is tested in the persistence package; this is the
+/// path from a remembered folder, through the workflow, to what the planner is
+/// handed and what the preview says about it.
+@Suite("AppTidyWorkflow — rules given to folders")
 struct AppTidyWorkflowFolderRuleTests {
-    @Test("A folder's own rule and its change to the main list reach its plan alone")
-    func folderRulesStayWithTheirFolder() async throws {
-        let own = TidyRule(
+    private func folder(_ name: String, profile: FolderProfile = .empty) -> RememberedFolder {
+        RememberedFolder(
+            bookmark: Data(name.utf8),
+            lastKnownPath: "/Users/tester/\(name)",
+            displayName: name,
+            lastUsedAt: Sample.now,
+            profile: profile
+        )
+    }
+
+    @Test("A rule given to one folder, and one taken from it, reach its plan alone")
+    func scopedRulesStayWithTheirFolders() async throws {
+        let downloads = folder("Downloads")
+        let desktop = folder("Desktop")
+        let statements = TidyRule(
             id: RuleID("custom.statements"),
             name: "Bank statements",
             destinationSubpath: "Finance/Statements",
-            condition: .nameContains("statement")
+            condition: .nameContains("statement"),
+            scope: .folders([downloads.id])
         )
-        let downloads = RememberedFolder(
-            bookmark: Data("downloads".utf8),
-            lastKnownPath: "/Users/tester/Downloads",
-            displayName: "Downloads",
-            lastUsedAt: Sample.now,
-            profile: FolderProfile(
-                customRules: [own],
-                ruleOverrides: [
-                    RuleOverride(ruleID: KindRules.pdfs.id, isEnabled: false, destinationSubpath: nil)
-                ]
-            )
-        )
-        let desktop = RememberedFolder(
-            bookmark: Data("desktop".utf8),
-            lastKnownPath: "/Users/tester/Desktop",
-            displayName: "Desktop",
-            lastUsedAt: Sample.now
-        )
-        var state = AppState(customRules: ShippedRules.all)
+        var rules = [statements] + ShippedRules.all
+        let pdfs = try #require(rules.firstIndex { $0.id == KindRules.pdfs.id })
+        rules[pdfs].scope = .folders([desktop.id])
+        var state = AppState(customRules: rules)
         state.folders = [downloads, desktop]
         let coordinator = CoordinatorSpy()
         let workflow = Sample.makeWorkflow(coordinator: coordinator, stateStore: StateStoreSpy(state: state))
 
         let downloadsPreview = try await workflow.openRecentFolder(id: downloads.id)
-        _ = try await workflow.openRecentFolder(id: desktop.id)
+        let desktopPreview = try await workflow.openRecentFolder(id: desktop.id)
 
         let inDownloads = try #require(coordinator.previews.first?.rules)
         let inDesktop = try #require(coordinator.previews.last?.rules)
-        #expect(inDownloads.folderScoped.map(\.id) == [own.id])
-        #expect(inDownloads.resolutionOrder.first?.id == own.id)
+        #expect(inDownloads.resolutionOrder.first?.id == statements.id)
         #expect(!inDownloads.resolutionOrder.contains { $0.id == KindRules.pdfs.id })
-        #expect(downloadsPreview.folderRuleIDs == [own.id])
-        #expect(downloadsPreview.changedListRuleCount == 1)
-
-        #expect(inDesktop.folderScoped.isEmpty)
         #expect(inDesktop.resolutionOrder.contains { $0.id == KindRules.pdfs.id })
-        #expect(!inDesktop.resolutionOrder.contains { $0.id == own.id })
+        #expect(!inDesktop.resolutionOrder.contains { $0.id == statements.id })
+
+        let listed = rules.count(where: \.isEnabled)
+        #expect(downloadsPreview.ruleUse == RuleUse(applied: listed - 1, listed: listed))
+        #expect(desktopPreview.ruleUse == RuleUse(applied: listed - 1, listed: listed))
+    }
+
+    @Test("A folder that every rule applies to says it differs in nothing")
+    func everyRuleDiffersInNothing() async throws {
+        let downloads = folder("Downloads")
+        var state = AppState(customRules: ShippedRules.all)
+        state.folders = [downloads]
+        let workflow = Sample.makeWorkflow(coordinator: CoordinatorSpy(), stateStore: StateStoreSpy(state: state))
+
+        let preview = try await workflow.openRecentFolder(id: downloads.id)
+
+        #expect(!preview.ruleUse.differs)
+    }
+
+    @Test("A swept folder is planned with the sweep first, and says it is swept")
+    func sweptFolderIsPlannedWithTheSweep() async throws {
+        let swept = folder("Desktop", profile: FolderProfile(archivesInsteadOfSorting: true))
+        let sorted = folder("Downloads")
+        var state = AppState(customRules: ShippedRules.all)
+        state.folders = [swept, sorted]
+        let coordinator = CoordinatorSpy()
+        let workflow = Sample.makeWorkflow(coordinator: coordinator, stateStore: StateStoreSpy(state: state))
+
+        let preview = try await workflow.openRecentFolder(id: swept.id)
+        _ = try await workflow.openRecentFolder(id: sorted.id)
+
+        #expect(coordinator.previews.first?.rules.resolutionOrder.first?.id == KindRules.desktopArchive().id)
+        #expect(coordinator.previews.last?.rules.resolutionOrder.contains { $0.id == KindRules.desktopArchive().id } == false)
+        #expect(preview.ruleUse.sweeps)
     }
 
     @Test("What a plan is made from changes with its own settings, and only with them")
     func planInputsFollowOnlyThisFolder() async throws {
-        let downloads = RememberedFolder(
-            bookmark: Data("downloads".utf8),
-            lastKnownPath: "/Users/tester/Downloads",
-            displayName: "Downloads",
-            lastUsedAt: Sample.now
-        )
-        let desktop = RememberedFolder(
-            bookmark: Data("desktop".utf8),
-            lastKnownPath: "/Users/tester/Desktop",
-            displayName: "Desktop",
-            lastUsedAt: Sample.now
-        )
-        var state = AppState(customRules: ShippedRules.all)
+        let downloads = folder("Downloads")
+        let desktop = folder("Desktop")
+        // Switched off, and given to the other folder alone.
+        var rules = ShippedRules.all
+        let invoices = try #require(rules.firstIndex { $0.id == ExampleRules.invoices.id })
+        rules[invoices].scope = .folders([desktop.id])
+        var state = AppState(customRules: rules)
         state.folders = [downloads, desktop]
         let store = StateStoreSpy(state: state)
         let workflow = Sample.makeWorkflow(coordinator: CoordinatorSpy(), stateStore: store)
@@ -1490,11 +1511,25 @@ struct AppTidyWorkflowFolderRuleTests {
         store.replaceState(watched)
         #expect(await workflow.planInputs(forFolder: downloads.id) == made)
 
+        // That rule switched on: this folder's rules are the same, but how many
+        // of the list it uses — said beside its plan — is not.
+        var counted = await store.currentState()
+        counted.customRules[invoices].isEnabled = true
+        store.replaceState(counted)
+        let recounted = await workflow.planInputs(forFolder: downloads.id)
+        #expect(recounted != made)
+        let reopened = try await workflow.openRecentFolder(id: downloads.id)
+        #expect(reopened.inputs == recounted)
+        #expect(reopened.ruleUse == RuleUse(
+            applied: counted.customRules.count { $0.isEnabled && $0.scope.includes(downloads.id) },
+            listed: counted.customRules.count(where: \.isEnabled)
+        ))
+
         // A file of this folder on the ignore list: something it was.
         var ignoring = await store.currentState()
         ignoring.exclusions.ignoredRelativePaths.insert("report.pdf")
         store.replaceState(ignoring)
-        #expect(await workflow.planInputs(forFolder: downloads.id) != made)
+        #expect(await workflow.planInputs(forFolder: downloads.id) != recounted)
 
         // Forgotten: nothing to compare, so the folder is read again.
         var forgotten = await store.currentState()
@@ -1503,29 +1538,25 @@ struct AppTidyWorkflowFolderRuleTests {
         #expect(await workflow.planInputs(forFolder: downloads.id) == nil)
     }
 
-    @Test("A folder's own rule switched off is not counted as one its plan uses")
+    @Test("A rule given to the folder but switched off is not counted as one its plan uses")
     func switchedOffRuleIsNotCounted() async throws {
-        var off = TidyRule(
+        let downloads = folder("Downloads")
+        let off = TidyRule(
             id: RuleID("custom.statements"),
             name: "Bank statements",
             destinationSubpath: "Finance/Statements",
-            condition: .nameContains("statement")
+            condition: .nameContains("statement"),
+            isEnabled: false,
+            scope: .folders([downloads.id])
         )
-        off.isEnabled = false
-        let downloads = RememberedFolder(
-            bookmark: Data("downloads".utf8),
-            lastKnownPath: "/Users/tester/Downloads",
-            displayName: "Downloads",
-            lastUsedAt: Sample.now,
-            profile: FolderProfile(customRules: [off])
-        )
-        var state = AppState(customRules: ShippedRules.all)
+        var state = AppState(customRules: [off] + ShippedRules.all)
         state.folders = [downloads]
         let workflow = Sample.makeWorkflow(coordinator: CoordinatorSpy(), stateStore: StateStoreSpy(state: state))
 
         let preview = try await workflow.openRecentFolder(id: downloads.id)
 
-        #expect(preview.folderRuleIDs.isEmpty)
+        let listed = ShippedRules.all.count(where: \.isEnabled)
+        #expect(preview.ruleUse == RuleUse(applied: listed, listed: listed))
     }
 }
 
@@ -1572,17 +1603,18 @@ struct AppTidyWorkflowSuggestionTests {
         #expect(await workflow.canSuggestCategories() == isAvailable)
     }
 
-    /// Suggested against the global list alone, the model would offer to
-    /// file what the folder's own rule already claims.
-    @Test("Suggestions are asked for with the folder's own rules and changes, and passed on as given")
+    /// Suggested against the whole list, the model would offer to file what
+    /// a rule this folder does not use would have claimed.
+    @Test("Suggestions are asked for with the rules this folder uses, and passed on as given")
     func suggestionsUseTheFoldersRules() async throws {
-        let own = TidyRule(id: RuleID("own"), name: "Own", destinationSubpath: "Own", condition: .nameContains("own"))
-        var folder = Sample.folder()
-        folder.profile = FolderProfile(
-            customRules: [own],
-            ruleOverrides: [RuleOverride(ruleID: KindRules.pdfs.id, isEnabled: false, destinationSubpath: nil)]
+        let folder = Sample.folder()
+        let own = TidyRule(
+            id: RuleID("own"), name: "Own", destinationSubpath: "Own",
+            condition: .nameContains("own"), scope: .folders([folder.id])
         )
-        let state = AppState(customRules: [KindRules.pdfs], folders: [folder])
+        var elsewhere = KindRules.pdfs
+        elsewhere.scope = .folders([FolderID()])
+        let state = AppState(customRules: [own, elsewhere], folders: [folder])
         let suggestions = SuggestionSpy()
         let reference = FolderReference(id: folder.id, url: Sample.url)
 
@@ -1593,7 +1625,6 @@ struct AppTidyWorkflowSuggestionTests {
         let asked = try #require(suggestions.asked.first)
         #expect(asked.folder == reference)
         #expect(asked.rules == state.ruleSet(forFolder: folder.id))
-        #expect(asked.rules.folderScoped == [own])
-        #expect(asked.rules.custom.first?.isEnabled == false)
+        #expect(asked.rules.custom == [own])
     }
 }

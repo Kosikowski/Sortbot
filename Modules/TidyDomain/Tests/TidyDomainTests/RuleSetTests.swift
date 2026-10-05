@@ -63,14 +63,16 @@ struct RuleSetTests {
         #expect(set.firstMatch(for: psd, now: Fixture.now)?.id == KindRules.design.id)
     }
 
-    @Test("A folder-scoped rule outranks a global user rule")
-    func folderScopedBeatsCustom() {
+    @Test("Of two rules in the list that fit, the higher one wins")
+    func higherListRuleWins() {
         let set = RuleSet(
-            folderScoped: [rule("local", destination: "Local", condition: .pathExtensionIn(["pdf"]))],
-            custom: [rule("global", destination: "Global", condition: .pathExtensionIn(["pdf"]))]
+            custom: [
+                rule("upper", destination: "Upper", condition: .pathExtensionIn(["pdf"])),
+                rule("lower", destination: "Lower", condition: .pathExtensionIn(["pdf"]))
+            ]
         )
         let file = Fixture.file("a.pdf", type: Fixture.UTI.pdf)
-        #expect(set.firstMatch(for: file, now: Fixture.now)?.id == RuleID("local"))
+        #expect(set.firstMatch(for: file, now: Fixture.now)?.id == RuleID("upper"))
     }
 
     @Test("Disabled rules are skipped entirely")
@@ -99,14 +101,16 @@ struct RuleSetTests {
         #expect(set.firstMatch(for: Fixture.file("a.png", type: Fixture.UTI.png), now: Fixture.now) == nil)
     }
 
-    @Test("Resolution order is folder-scoped, then custom, then built-in")
+    @Test("Resolution order is the list, then built-in")
     func resolutionOrder() {
         let set = RuleSet(
-            folderScoped: [rule("f", destination: "F", condition: .isPackage)],
-            custom: [rule("c", destination: "C", condition: .isPackage)],
+            custom: [
+                rule("c1", destination: "C1", condition: .isPackage),
+                rule("c2", destination: "C2", condition: .isPackage)
+            ],
             builtIn: [rule("b", destination: "B", condition: .isPackage)]
         )
-        #expect(set.resolutionOrder.map(\.id.rawValue) == ["f", "c", "b"])
+        #expect(set.resolutionOrder.map(\.id.rawValue) == ["c1", "c2", "b"])
     }
 
     @Test("The default rule set is the built-in categories")
@@ -145,12 +149,11 @@ struct RuleSetIdentityTests {
     @Test("A layer shadows the one below it when both answer to an id")
     func layersShadowByIdentity() {
         let set = RuleSet(
-            folderScoped: [rule("dup", destination: "Local")],
-            custom: [rule("dup", destination: "Global")],
-            builtIn: []
+            custom: [rule("dup", destination: "Listed")],
+            builtIn: [rule("dup", destination: "Fixed")]
         )
 
-        #expect(set.resolutionOrder.map(\.destinationSubpath) == ["Local"])
+        #expect(set.resolutionOrder.map(\.destinationSubpath) == ["Listed"])
     }
 
     /// Switched off is a decision too. With the kinds living in the user's
@@ -173,20 +176,22 @@ struct RuleSetIdentityTests {
     @Test("A duplicated id is named rather than silently absorbed")
     func duplicatesAreReported() {
         let set = RuleSet(
-            folderScoped: [rule("b", destination: "B")],
-            custom: [rule("b", destination: "B again"), rule("a", destination: "A")],
+            custom: [
+                rule("b", destination: "B"),
+                rule("b", destination: "B again"),
+                rule("a", destination: "A")
+            ],
             builtIn: [rule("a", destination: "A again")]
         )
 
         #expect(set.duplicateRuleIDs == [RuleID("a"), RuleID("b")])
     }
 
-    @Test("A rule switched off in a folder's own list keeps the global one of its id off")
-    func disabledFolderRuleShadowsAcrossLayers() {
+    @Test("A rule switched off in the list keeps the fixed one of its id off")
+    func disabledListRuleShadowsAcrossLayers() {
         let set = RuleSet(
-            folderScoped: [rule("dup", destination: "Local", enabled: false)],
-            custom: [rule("dup", destination: "Global")],
-            builtIn: []
+            custom: [rule("dup", destination: "Listed", enabled: false)],
+            builtIn: [rule("dup", destination: "Fixed")]
         )
 
         #expect(set.resolutionOrder.isEmpty)
@@ -196,8 +201,7 @@ struct RuleSetIdentityTests {
     @Test("An id carried three times is reported once")
     func tripledIDIsReportedOnce() {
         let set = RuleSet(
-            folderScoped: [rule("dup", destination: "A")],
-            custom: [rule("dup", destination: "B")],
+            custom: [rule("dup", destination: "A"), rule("dup", destination: "B")],
             builtIn: [rule("dup", destination: "C")]
         )
 
@@ -212,12 +216,14 @@ struct RuleSetIdentityTests {
         #expect(set.firstMatch(for: Fixture.file("a.pdf"), now: Fixture.now) == nil)
     }
 
-    @Test("A rule set survives a round trip through storage, layers and order intact")
+    @Test("A rule set survives a round trip through storage, layers, order and scopes intact")
     func codableRoundTrip() throws {
+        var scoped = ShippedRules.all
+        scoped[0].scope = .folders([FolderID(), FolderID()])
+        scoped[1].scope = .folders([])
         let set = RuleSet(
-            folderScoped: [KindRules.desktopArchive()],
-            custom: ShippedRules.all,
-            builtIn: []
+            custom: [KindRules.desktopArchive()] + scoped,
+            builtIn: KindRules.defaultRules
         )
 
         let data = try JSONEncoder().encode(set)

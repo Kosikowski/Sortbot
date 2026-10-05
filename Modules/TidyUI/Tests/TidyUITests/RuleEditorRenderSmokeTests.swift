@@ -59,9 +59,9 @@ private final class EditorSmokeStore: SettingsStoring, @unchecked Sendable {
         }
     }
 
-    func addFolderRule(_ rule: TidyRule, to id: FolderID, at placement: RulePlacement) async throws {}
-
     func setOptions(_ options: TidyOptions) async throws {}
+    func setRule(_ ruleID: RuleID, appliesTo folder: FolderID, _ applies: Bool) async throws {}
+    func setArchiveSweep(_ isEnabled: Bool, for id: FolderID) async throws {}
     func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
     func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
     func deleteCustomRule(id: RuleID) async throws {}
@@ -71,13 +71,6 @@ private final class EditorSmokeStore: SettingsStoring, @unchecked Sendable {
     func setDestinationFolder(at url: URL) async throws {}
     func setDestinationIsDated(_ isDated: Bool) async throws {}
     func forgetFolder(id: FolderID) async throws {}
-    func folderRules(for id: FolderID) async -> [TidyRule] { [] }
-    func folderRuleSettings(for id: FolderID) async -> [FolderRuleSetting] { [] }
-    func setFolderRuleSetting(_ setting: RuleSetting, for id: FolderID) async throws {}
-    func clearFolderRuleSetting(_ ruleID: RuleID, for id: FolderID) async throws {}
-    func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {}
-    func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {}
-    func setFolderRuleOrder(_ ids: [RuleID], for id: FolderID) async throws {}
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {}
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {}
     func folderDestination(for id: FolderID) async -> FolderDestination { .followingGlobal }
@@ -581,19 +574,21 @@ extension DrawnWindows {
             #expect(sheet.dismissed)
         }
 
-        @Test("Written from a folder, the rule is kept to it unless widened, and widening says what it leaves")
+        @Test("Written from a folder, the rule is given to it, with a box per folder, until widened")
         func scopedToAFolder() async {
+            let downloads = FolderSummary(id: FolderID(), displayName: "Downloads", path: "/D", hasLostAccess: false)
+            let desktop = FolderSummary(id: FolderID(), displayName: "Desktop", path: "/E", hasLostAccess: false)
             let seed = RuleSeed(
                 drafts: [RuleConditionDraft(kind: .fileExtension, text: "pdf")],
                 description: "Statement.pdf",
-                checksFirst: true,
-                heldByFolderRules: 2
+                checksFirst: true
             )
             let viewModel = RuleEditorViewModel(
                 seed: seed,
                 store: EditorSmokeStore(),
-                folderID: FolderID(),
-                folderName: "Downloads"
+                folderID: downloads.id,
+                folderName: "Downloads",
+                folders: [downloads, desktop]
             )
             let sheet = await EditorSheet(viewModel)
             let stage = sheet.stage
@@ -601,14 +596,35 @@ extension DrawnWindows {
             await stage.scrollToEnd()
 
             #expect(stage.shows("Applies to Downloads only."))
-            #expect(stage.count { ($0.label ?? "").hasSuffix("Downloads only") } == 1)
-            #expect(!stage.shows("Downloads has a rule of its own"))
+            #expect(stage.count { ($0.label ?? "").hasSuffix("Only the folders ticked below") } == 1)
+            #expect(stage.count { $0.label == "Desktop" } == 1)
+            // Nothing is being changed yet, so no other folder to warn about.
+            #expect(!stage.shows("Changes reach every folder"))
+
+            #expect(await stage.press { $0.label == "Desktop" })
+            await stage.settle(until: { stage.shows("Applies to Downloads and Desktop.") })
+            #expect(viewModel.scope == .folders([downloads.id, desktop.id]))
 
             #expect(await stage.press { ($0.label ?? "").hasSuffix("Every folder you tidy") })
-            await stage.settle(until: { stage.shows("Downloads has a rule of its own") })
-            #expect(!viewModel.appliesToFolderOnly)
-            #expect(stage.shows("Downloads has a rule of its own that takes 2 files of these first."))
-            #expect(stage.shows("Applies to every folder you tidy."))
+            await stage.settle(until: { stage.shows("Applies to every folder you tidy.") })
+            #expect(viewModel.appliesToEveryFolder)
+            #expect(stage.count { $0.label == "Desktop" } == 0, "no boxes while the rule is for every folder")
+        }
+
+        @Test("A rule on no folder says it does nothing yet")
+        func noFolderTicked() async {
+            let downloads = FolderSummary(id: FolderID(), displayName: "Downloads", path: "/D", hasLostAccess: false)
+            let viewModel = RuleEditorViewModel(
+                store: EditorSmokeStore(), folderID: downloads.id, folderName: "Downloads", folders: [downloads]
+            )
+            let sheet = await EditorSheet(viewModel)
+            let stage = sheet.stage
+            defer { stage.close() }
+            await stage.scrollToEnd()
+
+            #expect(await stage.press { $0.label == "Downloads" })
+            await stage.settle(until: { stage.shows("Applies to no folder yet.") })
+            #expect(viewModel.scope.appliesNowhere)
         }
 
         @Test("Describing a rule in words fills in its clauses")

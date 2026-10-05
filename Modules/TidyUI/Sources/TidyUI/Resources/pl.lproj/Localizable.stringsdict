@@ -2,26 +2,6 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>%lld rules from the main list</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%#@count@</string>
-		<key>count</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>few</key>
-			<string>%lld reguły z głównej listy</string>
-			<key>many</key>
-			<string>%lld reguł z głównej listy</string>
-			<key>one</key>
-			<string>%lld regułę z głównej listy</string>
-			<key>other</key>
-			<string>%lld reguły z głównej listy</string>
-		</dict>
-	</dict>
 	<key>%lld files</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
@@ -250,46 +230,6 @@
 			<string>%lld folderu</string>
 			<key>other</key>
 			<string>%lld folderów</string>
-		</dict>
-	</dict>
-	<key>%lld own rules</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%#@count@</string>
-		<key>count</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>few</key>
-			<string>%lld własne reguły</string>
-			<key>many</key>
-			<string>%lld własnych reguł</string>
-			<key>one</key>
-			<string>%lld własna reguła</string>
-			<key>other</key>
-			<string>%lld własnych reguł</string>
-		</dict>
-	</dict>
-	<key>%lld rules</key>
-	<dict>
-		<key>NSStringLocalizedFormatKey</key>
-		<string>%#@count@</string>
-		<key>count</key>
-		<dict>
-			<key>NSStringFormatSpecTypeKey</key>
-			<string>NSStringPluralRuleType</string>
-			<key>NSStringFormatValueTypeKey</key>
-			<string>lld</string>
-			<key>few</key>
-			<string>%lld reguły</string>
-			<key>many</key>
-			<string>%lld reguł</string>
-			<key>one</key>
-			<string>%lld regułę</string>
-			<key>other</key>
-			<string>%lld reguł</string>
 		</dict>
 	</dict>
 	<key>Tidy %lld Files</key>

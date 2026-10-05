@@ -24,12 +24,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     ) {
         self.onClose = onClose
 
-        let window = NSWindow(
+        let window = FolderDropWindow(
             contentRect: NSRect(origin: .zero, size: MainWindowLayout.default.idealSize),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
+        window.onTargetedChange = { [weak viewModel] isTargeted in
+            viewModel?.setDropTargeted(isTargeted)
+        }
+        window.onDrop = { [weak viewModel] urls in
+            Task { await viewModel?.open(urls: urls, origin: .drop) }
+        }
+        window.onRefused = { mask in
+            AppLog.drops.notice("Refused a drag of files allowing only operations \(mask.rawValue, privacy: .public)")
+        }
         window.title = "Sortbot"
         #if SCREENSHOTS
         ScreenshotStage.mark(window, isSimulatedStore: isSimulatedStore)

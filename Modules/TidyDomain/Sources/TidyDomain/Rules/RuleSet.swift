@@ -1,31 +1,28 @@
 public import Foundation
 
-/// The rule layers, resolved in priority order.
+/// The rules one tidy is planned with, in priority order.
 ///
-/// The layering exists from day one so per-folder profiles (Phase 2) are purely
-/// additive: `folderScoped` is simply empty until then.
+/// Already narrowed to the folder being tidied: a rule's `scope` is settled by
+/// whoever builds the set, which is why nothing here asks about folders.
 public struct RuleSet: Hashable, Sendable, Codable {
-    public var folderScoped: [TidyRule]
     public var custom: [TidyRule]
     public var builtIn: [TidyRule]
 
     public init(
-        folderScoped: [TidyRule] = [],
         custom: [TidyRule] = [],
         builtIn: [TidyRule] = KindRules.defaultRules
     ) {
-        self.folderScoped = folderScoped
         self.custom = custom
         self.builtIn = builtIn
     }
 
     /// Every rule, in resolution order and regardless of whether it is enabled.
     private var layered: [TidyRule] {
-        folderScoped + custom + builtIn
+        custom + builtIn
     }
 
-    /// Every enabled rule in resolution order: a folder's own rules, then the
-    /// user's list, then any fixed defaults the set was built with.
+    /// Every enabled rule in resolution order: the user's list, then any fixed
+    /// defaults the set was built with.
     ///
     /// One rule per `RuleID`, the highest-priority occurrence winning — enabled
     /// or not. A kind the user switched off in their list must stay off even

@@ -18,8 +18,9 @@ public final class SettingsNavigator {
         /// The main rule list.
         case rules
         /// A rule to open where it is changed. `folder` is the folder whose
-        /// plan it was opened from: one of that folder's own rules, or one of
-        /// the main list it has changed for itself, is changed in its settings.
+        /// plan it was opened from: the archive sweep, which is a switch on
+        /// that folder rather than a rule in the list, is changed in its
+        /// settings; every other rule, in the one editor.
         case rule(RuleID, folder: FolderID?)
         /// One folder's own settings.
         case folder(FolderID)
@@ -36,8 +37,8 @@ public final class SettingsNavigator {
     public private(set) var pendingRule: PendingRule?
     /// A folder the Folders tab should open the settings of, once.
     public private(set) var pendingFolder: FolderID?
-    /// A rule those settings should open when they are shown: one of the
-    /// folder's own, or one of the main list the folder has changed for itself.
+    /// A rule those settings should point at when they are shown: the archive
+    /// sweep, asked for from the folder's plan.
     public private(set) var pendingFolderRule: RuleID?
 
     public init() {}
@@ -73,8 +74,9 @@ public final class SettingsNavigator {
         return pendingFolderRule
     }
 
-    /// A rule changed in a folder's settings rather than in the main list:
-    /// the Folders tab takes over, with that folder and the rule to open.
+    /// A rule changed in a folder's settings rather than in the editor — the
+    /// archive sweep: the Folders tab takes over, with that folder and the
+    /// rule to point at.
     func handOver(_ rule: RuleID, to folder: FolderID) {
         pendingFolder = folder
         pendingFolderRule = rule

@@ -199,9 +199,9 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
 
                 try #require(render.press(containing: summary), "\(layout) \(summary)")
 
-                // A folder with rules of its own opens on them; any other, on the
-                // main list.
-                if preview.folderRuleIDs.isEmpty {
+                // A folder that differs from the rest opens on its settings;
+                // any other, on the main list.
+                if !preview.ruleUse.differs {
                     #expect(navigator.tab == .rules, "\(layout)")
                 } else {
                     #expect(navigator.tab == .folders, "\(layout)")
@@ -1528,7 +1528,7 @@ private enum SmokeFolders {
         for group in plan.groups.prefix(2) {
             for entry in group.entries.prefix(3) { plan.setSelected(false, entryID: entry.id) }
         }
-        return preview("Everything", plan, folderRules: [RuleID("custom.smoke.one")], changedListRuleCount: 3)
+        return preview("Everything", plan, ruleUse: RuleUse(applied: 15, listed: 18))
     }()
 
     /// A folder with nothing in it at all.
@@ -1547,7 +1547,7 @@ private enum SmokeFolders {
                 SkippedEntry(candidate: file("Images/logo.png"), reason: .alreadyInPlace)
             ]
         )
-        return preview("Leftovers", plan, changedListRuleCount: 1)
+        return preview("Leftovers", plan, ruleUse: RuleUse(applied: 18, listed: 18, sweeps: true))
     }
 
     /// The sample plan with every file unticked.
@@ -1605,8 +1605,7 @@ private enum SmokeFolders {
         _ name: String,
         _ plan: TidyPlan,
         destination: String? = nil,
-        folderRules: Set<RuleID> = [],
-        changedListRuleCount: Int = 0,
+        ruleUse: RuleUse = .everyRule,
         folder: FolderReference? = nil
     ) -> FolderPreview {
         FolderPreview(
@@ -1615,8 +1614,7 @@ private enum SmokeFolders {
                 url: URL(filePath: "/Users/smoke/\(name)", directoryHint: .isDirectory)
             ),
             plan: plan,
-            folderRuleIDs: folderRules,
-            changedListRuleCount: changedListRuleCount,
+            ruleUse: ruleUse,
             destinationFolderName: destination
         )
     }

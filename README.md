@@ -4,7 +4,7 @@ A simple, modern macOS app that tidies messy folders — files sorted into clean
 
 > Folder Tidy's simplicity and one-time price, a genuine preview-first trust model, and modern macOS 26 design — no subscription, no cloud, no account.
 
-**Status:** Every feature in spec 03 §4 and §5 is built and tested, and four full code reviews are closed — 2,146 tests, both gate scripts clean, no race reported in any package under the Thread Sanitizer, and a clean cold launch and quit in English and Polish. Nothing is left that is code. What remains before 1.0 needs a person: signing, the in-app purchase in App Store Connect, the accent colour, and a read-through of the Polish UI. [docs/TODO.md](docs/TODO.md) is the feature-by-feature ledger.
+**Status:** Every feature in spec 03 §4 and §5 is built and tested, and four full code reviews are closed — 2,205 tests, both gate scripts clean, no race reported in any package under the Thread Sanitizer, and a clean cold launch and quit in English and Polish. Nothing is left that is code. What remains before 1.0 needs a person: signing, the in-app purchase in App Store Connect, the accent colour, and a read-through of the Polish UI. [docs/TODO.md](docs/TODO.md) is the feature-by-feature ledger.
 
 ## Build
 
@@ -16,6 +16,7 @@ scripts/check-layering.sh                          # module dependencies point i
 scripts/check-localisation.sh                      # every string a module says, it has
 scripts/test-sanitised.sh                          # every package under Thread + UB sanitizers
 scripts/smoke-test.sh                              # cold-launch gate
+scripts/ui-tests.sh                                # UI tests on the invented Mac; takes over the desktop
 scripts/screenshots.sh --build-only                # the screenshot configuration still compiles
 scripts/screenshots.sh                             # App Store panels, English and Polish (docs/06)
 ```

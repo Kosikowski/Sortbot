@@ -56,6 +56,13 @@ struct DemoMac {
             rules[index].isEnabled = true
         }
 
+        // Bank statements are Downloads' business: the one rule in the demo
+        // list given to a single folder, and checked ahead of the kinds so it
+        // takes the statements before PDFs does.
+        var statements = bankStatements
+        statements.scope = .folders([Place.downloads.id])
+        rules.insert(statements, at: 0)
+
         return AppState(
             options: TidyOptions(datalessPolicy: .download),
             exclusions: ExclusionPolicy(
@@ -69,7 +76,6 @@ struct DemoMac {
                     .downloads,
                     usedAgo: hours(2),
                     profile: FolderProfile(
-                        customRules: [bankStatements],
                         watchPolicy: WatchPolicy(isEnabled: true, gracePeriodSeconds: 3 * 24 * 60 * 60),
                         schedule: TidySchedule(isEnabled: true, cadence: .weekly(weekday: 6), hour: 17)
                     )

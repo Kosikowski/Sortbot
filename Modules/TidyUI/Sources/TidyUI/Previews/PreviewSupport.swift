@@ -24,7 +24,7 @@ enum PreviewSamples {
         FolderPreview(
             folder: folder,
             plan: plan,
-            folderRuleIDs: [RuleID("custom.preview.one"), RuleID("custom.preview.two")],
+            ruleUse: RuleUse(applied: 16, listed: 18),
             destinationFolderName: "Sorted"
         )
     }

@@ -2,18 +2,14 @@ public import Foundation
 public import TidyDomain
 public import TidyApplication
 
-/// What one folder does differently from the global rules.
+/// What one folder does differently from every other.
 ///
 /// Empty by default and layered on top rather than replacing anything, so a
 /// folder never starts from a blank slate — the failing that makes rule-based
-/// organisers hard to adopt.
+/// organisers hard to adopt. Which rules a folder uses is not here: a rule says
+/// which folders it applies to (`TidyRule.scope`), so that one rule can never
+/// become two diverging copies.
 public struct FolderProfile: Codable, Sendable, Hashable {
-    /// Rules that apply to this folder only. They outrank the global ones.
-    public var customRules: [TidyRule]
-    /// Changes to rules in the global list that apply to this folder only:
-    /// switched off here, or filing somewhere else here. Keyed by rule id, so
-    /// any rule in the list can be overridden, not only the ones that shipped.
-    public var ruleOverrides: [RuleOverride]
     /// Optional so a profile written before watching existed still decodes.
     public var storedWatchPolicy: WatchPolicy?
     /// Optional for the same reason.
@@ -22,11 +18,23 @@ public struct FolderProfile: Codable, Sendable, Hashable {
     /// setting (spec 03 §5.3).
     ///
     /// `nil` is not "in place" — it is *follow the global setting*, including
-    /// changes made to it later. That is the same rule this folder's changes
-    /// to the main list follow, and it is what keeps a profile additive rather than a
-    /// fresh start: a folder that has never been told otherwise goes on doing
-    /// whatever every other folder does.
+    /// changes made to it later. That is what keeps a profile additive rather
+    /// than a fresh start: a folder that has never been told otherwise goes on
+    /// doing whatever every other folder does.
     public var destination: DestinationSetting?
+    /// Whether this folder is swept into dated folders instead of being sorted
+    /// by kind (spec 03 §5.7). Optional so a profile written before it existed
+    /// still decodes.
+    ///
+    /// A switch on the folder rather than a rule in the list, because the sweep
+    /// takes every file: it only means anything checked ahead of every rule,
+    /// and a rule in the list can be dragged below the ones it has to beat.
+    public var storedArchivesInsteadOfSorting: Bool?
+
+    public var archivesInsteadOfSorting: Bool {
+        get { storedArchivesInsteadOfSorting ?? false }
+        set { storedArchivesInsteadOfSorting = newValue ? true : nil }
+    }
 
     public var watchPolicy: WatchPolicy {
         get { storedWatchPolicy ?? .disabled }
@@ -41,25 +49,22 @@ public struct FolderProfile: Codable, Sendable, Hashable {
     public static let empty = FolderProfile()
 
     public var isEmpty: Bool {
-        customRules.isEmpty
-            && ruleOverrides.isEmpty
-            && watchPolicy == .disabled
+        watchPolicy == .disabled
             && schedule == .disabled
             && destination == nil
+            && !archivesInsteadOfSorting
     }
 
     public init(
-        customRules: [TidyRule] = [],
-        ruleOverrides: [RuleOverride] = [],
         watchPolicy: WatchPolicy = .disabled,
         schedule: TidySchedule = .disabled,
-        destination: DestinationSetting? = nil
+        destination: DestinationSetting? = nil,
+        archivesInsteadOfSorting: Bool = false
     ) {
-        self.customRules = customRules
-        self.ruleOverrides = ruleOverrides
         self.storedWatchPolicy = watchPolicy == .disabled ? nil : watchPolicy
         self.storedSchedule = schedule == .disabled ? nil : schedule
         self.destination = destination
+        self.storedArchivesInsteadOfSorting = archivesInsteadOfSorting ? true : nil
     }
 }
 
@@ -110,29 +115,13 @@ public struct RememberedFolder: Codable, Sendable, Identifiable, Hashable {
     }
 }
 
-/// One rule in the global list switched on or off, or pointed at another
-/// folder, for one folder only.
-public struct RuleOverride: Codable, Sendable, Hashable {
-    public var ruleID: RuleID
-    public var isEnabled: Bool
-    /// The folder this folder sends the rule's files to instead, or `nil` to
-    /// keep following the main list's — including when that moves later. A
-    /// rule only switched off here must not pin the folder it had that day.
-    public var destinationSubpath: String?
-
-    public init(ruleID: RuleID, isEnabled: Bool, destinationSubpath: String?) {
-        self.ruleID = ruleID
-        self.isEnabled = isEnabled
-        self.destinationSubpath = destinationSubpath
-    }
-}
-
 public struct AppState: Codable, Sendable {
     public var schemaVersion: Int
     public var options: TidyOptions
     public var exclusions: ExclusionPolicy
     /// The whole rule list, in the order files are checked against it: the
-    /// sixteen kinds the app ships with and the user's own rules alike.
+    /// sixteen kinds the app ships with and the user's own rules alike, each
+    /// saying which folders it applies to.
     public var customRules: [TidyRule]
     public var folders: [RememberedFolder]
     /// Optional so state written before an alternate destination existed still
@@ -196,17 +185,29 @@ public struct AppState: Codable, Sendable {
         self.storedDestination = destination == .inPlace ? nil : destination
     }
 
-    /// Drops every folder's changes to rules no longer in the list.
+    /// Takes a folder the app no longer remembers out of every rule's scope.
     ///
-    /// Called wherever rules leave it. Left behind, a change is counted in the
-    /// Folders tab but shown nowhere, so it cannot be undone — and when a
-    /// restore brings the rule back, it silently switches it off again.
-    public mutating func forgettingChangesToMissingRules() {
-        let listed = Set(customRules.map(\.id))
-        for index in folders.indices {
-            var profile = folders[index].profile
-            profile.ruleOverrides.removeAll { !listed.contains($0.ruleID) }
-            folders[index].profile = profile
+    /// A rule given only to that folder is kept, on no folder, rather than
+    /// deleted: the user wrote it, and forgetting a folder is not a decision
+    /// about its rules. Left in, the id would name a folder nothing can reach —
+    /// and if the same directory were remembered again under a new id, the old
+    /// assignment would still be pointing at the stranger.
+    mutating func forgettingFolderInRuleScopes(_ id: FolderID) {
+        for index in customRules.indices {
+            customRules[index].scope = customRules[index].scope.forgetting(id)
+        }
+    }
+
+    /// Points every rule given to one of `folded` at `kept` instead: the same
+    /// directory remembered twice, folded into one, keeps every rule either
+    /// copy had.
+    mutating func reassigningRuleScopes(from folded: Set<FolderID>, to kept: FolderID) {
+        guard !folded.isEmpty else { return }
+        for index in customRules.indices {
+            guard case let .folders(chosen) = customRules[index].scope,
+                  !chosen.isDisjoint(with: folded)
+            else { continue }
+            customRules[index].scope = .folders(chosen.subtracting(folded).union([kept]))
         }
     }
 
@@ -229,42 +230,35 @@ public struct AppState: Codable, Sendable {
         }
     }
 
-    /// The global list as one folder sees it: the folder's own changes to
-    /// particular rules — switched off, or filing elsewhere — applied on top.
-    public func globalRules(folderOverrides: [RuleOverride] = []) -> [TidyRule] {
-        let overrides = Dictionary(
-            folderOverrides.map { ($0.ruleID, $0) },
-            uniquingKeysWith: { _, last in last }
-        )
-        return customRules.map { rule -> TidyRule in
-            guard let override = overrides[rule.id] else { return rule }
-            var rule = rule
-            rule.isEnabled = override.isEnabled
-            if let destination = override.destinationSubpath {
-                rule.destinationSubpath = destination
-            }
-            return rule
-        }
-    }
-
     public var ruleSet: RuleSet {
         ruleSet(forFolder: nil)
     }
 
-    /// The rules that apply to one folder: its own rules ahead of the global
-    /// list, with its changes to that list applied — which is what makes a
-    /// folder's differences additive rather than a fresh start.
+    /// The rules that apply to one folder: the list, in its order, narrowed to
+    /// the rules given to that folder — with the archive sweep ahead of all of
+    /// them when the folder is swept rather than sorted.
+    ///
+    /// The one place a rule's scope is honoured, so the preview, the tidy, the
+    /// watch and the reminder cannot each answer it differently. A folder the
+    /// app does not remember (`nil`) gets only the rules for every folder.
     public func ruleSet(forFolder id: FolderID?) -> RuleSet {
         let profile = id.flatMap { folderID in
             folders.first { $0.id == folderID }?.profile
         } ?? .empty
+        let applying = customRules.filter { $0.scope.includes(id) }
 
         return RuleSet(
-            folderScoped: profile.customRules,
-            custom: globalRules(folderOverrides: profile.ruleOverrides),
+            custom: profile.archivesInsteadOfSorting
+                ? [KindRules.desktopArchive()] + applying
+                : applying,
             // Nothing beyond the list: every kind the app knows is a rule in it.
             builtIn: []
         )
+    }
+
+    /// Every folder the app remembers, for a scope that has to name them.
+    public var rememberedFolderIDs: Set<FolderID> {
+        Set(folders.map(\.id))
     }
 
     /// Where a tidy of one folder files, which is the folder's own setting when
@@ -466,6 +460,7 @@ public actor AppStateStore: BookmarkStoring {
             state.folders.removeAll { $0.id == kept.id || folded.contains($0.id) }
             state.folders.append(kept)
             state.replaceDestinations(filingInto: folded) { .folder(id: kept.id, isDated: $0.isDated) }
+            state.reassigningRuleScopes(from: folded, to: kept.id)
         }
         return state.folders.first { $0.id == folder.id } ?? folder
     }
@@ -512,6 +507,7 @@ public actor AppStateStore: BookmarkStoring {
             // that they forgot the folder they were filing into. A folder's own
             // goes back to following the global setting.
             state.replaceDestinations(filingInto: [id]) { _ in nil }
+            state.forgettingFolderInRuleScopes(id)
         }
     }
 

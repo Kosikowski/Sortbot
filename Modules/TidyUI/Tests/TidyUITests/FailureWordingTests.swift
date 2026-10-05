@@ -18,22 +18,14 @@ private final class RefusingStore: SettingsStoring, @unchecked Sendable {
 
     func snapshot() async -> SettingsSnapshot { lock.withLock { kept } }
     func setOptions(_ options: TidyOptions) async throws { throw error }
+    func setRule(_ ruleID: RuleID, appliesTo folder: FolderID, _ applies: Bool) async throws { throw error }
+    func setArchiveSweep(_ isEnabled: Bool, for id: FolderID) async throws { throw error }
     func setExclusions(_ exclusions: ExclusionPolicy) async throws { throw error }
     func addCustomRule(_ rule: TidyRule, at placement: RulePlacement) async throws { throw error }
     func setCustomRuleOrder(_ ids: [RuleID]) async throws { throw error }
     func deleteCustomRule(id: RuleID) async throws { throw error }
     func updateCustomRule(_ rule: TidyRule) async throws { throw error }
-    func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws { throw error }
     func forgetFolder(id: FolderID) async throws { throw error }
-    func folderRules(for id: FolderID) async -> [TidyRule] { [] }
-    func addFolderRule(_ rule: TidyRule, to id: FolderID, at placement: RulePlacement) async throws { throw error }
-    func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws { throw error }
-    func setFolderRuleOrder(_ ids: [RuleID], for id: FolderID) async throws { throw error }
-    func folderRuleSettings(for id: FolderID) async -> [FolderRuleSetting] { [] }
-    func setFolderRuleSetting(_ setting: RuleSetting, for id: FolderID) async throws {
-        throw error
-    }
-    func clearFolderRuleSetting(_ ruleID: RuleID, for id: FolderID) async throws { throw error }
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws { throw error }
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws { throw error }
     func reminderHint() async -> String? { nil }
@@ -198,13 +190,22 @@ struct FailureWordingTests {
         expectCurated(viewModel.message, framedBy: "The archive sweep could not be changed")
     }
 
-    @Test("A folder rule that cannot be deleted explains itself")
-    func deleteRuleFailure() async {
+    @Test("A rule that cannot be given to the folder explains itself")
+    func setAppliesFailure() async {
         let viewModel = profile(Sample.lostAccess)
 
-        await viewModel.deleteRule(RuleID("custom.anything"))
+        await viewModel.setApplies(true, rule: RuleID("custom.anything"))
 
-        expectCurated(viewModel.message, framedBy: "The rule could not be deleted")
+        expectCurated(viewModel.message, framedBy: "That rule could not be changed")
+    }
+
+    @Test("An archive sweep that cannot be added is shown off again")
+    func archiveSweepFailureRollsBack() async {
+        let viewModel = profile(Sample.lostAccess)
+
+        await viewModel.setArchiveSweep(true)
+
+        #expect(!viewModel.hasArchiveSweep)
     }
 
     // MARK: Settings
@@ -399,20 +400,14 @@ private final class PermissiveStore: SettingsStoring, @unchecked Sendable {
 
     func snapshot() async -> SettingsSnapshot { Sample.snapshot }
     func setOptions(_ options: TidyOptions) async throws {}
+    func setRule(_ ruleID: RuleID, appliesTo folder: FolderID, _ applies: Bool) async throws {}
+    func setArchiveSweep(_ isEnabled: Bool, for id: FolderID) async throws {}
     func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
     func addCustomRule(_ rule: TidyRule, at placement: RulePlacement) async throws {}
     func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
     func deleteCustomRule(id: RuleID) async throws {}
     func updateCustomRule(_ rule: TidyRule) async throws {}
-    func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {}
     func forgetFolder(id: FolderID) async throws {}
-    func folderRules(for id: FolderID) async -> [TidyRule] { [] }
-    func addFolderRule(_ rule: TidyRule, to id: FolderID, at placement: RulePlacement) async throws {}
-    func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {}
-    func setFolderRuleOrder(_ ids: [RuleID], for id: FolderID) async throws {}
-    func folderRuleSettings(for id: FolderID) async -> [FolderRuleSetting] { [] }
-    func setFolderRuleSetting(_ setting: RuleSetting, for id: FolderID) async throws {}
-    func clearFolderRuleSetting(_ ruleID: RuleID, for id: FolderID) async throws {}
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {}
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {}
     func reminderHint() async -> String? { nil }

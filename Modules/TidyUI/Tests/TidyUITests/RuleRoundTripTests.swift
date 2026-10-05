@@ -25,15 +25,11 @@ private final class RoundTripStoreSpy: SettingsStoring, @unchecked Sendable {
     }
 
     func updateCustomRule(_ rule: TidyRule) async throws { lock.withLock { updated.append(rule) } }
-    func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {
-        lock.withLock { updated.append(rule) }
-    }
     func addCustomRule(_ rule: TidyRule, at placement: RulePlacement) async throws { lock.withLock { added.place(rule, placement) } }
-    func addFolderRule(_ rule: TidyRule, to id: FolderID, at placement: RulePlacement) async throws {
-        lock.withLock { added.place(rule, placement) }
-    }
 
     func setOptions(_ options: TidyOptions) async throws {}
+    func setRule(_ ruleID: RuleID, appliesTo folder: FolderID, _ applies: Bool) async throws {}
+    func setArchiveSweep(_ isEnabled: Bool, for id: FolderID) async throws {}
     func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
     func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
     func deleteCustomRule(id: RuleID) async throws {}
@@ -43,12 +39,6 @@ private final class RoundTripStoreSpy: SettingsStoring, @unchecked Sendable {
     func setDestinationFolder(at url: URL) async throws {}
     func setDestinationIsDated(_ isDated: Bool) async throws {}
     func forgetFolder(id: FolderID) async throws {}
-    func folderRules(for id: FolderID) async -> [TidyRule] { [] }
-    func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {}
-    func setFolderRuleOrder(_ ids: [RuleID], for id: FolderID) async throws {}
-    func folderRuleSettings(for id: FolderID) async -> [FolderRuleSetting] { [] }
-    func setFolderRuleSetting(_ setting: RuleSetting, for id: FolderID) async throws {}
-    func clearFolderRuleSetting(_ ruleID: RuleID, for id: FolderID) async throws {}
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {}
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {}
     func reminderHint() async -> String? { nil }
@@ -549,14 +539,17 @@ struct RuleEditingTests {
         #expect(store.updatedRules.isEmpty)
     }
 
-    @Test("A folder's own rule is updated in that folder, not globally")
-    func aFolderRuleIsUpdatedInPlace() async throws {
+    @Test("A rule edited from a folder is updated in place, keeping the scope it had")
+    func aRuleEditedFromAFolderIsUpdatedInPlace() async throws {
         let store = RoundTripStoreSpy()
+        let downloads = FolderID()
+        var scoped = existing
+        scoped.scope = .folders([downloads])
         let editor = try #require(
             RuleEditorViewModel(
-                editing: existing,
+                editing: scoped,
                 store: store,
-                folderID: FolderID(),
+                folderID: downloads,
                 folderName: "Downloads"
             )
         )
@@ -564,9 +557,9 @@ struct RuleEditingTests {
 
         #expect(await editor.save())
 
-        #expect(store.updatedRules.count == 1)
+        #expect(store.updatedRules.map(\.scope) == [.folders([downloads])])
         #expect(store.addedRules.isEmpty)
-        #expect(editor.scopeDescription.contains("Downloads"))
+        #expect(editor.scopeDescription == "Applies to Downloads only.")
     }
 }
 

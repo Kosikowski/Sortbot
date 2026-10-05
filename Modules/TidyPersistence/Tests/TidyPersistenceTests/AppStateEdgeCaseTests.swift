@@ -36,8 +36,9 @@ private enum StateSample {
     static let watch = WatchPolicy(isEnabled: true, gracePeriodSeconds: 3600, learnedExceptions: ["keep.pdf"])
     static let schedule = TidySchedule(isEnabled: true, cadence: .daily, hour: 9, minute: 30)
 
-    static func folder(_ name: String, profile: FolderProfile = .empty) -> RememberedFolder {
+    static func folder(_ name: String, id: FolderID = FolderID(), profile: FolderProfile = .empty) -> RememberedFolder {
         RememberedFolder(
+            id: id,
             bookmark: Data(name.utf8),
             lastKnownPath: "/Users/tester/\(name)",
             displayName: name,
@@ -183,43 +184,100 @@ struct FolderDestinationTests {
     }
 }
 
-@Suite("AppState — a folder's changes to the list")
-struct RuleOverrideEdgeTests {
-    @Test("When a folder holds two changes to one rule, the later one counts")
-    func laterOverrideWins() {
-        let state = AppState(customRules: KindRules.editableRules)
-        let overrides = [
-            RuleOverride(ruleID: KindRules.pdfs.id, isEnabled: false, destinationSubpath: "Old"),
-            RuleOverride(ruleID: KindRules.pdfs.id, isEnabled: true, destinationSubpath: "New"),
-        ]
-
-        let pdfs = state.globalRules(folderOverrides: overrides).first { $0.id == KindRules.pdfs.id }
-
-        #expect(pdfs?.isEnabled == true)
-        #expect(pdfs?.destinationSubpath == "New")
+@Suite("AppState — which rules a folder uses")
+struct RuleScopeResolutionEdgeTests {
+    private func rule(_ id: String, scope: RuleScope = .allFolders) -> TidyRule {
+        TidyRule(
+            id: RuleID(id),
+            name: id,
+            destinationSubpath: id,
+            condition: .pathExtensionIn(["pdf"]),
+            scope: scope
+        )
     }
 
-    @Test("A change to a rule that is not in the list adds nothing")
-    func overrideForMissingRuleAddsNothing() {
-        let state = AppState(customRules: KindRules.editableRules)
-        let stray = RuleOverride(ruleID: RuleID("custom.gone"), isEnabled: true, destinationSubpath: "Gone")
-
-        let rules = state.globalRules(folderOverrides: [stray])
-
-        #expect(rules == state.customRules)
-    }
-
-    @Test("A folder the state has never heard of sees the global list unchanged")
-    func unknownFolderSeesTheGlobalList() {
-        var profile = FolderProfile()
-        profile.ruleOverrides = [RuleOverride(ruleID: KindRules.pdfs.id, isEnabled: false, destinationSubpath: nil)]
+    @Test("A folder the state has never heard of sees only the rules for every folder")
+    func unknownFolderSeesOnlyRulesForEveryFolder() {
+        let known = FolderID()
         let state = AppState(
-            customRules: KindRules.editableRules,
-            folders: [StateSample.folder("Downloads", profile: profile)]
+            customRules: [rule("scoped", scope: .folders([known])), rule("everywhere")],
+            folders: [StateSample.folder("Downloads", id: known)]
         )
 
-        #expect(state.ruleSet(forFolder: FolderID()).resolutionOrder == state.ruleSet.resolutionOrder)
-        #expect(state.ruleSet(forFolder: nil).resolutionOrder == state.ruleSet.resolutionOrder)
+        #expect(state.ruleSet(forFolder: FolderID()).custom.map(\.id.rawValue) == ["everywhere"])
+        #expect(state.ruleSet(forFolder: nil).custom.map(\.id.rawValue) == ["everywhere"])
+    }
+
+    @Test("A folder the state has never heard of is never swept")
+    func unknownFolderIsNotSwept() {
+        let swept = StateSample.folder("Desktop", profile: FolderProfile(archivesInsteadOfSorting: true))
+        let state = AppState(customRules: [rule("everywhere")], folders: [swept])
+
+        #expect(state.ruleSet(forFolder: swept.id).custom.first?.id == KindRules.desktopArchive().id)
+        #expect(!state.ruleSet(forFolder: FolderID()).custom.contains { $0.id == KindRules.desktopArchive().id })
+    }
+
+    @Test("Each folder's set keeps the list's order, whichever rules it leaves out")
+    func orderIsTheListsForEveryFolder() {
+        let one = FolderID()
+        let two = FolderID()
+        let state = AppState(
+            customRules: [
+                rule("a", scope: .folders([two])),
+                rule("b"),
+                rule("c", scope: .folders([one, two])),
+                rule("d", scope: .folders([one]))
+            ],
+            folders: [StateSample.folder("One", id: one), StateSample.folder("Two", id: two)]
+        )
+
+        #expect(state.ruleSet(forFolder: one).custom.map(\.id.rawValue) == ["b", "c", "d"])
+        #expect(state.ruleSet(forFolder: two).custom.map(\.id.rawValue) == ["a", "b", "c"])
+    }
+
+    @Test("The folders a scope can name are exactly the ones remembered")
+    func rememberedFolderIDs() {
+        let one = StateSample.folder("One")
+        let two = StateSample.folder("Two")
+
+        #expect(AppState(folders: [one, two]).rememberedFolderIDs == [one.id, two.id])
+        #expect(AppState().rememberedFolderIDs.isEmpty)
+    }
+
+    @Test("Folding duplicates points every rule at the folder kept, once")
+    func reassigningScopes() {
+        let kept = FolderID()
+        let gone = FolderID()
+        let other = FolderID()
+        var state = AppState(customRules: [
+            rule("gone", scope: .folders([gone])),
+            rule("both", scope: .folders([gone, kept])),
+            rule("other", scope: .folders([other])),
+            rule("everywhere")
+        ])
+
+        state.reassigningRuleScopes(from: [gone], to: kept)
+
+        #expect(state.customRules.map(\.scope) == [
+            .folders([kept]),
+            .folders([kept]),
+            .folders([other]),
+            .allFolders
+        ])
+    }
+
+    @Test("A profile that only sweeps is not empty, and one that stops is")
+    func sweepCountsTowardsAProfile() {
+        var profile = FolderProfile()
+        #expect(profile.isEmpty)
+
+        profile.archivesInsteadOfSorting = true
+        #expect(!profile.isEmpty)
+        #expect(profile.storedArchivesInsteadOfSorting == true)
+
+        profile.archivesInsteadOfSorting = false
+        #expect(profile.isEmpty)
+        #expect(profile.storedArchivesInsteadOfSorting == nil)
     }
 }
 

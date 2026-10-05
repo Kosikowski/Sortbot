@@ -11,8 +11,6 @@ private final class SettingsEdgeStore: SettingsStoring, @unchecked Sendable {
 
     private let lock = NSLock()
     private var stored: SettingsSnapshot
-    private var ownRules: [FolderID: [TidyRule]] = [:]
-    private var overrides: [FolderID: [RuleID: RuleSetting]] = [:]
     private var destinations: [FolderID: DestinationSetting?] = [:]
     private var _orders: [[RuleID]] = []
     private var _deleted: [RuleID] = []
@@ -36,11 +34,6 @@ private final class SettingsEdgeStore: SettingsStoring, @unchecked Sendable {
     var customRules: [TidyRule] { lock.withLock { stored.customRules } }
     var folders: [FolderSummary] { lock.withLock { stored.folders } }
 
-    func setOwnRules(_ rules: [TidyRule], for id: FolderID) { lock.withLock { ownRules[id] = rules } }
-    func setOverride(_ setting: RuleSetting, for id: FolderID) {
-        lock.withLock { overrides[id, default: [:]][setting.id] = setting }
-    }
-
     private func check(_ write: String) throws {
         if failing.contains(write) { throw Failure.scripted }
     }
@@ -51,6 +44,35 @@ private final class SettingsEdgeStore: SettingsStoring, @unchecked Sendable {
     func setOptions(_ options: TidyOptions) async throws {
         try check("options")
         lock.withLock { stored.options = options }
+    }
+
+    /// The same arithmetic the app's store does, so a folder's settings can be
+    /// tested against what a scope really becomes.
+    func setRule(_ ruleID: RuleID, appliesTo folder: FolderID, _ applies: Bool) async throws {
+        try check("ruleScope")
+        lock.withLock {
+            guard let index = stored.customRules.firstIndex(where: { $0.id == ruleID }) else { return }
+            let scope = stored.customRules[index].scope
+            stored.customRules[index].scope = applies
+                ? scope.adding(folder)
+                : scope.removing(folder, known: Set(stored.folders.map(\.id)))
+        }
+    }
+
+    func setArchiveSweep(_ isEnabled: Bool, for id: FolderID) async throws {
+        try check("sweep")
+        lock.withLock {
+            stored.folders = stored.folders.map { folder in
+                guard folder.id == id else { return folder }
+                return FolderSummary(
+                    id: folder.id,
+                    displayName: folder.displayName,
+                    path: folder.path,
+                    hasLostAccess: folder.hasLostAccess,
+                    archivesInsteadOfSorting: isEnabled
+                )
+            }
+        }
     }
 
     func setExclusions(_ exclusions: ExclusionPolicy) async throws {
@@ -107,59 +129,11 @@ private final class SettingsEdgeStore: SettingsStoring, @unchecked Sendable {
 
     func forgetFolder(id: FolderID) async throws {
         try check("forget")
-        lock.withLock { stored.folders.removeAll { $0.id == id } }
-    }
-
-    func folderRules(for id: FolderID) async -> [TidyRule] { lock.withLock { ownRules[id] ?? [] } }
-
-    func folderRuleSettings(for id: FolderID) async -> [FolderRuleSetting] {
         lock.withLock {
-            let changed = overrides[id] ?? [:]
-            return stored.customRules.map { rule in
-                let global = RuleSetting(
-                    id: rule.id,
-                    name: rule.name,
-                    isEnabled: rule.isEnabled,
-                    destinationSubpath: rule.destinationSubpath
-                )
-                return FolderRuleSetting(setting: changed[rule.id] ?? global, isOverridden: changed[rule.id] != nil)
+            stored.folders.removeAll { $0.id == id }
+            for index in stored.customRules.indices {
+                stored.customRules[index].scope = stored.customRules[index].scope.forgetting(id)
             }
-        }
-    }
-
-    func setFolderRuleSetting(_ setting: RuleSetting, for id: FolderID) async throws {
-        try check("ruleSetting")
-        lock.withLock { overrides[id, default: [:]][setting.id] = setting }
-    }
-
-    func clearFolderRuleSetting(_ ruleID: RuleID, for id: FolderID) async throws {
-        try check("ruleSetting")
-        lock.withLock { overrides[id]?[ruleID] = nil }
-    }
-
-    func addFolderRule(_ rule: TidyRule, to id: FolderID, at placement: RulePlacement) async throws {
-        try check("folderRule")
-        lock.withLock { ownRules[id, default: []].append(rule) }
-    }
-
-    func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {
-        try check("folderRule")
-        lock.withLock {
-            guard let index = ownRules[id]?.firstIndex(where: { $0.id == rule.id }) else { return }
-            ownRules[id]?[index] = rule
-        }
-    }
-
-    func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {
-        try check("folderRule")
-        lock.withLock { ownRules[id]?.removeAll { $0.id == ruleID } }
-    }
-
-    func setFolderRuleOrder(_ ids: [RuleID], for id: FolderID) async throws {
-        try check("folderRule")
-        lock.withLock {
-            let rules = ownRules[id] ?? []
-            ownRules[id] = ids.compactMap { wanted in rules.first { $0.id == wanted } }
         }
     }
 
@@ -191,12 +165,19 @@ private final class SettingsEdgeStore: SettingsStoring, @unchecked Sendable {
     }
 }
 
-private func rule(_ name: String, to destination: String? = nil) -> TidyRule {
+private func rule(
+    _ name: String,
+    to destination: String? = nil,
+    isEnabled: Bool = true,
+    scope: RuleScope = .allFolders
+) -> TidyRule {
     TidyRule(
         id: RuleID("custom.\(name)"),
         name: name,
         destinationSubpath: destination ?? name,
-        condition: .nameContains(name)
+        condition: .nameContains(name),
+        isEnabled: isEnabled,
+        scope: scope
     )
 }
 
@@ -353,10 +334,9 @@ struct SettingsEditorFactoryTests {
     @Test("A folder's settings open on that folder and its rule, and a change there shows here")
     func profileEditor() async throws {
         let id = FolderID()
-        let store = SettingsEdgeStore(folders: [downloads(id)])
+        let own = rule("local", scope: .folders([id]))
+        let store = SettingsEdgeStore(rules: [own], folders: [downloads(id)])
         let viewModel = await settings(store)
-        let own = rule("local")
-        store.setOwnRules([own], for: id)
 
         let profile = viewModel.makeProfileEditor(for: downloads(id), opening: own.id)
         #expect(profile.id == id)
@@ -369,7 +349,7 @@ struct SettingsEditorFactoryTests {
         try await store.addCustomRule(rule("added elsewhere"))
         await profile.setWatching(true)
 
-        #expect(viewModel.snapshot.customRules.map(\.name) == ["added elsewhere"])
+        #expect(viewModel.snapshot.customRules.map(\.name) == ["local", "added elsewhere"])
     }
 
     @Test("What the free tidies stand at is unknown until asked, then what the store says")
@@ -390,7 +370,7 @@ struct SettingsEditorFactoryTests {
 @MainActor
 @Suite("SettingsViewModel — folders, exclusions and switches")
 struct SettingsFolderEdgeTests {
-    @Test("Forgetting a folder that is not where tidies go needs no reload")
+    @Test("Forgetting a folder that is not where tidies go leaves the others listed")
     func forgetOrdinaryFolder() async {
         let kept = downloads()
         let forgotten = FolderSummary(id: FolderID(), displayName: "Desktop", path: "/Users/tester/Desktop", hasLostAccess: false)
@@ -401,6 +381,24 @@ struct SettingsFolderEdgeTests {
 
         #expect(viewModel.snapshot.folders == [kept])
         #expect(store.folders == [kept])
+    }
+
+    @Test("Forgetting a folder a rule was given to shows the rule on no folder at once")
+    func forgetFolderWithRules() async {
+        let kept = downloads()
+        let forgotten = FolderSummary(id: FolderID(), displayName: "Desktop", path: "/Users/tester/Desktop", hasLostAccess: false)
+        let only = rule("only", scope: .folders([forgotten.id]))
+        let both = rule("both", scope: .folders([forgotten.id, kept.id]))
+        let store = SettingsEdgeStore(rules: [only, both], folders: [kept, forgotten])
+        let viewModel = await settings(store)
+        #expect(viewModel.scopeSummary(for: only) == "Desktop")
+
+        await viewModel.forgetFolder(id: forgotten.id)
+
+        let rules = viewModel.snapshot.customRules
+        #expect(rules.map(\.scope) == [.folders([]), .folders([kept.id])])
+        #expect(viewModel.scopeSummary(for: rules[0]) == "No folder")
+        #expect(viewModel.scopeSummary(for: rules[1]) == "Downloads")
     }
 
     @Test("A forget the store refuses puts the folder back, and says so")
@@ -533,63 +531,114 @@ struct FolderProfileEdgeTests {
         return viewModel
     }
 
-    @Test("A folder with rules of its own and changes to the main list says both")
-    func summaryWithBoth() async {
-        let store = SettingsEdgeStore(rules: [rule("pdfs")])
-        store.setOwnRules([rule("a"), rule("b")], for: id)
-        store.setOverride(RuleSetting(id: RuleID("custom.pdfs"), name: "pdfs", isEnabled: false, destinationSubpath: "pdfs"), for: id)
-        let viewModel = await profile(store)
-
-        #expect(viewModel.summary == "Downloads adds 2 rules of its own and changes 1 rule from the main list.")
+    private func store(rules: [TidyRule], others: [FolderSummary] = []) -> SettingsEdgeStore {
+        SettingsEdgeStore(rules: rules, folders: [downloads(id)] + others)
     }
 
-    @Test("One rule of its own and one change reads in the singular, both times")
-    func summaryWithOneOfEach() async {
-        let store = SettingsEdgeStore(rules: [rule("pdfs")])
-        store.setOwnRules([rule("a")], for: id)
-        store.setOverride(RuleSetting(id: RuleID("custom.pdfs"), name: "pdfs", isEnabled: false, destinationSubpath: "pdfs"), for: id)
-        let viewModel = await profile(store)
+    @Test("A folder that uses every rule says so")
+    func summaryEveryRule() async {
+        let viewModel = await profile(store(rules: [rule("a"), rule("b")]))
 
-        #expect(viewModel.summary == "Downloads adds 1 rule of its own and changes 1 rule from the main list.")
+        #expect(viewModel.summary == "Downloads uses every rule in the list.")
+        #expect(!viewModel.ruleUse.differs)
     }
 
-    @Test("A rule that is not in the main list is neither switched nor pointed anywhere")
-    func unknownMainListRule() async {
-        let store = SettingsEdgeStore(rules: [rule("pdfs")])
-        store.failing = ["ruleSetting"]
-        var changes = 0
-        let viewModel = await profile(store) { changes += 1 }
+    @Test("A folder that leaves rules out counts the ones it uses")
+    func summaryLeavesSomeOut() async {
+        let other = FolderID()
+        let viewModel = await profile(store(rules: [
+            rule("a"),
+            rule("b", scope: .folders([other])),
+            rule("c", scope: .folders([id]))
+        ]))
 
-        await viewModel.setRuleEnabled(false, id: RuleID("custom.gone"))
-        await viewModel.setRuleDestination("Elsewhere", id: RuleID("custom.gone"))
+        #expect(viewModel.summary == "Rules Downloads uses: 2 of 3.")
+    }
 
+    @Test("A rule switched off in the list is counted by nobody, here or in the total")
+    func summaryIgnoresSwitchedOffRules() async {
+        let viewModel = await profile(store(rules: [
+            rule("a"),
+            rule("off", isEnabled: false, scope: .folders([FolderID()]))
+        ]))
+
+        #expect(viewModel.summary == "Downloads uses every rule in the list.")
+    }
+
+    @Test("A swept folder says it is swept, whatever its rules")
+    func summarySwept() async {
+        let swept = SettingsEdgeStore(
+            rules: [rule("a", scope: .folders([]))],
+            folders: [FolderSummary(
+                id: id, displayName: "Downloads", path: "/Users/tester/Downloads",
+                hasLostAccess: false, archivesInsteadOfSorting: true
+            )]
+        )
+        let viewModel = await profile(swept)
+
+        #expect(viewModel.hasArchiveSweep)
+        #expect(viewModel.summary == "Downloads is swept into dated folders instead of being sorted.")
+    }
+
+    @Test("Unticking a rule for every folder leaves it on every other folder")
+    func untickingARuleForEveryFolder() async {
+        let desktop = FolderSummary(id: FolderID(), displayName: "Desktop", path: "/d", hasLostAccess: false)
+        let edge = store(rules: [rule("a")], others: [desktop])
+        let viewModel = await profile(edge)
+
+        await viewModel.setApplies(false, rule: RuleID("custom.a"))
+
+        #expect(edge.customRules.first?.scope == .folders([desktop.id]))
+        #expect(viewModel.rules.first.map(viewModel.applies) == false)
         #expect(viewModel.message == nil)
-        #expect(changes == 0)
-        #expect(viewModel.destination(forRule: RuleID("custom.gone")) == nil)
     }
 
-    @Test("A folder typed with spaces and a trailing slash is stored tidied up")
-    func ruleDestinationIsTidied() async {
-        let store = SettingsEdgeStore(rules: [rule("pdfs")])
-        let viewModel = await profile(store)
+    @Test("Ticking a rule given to another folder adds this one and keeps that one")
+    func tickingKeepsTheOtherFolders() async {
+        let other = FolderID()
+        let edge = store(rules: [rule("a", scope: .folders([other]))])
+        let viewModel = await profile(edge)
 
-        await viewModel.setRuleDestination("  Docs/PDFs/ ", id: RuleID("custom.pdfs"))
+        await viewModel.setApplies(true, rule: RuleID("custom.a"))
 
-        #expect(viewModel.destination(forRule: RuleID("custom.pdfs")) == "Docs/PDFs")
-        #expect(viewModel.overriddenRuleCount == 1)
+        #expect(edge.customRules.first?.scope == .folders([other, id]))
     }
 
-    @Test("A reset the store refuses says so, and the rule stays as this folder had it")
-    func refusedReset() async {
-        let store = SettingsEdgeStore(rules: [rule("pdfs")])
-        store.setOverride(RuleSetting(id: RuleID("custom.pdfs"), name: "pdfs", isEnabled: false, destinationSubpath: "pdfs"), for: id)
-        store.failing = ["ruleSetting"]
-        let viewModel = await profile(store)
+    @Test("Unticking the only folder a rule has leaves the rule on no folder, not deleted")
+    func untickingTheLastFolder() async {
+        let edge = store(rules: [rule("a", scope: .folders([id]))])
+        let viewModel = await profile(edge)
 
-        await viewModel.resetRule(id: RuleID("custom.pdfs"))
+        await viewModel.setApplies(false, rule: RuleID("custom.a"))
+
+        #expect(edge.customRules.map(\.name) == ["a"])
+        #expect(edge.customRules.first?.scope.appliesNowhere == true)
+    }
+
+    @Test("A tick the store refuses says so, and the box shows what is stored")
+    func refusedTick() async {
+        let edge = store(rules: [rule("a", scope: .folders([]))])
+        edge.failing = ["ruleScope"]
+        var changes = 0
+        let viewModel = await profile(edge) { changes += 1 }
+
+        await viewModel.setApplies(true, rule: RuleID("custom.a"))
 
         #expect(viewModel.message?.hasPrefix("That rule could not be changed") == true)
-        #expect(viewModel.overriddenRuleCount == 1)
+        #expect(viewModel.rules.first.map(viewModel.applies) == false)
+        // Told anyway: what is on screen elsewhere must be read again either way.
+        #expect(changes == 1)
+    }
+
+    @Test("A rule that is no longer in the list is ticked for nothing, and nothing is said")
+    func tickingAGoneRule() async {
+        let edge = store(rules: [rule("a")])
+        let viewModel = await profile(edge)
+
+        await viewModel.setApplies(false, rule: RuleID("custom.gone"))
+
+        #expect(viewModel.message == nil)
+        #expect(edge.customRules.first?.scope == .allFolders)
     }
 
     @Test("A destination folder the store refuses says so, and the folder goes on following the global setting")
@@ -623,74 +672,10 @@ struct FolderProfileEdgeTests {
         #expect(viewModel.destination.setting == .inPlace)
     }
 
-    @Test("Switching an own rule the store refuses says so and shows it as stored")
-    func refusedOwnRuleSwitch() async {
-        let store = SettingsEdgeStore()
-        store.setOwnRules([rule("a")], for: id)
-        store.failing = ["folderRule"]
-        let viewModel = await profile(store)
-
-        await viewModel.setOwnRuleEnabled(false, id: RuleID("custom.a"))
-
-        #expect(viewModel.message?.hasPrefix("That rule could not be changed") == true)
-        #expect(viewModel.rules.first?.isEnabled == true)
-    }
-
-    @Test("Switching an own rule that is not there writes nothing")
-    func unknownOwnRule() async {
-        let store = SettingsEdgeStore()
-        store.failing = ["folderRule"]
-        var changes = 0
-        let viewModel = await profile(store) { changes += 1 }
-
-        await viewModel.setOwnRuleEnabled(false, id: RuleID("custom.gone"))
-
-        #expect(viewModel.message == nil)
-        #expect(changes == 0)
-    }
-
-    @Test("Own rules dragged from one end to the other are checked in that order")
-    func ownRulesToTheEnds() async {
-        let store = SettingsEdgeStore()
-        store.setOwnRules([rule("a"), rule("b"), rule("c")], for: id)
-        let viewModel = await profile(store)
-
-        await viewModel.moveOwnRules(fromOffsets: IndexSet(integer: 0), toOffset: 3)
-        #expect(viewModel.rules.map(\.name) == ["b", "c", "a"])
-
-        await viewModel.moveOwnRules(fromOffsets: IndexSet(integer: 2), toOffset: 0)
-        #expect(viewModel.rules.map(\.name) == ["a", "b", "c"])
-    }
-
-    @Test("A reorder the store refuses shows the order it kept, and says so")
-    func refusedOwnReorder() async {
-        let store = SettingsEdgeStore()
-        store.setOwnRules([rule("a"), rule("b")], for: id)
-        store.failing = ["folderRule"]
-        let viewModel = await profile(store)
-
-        await viewModel.moveOwnRules(fromOffsets: IndexSet(integer: 0), toOffset: 2)
-
-        #expect(viewModel.rules.map(\.name) == ["a", "b"])
-        #expect(viewModel.message?.hasPrefix("That rule could not be changed") == true)
-    }
-
-    @Test("Deleting its last own rule leaves the folder on the global rules")
-    func deleteLastOwnRule() async {
-        let store = SettingsEdgeStore()
-        store.setOwnRules([rule("a")], for: id)
-        let viewModel = await profile(store)
-
-        await viewModel.deleteRule(RuleID("custom.a"))
-
-        #expect(viewModel.hasNoOwnRules)
-        #expect(viewModel.summary == "Downloads uses the global rules.")
-    }
-
     @Test("A sweep the store refuses says so and stays as it was")
     func refusedSweep() async {
-        let store = SettingsEdgeStore()
-        store.failing = ["folderRule"]
+        let store = SettingsEdgeStore(folders: [downloads(id)])
+        store.failing = ["sweep"]
         let viewModel = await profile(store)
 
         await viewModel.setArchiveSweep(true)
@@ -724,23 +709,72 @@ struct FolderProfileEdgeTests {
         #expect(viewModel.highlightedRule == nil)
     }
 
-    @Test("An own rule edited here is saved to this folder, and the folder reloads")
-    func editingAnOwnRule() async throws {
-        let store = SettingsEdgeStore(rules: [rule("pdfs", to: "PDFs")])
-        store.setOwnRules([rule("a", to: "Local")], for: id)
+    @Test("The archive sweep asked for from the plan is pointed at, not opened")
+    func sweepToOpenIsHighlighted() async {
+        let store = SettingsEdgeStore(folders: [downloads(id)])
+        let viewModel = FolderProfileViewModel(
+            folder: downloads(id), store: store, opening: KindRules.desktopArchive().id
+        )
+        await viewModel.load()
+
+        #expect(viewModel.takeRuleToOpen() == nil)
+        #expect(viewModel.highlightedRule == KindRules.desktopArchive().id)
+        #expect(viewModel.message == nil)
+    }
+
+    @Test("A rule asked for from the plan opens in the editor, as the rule it is everywhere")
+    func ruleToOpenOpensTheSharedRule() async throws {
+        let other = FolderID()
+        let store = SettingsEdgeStore(
+            rules: [rule("a", scope: .folders([id, other]))],
+            folders: [downloads(id)]
+        )
+        let viewModel = FolderProfileViewModel(folder: downloads(id), store: store, opening: RuleID("custom.a"))
+        await viewModel.load()
+
+        let editor = try #require(viewModel.takeRuleToOpen())
+
+        #expect(editor.scope == .folders([id, other]))
+        #expect(editor.sharedChangeNote != nil)
+        #expect(viewModel.takeRuleToOpen() == nil)
+    }
+
+    @Test("A rule edited from a folder is the list's rule, changed for every folder it has")
+    func editingFromAFolderChangesTheOneRule() async throws {
+        let store = SettingsEdgeStore(rules: [rule("pdfs", to: "PDFs"), rule("a", to: "Local")], folders: [downloads(id)])
         var changes = 0
         let viewModel = await profile(store) { changes += 1 }
 
-        let own = try #require(viewModel.rules.first)
-        let editor = try #require(viewModel.makeRuleEditor(editing: own))
+        let shared = try #require(viewModel.rules.last)
+        let editor = try #require(viewModel.makeRuleEditor(editing: shared))
         #expect(editor.knownFolders == ["Local", "PDFs"])
-        #expect(editor.appliesToFolderOnly)
+        #expect(editor.scope == .allFolders)
         editor.destination = "Elsewhere"
 
         #expect(await editor.save())
 
-        #expect(viewModel.rules.first?.destinationSubpath == "Elsewhere")
+        #expect(store.customRules.map(\.destinationSubpath) == ["PDFs", "Elsewhere"])
+        #expect(store.customRules.last?.scope == .allFolders)
+        #expect(viewModel.rules.last?.destinationSubpath == "Elsewhere")
         #expect(changes == 1)
+    }
+
+    @Test("A rule added from a folder is given to it alone, and checked first")
+    func addingFromAFolder() async throws {
+        let store = SettingsEdgeStore(rules: [rule("pdfs")], folders: [downloads(id)])
+        let viewModel = await profile(store)
+
+        let editor = viewModel.makeRuleEditor()
+        editor.destination = "Receipts"
+        var clause = try #require(editor.conditions.first)
+        clause.text = "receipt"
+        editor.update(clause)
+
+        #expect(await editor.save())
+
+        #expect(store.customRules.map(\.destinationSubpath) == ["Receipts", "pdfs"])
+        #expect(store.customRules.first?.scope == .folders([id]))
+        #expect(viewModel.rules.first.map(viewModel.applies) == true)
     }
 
     @Test("A reminder off reads as none set, whatever time it holds")

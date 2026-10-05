@@ -86,7 +86,7 @@ class ParseLiteral(unittest.TestCase):
 class Classify(unittest.TestCase):
     def test_listed_expressions_use_their_file_entry(self):
         self.assertIs(keys.classify("MainViewModel.swift", "total"), keys.INTEGER)
-        self.assertIs(keys.classify("MainViewModel.swift", "rules"), keys.TEXT)
+        self.assertIs(keys.classify("MainViewModel.swift", "name"), keys.TEXT)
 
     def test_a_name_listed_for_one_file_says_nothing_about_another(self):
         self.assertIsNone(keys.classify("OtherFile.swift", "total"))
@@ -113,7 +113,7 @@ class KeyFor(unittest.TestCase):
             [
                 ("interpolation", "total"),
                 ("text", " in "),
-                ("interpolation", "rules"),
+                ("interpolation", "name"),
             ],
         )
         self.assertEqual(key, "%lld in %@")

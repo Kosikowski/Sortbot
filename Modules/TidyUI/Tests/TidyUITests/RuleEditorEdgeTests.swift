@@ -54,30 +54,13 @@ private final class EditorStore: SettingsStoring, @unchecked Sendable {
         }
     }
 
-    func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {
-        lock.withLock {
-            _updates.append(rule)
-            if let index = _folderRules[id]?.firstIndex(where: { $0.id == rule.id }) {
-                _folderRules[id]?[index] = rule
-            }
-        }
-    }
-
-    func addFolderRule(_ rule: TidyRule, to id: FolderID, at placement: RulePlacement) async throws {
-        if failsAdds { throw Failure.scripted }
-        lock.withLock { _folderRules[id, default: []].append(rule) }
-    }
-
-    func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {
-        lock.withLock { _folderRules[id]?.removeAll { $0.id == ruleID } }
-    }
-
     func deleteCustomRule(id: RuleID) async throws {
         lock.withLock { _customRules.removeAll { $0.id == id } }
     }
 
-    func folderRules(for id: FolderID) async -> [TidyRule] { rules(in: id) }
     func setOptions(_ options: TidyOptions) async throws {}
+    func setRule(_ ruleID: RuleID, appliesTo folder: FolderID, _ applies: Bool) async throws {}
+    func setArchiveSweep(_ isEnabled: Bool, for id: FolderID) async throws {}
     func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
     func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
     func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws {}
@@ -86,10 +69,6 @@ private final class EditorStore: SettingsStoring, @unchecked Sendable {
     func setDestinationFolder(at url: URL) async throws {}
     func setDestinationIsDated(_ isDated: Bool) async throws {}
     func forgetFolder(id: FolderID) async throws {}
-    func folderRuleSettings(for id: FolderID) async -> [FolderRuleSetting] { [] }
-    func setFolderRuleSetting(_ setting: RuleSetting, for id: FolderID) async throws {}
-    func clearFolderRuleSetting(_ ruleID: RuleID, for id: FolderID) async throws {}
-    func setFolderRuleOrder(_ ids: [RuleID], for id: FolderID) async throws {}
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {}
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {}
     func folderDestination(for id: FolderID) async -> FolderDestination { .followingGlobal }

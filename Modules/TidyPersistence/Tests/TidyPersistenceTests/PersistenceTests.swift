@@ -328,20 +328,26 @@ struct AppStateStoreTests {
         #expect(await store.currentState().options.includesSubfolders)
     }
 
-    @Test("A folder's changes to a rule in the list apply to that folder only")
-    func folderOverridesApplyToAnyRule() {
-        let state = AppState(customRules: ShippedRules.all)
-        let override = RuleOverride(
-            ruleID: ExampleRules.invoices.id,
-            isEnabled: true,
-            destinationSubpath: "Bills"
+    @Test("A rule given to one folder applies to that folder only")
+    func scopedRuleAppliesToItsFolderOnly() {
+        let downloads = FolderID()
+        let desktop = FolderID()
+        var invoices = ExampleRules.invoices
+        invoices.isEnabled = true
+        invoices.scope = .folders([downloads])
+        let state = AppState(
+            customRules: [invoices] + KindRules.editableRules,
+            folders: [downloads, desktop].map {
+                RememberedFolder(
+                    id: $0, bookmark: Data(), lastKnownPath: "/f/\($0.rawValue)",
+                    displayName: "F", lastUsedAt: Sample.now
+                )
+            }
         )
 
-        let here = state.globalRules(folderOverrides: [override])
-        let invoices = here.first { $0.id == ExampleRules.invoices.id }
-        #expect(invoices?.isEnabled == true)
-        #expect(invoices?.destinationSubpath == "Bills")
-        #expect(state.globalRules().first { $0.id == ExampleRules.invoices.id }?.isEnabled == false)
+        #expect(state.ruleSet(forFolder: downloads).custom.contains { $0.id == invoices.id })
+        #expect(!state.ruleSet(forFolder: desktop).custom.contains { $0.id == invoices.id })
+        #expect(!state.ruleSet.custom.contains { $0.id == invoices.id })
     }
 
     @Test("The assembled rule set is the list, in its order, and nothing else")
@@ -375,9 +381,11 @@ struct AppStateStoreTests {
         )
         let rule = TidyRule(
             id: RuleID("custom.statements"), name: "Statements",
-            destinationSubpath: "Finance", condition: .nameContains("statement")
+            destinationSubpath: "Finance", condition: .nameContains("statement"),
+            scope: .folders([first.id])
         )
-        try await store.updateProfile(for: first.id) { $0.customRules = [rule] }
+        try await store.update { $0.customRules = [rule] }
+        try await store.updateProfile(for: first.id) { $0.archivesInsteadOfSorting = true }
 
         let again = try await store.remember(
             url: URL(fileURLWithPath: "/Users/tester/Old Downloads"),
@@ -391,7 +399,8 @@ struct AppStateStoreTests {
         #expect(folders.count == 1)
         #expect(folders.first?.lastKnownPath == "/Users/tester/Old Downloads")
         #expect(folders.first?.displayName == "Old Downloads")
-        #expect(folders.first?.profile.customRules == [rule])
+        #expect(folders.first?.profile.archivesInsteadOfSorting == true)
+        #expect(await store.currentState().ruleSet(forFolder: again.id).custom.map(\.id).contains(rule.id))
     }
 
     @Test("Without an identity, a folder is still recognised by its path")
@@ -427,10 +436,13 @@ struct AppStateStoreTests {
         )
         let rule = TidyRule(
             id: RuleID("custom.statements"), name: "Statements",
-            destinationSubpath: "Finance", condition: .nameContains("statement")
+            destinationSubpath: "Finance", condition: .nameContains("statement"),
+            scope: .folders([old.id])
         )
-        try await store.updateProfile(for: old.id) { $0.customRules = [rule] }
-        try await store.update { $0.destination = .folder(id: old.id, isDated: true) }
+        try await store.update {
+            $0.customRules = [rule]
+            $0.destination = .folder(id: old.id, isDated: true)
+        }
 
         // The two traded names on disk; the first is handed over at its new one,
         // which is the path the second was last seen at.
@@ -442,7 +454,9 @@ struct AppStateStoreTests {
         let state = await store.currentState()
         #expect(again.id == downloads.id)
         #expect(Set(state.folders.map(\.id)) == [downloads.id, old.id])
-        #expect(state.folders.first { $0.id == old.id }?.profile.customRules == [rule])
+        #expect(state.customRules.first?.scope == .folders([old.id]))
+        #expect(state.ruleSet(forFolder: old.id).custom.map(\.id) == [rule.id])
+        #expect(state.ruleSet(forFolder: downloads.id).custom.isEmpty)
         #expect(await store.bookmark(for: old.id) == Data("b".utf8))
         #expect(state.destination == .folder(id: old.id, isDated: true))
     }
@@ -483,10 +497,14 @@ struct AppStateStoreTests {
         )
         let rule = TidyRule(
             id: RuleID("custom.scans"), name: "Scans",
-            destinationSubpath: "Scans", condition: .nameContains("scan")
+            destinationSubpath: "Scans", condition: .nameContains("scan"),
+            scope: .folders([twice.id])
         )
-        try await store.updateProfile(for: twice.id) { $0.customRules = [rule] }
-        try await store.update { $0.destination = .folder(id: twice.id, isDated: true) }
+        try await store.updateProfile(for: twice.id) { $0.archivesInsteadOfSorting = true }
+        try await store.update {
+            $0.customRules = [rule]
+            $0.destination = .folder(id: twice.id, isDated: true)
+        }
 
         let again = try await store.remember(
             url: URL(fileURLWithPath: "/Users/tester/Archive"),
@@ -496,7 +514,9 @@ struct AppStateStoreTests {
         let state = await store.currentState()
         #expect(again.id == known.id)
         #expect(state.folders.map(\.id) == [known.id])
-        #expect(again.profile.customRules == [rule])
+        #expect(again.profile.archivesInsteadOfSorting)
+        // The rule given to the copy that went is given to the folder kept.
+        #expect(state.customRules.first?.scope == .folders([known.id]))
         #expect(state.destination == .folder(id: known.id, isDated: true))
     }
 
@@ -829,12 +849,19 @@ struct FolderProfileTests {
         ).id
     }
 
-    private func rule(_ id: String, destination: String) -> TidyRule {
+    private func rule(
+        _ id: String,
+        destination: String,
+        isEnabled: Bool = true,
+        scope: RuleScope = .allFolders
+    ) -> TidyRule {
         TidyRule(
             id: RuleID(id),
             name: id,
             destinationSubpath: destination,
-            condition: .pathExtensionIn(["pdf"])
+            condition: .pathExtensionIn(["pdf"]),
+            isEnabled: isEnabled,
+            scope: scope
         )
     }
 
@@ -850,129 +877,126 @@ struct FolderProfileTests {
         #expect(state.ruleSet(forFolder: id).resolutionOrder == state.ruleSet.resolutionOrder)
     }
 
-    @Test("A folder's own rules outrank the global ones")
-    func folderRulesComeFirst() async throws {
+    @Test("A rule given to a folder sits where it is in the list, not ahead of it")
+    func scopedRuleKeepsItsPlace() async throws {
         let directory = try TempDirectory()
         let store = try makeStore(directory)
         let id = try await rememberFolder(store)
 
-        try await store.update { $0.customRules = [self.rule("global", destination: "Global")] }
-        try await store.updateProfile(for: id) {
-            $0.customRules = [TidyRule(
-                id: RuleID("folder"),
-                name: "folder",
-                destinationSubpath: "Local",
-                condition: .pathExtensionIn(["pdf"])
-            )]
+        let local = rule("local", destination: "Local", scope: .folders([id]))
+        try await store.update {
+            $0.customRules = [self.rule("global", destination: "Global"), local]
         }
 
         let ruleSet = await store.currentState().ruleSet(forFolder: id)
         let match = ruleSet.firstMatch(for: FileCandidate(relativePath: "a.pdf"), now: Sample.now)
 
-        #expect(match?.id == RuleID("folder"))
-        // The global rule is still there, just outranked.
-        #expect(ruleSet.resolutionOrder.map(\.id.rawValue).prefix(2) == ["folder", "global"])
+        // One list, one order: the higher rule wins wherever the lower one applies.
+        #expect(match?.id == RuleID("global"))
+        #expect(ruleSet.resolutionOrder.map(\.id.rawValue) == ["global", "local"])
     }
 
-    @Test("A folder can rename a category without affecting other folders")
-    func categoryOverridesAreScoped() async throws {
+    @Test("A rule given to other folders is not in this folder's set at all")
+    func otherFoldersRulesAreLeftOut() async throws {
         let directory = try TempDirectory()
         let store = try makeStore(directory)
         let id = try await rememberFolder(store)
 
-        try await store.updateProfile(for: id) {
-            $0.ruleOverrides = [
-                RuleOverride(
-                    ruleID: RuleID("builtin.images"),
-                    isEnabled: true,
-                    destinationSubpath: "Photos"
-                )
-            ]
+        let elsewhere = rule("elsewhere", destination: "Elsewhere", scope: .folders([FolderID()]))
+        let nowhere = rule("nowhere", destination: "Nowhere", scope: .folders([]))
+        try await store.update {
+            $0.customRules = [elsewhere, nowhere, self.rule("global", destination: "Global")]
         }
+
+        let ruleSet = await store.currentState().ruleSet(forFolder: id)
+
+        #expect(ruleSet.custom.map(\.id.rawValue) == ["global"])
+        #expect(ruleSet.duplicateRuleIDs.isEmpty)
+    }
+
+    @Test("A folder swept into dated folders has the sweep ahead of every rule")
+    func sweepGoesFirst() async throws {
+        let directory = try TempDirectory()
+        let store = try makeStore(directory)
+        let id = try await rememberFolder(store)
+        try await store.updateProfile(for: id) { $0.archivesInsteadOfSorting = true }
 
         let state = await store.currentState()
-        let scoped = state.ruleSet(forFolder: id).custom
-            .first { $0.id == RuleID("builtin.images") }
-        let global = state.ruleSet.custom
-            .first { $0.id == RuleID("builtin.images") }
+        let swept = state.ruleSet(forFolder: id)
 
-        #expect(scoped?.destinationSubpath == "Photos")
-        #expect(global?.destinationSubpath == "Images")
-    }
-
-    @Test("A folder's change to a rule goes when the rule leaves the list")
-    func changesToMissingRulesAreForgotten() async throws {
-        let directory = try TempDirectory()
-        let store = try makeStore(directory)
-        let id = try await rememberFolder(store)
-        try await store.updateProfile(for: id) {
-            $0.ruleOverrides = [
-                RuleOverride(ruleID: KindRules.images.id, isEnabled: false, destinationSubpath: "Images"),
-                RuleOverride(ruleID: KindRules.pdfs.id, isEnabled: false, destinationSubpath: "PDFs")
-            ]
-        }
-
-        try await store.update { state in
-            state.customRules.removeAll { $0.id == KindRules.images.id }
-            state.forgettingChangesToMissingRules()
-        }
-
+        #expect(swept.resolutionOrder.first?.id == KindRules.desktopArchive().id)
         #expect(
-            await store.profile(for: id).ruleOverrides.map(\.ruleID)
-                == [KindRules.pdfs.id]
+            swept.firstMatch(for: FileCandidate(relativePath: "a.pdf"), now: Sample.now)?.id
+                == KindRules.desktopArchive().id
         )
+        // The list is still there behind it, and no other folder is swept.
+        #expect(swept.custom.count == state.customRules.count + 1)
+        #expect(!state.ruleSet.custom.contains { $0.id == KindRules.desktopArchive().id })
     }
 
-    @Test("A folder that only switched a rule off follows the list's folder when it moves")
-    func switchedOffDoesNotPinTheFolder() {
-        var state = AppState(customRules: KindRules.editableRules)
-        let offHere = RuleOverride(ruleID: KindRules.pdfs.id, isEnabled: true, destinationSubpath: nil)
-        let index = state.customRules.firstIndex { $0.id == KindRules.pdfs.id }!
-        state.customRules[index].destinationSubpath = "Docs/PDFs"
-
-        let pdfs = state.globalRules(folderOverrides: [offHere]).first { $0.id == KindRules.pdfs.id }
-        #expect(pdfs?.destinationSubpath == "Docs/PDFs")
-    }
-
-    @Test("A folder override layers on top of the global list, it does not replace it")
-    func folderOverrideLayersOverGlobal() async throws {
+    @Test("A rule switched off stays off in a folder it is given to")
+    func switchedOffRuleStaysOffInItsFolder() async throws {
         let directory = try TempDirectory()
         let store = try makeStore(directory)
         let id = try await rememberFolder(store)
 
-        // Switched off in the list itself, for every folder.
-        try await store.update { state in
-            if let index = state.customRules.firstIndex(where: { $0.id == RuleID("builtin.pdfs") }) {
-                state.customRules[index].isEnabled = false
-            }
-        }
-        try await store.updateProfile(for: id) {
-            $0.ruleOverrides = [
-                RuleOverride(
-                    ruleID: RuleID("builtin.images"),
-                    isEnabled: false,
-                    destinationSubpath: "Images"
-                )
-            ]
-        }
+        let paused = rule("paused", destination: "Paused", isEnabled: false, scope: .folders([id]))
+        try await store.update { $0.customRules = [paused] }
 
-        let rules = await store.currentState().ruleSet(forFolder: id).custom
-        // The global change still applies; the folder's change is added to it.
-        #expect(rules.first { $0.id == RuleID("builtin.pdfs") }?.isEnabled == false)
-        #expect(rules.first { $0.id == RuleID("builtin.images") }?.isEnabled == false)
+        let ruleSet = await store.currentState().ruleSet(forFolder: id)
+
+        #expect(ruleSet.custom.map(\.id.rawValue) == ["paused"])
+        #expect(ruleSet.resolutionOrder.isEmpty)
+    }
+
+    @Test("Forgetting a folder takes it out of every rule's scope and keeps the rules")
+    func forgettingAFolderUnassignsIt() async throws {
+        let directory = try TempDirectory()
+        let store = try makeStore(directory)
+        let id = try await rememberFolder(store)
+        let other = FolderID()
+
+        let only = rule("only", destination: "Only", scope: .folders([id]))
+        let shared = rule("shared", destination: "Shared", scope: .folders([id, other]))
+        let everywhere = rule("everywhere", destination: "Everywhere")
+        try await store.update { $0.customRules = [only, shared, everywhere] }
+
+        try await store.forgetFolder(id: id)
+
+        let rules = await store.currentState().customRules
+        #expect(rules.map(\.id.rawValue) == ["only", "shared", "everywhere"])
+        #expect(rules[0].scope == .folders([]))
+        #expect(rules[1].scope == .folders([other]))
+        #expect(rules[2].scope == .allFolders)
+    }
+
+    @Test("A folder remembered again after being forgotten does not pick up its old rules")
+    func reRememberedFolderStartsWithoutOldAssignments() async throws {
+        let directory = try TempDirectory()
+        let store = try makeStore(directory)
+        let id = try await rememberFolder(store)
+        let only = rule("only", destination: "Only", scope: .folders([id]))
+        try await store.update { $0.customRules = [only] }
+
+        try await store.forgetFolder(id: id)
+        let again = try await rememberFolder(store)
+
+        let ruleSet = await store.currentState().ruleSet(forFolder: again)
+        #expect(ruleSet.custom.isEmpty)
     }
 
     @Test("Profiles survive a relaunch")
     func profilesPersist() async throws {
         let directory = try TempDirectory()
         let id = try await rememberFolder(try makeStore(directory))
-        try await makeStore(directory).updateProfile(for: id) {
-            $0.customRules = [self.rule("folder", destination: "Local")]
-        }
+        let scoped = rule("folder", destination: "Local", scope: .folders([id]))
+        try await makeStore(directory).update { $0.customRules = [scoped] }
+        try await makeStore(directory).updateProfile(for: id) { $0.archivesInsteadOfSorting = true }
 
         let reopened = try makeStore(directory)
 
-        #expect(await reopened.profile(for: id).customRules.map(\.id.rawValue) == ["folder"])
+        #expect(await reopened.profile(for: id).archivesInsteadOfSorting)
+        #expect(await reopened.currentState().customRules == [scoped])
     }
 
     @Test("An emptied profile is dropped rather than stored as noise")
@@ -980,11 +1004,9 @@ struct FolderProfileTests {
         let directory = try TempDirectory()
         let store = try makeStore(directory)
         let id = try await rememberFolder(store)
-        try await store.updateProfile(for: id) {
-            $0.customRules = [self.rule("folder", destination: "Local")]
-        }
+        try await store.updateProfile(for: id) { $0.archivesInsteadOfSorting = true }
 
-        try await store.updateProfile(for: id) { $0.customRules = [] }
+        try await store.updateProfile(for: id) { $0.archivesInsteadOfSorting = false }
 
         #expect(await store.currentState().folders.first?.storedProfile == nil)
     }
@@ -994,9 +1016,7 @@ struct FolderProfileTests {
         let directory = try TempDirectory()
         let store = try makeStore(directory)
 
-        try await store.updateProfile(for: FolderID()) {
-            $0.customRules = [self.rule("folder", destination: "Local")]
-        }
+        try await store.updateProfile(for: FolderID()) { $0.archivesInsteadOfSorting = true }
 
         #expect(await store.currentState().folders.isEmpty)
     }

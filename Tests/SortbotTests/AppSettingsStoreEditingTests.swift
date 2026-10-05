@@ -146,13 +146,19 @@ private func folder(_ path: String, usedAt seconds: Double = 0, profile: FolderP
     )
 }
 
-private func rule(_ id: String, into subpath: String? = nil, enabled: Bool = true) -> TidyRule {
+private func rule(
+    _ id: String,
+    into subpath: String? = nil,
+    enabled: Bool = true,
+    scope: RuleScope = .allFolders
+) -> TidyRule {
     TidyRule(
         id: RuleID(id),
         name: id,
         destinationSubpath: subpath ?? id,
         condition: .nameContains(id),
-        isEnabled: enabled
+        isEnabled: enabled,
+        scope: scope
     )
 }
 
@@ -166,10 +172,9 @@ struct AppSettingsSnapshotTests {
             downloadsPath,
             usedAt: 200,
             profile: FolderProfile(
-                customRules: [rule("a"), rule("b")],
-                ruleOverrides: [RuleOverride(ruleID: KindRules.pdfs.id, isEnabled: false, destinationSubpath: nil)],
                 watchPolicy: WatchPolicy(isEnabled: true),
-                schedule: TidySchedule(isEnabled: true)
+                schedule: TidySchedule(isEnabled: true),
+                archivesInsteadOfSorting: true
             ),
             lost: true
         )
@@ -182,11 +187,10 @@ struct AppSettingsSnapshotTests {
         let summary = try #require(snapshot.folders.first)
         #expect(summary.path == downloadsPath)
         #expect(summary.hasLostAccess)
-        #expect(summary.ownRuleCount == 2)
-        #expect(summary.ownRuleOverrideCount == 1)
+        #expect(summary.archivesInsteadOfSorting)
         #expect(summary.watchPolicy.isEnabled)
         #expect(summary.schedule.isEnabled)
-        #expect(snapshot.folders.last?.usesGlobalRulesOnly == true)
+        #expect(snapshot.folders.last?.archivesInsteadOfSorting == false)
     }
 
     @Test("The folder tidies file into is named by its path, and one the app has lost is named not at all")
@@ -253,11 +257,8 @@ struct AppSettingsPersistenceTests {
         try await store.setWatchPolicy(watch, for: downloads.id)
         try await store.setSchedule(schedule, for: downloads.id)
         try await store.setFolderDestination(.inPlace, for: downloads.id)
-        try await store.addFolderRule(rule("own"), to: downloads.id, at: .last)
-        try await store.setFolderRuleSetting(
-            RuleSetting(id: RuleID("c"), name: "c", isEnabled: true, destinationSubpath: "Sea"),
-            for: downloads.id
-        )
+        try await store.setRule(RuleID("a"), appliesTo: downloads.id, false)
+        try await store.setArchiveSweep(true, for: downloads.id)
 
         let saved = try await fixture.relaunched()
         #expect(saved.options == options)
@@ -271,8 +272,10 @@ struct AppSettingsPersistenceTests {
         #expect(profile.watchPolicy == watch)
         #expect(profile.schedule == schedule)
         #expect(profile.destination == .inPlace)
-        #expect(profile.customRules.map(\.id.rawValue) == ["own"])
-        #expect(profile.ruleOverrides == [RuleOverride(ruleID: RuleID("c"), isEnabled: true, destinationSubpath: "Sea")])
+        #expect(profile.archivesInsteadOfSorting)
+        // Taken from Downloads, so on every other folder remembered: the
+        // archive picked as the destination above.
+        #expect(saved.customRules.last?.scope == .folders([archive.id]))
     }
 
     /// The settings window queues its writes, but Shortcuts, the menu bar and
@@ -349,32 +352,33 @@ struct AppSettingsRuleListTests {
         #expect(await fixture.state.currentState().customRules == [rule("a")])
     }
 
-    @Test("Deleting a rule takes every folder's change to it along, and leaves their other changes")
-    func deleteForgetsFolderChanges() async throws {
-        let profile = FolderProfile(ruleOverrides: [
-            RuleOverride(ruleID: RuleID("a"), isEnabled: false, destinationSubpath: nil),
-            RuleOverride(ruleID: RuleID("b"), isEnabled: true, destinationSubpath: "B2"),
-        ])
-        let downloads = folder(downloadsPath, profile: profile)
-        let fixture = try await Fixture(AppState(customRules: [rule("a"), rule("b")], folders: [downloads]))
+    @Test("Deleting a rule given to a folder leaves the folder's other rules and settings")
+    func deleteLeavesTheFolder() async throws {
+        let downloads = folder(downloadsPath, profile: FolderProfile(watchPolicy: WatchPolicy(isEnabled: true)))
+        let fixture = try await Fixture(AppState(
+            customRules: [rule("a", scope: .folders([downloads.id])), rule("b", scope: .folders([downloads.id]))],
+            folders: [downloads]
+        ))
 
         try await fixture.store.deleteCustomRule(id: RuleID("a"))
 
-        #expect(await fixture.state.profile(for: downloads.id).ruleOverrides.map(\.ruleID) == [RuleID("b")])
+        let state = await fixture.state.currentState()
+        #expect(state.ruleSet(forFolder: downloads.id).custom.map(\.id) == [RuleID("b")])
+        #expect(state.folders.first?.profile.watchPolicy.isEnabled == true)
     }
 
-    @Test("Restoring the shipped list keeps a folder's changes to shipped rules and drops the rest")
-    func restoreKeepsChangesToShippedRules() async throws {
-        let profile = FolderProfile(ruleOverrides: [
-            RuleOverride(ruleID: KindRules.pdfs.id, isEnabled: false, destinationSubpath: nil),
-            RuleOverride(ruleID: RuleID("mine"), isEnabled: false, destinationSubpath: nil),
-        ])
-        let downloads = folder(downloadsPath, profile: profile)
-        let fixture = try await Fixture(AppState(customRules: [rule("mine")] + ShippedRules.all, folders: [downloads]))
+    @Test("Restoring the shipped list gives every rule back to every folder")
+    func restoreWidensEveryRule() async throws {
+        let downloads = folder(downloadsPath)
+        var narrowed = ShippedRules.all
+        narrowed[0].scope = .folders([])
+        let fixture = try await Fixture(AppState(customRules: [rule("mine", scope: .folders([downloads.id]))] + narrowed, folders: [downloads]))
 
         try await fixture.store.resetRulesToShipped()
 
-        #expect(await fixture.state.profile(for: downloads.id).ruleOverrides.map(\.ruleID) == [KindRules.pdfs.id])
+        let state = await fixture.state.currentState()
+        #expect(state.customRules == ShippedRules.all)
+        #expect(state.ruleSet(forFolder: downloads.id).custom == ShippedRules.all)
     }
 
     @Test("An order that names a rule twice, or a rule not in the list, still keeps every rule exactly once")
@@ -548,103 +552,68 @@ struct AppSettingsDestinationTests {
 
 @Suite("AppSettingsStore — one folder's own settings", .timeLimit(.minutes(1)))
 struct AppSettingsFolderProfileTests {
-    @Test("The list as a folder the app does not know sees it is the list as it stands")
+    @Test("The list as a folder the app does not know sees it is the rules for every folder")
     func unknownFolderSeesTheList() async throws {
-        let fixture = try await Fixture(AppState(customRules: [rule("a"), rule("b", enabled: false)]))
-
-        let settings = await fixture.store.folderRuleSettings(for: FolderID())
-
-        #expect(settings.map(\.id.rawValue) == ["a", "b"])
-        #expect(settings.map(\.setting.isEnabled) == [true, false])
-        #expect(settings.allSatisfy { !$0.isOverridden })
-    }
-
-    @Test("A folder's change to a rule is shown applied, and marked as the folder's")
-    func overrideIsShown() async throws {
-        let downloads = folder(downloadsPath, profile: FolderProfile(ruleOverrides: [
-            RuleOverride(ruleID: RuleID("b"), isEnabled: true, destinationSubpath: "Elsewhere")
-        ]))
-        let fixture = try await Fixture(AppState(customRules: [rule("a"), rule("b")], folders: [downloads]))
-
-        let settings = await fixture.store.folderRuleSettings(for: downloads.id)
-
-        #expect(settings.map(\.isOverridden) == [false, true])
-        #expect(settings[1].setting.destinationSubpath == "Elsewhere")
-        #expect(settings[1].rule?.destinationSubpath == "Elsewhere")
-        #expect(settings[0].setting.destinationSubpath == "a")
-    }
-
-    @Test("Filing a rule elsewhere stores only the folder it files into; changing it again replaces that")
-    func destinationOverride() async throws {
         let downloads = folder(downloadsPath)
-        let fixture = try await Fixture(AppState(customRules: [rule("a")], folders: [downloads]))
+        let fixture = try await Fixture(AppState(
+            customRules: [rule("a"), rule("b", enabled: false), rule("c", scope: .folders([downloads.id]))],
+            folders: [downloads]
+        ))
 
-        try await fixture.store.setFolderRuleSetting(
-            RuleSetting(id: RuleID("a"), name: "a", isEnabled: true, destinationSubpath: "First"),
-            for: downloads.id
-        )
-        try await fixture.store.setFolderRuleSetting(
-            RuleSetting(id: RuleID("a"), name: "a", isEnabled: true, destinationSubpath: "Second"),
-            for: downloads.id
-        )
+        let state = await fixture.state.currentState()
 
-        #expect(
-            await fixture.state.profile(for: downloads.id).ruleOverrides
-                == [RuleOverride(ruleID: RuleID("a"), isEnabled: true, destinationSubpath: "Second")]
-        )
+        #expect(state.ruleSet(forFolder: FolderID()).custom.map(\.id.rawValue) == ["a", "b"])
+        #expect(state.ruleSet(forFolder: downloads.id).custom.map(\.id.rawValue) == ["a", "b", "c"])
     }
 
-    @Test("Setting a rule back to what the list says removes the folder's change")
-    func backToTheList() async throws {
-        let downloads = folder(downloadsPath, profile: FolderProfile(ruleOverrides: [
-            RuleOverride(ruleID: RuleID("a"), isEnabled: false, destinationSubpath: "Elsewhere")
-        ]))
-        let fixture = try await Fixture(AppState(customRules: [rule("a")], folders: [downloads]))
+    @Test("A rule given away and back is the rule it was, in the place it was")
+    func scopeRoundTrip() async throws {
+        let downloads = folder(downloadsPath)
+        let archive = folder(archivePath)
+        let fixture = try await Fixture(AppState(
+            customRules: [rule("a"), rule("b"), rule("c")],
+            folders: [downloads, archive]
+        ))
 
-        try await fixture.store.setFolderRuleSetting(
-            RuleSetting(id: RuleID("a"), name: "a", isEnabled: true, destinationSubpath: "a"),
-            for: downloads.id
-        )
+        try await fixture.store.setRule(RuleID("b"), appliesTo: downloads.id, false)
+        try await fixture.store.setRule(RuleID("b"), appliesTo: downloads.id, true)
 
-        #expect(await fixture.state.profile(for: downloads.id).ruleOverrides.isEmpty)
+        let saved = try await fixture.relaunched()
+        #expect(saved.customRules.map(\.id.rawValue) == ["a", "b", "c"])
+        // Every folder the app remembers, chosen — no longer "every folder",
+        // which would reach one remembered later.
+        #expect(saved.customRules[1].scope == .folders([downloads.id, archive.id]))
     }
 
-    @Test("Clearing one rule's change leaves the folder's other changes")
-    func clearOne() async throws {
-        let downloads = folder(downloadsPath, profile: FolderProfile(ruleOverrides: [
-            RuleOverride(ruleID: RuleID("a"), isEnabled: false, destinationSubpath: nil),
-            RuleOverride(ruleID: RuleID("b"), isEnabled: false, destinationSubpath: nil),
-        ]))
-        let fixture = try await Fixture(AppState(customRules: [rule("a"), rule("b")], folders: [downloads]))
-
-        try await fixture.store.clearFolderRuleSetting(RuleID("a"), for: downloads.id)
-
-        #expect(await fixture.state.profile(for: downloads.id).ruleOverrides.map(\.ruleID) == [RuleID("b")])
-    }
-
-    @Test("A folder's own rule is edited in place, deleted on request, and never brought back by a late save")
-    func ownRules() async throws {
-        let downloads = folder(downloadsPath, profile: FolderProfile(customRules: [rule("a"), rule("b")]))
-        let fixture = try await Fixture(AppState(folders: [downloads]))
+    @Test("A late save of a deleted rule does not bring it back, or its scope")
+    func lateSaveOfADeletedRule() async throws {
+        let downloads = folder(downloadsPath)
+        let fixture = try await Fixture(AppState(customRules: [rule("a", scope: .folders([downloads.id]))], folders: [downloads]))
         let store = fixture.store
 
-        try await store.updateFolderRule(rule("a", into: "Changed"), in: downloads.id)
-        #expect(await store.folderRules(for: downloads.id).map(\.destinationSubpath) == ["Changed", "b"])
+        try await store.deleteCustomRule(id: RuleID("a"))
+        try await store.updateCustomRule(rule("a", into: "Late", scope: .folders([downloads.id])))
+        try await store.setRule(RuleID("a"), appliesTo: downloads.id, true)
 
-        try await store.deleteFolderRule(RuleID("a"), from: downloads.id)
-        try await store.updateFolderRule(rule("a", into: "Late"), in: downloads.id)
-
-        #expect(await store.folderRules(for: downloads.id).map(\.id.rawValue) == ["b"])
+        #expect(await fixture.state.currentState().customRules.isEmpty)
     }
 
-    @Test("A folder's own rules added since the order was read keep their place after it")
-    func ownRuleOrder() async throws {
-        let downloads = folder(downloadsPath, profile: FolderProfile(customRules: [rule("a"), rule("b"), rule("c")]))
-        let fixture = try await Fixture(AppState(folders: [downloads]))
+    @Test("Ticks made at once for many rules all land")
+    func concurrentTicks() async throws {
+        let downloads = folder(downloadsPath)
+        let ids = (0 ..< 12).map { "r\($0)" }
+        let fixture = try await Fixture(AppState(customRules: ids.map { rule($0, scope: .folders([])) }, folders: [downloads]))
+        let store = fixture.store
 
-        try await fixture.store.setFolderRuleOrder([RuleID("c"), RuleID("c"), RuleID("gone")], for: downloads.id)
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for id in ids {
+                group.addTask { try await store.setRule(RuleID(id), appliesTo: downloads.id, true) }
+            }
+            try await group.waitForAll()
+        }
 
-        #expect(await fixture.store.folderRules(for: downloads.id).map(\.id.rawValue) == ["c", "a", "b"])
+        let saved = try await fixture.relaunched()
+        #expect(saved.customRules.allSatisfy { $0.scope == .folders([downloads.id]) })
     }
 
     @Test("Watching a folder is stored and counted again; a reminder is stored and scheduled")

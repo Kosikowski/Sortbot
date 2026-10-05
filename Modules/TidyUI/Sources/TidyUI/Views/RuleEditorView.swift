@@ -149,24 +149,37 @@ struct RuleEditorView: View {
                     Text(module: "Name")
                 }
 
-                // Offered only where there is a folder to narrow to. A rule
-                // written from the global Rules tab has none, and a picker
-                // whose second choice names nothing would be a control that
-                // cannot be used.
-                if viewModel.canChooseScope, let folderName = viewModel.folderName {
+                // Offered only where there is a folder to narrow to. With no
+                // folder remembered, a list of folders to tick would be empty.
+                if viewModel.canChooseScope {
                     Section {
                         Picker(
                             module: "Applies to",
-                            selection: $viewModel.appliesToFolderOnly
+                            selection: $viewModel.appliesToEveryFolder
                         ) {
-                            Text(module: "Every folder you tidy").tag(false)
-                            Text(module: "\(folderName) only").tag(true)
+                            Text(module: "Every folder you tidy").tag(true)
+                            Text(module: "Only the folders ticked below").tag(false)
                         }
                         .pickerStyle(.inline)
                         .labelsHidden()
+                        .accessibilityIdentifier("ruleEditor.scope")
 
-                        if let caveat = viewModel.scopeCaveat {
-                            Label(caveat, systemImage: "exclamationmark.circle")
+                        if !viewModel.appliesToEveryFolder {
+                            ForEach(viewModel.choosableFolders) { folder in
+                                Toggle(
+                                    folder.displayName,
+                                    isOn: Binding(
+                                        get: { viewModel.isChosen(folder.id) },
+                                        set: { viewModel.setChosen($0, folder: folder.id) }
+                                    )
+                                )
+                                .toggleStyle(.checkbox)
+                                .accessibilityIdentifier("ruleEditor.folder.\(folder.displayName)")
+                            }
+                        }
+
+                        if let note = viewModel.sharedChangeNote {
+                            Label(note, systemImage: "info.circle")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }

@@ -61,15 +61,9 @@ public struct MainWindowView: View {
                     .accessibilityIdentifier("toolbar.settings")
                 }
             }
-            // The whole window is the drop target; the dashed card is only the
+            // The whole window is the drop target — the window itself, in
+            // AppKit (`FolderDropWindow`); the dashed card is only the
             // affordance that says so.
-            .dropDestination(for: URL.self) { urls, _ in
-                guard !urls.isEmpty else { return false }
-                Task { await viewModel.open(urls: urls, origin: .drop) }
-                return true
-            } isTargeted: { isTargeted in
-                viewModel.setDropTargeted(isTargeted)
-            }
             .task { await viewModel.refreshRecentFolders() }
             // A rule made from files in the plan, over the plan: saving it
             // re-plans, so the files move into its group before the person

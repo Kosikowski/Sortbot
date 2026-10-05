@@ -226,6 +226,28 @@ targets:
     dependencies:
       - target: Sortbot
 
+  # Drives the Debug-Screenshots app — the invented Mac, fresh on every
+  # launch — through what a person does in Settings, and checks what every
+  # screen then says. Its own scheme, because it takes over the desktop.
+  SortbotUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - Tests/SortbotUITests
+    info:
+      path: Config/SortbotUITests-Info.plist
+      properties:
+        CFBundleName: SortbotUITests
+    settings:
+      base:
+        TEST_TARGET_NAME: Sortbot
+        SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+        # As for SortbotScreenshots: signed to run locally, the runner refuses
+        # a hardened test bundle.
+        ENABLE_HARDENED_RUNTIME: NO
+    dependencies:
+      - target: Sortbot
+
 schemes:
   Sortbot:
     build:
@@ -265,3 +287,17 @@ schemes:
       config: Debug-Screenshots
       targets:
         - SortbotScreenshots
+
+  # Takes over the mouse and keyboard while it runs, like SortbotScreenshots,
+  # and runs on the same invented Mac. scripts/ui-tests.sh runs it.
+  SortbotUITests:
+    build:
+      targets:
+        Sortbot: all
+        SortbotUITests: [test]
+    run:
+      config: Debug-Screenshots
+    test:
+      config: Debug-Screenshots
+      targets:
+        - SortbotUITests

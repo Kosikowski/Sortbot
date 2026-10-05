@@ -16,9 +16,6 @@ private final class SmokeSettingsStore: SettingsStoring, @unchecked Sendable {
 
     private let lock = NSLock()
     private var stored: SettingsSnapshot
-    private var ownRules: [FolderID: [TidyRule]] = [:]
-    /// What each folder has changed about the main list, rule by rule.
-    private var overrides: [FolderID: [RuleID: RuleSetting]] = [:]
     private var destinations: [FolderID: FolderDestination] = [:]
     private var hint: String?
     private var access: TidyAccess = .unlocked
@@ -48,20 +45,16 @@ private final class SmokeSettingsStore: SettingsStoring, @unchecked Sendable {
         stored = snapshot
     }
 
-    func setRules(_ rules: [TidyRule], for folder: FolderID) { lock.withLock { ownRules[folder] = rules } }
-    /// Marks rules of the main list as changed by `folder`, still as the main
-    /// list has them.
-    func setChanged(_ rules: Set<RuleID>, for folder: FolderID) {
-        lock.withLock {
-            for rule in stored.customRules where rules.contains(rule.id) {
-                overrides[folder, default: [:]][rule.id] = Self.setting(rule)
-            }
-        }
+    /// A rule of the list as the store has it now.
+    func rule(_ id: RuleID) -> TidyRule? {
+        lock.withLock { stored.customRules.first { $0.id == id } }
     }
 
-    private static func setting(_ rule: TidyRule) -> RuleSetting {
-        RuleSetting(id: rule.id, name: rule.name, isEnabled: rule.isEnabled, destinationSubpath: rule.destinationSubpath)
+    /// Whether the store has `folder` swept rather than sorted.
+    func sweeps(_ folder: FolderID) -> Bool {
+        lock.withLock { stored.folders.first { $0.id == folder }?.archivesInsteadOfSorting ?? false }
     }
+
     func setDestination(_ destination: FolderDestination, for folder: FolderID) {
         lock.withLock { destinations[folder] = destination }
     }
@@ -99,6 +92,29 @@ private final class SmokeSettingsStore: SettingsStoring, @unchecked Sendable {
 
     var destinationIsDated: Bool { lock.withLock { stored.destination.isDated } }
     func setOptions(_ options: TidyOptions) async throws { try write { stored.options = options } }
+    func setRule(_ ruleID: RuleID, appliesTo folder: FolderID, _ applies: Bool) async throws {
+        try write {
+            guard let index = stored.customRules.firstIndex(where: { $0.id == ruleID }) else { return }
+            let scope = stored.customRules[index].scope
+            stored.customRules[index].scope = applies
+                ? scope.adding(folder)
+                : scope.removing(folder, known: Set(stored.folders.map(\.id)))
+        }
+    }
+
+    func setArchiveSweep(_ isEnabled: Bool, for id: FolderID) async throws {
+        try write {
+            stored.folders = stored.folders.map { folder in
+                guard folder.id == id else { return folder }
+                return FolderSummary(
+                    id: folder.id, displayName: folder.displayName, path: folder.path,
+                    hasLostAccess: folder.hasLostAccess, watchPolicy: folder.watchPolicy,
+                    schedule: folder.schedule, archivesInsteadOfSorting: isEnabled
+                )
+            }
+        }
+    }
+
     func setExclusions(_ exclusions: ExclusionPolicy) async throws { try write { stored.exclusions = exclusions } }
 
     func addCustomRule(_ rule: TidyRule, at placement: RulePlacement) async throws {
@@ -157,52 +173,16 @@ private final class SmokeSettingsStore: SettingsStoring, @unchecked Sendable {
         try write {
             forgotten.append(id)
             stored.folders.removeAll { $0.id == id }
+            for index in stored.customRules.indices {
+                stored.customRules[index].scope = stored.customRules[index].scope.forgetting(id)
+            }
         }
     }
-
-    func folderRules(for id: FolderID) async -> [TidyRule] { lock.withLock { ownRules[id] ?? [] } }
 
     func folderDestinationIsDated(_ folder: FolderID) -> Bool? {
         lock.withLock { destinations[folder]?.setting?.isDated }
     }
 
-    func ownRuleIsEnabled(_ name: String, in folder: FolderID) -> Bool? {
-        lock.withLock { ownRules[folder]?.first { $0.name == name }?.isEnabled }
-    }
-
-    func folderRuleSettings(for id: FolderID) async -> [FolderRuleSetting] {
-        lock.withLock {
-            stored.customRules.map { rule in
-                let changed = overrides[id]?[rule.id]
-                return FolderRuleSetting(setting: changed ?? Self.setting(rule), isOverridden: changed != nil, rule: rule)
-            }
-        }
-    }
-
-    func setFolderRuleSetting(_ setting: RuleSetting, for id: FolderID) async throws {
-        try write { overrides[id, default: [:]][setting.id] = setting }
-    }
-
-    func clearFolderRuleSetting(_ ruleID: RuleID, for id: FolderID) async throws {
-        try write { overrides[id]?[ruleID] = nil }
-    }
-
-    func addFolderRule(_ rule: TidyRule, to id: FolderID, at placement: RulePlacement) async throws {
-        try write { ownRules[id, default: []].append(rule) }
-    }
-
-    func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws {
-        try write {
-            guard let index = ownRules[id]?.firstIndex(where: { $0.id == rule.id }) else { return }
-            ownRules[id]?[index] = rule
-        }
-    }
-
-    func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws {
-        try write { ownRules[id]?.removeAll { $0.id == ruleID } }
-    }
-
-    func setFolderRuleOrder(_ ids: [RuleID], for id: FolderID) async throws { try write() }
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {
         try write { policies[id] = policy }
     }
@@ -562,14 +542,22 @@ private enum SmokeSample {
         condition: .not(.nameMatchesGlob("*draft*"))
     )
 
-    static func ownRule(_ name: String) -> TidyRule {
+    static func ownRule(_ name: String, scope: RuleScope = .allFolders) -> TidyRule {
         TidyRule(
             id: RuleID("custom.own.\(name)"),
             name: name,
             destinationSubpath: name,
-            condition: .pathExtensionIn(["pdf"])
+            condition: .pathExtensionIn(["pdf"]),
+            scope: scope
         )
     }
+
+    static let desktop = FolderSummary(
+        id: FolderID(),
+        displayName: "Desktop",
+        path: "/Users/tester/Desktop",
+        hasLostAccess: false
+    )
 }
 
 /// Settings over `store`, on `tab`, as the app shows it: with a navigator the
@@ -874,9 +862,84 @@ extension DrawnWindows {
             #expect(store.switchedRules[second.id] == false)
 
             #expect(await stage.press("Delete"))
+            await stage.settle(until: { stage.sheetCount == 1 })
+            #expect(store.deletedRules.isEmpty, "nothing is deleted before the answer")
+            #expect(stage.shows("It is used by every folder you tidy, and goes from all of them."))
+
+            #expect(await stage.press("Delete Rule"))
             await stage.settle(until: { viewModel.snapshot.customRules.count == 1 })
             #expect(store.deletedRules == [first.id])
             #expect(!stage.shows("First"))
+        }
+
+        @Test("Each rule says which folders it applies to")
+        func rowsSayTheirFolders() async {
+            let rules = [
+                SmokeSample.ownRule("Alpha"),
+                SmokeSample.ownRule("Beta", scope: .folders([SmokeSample.downloads.id])),
+                SmokeSample.ownRule("Gamma", scope: .folders([SmokeSample.downloads.id, SmokeSample.desktop.id])),
+                SmokeSample.ownRule("Delta", scope: .folders([]))
+            ]
+            let store = SmokeSettingsStore(SmokeSample.snapshot(
+                rules: rules, folders: [SmokeSample.downloads, SmokeSample.desktop]
+            ))
+            let (stage, _, _) = await settingsStage(store, tab: .rules)
+            defer { stage.close() }
+            await stage.settle(until: { stage.shows("Delta") })
+
+            let screen = stage.read()
+            #expect(screen.shows("Every folder"))
+            #expect(screen.shows("Downloads and Desktop"))
+            #expect(screen.shows("No folder"))
+            // Downloads alone, as well as with Desktop.
+            #expect(screen.texts.contains { $0.contains("Downloads") && !$0.contains("Desktop") })
+        }
+
+        @Test("Deleting a rule given to some folders names them, and Cancel keeps it")
+        func deleteNamesTheFoldersAndCanBeCancelled() async {
+            let shared = SmokeSample.ownRule(
+                "Shared", scope: .folders([SmokeSample.downloads.id, SmokeSample.desktop.id])
+            )
+            let store = SmokeSettingsStore(SmokeSample.snapshot(
+                rules: [shared], folders: [SmokeSample.downloads, SmokeSample.desktop]
+            ))
+            let (stage, viewModel, _) = await settingsStage(store, tab: .rules)
+            defer { stage.close() }
+            await stage.settle(until: { stage.shows("Shared") })
+
+            #expect(await stage.press("Delete"))
+            await stage.settle(until: { stage.sheetCount == 1 })
+            #expect(stage.shows("It goes from Downloads and Desktop."))
+
+            #expect(await stage.press("Cancel"))
+            await stage.settle(until: { stage.sheetCount == 0 })
+            #expect(store.deletedRules.isEmpty)
+            #expect(viewModel.snapshot.customRules.map(\.id) == [shared.id])
+        }
+
+        @Test("A rule narrowed in the editor joins the list first, given to the folders ticked")
+        func ruleNarrowedInTheEditor() async {
+            let store = SmokeSettingsStore(SmokeSample.snapshot(
+                rules: [SmokeSample.ownRule("Existing")], folders: [SmokeSample.downloads, SmokeSample.desktop]
+            ))
+            let (stage, viewModel, _) = await settingsStage(store, tab: .rules)
+            defer { stage.close() }
+
+            #expect(await stage.press("Add Rule…"))
+            await stage.settle(until: { stage.sheetCount == 1 })
+            await stage.scrollToEnd()
+            #expect(await stage.press { ($0.label ?? "").hasSuffix("Only the folders ticked below") })
+            await stage.settle(until: { stage.shows("Applies to Downloads and Desktop.") })
+
+            #expect(await stage.pressCheckbox(named: "Desktop"))
+            await stage.settle(until: { stage.shows("Applies to Downloads only.") })
+            #expect(await stage.type("statement", into: "value", submits: false))
+            #expect(await stage.type("Bank", into: "Folder, e.g. Finance/Invoices", submits: false))
+            #expect(await stage.press("Add Rule"))
+            await stage.settle(until: { stage.sheetCount == 0 && stage.shows("Bank") })
+
+            #expect(viewModel.snapshot.customRules.map(\.name) == ["Bank", "Existing"])
+            #expect(viewModel.snapshot.customRules.first?.scope == .folders([SmokeSample.downloads.id]))
         }
 
         @Test("Add Rule… opens the editor over the list, and Cancel closes it")
@@ -997,28 +1060,49 @@ extension DrawnWindows {
             #expect(stage.shows("Folders you tidy appear here"))
         }
 
-        @Test("Each folder says how it differs from the global rules")
+        @Test("Each folder says how many of the rules it uses, or that it is swept")
         func folderScopes() async {
-            let folders = [
-                FolderSummary(
-                    id: FolderID(), displayName: "Desktop", path: "/Users/tester/Desktop", hasLostAccess: false,
-                    ownRuleCount: 2, ownRuleOverrideCount: 3, watchPolicy: WatchPolicy(isEnabled: true)
-                ),
-                FolderSummary(
-                    id: FolderID(), displayName: "Inbox", path: "/Users/tester/Inbox", hasLostAccess: false,
-                    watchPolicy: WatchPolicy(isEnabled: true)
-                ),
-                FolderSummary(id: FolderID(), displayName: "Old Mac", path: "/Volumes/Old Mac", hasLostAccess: true)
-            ]
-            let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot(folders: folders)), tab: .folders)
+            let desktop = FolderSummary(
+                id: FolderID(), displayName: "Desktop", path: "/Users/tester/Desktop", hasLostAccess: false,
+                watchPolicy: WatchPolicy(isEnabled: true)
+            )
+            let inbox = FolderSummary(
+                id: FolderID(), displayName: "Inbox", path: "/Users/tester/Inbox", hasLostAccess: false,
+                watchPolicy: WatchPolicy(isEnabled: true)
+            )
+            let swept = FolderSummary(
+                id: FolderID(), displayName: "Scratch", path: "/Users/tester/Scratch", hasLostAccess: false,
+                archivesInsteadOfSorting: true
+            )
+            let lost = FolderSummary(id: FolderID(), displayName: "Old Mac", path: "/Volumes/Old Mac", hasLostAccess: true)
+            let rules = [SmokeSample.ownRule("Everywhere"), SmokeSample.ownRule("Inbox only", scope: .folders([inbox.id]))]
+            let store = SmokeSettingsStore(SmokeSample.snapshot(rules: rules, folders: [desktop, inbox, swept, lost]))
+            let (stage, _, _) = await settingsStage(store, tab: .folders)
             defer { stage.close() }
 
             let screen = stage.read()
-            #expect(screen.shows("Watched, 2 own rules, Main list changes: 3"))
-            #expect(screen.shows("Watched · uses the global rules"))
-            #expect(screen.texts.contains("uses the global rules"))
+            #expect(screen.shows("Watched · Rules used: 1 of 2"))
+            #expect(screen.shows("Watched · uses every rule"))
+            #expect(screen.texts.contains("Swept into dated folders"))
+            #expect(screen.texts.contains("Rules used: 1 of 2"))
             #expect(screen.texts.contains("Access lost"))
-            #expect(screen.count(of: "Rules…") == 3)
+            #expect(screen.count(of: "Rules…") == 4)
+        }
+
+        @Test("Forgetting a folder shows a rule given only to it as on no folder")
+        func forgetShowsRulesLeftOnNoFolder() async {
+            let only = SmokeSample.ownRule("Only Downloads", scope: .folders([SmokeSample.downloads.id]))
+            let store = SmokeSettingsStore(SmokeSample.snapshot(rules: [only]))
+            let (stage, viewModel, _) = await settingsStage(store, tab: .folders)
+            defer { stage.close() }
+
+            #expect(await stage.press("Forget"))
+            await stage.settle(until: { viewModel.snapshot.folders.isEmpty })
+            await stage.selectTab(at: 1)
+            await stage.settle(until: { stage.shows("Only Downloads") })
+
+            #expect(stage.shows("No folder"))
+            #expect(store.rule(only.id)?.scope == .folders([]))
         }
 
         @Test("Forget drops the folder from the list and the store")
@@ -1040,7 +1124,7 @@ extension DrawnWindows {
             defer { stage.close() }
 
             #expect(await stage.press("Rules…"))
-            await stage.settle(until: { stage.shows("Downloads uses the global rules.") })
+            await stage.settle(until: { stage.shows("Downloads uses every rule in the list.") })
             #expect(stage.sheetCount == 1)
 
             #expect(await stage.press("Done"))
@@ -1083,9 +1167,8 @@ extension DrawnWindows {
             defer { stage.close() }
 
             let screen = stage.read()
-            #expect(screen.shows("Downloads uses the global rules."))
+            #expect(screen.shows("Downloads uses every rule in the list."))
             #expect(screen.shows("Changing it in Settings › General changes it here too."))
-            #expect(screen.shows("Add a rule here to change what happens in this folder"))
             #expect(screen.shows("No reminder set"))
             #expect(screen.shows("A reminder only offers"))
             #expect(screen.shows(FolderProfileViewModel.archiveSweepDescription()))
@@ -1101,8 +1184,11 @@ extension DrawnWindows {
             #expect(await store.folderDestination(for: downloads).followsGlobal)
 
             #expect(await stage.pressCheckbox(after: "Sweep everything into dated folders"))
-            await stage.settle(until: { stage.shows("Downloads adds a rule of its own") })
-            #expect(await store.folderRules(for: downloads).map(\.id) == [RuleID("builtin.desktoparchive")])
+            await stage.settle(until: { stage.shows("Downloads is swept into dated folders") })
+            #expect(store.sweeps(downloads))
+            #expect(stage.shows("While the sweep is on, it takes every file before any of these rules."))
+            // A switch on the folder, not a rule in the list.
+            #expect(await store.snapshot().customRules.map(\.id) == Self.mainList.map(\.id))
         }
 
         @Test("A watched folder with a reminder and a folder of its own to file into shows all three")
@@ -1182,114 +1268,125 @@ extension DrawnWindows {
             #expect(stage.shows("Approve it in System Settings."))
         }
 
-        @Test("One rule of its own is listed without the note on order, and a rule added here is kept here")
-        func oneOwnRule() async {
-            let store = SmokeSettingsStore(SmokeSample.snapshot(rules: Self.mainList))
-            store.setRules([SmokeSample.ownRule("Statements")], for: downloads)
+        @Test("Every rule is listed, ticked where this folder uses it, and a tick gives it to the folder")
+        func tickingGivesRulesToTheFolder() async {
+            let statements = SmokeSample.ownRule("Statements", scope: .folders([SmokeSample.desktop.id]))
+            let store = SmokeSettingsStore(SmokeSample.snapshot(
+                rules: [statements, KindRules.images], folders: [SmokeSample.downloads, SmokeSample.desktop]
+            ))
             let (stage, _) = await profile(store)
             defer { stage.close() }
             await stage.scrollToEnd()
             await stage.settle(until: { stage.shows("Statements") })
 
             let screen = stage.read()
-            #expect(screen.shows("Downloads adds a rule of its own, which takes priority."))
+            #expect(screen.shows("Rules Downloads uses: 1 of 2."))
+            #expect(screen.shows("Tick the rules this folder uses."))
             #expect(screen.shows("Move files with extension pdf to Statements"))
-            #expect(!screen.shows("Checked from the top, ahead of the main list."))
+
+            #expect(await stage.pressCheckbox(named: "Statements"))
+            await stage.settle(until: { stage.shows("Downloads uses every rule in the list.") })
+            #expect(store.rule(statements.id)?.scope == .folders([SmokeSample.desktop.id, downloads]))
+
+            #expect(await stage.pressCheckbox(named: KindRules.images.name))
+            await stage.settle(until: { stage.shows("Rules Downloads uses: 1 of 2.") })
+            // Images was for every folder; it still is for every other one.
+            #expect(store.rule(KindRules.images.id)?.scope == .folders([SmokeSample.desktop.id]))
+        }
+
+        @Test("A rule switched off in the list says it does nothing, wherever it is ticked")
+        func switchedOffRuleSaysSo() async {
+            var paused = SmokeSample.ownRule("Paused")
+            paused.isEnabled = false
+            let store = SmokeSettingsStore(SmokeSample.snapshot(rules: [paused]))
+            let (stage, _) = await profile(store)
+            defer { stage.close() }
+            await stage.scrollToEnd()
+            await stage.settle(until: { stage.shows("Paused") })
+
+            #expect(stage.shows("Switched off in the list, so it does nothing anywhere"))
+        }
+
+        @Test("A rule added here is given to this folder, first in the list, and shows ticked")
+        func ruleAddedHere() async {
+            let store = SmokeSettingsStore(SmokeSample.snapshot(
+                rules: Self.mainList, folders: [SmokeSample.downloads, SmokeSample.desktop]
+            ))
+            let (stage, _) = await profile(store)
+            defer { stage.close() }
+            await stage.scrollToEnd()
 
             #expect(await stage.press("Add Rule…"))
             await stage.settle(until: { stage.sheetCount == 2 })
             #expect(stage.shows("Applies to Downloads only."))
             await stage.scrollToEnd()
-            #expect(stage.shows("Every folder you tidy"))
+            #expect(stage.shows("Only the folders ticked below"))
 
             #expect(await stage.type("payslip", into: "value", submits: false))
             #expect(await stage.type("Payslips", into: "Folder, e.g. Finance/Invoices", submits: false))
             #expect(await stage.press("Add Rule"))
-            await stage.settle(until: { stage.sheetCount == 1 && stage.shows("Downloads adds 2 rules") })
-            #expect(await store.folderRules(for: downloads).map(\.name) == ["Statements", "Payslips"])
+            await stage.settle(until: { stage.sheetCount == 1 && stage.shows("Payslips") })
+
+            let rules = await store.snapshot().customRules
+            #expect(rules.map(\.name) == ["Payslips"] + Self.mainList.map(\.name))
+            #expect(rules.first?.scope == .folders([downloads]))
         }
 
-        @Test("Several rules of its own are listed in order, each switched and deleted from its row")
-        func severalOwnRules() async {
-            let store = SmokeSettingsStore(SmokeSample.snapshot(rules: Self.mainList))
-            store.setRules(
-                [SmokeSample.ownRule("Statements"), SmokeSample.ownRule("Payslips"), KindRules.desktopArchive()],
-                for: downloads
-            )
+        @Test("Edit on a shared rule changes the one rule, and says so before saving")
+        func editingASharedRuleHere() async {
+            let shared = SmokeSample.ownRule("Shared")
+            let store = SmokeSettingsStore(SmokeSample.snapshot(
+                rules: [shared], folders: [SmokeSample.downloads, SmokeSample.desktop]
+            ))
             let (stage, _) = await profile(store)
             defer { stage.close() }
             await stage.scrollToEnd()
-            await stage.settle(until: { stage.shows("Payslips") })
+            await stage.settle(until: { stage.shows("Shared") })
 
-            let screen = stage.read()
-            #expect(screen.shows("Downloads adds 3 rules of its own, which take priority."))
-            #expect(screen.shows("Checked from the top, ahead of the main list."))
-            #expect(screen.count(of: "This rule can't be edited here") == 1)
+            #expect(await stage.press("Edit"))
+            await stage.settle(until: { stage.sheetCount == 2 })
+            await stage.scrollToEnd()
+            #expect(stage.shows("Changes reach every folder this rule applies to."))
+            #expect(stage.shows("Applies to every folder you tidy."))
 
-            #expect(await stage.pressCheckbox(named: "Statements"))
-            await stage.settle(until: { store.ownRuleIsEnabled("Statements", in: downloads) == false })
-            #expect(store.ownRuleIsEnabled("Statements", in: downloads) == false)
+            #expect(await stage.type("Shared/Moved", into: "Folder, e.g. Finance/Invoices", submits: false))
+            #expect(await stage.press("Save Changes"))
+            await stage.settle(until: { stage.sheetCount == 1 })
 
-            #expect(await stage.press("Delete"))
-            await stage.settle(until: { !stage.shows("Statements") })
-            #expect(await store.folderRules(for: downloads).map(\.name) == ["Payslips", KindRules.desktopArchive().name])
+            let rules = await store.snapshot().customRules
+            #expect(rules.count == 1)
+            #expect(rules.first?.destinationSubpath == "Shared/Moved")
+            #expect(rules.first?.scope == .allFolders)
         }
 
-        @Test("A main-list rule this folder changed is pointed out when the plan asks for it, and offers the way back")
-        func changedRules() async {
-            let store = SmokeSettingsStore(SmokeSample.snapshot(rules: [KindRules.images, KindRules.pdfs]))
-            store.setChanged([KindRules.images.id], for: downloads)
-            let (stage, _) = await profile(store, opening: .rule(KindRules.images.id, folder: downloads))
-            defer { stage.close() }
-
-            let message = "“\(KindRules.images.name)” is set for this folder under The main list, in this folder."
-            await stage.settle(until: { stage.shows(message) })
-            let screen = stage.read()
-            #expect(screen.shows(message))
-            #expect(screen.shows("Downloads changes 1 rule from the main list for itself."))
-            #expect(screen.count(of: "Use the global setting") == 1)
-            #expect(stage.sheetCount == 1)
-
-            #expect(await stage.pressCheckbox(named: KindRules.pdfs.name))
-            await stage.settle(until: { stage.read().count(of: "Use the global setting") == 2 })
-            #expect(stage.read().count(of: "Use the global setting") == 2)
-
-            #expect(await stage.press("Use the global setting"))
-            await stage.settle(until: { stage.read().count(of: "Use the global setting") == 1 })
-            let changed = await store.folderRuleSettings(for: downloads).filter(\.isOverridden).map(\.id)
-            #expect(changed == [KindRules.pdfs.id])
-
-            #expect(await stage.type("Pictures/Here", into: "Folder, Folder for \(KindRules.images.name)"))
-            await stage.settle(until: { stage.read().texts.contains("Pictures/Here") })
-            let images = await store.folderRuleSettings(for: downloads).first { $0.id == KindRules.images.id }
-            #expect(images?.setting.destinationSubpath == "Pictures/Here")
-
-            #expect(await stage.type("../Up", into: "Folder, Folder for \(KindRules.pdfs.name)"))
-            await stage.settle(until: { stage.shows("A folder name can't step outside the folder being tidied.") })
-            #expect(stage.shows("A folder name can't step outside the folder being tidied."))
-            #expect(stage.read().texts.contains(KindRules.pdfs.destinationSubpath), "the field goes back to what is kept")
-
-            // Images' field is no longer being typed in, so it follows the store.
-            #expect(await stage.press("Use the global setting"))
-            await stage.settle(until: { stage.read().texts.contains(KindRules.images.destinationSubpath) })
-            #expect(!stage.read().texts.contains("Pictures/Here"))
-        }
-
-        @Test("A rule of its own asked for from the plan opens in the editor, on top")
-        func ownRuleFromPlan() async {
-            let rule = SmokeSample.ownRule("Statements")
+        @Test("The archive sweep asked for from the plan opens this folder's settings, not an editor")
+        func sweepFromPlan() async {
             let store = SmokeSettingsStore(SmokeSample.snapshot(rules: Self.mainList))
-            store.setRules([rule], for: downloads)
-            let (stage, navigator) = await profile(store, opening: .rule(rule.id, folder: downloads), sheets: 2)
+            let (stage, navigator) = await profile(
+                store, opening: .rule(KindRules.desktopArchive().id, folder: downloads)
+            )
             defer { stage.close() }
 
-            #expect(stage.sheetCount == 2)
+            #expect(stage.sheetCount == 1)
             #expect(navigator.tab == .folders)
+            #expect(stage.shows("Sweep everything into dated folders"))
+            #expect(!stage.read().texts.contains("Save Changes"))
+        }
+
+        @Test("A rule asked for from a folder's plan opens in the one editor, as the rule it is everywhere")
+        func sharedRuleFromPlan() async {
+            let rule = SmokeSample.ownRule("Statements")
+            let store = SmokeSettingsStore(SmokeSample.snapshot(rules: [rule]))
+            let (stage, navigator) = await profile(store, opening: .rule(rule.id, folder: downloads))
+            defer { stage.close() }
+
+            #expect(stage.sheetCount == 1)
+            #expect(navigator.tab == .rules)
+            await stage.scrollToEnd()
             let screen = stage.read()
             #expect(screen.texts.contains("Save Changes"))
-            #expect(screen.shows("Applies to Downloads only."))
+            #expect(screen.shows("Changes reach every folder this rule applies to."))
         }
-
     }
 
     // MARK: - Exclusions

@@ -32,13 +32,8 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
     private(set) var openOrigins: [FolderOrigin] = []
 
     /// The folder's own rules that are switched on.
-    var folderRuleIDs: Set<RuleID> = []
-    /// As many of the folder's own rules as a test needs.
-    var folderScopedRuleCount: Int {
-        get { folderRuleIDs.count }
-        set { folderRuleIDs = Set((0 ..< newValue).map { RuleID("custom.own.\($0)") }) }
-    }
-    var changedListRuleCount = 0
+    /// How much of the list the folder uses, as the preview says it.
+    var ruleUse: RuleUse = .everyRule
     /// Set when the tidy files into a folder other than the one being read.
     var destinationFolderName: String?
     /// What every preview is made from, and what the settings say now.
@@ -52,8 +47,7 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
         return FolderPreview(
             folder: folder,
             plan: plan,
-            folderRuleIDs: folderRuleIDs,
-            changedListRuleCount: changedListRuleCount,
+            ruleUse: ruleUse,
             inputs: inputs,
             destinationFolderName: destinationFolderName
         )
@@ -87,8 +81,7 @@ private final class WorkflowStub: TidyWorkflowProviding, @unchecked Sendable {
         return FolderPreview(
             folder: folder,
             plan: replannedPlan ?? plan,
-            folderRuleIDs: folderRuleIDs,
-            changedListRuleCount: changedListRuleCount,
+            ruleUse: ruleUse,
             inputs: inputs,
             destinationFolderName: destinationFolderName
         )
@@ -892,39 +885,45 @@ struct MainViewModelTests {
     }
 
     /// The line is how the rules are reached from the plan, so it is always
-    /// there — and it leads to the folder's own settings when there are any.
-    @Test("The rule sources are named, and lead to where those rules are edited")
+    /// there — and it leads to the folder's settings when the folder differs.
+    @Test("The rule sources are named, and lead to where those rules are chosen")
     func ruleSourceSummary() async {
         let stub = WorkflowStub(plan: Sample.plan())
+        stub.ruleUse = RuleUse(applied: 18, listed: 18)
         let (viewModel, _) = makeViewModel(stub)
 
         await viewModel.open(url: stub.folder.url, origin: .drop)
-        #expect(viewModel.ruleSourceSummary == "Using: global rules")
+        #expect(viewModel.ruleSourceSummary == "Using: every rule")
         #expect(viewModel.ruleSourcesDestination == .rules)
 
-        stub.folderScopedRuleCount = 2
+        stub.ruleUse = RuleUse(applied: 16, listed: 18)
         await viewModel.open(url: stub.folder.url, origin: .drop)
 
-        #expect(viewModel.ruleSourceSummary == "Using: global rules + 2 rules for Downloads")
+        #expect(viewModel.ruleSourceSummary == "Rules used for Downloads: 16 of 18")
         #expect(viewModel.ruleSourcesDestination == .folder(stub.folder.id))
     }
 
-    @Test("A folder that changed rules of the main list says so, and leads to its settings")
-    func changedListRulesAreNamed() async {
+    @Test("A swept folder says so, and leads to the switch in its settings")
+    func sweptFolderIsNamed() async {
         let stub = WorkflowStub(plan: Sample.plan())
-        stub.changedListRuleCount = 2
+        stub.ruleUse = RuleUse(applied: 18, listed: 18, sweeps: true)
         let (viewModel, _) = makeViewModel(stub)
 
         await viewModel.open(url: stub.folder.url, origin: .drop)
-        #expect(viewModel.ruleSourceSummary == "Using: global rules, with 2 rules changed for Downloads")
-        #expect(viewModel.ruleSourcesDestination == .folder(stub.folder.id))
 
-        stub.folderScopedRuleCount = 1
+        #expect(viewModel.ruleSourceSummary == "Using: the archive sweep for Downloads")
+        #expect(viewModel.ruleSourcesDestination == .folder(stub.folder.id))
+    }
+
+    @Test("A folder that uses none of the rules says none, rather than every rule")
+    func folderUsingNoRules() async {
+        let stub = WorkflowStub(plan: Sample.plan())
+        stub.ruleUse = RuleUse(applied: 0, listed: 5)
+        let (viewModel, _) = makeViewModel(stub)
+
         await viewModel.open(url: stub.folder.url, origin: .drop)
-        #expect(
-            viewModel.ruleSourceSummary
-                == "Using: global rules + 1 rule for Downloads, with 2 rules changed"
-        )
+
+        #expect(viewModel.ruleSourceSummary == "Rules used for Downloads: 0 of 5")
     }
 
     @Test("Files are picked the Finder's way: alone, ⌘ to add or remove, ⇧ for a run")
@@ -1063,10 +1062,9 @@ struct MainViewModelTests {
         #expect(viewModel.previewedFolderID == Self.desktop.id)
     }
 
-    @Test("The seed says how many picked files a rule of the folder's own takes")
-    func seedCountsFilesHeldByFolderRules() async throws {
+    @Test("A rule made from files a rule already takes is to be checked first")
+    func seedFromPlacedFilesChecksFirst() async throws {
         let stub = WorkflowStub(plan: Sample.plan(imageCount: 3, unsorted: 1))
-        stub.folderRuleIDs = [RuleID("builtin.images")]
         let (viewModel, _) = makeViewModel(stub)
         await viewModel.open(url: stub.folder.url, origin: .drop)
         var seeds: [RuleSeed] = []
@@ -1077,9 +1075,11 @@ struct MainViewModelTests {
             )
         }
 
-        await viewModel.createRule(from: ["photo0.png", "photo1.png", "mystery0.xyz"])
+        await viewModel.createRule(from: ["mystery0.xyz"])
+        #expect(seeds.last?.checksFirst == false)
 
-        #expect(seeds.last?.heldByFolderRules == 2)
+        await viewModel.createRule(from: ["photo0.png", "mystery0.xyz"])
+        #expect(seeds.last?.checksFirst == true)
     }
 
     @Test("Without a way to make rules, the plan offers none")
@@ -1112,7 +1112,7 @@ struct MainViewModelTests {
         var exclusions = ExclusionPolicy.standard
         exclusions.ignoredRelativePaths = paths
         return PlanInputs(
-            rules: RuleSet(folderScoped: [], custom: [], builtIn: []),
+            rules: RuleSet(custom: [], builtIn: []),
             exclusions: exclusions,
             destination: nil,
             options: .standard
@@ -1188,28 +1188,39 @@ struct MainViewModelTests {
         #expect(!viewModel.canTidy)
     }
 
-    @Test("One folder-scoped rule is described in the singular")
-    func singularRuleSourceSummary() async {
-        let stub = WorkflowStub(plan: Sample.plan())
-        stub.folderScopedRuleCount = 1
-        let (viewModel, _) = makeViewModel(stub)
-
-        await viewModel.open(url: stub.folder.url, origin: .drop)
-
-        #expect(viewModel.ruleSourceSummary == "Using: global rules + 1 rule for Downloads")
-    }
-
     @Test("Editing the plan keeps the folder's rule count")
     func editingPreservesRuleCount() async {
         let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
-        stub.folderScopedRuleCount = 3
+        stub.ruleUse = RuleUse(applied: 3, listed: 7)
         let (viewModel, _) = makeViewModel(stub)
         await viewModel.open(url: stub.folder.url, origin: .drop)
 
         viewModel.setSelected(false, entryID: "photo0.png")
 
-        #expect(viewModel.ruleSourceSummary?.contains("3 rules") == true)
+        #expect(viewModel.ruleSourceSummary == "Rules used for Downloads: 3 of 7")
         #expect(viewModel.plan?.movingCount == 1)
+    }
+
+    @Test("A change to how many rules the folder uses re-plans, even with its rules unchanged")
+    func ruleUseChangeReplans() async throws {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
+        stub.inputs = Self.inputs()
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+
+        // A rule given to another folder: this folder's rules are the same,
+        // but the count beside its plan is not.
+        stub.inputs = PlanInputs(
+            rules: RuleSet(custom: [], builtIn: []),
+            exclusions: .standard,
+            destination: nil,
+            options: .standard,
+            ruleUse: RuleUse(applied: 0, listed: 1)
+        )
+        stub.ruleUse = RuleUse(applied: 0, listed: 1)
+        await viewModel.planInputsChanged()
+
+        #expect(viewModel.ruleSourceSummary == "Rules used for Downloads: 0 of 1")
     }
 
     @Test("Drag targeting is reflected for the drop-zone highlight")

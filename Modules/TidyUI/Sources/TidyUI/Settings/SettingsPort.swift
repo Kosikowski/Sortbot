@@ -1,45 +1,6 @@
 public import Foundation
 public import TidyDomain
 
-/// What one folder can change about a rule in the main list: whether it is
-/// on, and which folder it files into. What the rule matches is the main
-/// list's business.
-public struct RuleSetting: Identifiable, Hashable, Sendable {
-    public let id: RuleID
-    public let name: String
-    public var isEnabled: Bool
-    public var destinationSubpath: String
-
-    public init(id: RuleID, name: String, isEnabled: Bool, destinationSubpath: String) {
-        self.id = id
-        self.name = name
-        self.isEnabled = isEnabled
-        self.destinationSubpath = destinationSubpath
-    }
-}
-
-/// A rule of the main list as one folder sees it.
-///
-/// Carries whether *this folder* is the reason it reads as it does, because the
-/// difference matters to the person editing it: an inherited setting changes
-/// when they change it everywhere, and an overridden one has stopped listening.
-public struct FolderRuleSetting: Identifiable, Hashable, Sendable {
-    public let setting: RuleSetting
-    /// True when this folder has changed the rule for itself.
-    public let isOverridden: Bool
-    /// The rule as this folder applies it, for saying what it takes — which
-    /// is whatever the user made it, not what the kind shipped as.
-    public let rule: TidyRule?
-
-    public var id: RuleID { setting.id }
-
-    public init(setting: RuleSetting, isOverridden: Bool, rule: TidyRule? = nil) {
-        self.setting = setting
-        self.isOverridden = isOverridden
-        self.rule = rule
-    }
-}
-
 /// How the login item stands, in terms the settings window can render.
 public struct LoginItemState: Hashable, Sendable {
     public var isOn: Bool
@@ -78,40 +39,37 @@ public struct FolderDestination: Hashable, Sendable {
     public static let followingGlobal = FolderDestination(setting: nil)
 }
 
-/// A remembered folder as the Folders tab shows it, including how much it does
-/// differently from the global rules.
+/// A remembered folder as the Folders tab shows it — and as a rule's scope
+/// names it.
+///
+/// Which rules it uses is not carried here: that is each rule's `scope`, read
+/// from the same snapshot, so the two cannot disagree.
 public struct FolderSummary: Identifiable, Hashable, Sendable {
     public let id: FolderID
     public let displayName: String
     public let path: String
     public let hasLostAccess: Bool
-    public let ownRuleCount: Int
-    public let ownRuleOverrideCount: Int
     public let watchPolicy: WatchPolicy
     public let schedule: TidySchedule
-
-    public var usesGlobalRulesOnly: Bool {
-        ownRuleCount == 0 && ownRuleOverrideCount == 0
-    }
+    /// Swept into dated folders instead of sorted (spec 03 §5.7).
+    public let archivesInsteadOfSorting: Bool
 
     public init(
         id: FolderID,
         displayName: String,
         path: String,
         hasLostAccess: Bool,
-        ownRuleCount: Int = 0,
-        ownRuleOverrideCount: Int = 0,
         watchPolicy: WatchPolicy = .disabled,
-        schedule: TidySchedule = .disabled
+        schedule: TidySchedule = .disabled,
+        archivesInsteadOfSorting: Bool = false
     ) {
         self.id = id
         self.displayName = displayName
         self.path = path
         self.hasLostAccess = hasLostAccess
-        self.ownRuleCount = ownRuleCount
-        self.ownRuleOverrideCount = ownRuleOverrideCount
         self.watchPolicy = watchPolicy
         self.schedule = schedule
+        self.archivesInsteadOfSorting = archivesInsteadOfSorting
     }
 }
 
@@ -119,7 +77,8 @@ public struct SettingsSnapshot: Sendable {
     public var options: TidyOptions
     public var exclusions: ExclusionPolicy
     /// The whole list, in the order files are checked against it — the kinds
-    /// the app shipped with and the rules the user wrote alike.
+    /// the app shipped with and the rules the user wrote alike, each saying
+    /// which folders it applies to.
     public var customRules: [TidyRule]
     public var folders: [FolderSummary]
     public var loginItem: LoginItemState
@@ -170,7 +129,8 @@ public protocol SettingsStoring: Sendable {
     /// file wins, so this is how a user says which of two overlapping rules
     /// they meant.
     func setCustomRuleOrder(_ ids: [RuleID]) async throws
-    /// Replaces a rule the user has edited.
+    /// Replaces a rule the user has edited — its scope included, so editing a
+    /// rule given to several folders changes it for every one of them.
     ///
     /// Keyed by the rule's own id, and it keeps its place in the list: order is
     /// priority, so a rule that moved because it was edited would quietly change
@@ -181,9 +141,9 @@ public protocol SettingsStoring: Sendable {
     /// off, so this is how they are taken up.
     func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws
     /// Puts the list back as the app ships it: the example rules, switched off,
-    /// and the sixteen kinds, on, in their original order and folders. A
-    /// folder's own rules are left alone — they belong to that folder's
-    /// profile, not to this list.
+    /// and the sixteen kinds, on, in their original order and folders, every
+    /// one for every folder. Rules given to particular folders are in the list
+    /// like any other, so they go too.
     func resetRulesToShipped() async throws
     /// Files tidies into the folder being tidied, the default.
     func setDestinationInPlace() async throws
@@ -193,24 +153,14 @@ public protocol SettingsStoring: Sendable {
     /// Whether each tidy into the chosen folder gets a dated folder of its own.
     func setDestinationIsDated(_ isDated: Bool) async throws
     func forgetFolder(id: FolderID) async throws
-    /// The rules that apply to one folder alone.
-    func folderRules(for id: FolderID) async -> [TidyRule]
-    /// The global list as one folder sees it: each rule switched on or off and
-    /// filing where it does here, with the folder's own changes layered on top,
-    /// each saying which it is.
-    func folderRuleSettings(for id: FolderID) async -> [FolderRuleSetting]
-    /// Changes a rule in the global list for this folder alone, leaving every
-    /// other folder as it was.
-    func setFolderRuleSetting(_ setting: RuleSetting, for id: FolderID) async throws
-    /// Drops this folder's change, so the rule follows the global list again —
-    /// including changes made to it later.
-    func clearFolderRuleSetting(_ ruleID: RuleID, for id: FolderID) async throws
-    func addFolderRule(_ rule: TidyRule, to id: FolderID, at placement: RulePlacement) async throws
-    func updateFolderRule(_ rule: TidyRule, in id: FolderID) async throws
-    func deleteFolderRule(_ ruleID: RuleID, from id: FolderID) async throws
-    /// Puts one folder's own rules in this order — which of two that could
-    /// both claim a file is checked first.
-    func setFolderRuleOrder(_ ids: [RuleID], for id: FolderID) async throws
+    /// Gives one rule of the list to one folder, or takes it away, leaving the
+    /// rule itself — and every other folder — exactly as it was.
+    ///
+    /// Taking a folder out of a rule for every folder leaves the rule on every
+    /// other folder the app remembers; see `RuleScope.removing(_:known:)`.
+    func setRule(_ ruleID: RuleID, appliesTo folder: FolderID, _ applies: Bool) async throws
+    /// Sweeps one folder into dated folders instead of sorting it, or stops.
+    func setArchiveSweep(_ isEnabled: Bool, for id: FolderID) async throws
     func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws
     /// Where one folder files what it moves, and whether that is its own answer
@@ -240,10 +190,5 @@ extension SettingsStoring {
     /// Adds a rule at the end of the list.
     public func addCustomRule(_ rule: TidyRule) async throws {
         try await addCustomRule(rule, at: .last)
-    }
-
-    /// Adds a rule at the end of one folder's own.
-    public func addFolderRule(_ rule: TidyRule, to id: FolderID) async throws {
-        try await addFolderRule(rule, to: id, at: .last)
     }
 }
