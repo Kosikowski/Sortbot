@@ -1,0 +1,32 @@
+name: Nightly
+
+# The slow checks: every package under Thread and UB sanitizers, and the
+# cold-launch smoke test in English and Polish.
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sanitised:
+    name: Sanitised tests
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - run: scripts/test-sanitised.sh
+
+  smoke:
+    name: Cold-launch smoke test
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: scripts/smoke-test.sh
