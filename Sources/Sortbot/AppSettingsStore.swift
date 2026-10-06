@@ -26,6 +26,8 @@ struct AppSettingsStore: SettingsStoring {
     private let bookmarks: any BookmarkMaking
     private let onSchedulesChanged: @Sendable () async -> Void
     private let onWatchedConfigurationChanged: @Sendable () async -> Void
+    /// Lets go of a forgotten folder's grant unless History still needs it.
+    private let onFolderForgotten: @Sendable () async -> Void
 
     init(
         state: AppStateStore,
@@ -35,7 +37,8 @@ struct AppSettingsStore: SettingsStoring {
         accessGate: any TidyAccessGating,
         bookmarks: any BookmarkMaking = SecurityScopedBookmarks(),
         onSchedulesChanged: @escaping @Sendable () async -> Void = {},
-        onWatchedConfigurationChanged: @escaping @Sendable () async -> Void = {}
+        onWatchedConfigurationChanged: @escaping @Sendable () async -> Void = {},
+        onFolderForgotten: @escaping @Sendable () async -> Void = {}
     ) {
         self.state = state
         self.loginItem = loginItem
@@ -45,6 +48,7 @@ struct AppSettingsStore: SettingsStoring {
         self.bookmarks = bookmarks
         self.onSchedulesChanged = onSchedulesChanged
         self.onWatchedConfigurationChanged = onWatchedConfigurationChanged
+        self.onFolderForgotten = onFolderForgotten
     }
 
     /// Makes a change, and then tells the watch service to re-read without
@@ -228,8 +232,12 @@ struct AppSettingsStore: SettingsStoring {
         try await changingWhatWatchingReads {
             try await state.forgetFolder(id: id)
         }
+        // Its grant is kept only while History names a tidy of it; one never
+        // tidied, or whose history is cleared, gives the permission up now.
+        await onFolderForgotten()
         // The folder may have had a reminder, which would otherwise go on
-        // firing with nothing left for a tap on it to open.
+        // firing with nothing left for a tap on it to open. Queued, not waited
+        // for: see `setSchedule`.
         await onSchedulesChanged()
     }
 
@@ -265,6 +273,13 @@ struct AppSettingsStore: SettingsStoring {
         }
     }
 
+    /// Writes the schedule, and queues the reminders to follow it.
+    ///
+    /// Returns once the change is on disk and the reminders are queued — not
+    /// once they are registered. The first reminder asks macOS for permission,
+    /// and this write used to wait on a person answering that prompt: every
+    /// later edit of the folder queued behind it, shown as made and not saved,
+    /// and lost if the app was quit first. `reminderHint()` is what waits.
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {
         try await state.updateProfile(for: id) { $0.schedule = schedule }
         await onSchedulesChanged()
@@ -332,7 +347,10 @@ struct AppSettingsStore: SettingsStoring {
         }
     }
 
+    /// What there is to say about reminders once every queued change has been
+    /// applied — after the permission prompt, if one is up.
     func reminderHint() async -> String? {
+        await reminders.settled()
         await reminders.refreshAuthorization()
         return await reminders.currentHint()
     }

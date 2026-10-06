@@ -388,7 +388,7 @@ struct MenuBarEdgeTests {
             readyCount: 4,
             waitingCount: 2,
             checkedAt: Date(timeIntervalSince1970: 0),
-            hasLostAccess: true
+            condition: .accessLost
         )
 
         let row = WatchedFolderStatus(watch: reported)
@@ -397,7 +397,7 @@ struct MenuBarEdgeTests {
         #expect(row.displayName == "Downloads")
         #expect(row.readyCount == 4)
         #expect(row.waitingCount == 2)
-        #expect(row.hasLostAccess)
+        #expect(row.condition == .accessLost)
         #expect(row.isReady == reported.isReady)
     }
 
@@ -427,7 +427,7 @@ struct MenuBarEdgeTests {
     func lostFoldersLeftOutOfTheBadge() {
         let viewModel = MenuBarViewModel(statuses: [
             WatchedFolderStatus(id: FolderID(), displayName: "A", readyCount: 5, waitingCount: 0),
-            WatchedFolderStatus(id: FolderID(), displayName: "B", readyCount: 9, waitingCount: 0, hasLostAccess: true),
+            WatchedFolderStatus(id: FolderID(), displayName: "B", readyCount: 9, waitingCount: 0, condition: .accessLost),
             WatchedFolderStatus(id: FolderID(), displayName: "C", readyCount: 1, waitingCount: 0)
         ])
 

@@ -75,6 +75,11 @@ final class AppStoreScreenshots: XCTestCase {
         }
     }
 
+    /// Downloads' own settings, with one rule of the list left out. The demo
+    /// Mac gives Downloads every rule — the UI tests start from that — and
+    /// then the line along the sheet's top says only that, which is no
+    /// picture of a folder with rules of its own. Leaving Old installers out
+    /// makes it say how many of the list Downloads uses.
     func testFolderProfile() throws {
         try shootSettings("folder-profile", tab: 2) { settings, _ in
             let rules = settings.buttons["folders.rules.Downloads"]
@@ -83,10 +88,22 @@ final class AppStoreScreenshots: XCTestCase {
             let sheet = settings.sheets.firstMatch
             XCTAssertTrue(sheet.waitForExistence(timeout: 5))
             self.settle()
-            // Past where the files go, to watching and the reminder — which
-            // the caption names. Measured against the sheet as it now is:
-            // 330 went past watching once the sheet grew to 600 x 480.
-            self.scroll(sheet.scrollViews.firstMatch, by: -180)
+            let scroller = sheet.scrollViews.firstMatch
+
+            // The rules are at the bottom of the sheet.
+            let oldInstallers = sheet.checkBoxes["folder.rule.example.old-installers"]
+            try self.scrollIntoView(oldInstallers, in: sheet)
+            XCTAssertEqual(oldInstallers.value as? Int, 1)
+            oldInstallers.click()
+            let leftOut = NSPredicate { _, _ in (oldInstallers.value as? Int) == 0 }
+            self.wait(for: [XCTNSPredicateExpectation(predicate: leftOut, object: nil)], timeout: 5)
+
+            // Back to the top, then past where the files go, to watching and
+            // the reminder — which the caption names. Measured against the
+            // sheet as it now is: 330 went past watching once the sheet grew
+            // to 600 x 480.
+            self.scroll(scroller, by: 2_000)
+            self.scroll(scroller, by: -180)
         }
     }
 
@@ -147,6 +164,20 @@ final class AppStoreScreenshots: XCTestCase {
         guard element.waitForExistence(timeout: 5) else { return }
         element.scroll(byDeltaX: 0, deltaY: deltaY)
         settle()
+    }
+
+    /// Scrolls `sheet` until `element` sits inside it, clear of the bars along
+    /// its top and bottom.
+    private func scrollIntoView(_ element: XCUIElement, in sheet: XCUIElement) throws {
+        XCTAssertTrue(element.waitForExistence(timeout: 5), "\(element) is not there")
+        let scroller = sheet.scrollViews.firstMatch
+        for _ in 0 ..< 40 {
+            let visible = sheet.frame.insetBy(dx: 0, dy: 70)
+            let frame = element.frame
+            if visible.minY <= frame.minY, frame.maxY <= visible.maxY { return }
+            scroller.scroll(byDeltaX: 0, deltaY: frame.midY > visible.midY ? -100 : 100)
+        }
+        XCTFail("\(element) cannot be scrolled into view")
     }
 
     private func settle(seconds: TimeInterval = 0.8) {

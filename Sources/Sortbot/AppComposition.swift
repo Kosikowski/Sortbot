@@ -41,6 +41,15 @@ final class AppComposition {
     /// reason to be able to start another. That is what the port says it is for,
     /// and this is the one place that was supposed to use it.
     private let uninterruptibleWork: any UninterruptibleWorkReporting
+    /// Says that something about the remembered folders changed which every
+    /// view of them has to catch up with: a folder granted again, found under
+    /// a new name, opened again after being unreachable, or found to have a
+    /// file the user moved back.
+    ///
+    /// A stream rather than a callback, because what changes is noticed deep
+    /// inside parts built before the ones that have to hear about it. Keeps
+    /// only the newest: a burst of changes is one catch-up.
+    private let folderChanges: AsyncStream<Void>
 
     /// - Parameter directory: where the app's state and journal live. Injectable
     ///   so a test can build the whole root against a temporary folder instead of
@@ -67,6 +76,12 @@ final class AppComposition {
         let foldersChanged: @Sendable () async -> Void = { [stateStore] in
             await Self.refreshMenuBarFolders(stateStore: stateStore, menuBar: menuBarViewModel)
         }
+        let (folderChanges, folderChanged) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        self.folderChanges = folderChanges
+
+        // Resolving a grant is what notices a folder renamed, or reachable
+        // again; every folder access reports that through here.
+        let grants = ReportingGrantStore(store: stateStore) { folderChanged.yield() }
 
         // One policy, shared: the coordinator refuses a folder it is asked to
         // read or write, and the settings store refuses one being chosen as a
@@ -79,7 +94,7 @@ final class AppComposition {
             scanner: adapters.scanner,
             mover: adapters.mover,
             journal: journal,
-            access: adapters.folderAccess(stateStore),
+            access: adapters.folderAccess(grants),
             materializer: adapters.materializer,
             protectedLocations: protectedLocations,
             appVersion: Bundle.main.appVersion
@@ -89,39 +104,51 @@ final class AppComposition {
         let watchService = FolderWatchService(
             observer: adapters.folderChanges,
             coordinator: coordinator,
-            access: adapters.folderAccess(stateStore),
+            access: adapters.folderAccess(grants),
             onFilesRescued: { [stateStore] folderID, paths in
-                // The user put these back themselves, so stop proposing the move.
-                try? await stateStore.updateProfile(for: folderID) { profile in
-                    for path in paths {
-                        profile.watchPolicy.learnException(path)
+                // The user put these back themselves, so stop proposing the
+                // move — in the watch, which already knows, and in the plan
+                // on screen and the folder's settings, which are told below.
+                do {
+                    try await stateStore.updateProfile(for: folderID) { profile in
+                        for path in paths {
+                            profile.watchPolicy.learnException(path)
+                        }
                     }
+                    folderChanged.yield()
+                } catch {
+                    AppLog.watching.error("A file moved back could not be written down")
                 }
             },
             onAccessLost: { [stateStore] folderID in
                 // The same note the interactive path leaves, so a folder the
                 // watch found shut is flagged for re-granting instead of just
-                // going quiet.
+                // going quiet. Only the lists are told: re-applying the watch
+                // from here would look for the folder again, find it shut
+                // again, and come straight back.
                 try? await stateStore.markAccessLost(id: folderID)
                 await foldersChanged()
             }
         )
         self.watchService = watchService
 
-        workflow = AppTidyWorkflow(
+        let workflow = AppTidyWorkflow(
             coordinator: coordinator,
             stateStore: stateStore,
             suggestionService: CategorySuggestionService(
-                access: adapters.folderAccess(stateStore),
+                access: adapters.folderAccess(grants),
                 extractor: adapters.textExtractor,
                 categoriser: adapters.categoriser
             ),
-            access: adapters.folderAccess(stateStore),
+            access: adapters.folderAccess(grants),
             accessGate: accessGate,
+            protectedLocations: protectedLocations,
             bookmarks: adapters.bookmarks,
             finder: adapters.finder,
-            onFoldersChanged: foldersChanged
+            onFoldersChanged: foldersChanged,
+            onFolderGranted: { folderChanged.yield() }
         )
+        self.workflow = workflow
         let mainViewModel = MainViewModel(workflow: workflow)
         self.mainViewModel = mainViewModel
 
@@ -136,7 +163,11 @@ final class AppComposition {
             accessGate: accessGate,
             bookmarks: adapters.bookmarks,
             onSchedulesChanged: { [stateStore] in
-                await Self.applyReminders(stateStore: stateStore, reminders: reminders)
+                // Queued, not awaited: the first reminder asks macOS for
+                // permission, and the settings write that queued it must not
+                // wait on a person answering the prompt. Queued before this
+                // returns, though, so the hint read straight after waits for it.
+                _ = await Self.enqueueReminders(stateStore: stateStore, reminders: reminders)
             },
             onWatchedConfigurationChanged: { [stateStore] in
                 await Self.applyWatchedFolders(stateStore: stateStore, watchService: watchService)
@@ -150,7 +181,8 @@ final class AppComposition {
                 // change is noticed: it shows the change without the folder
                 // being opened again.
                 await mainViewModel.planInputsChanged()
-            }
+            },
+            onFolderForgotten: { await workflow.pruneRetiredGrants() }
         )
 
         // The plan can make a rule from files picked in it. The editor saves
@@ -200,6 +232,7 @@ final class AppComposition {
     func startWatching() {
         Task { await self.applyReminders() }
         Task { await Self.refreshMenuBarFolders(stateStore: self.stateStore, menuBar: self.menuBarViewModel) }
+        Task { await self.workflow.pruneRetiredGrants() }
         // No capture list: the loop calls back into `self` anyway, so listing
         // the two properties only hid that.
         Task {
@@ -208,6 +241,48 @@ final class AppComposition {
                 self.menuBarViewModel.update(statuses.map(WatchedFolderStatus.init(watch:)))
             }
         }
+        Task {
+            for await _ in self.folderChanges {
+                await self.catchUpWithFolders()
+            }
+        }
+    }
+
+    /// Brings every view of the remembered folders up to date: the lists that
+    /// offer them, what is watched and how, the reminders that name them, and
+    /// the plan on screen.
+    ///
+    /// Re-granting a folder used to refresh only the menu bar's list, so a
+    /// watch that had stopped when the folder was lost — or its disk ejected —
+    /// stayed stopped until the next launch, and the menu bar went on saying
+    /// it could not open the folder the user had just opened.
+    func catchUpWithFolders() async {
+        await Self.refreshMenuBarFolders(stateStore: stateStore, menuBar: menuBarViewModel)
+        await mainViewModel.refreshRecentFolders()
+        await applyWatchedFolders()
+        // A folder's reminder names it, and a renamed folder's should say so.
+        await Self.enqueueReminders(stateStore: stateStore, reminders: reminders)
+        await mainViewModel.planInputsChanged()
+    }
+
+    /// The Mac woke, a disk mounted, or the clock was changed: every watched
+    /// folder is looked at again.
+    ///
+    /// Sleep is not something any watch reports, and grace periods are
+    /// measured on the clock — a file that settled while the lid was closed is
+    /// ready, and nothing else would say so until the folder next changed. A
+    /// disk that mounts brings back the folders on it, whose watches stopped
+    /// when it went.
+    func systemDidChange() async {
+        await applyWatchedFolders()
+    }
+
+    /// A disk mounted: only a watched folder that could not be read has
+    /// anything to gain, so the rest are not read again for every disk image
+    /// opened or backup volume that comes and goes.
+    func volumeDidMount() async {
+        guard menuBarViewModel.statuses.contains(where: { $0.condition != .readable }) else { return }
+        await applyWatchedFolders()
     }
 
     /// The folders the window offers as chips, for the menu bar to list the
@@ -229,12 +304,20 @@ final class AppComposition {
         await Self.applyWatchedFolders(stateStore: stateStore, watchService: watchService)
     }
 
+    /// Reads what to watch when the service's turn comes rather than now, so
+    /// whichever of two quick settings changes is applied last is the one that
+    /// read the settings last.
     private static func applyWatchedFolders(
         stateStore: AppStateStore,
         watchService: FolderWatchService
     ) async {
-        let state = await stateStore.currentState()
+        await watchService.setWatchedFolders(reading: {
+            await watchedFolders(in: stateStore.currentState())
+        })
+    }
 
+    /// The folders to watch, and how, as the settings stand.
+    static func watchedFolders(in state: AppState) -> [WatchedFolder] {
         // The same filing the interactive preview would use — the same
         // function, not a second copy of it. Two copies is how the menu bar
         // came to badge a folder as ready for a tidy the preview would then
@@ -281,7 +364,7 @@ final class AppComposition {
                 "Stopped watching \(unreachable) folders whose destination cannot be found"
             )
         }
-        await watchService.setWatchedFolders(watched)
+        return watched
     }
 
     func stopWatching() async {
@@ -300,28 +383,39 @@ final class AppComposition {
     /// only then does the app wait on what was already under way: a tidy
     /// interrupted between the move and the record is the one thing that leaves
     /// a folder rearranged with no way back.
+    ///
+    /// The reminders still to come go too. Quitting stops everything (spec 03
+    /// §4.8), and a reminder is the system's to deliver whether or not Sortbot
+    /// is running — so one left registered went on arriving after the user had
+    /// quit to make it stop. Delivered ones stay in Notification Centre, and
+    /// the next launch registers the rest again.
     func finishWorkBeforeQuitting() async {
         await stopWatching()
+        await reminders.withdrawPending()
         await uninterruptibleWork.waitUntilWorkCompletes()
     }
 
     func applyReminders() async {
-        await Self.applyReminders(stateStore: stateStore, reminders: reminders)
+        _ = await Self.enqueueReminders(stateStore: stateStore, reminders: reminders).value
     }
 
-    /// Keeps the system's reminders in step with the folders that want them.
-    private static func applyReminders(
+    /// Keeps the system's reminders in step with the folders that want them,
+    /// reading which those are when the scheduler's turn comes. Returns once
+    /// queued; the task it hands back finishes when they are registered.
+    @discardableResult
+    private static func enqueueReminders(
         stateStore: AppStateStore,
         reminders: ReminderScheduler
-    ) async {
-        let scheduled = await stateStore.currentState().scheduledFolders.map {
-            Reminder(
-                folderID: $0.id,
-                folderName: $0.displayName,
-                schedule: $0.profile.schedule
-            )
-        }
-        await reminders.apply(scheduled)
+    ) async -> Task<ReminderSchedulingOutcome, Never> {
+        await reminders.enqueue(reading: {
+            await stateStore.currentState().scheduledFolders.map {
+                Reminder(
+                    folderID: $0.id,
+                    folderName: $0.displayName,
+                    schedule: $0.profile.schedule
+                )
+            }
+        })
     }
 
     func openFolders(_ urls: [URL], origin: FolderOrigin) {
@@ -372,10 +466,17 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
     private let access: any FolderAccessing
     private let finder: any FinderRevealing
     private let accessGate: any TidyAccessGating
+    /// The same policy the coordinator refuses folders with, applied before a
+    /// folder handed over is remembered.
+    private let protectedLocations: ProtectedLocationPolicy
     private let now: @Sendable () -> Date
     /// Told when a folder is remembered or found shut, so the menu bar's list
     /// of recent folders is never one behind the window's.
     private let onFoldersChanged: @Sendable () async -> Void
+    /// Told when a folder has been granted — for the first time, or again
+    /// after its grant was lost — so a watch that stopped with the old grant
+    /// starts again with the new one.
+    private let onFolderGranted: @Sendable () -> Void
 
     init(
         coordinator: any TidyCoordinating,
@@ -383,20 +484,26 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         suggestionService: any SuggestionProviding,
         access: any FolderAccessing,
         accessGate: any TidyAccessGating,
+        protectedLocations: ProtectedLocationPolicy = ProtectedLocationPolicy(
+            homeDirectoryPath: FileManager.default.homeDirectoryForCurrentUser.path
+        ),
         bookmarks: any BookmarkMaking = SecurityScopedBookmarks(),
         finder: any FinderRevealing = WorkspaceFinder(),
         now: @escaping @Sendable () -> Date = Date.init,
-        onFoldersChanged: @escaping @Sendable () async -> Void = {}
+        onFoldersChanged: @escaping @Sendable () async -> Void = {},
+        onFolderGranted: @escaping @Sendable () -> Void = {}
     ) {
         self.coordinator = coordinator
         self.stateStore = stateStore
         self.suggestionService = suggestionService
         self.access = access
         self.accessGate = accessGate
+        self.protectedLocations = protectedLocations
         self.bookmarks = bookmarks
         self.finder = finder
         self.now = now
         self.onFoldersChanged = onFoldersChanged
+        self.onFolderGranted = onFolderGranted
     }
 
     func tidyAccess() async -> TidyAccess {
@@ -410,6 +517,16 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
     }
 
     func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview {
+        // Refused before it is remembered. The coordinator refuses it too, but
+        // only once the preview is asked for — by which time the folder had
+        // been granted for good, and a dropped Library or a folder dragged out
+        // of the Trash sat in the chips, the menu bar and Settings as one to
+        // tidy. Judged on the path alone, which touches nothing: inspecting a
+        // dropped URL is what voids its grant.
+        if let reason = protectedLocations.rejectionReason(forPath: url.standardizedFileURL.path) {
+            bookmarks.setAside(url, origin: origin)
+            throw TidyError.folderRefused(reason)
+        }
         // Read first, while the grant is open: minting gives it back.
         let identity = bookmarks.identity(of: url, origin: origin)
         // The grant is given back inside, balanced by where it came from, so
@@ -422,6 +539,7 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
             now: now()
         )
         await onFoldersChanged()
+        onFolderGranted()
         return try await preview(folderID: remembered.id, url: url)
     }
 
@@ -488,8 +606,15 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
             exclusions: state.exclusions,
             destination: filing.destination,
             options: filing.options,
-            ruleUse: ruleUse(in: state, forFolder: id)
+            ruleUse: ruleUse(in: state, forFolder: id),
+            watch: watchPolicy(in: state, forFolder: id)
         )
+    }
+
+    /// The folder's watch, which every preview of it honours however it was
+    /// opened: the plan a person approves is the one the menu bar counted.
+    static func watchPolicy(in state: AppState, forFolder id: FolderID) -> WatchPolicy {
+        state.folders.first { $0.id == id }?.profile.watchPolicy ?? .disabled
     }
 
     /// How much of the list a folder's plan was made with, for the preview
@@ -516,6 +641,7 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
                 rules: rules,
                 exclusions: state.exclusions,
                 options: filing.options,
+                watch: Self.watchPolicy(in: state, forFolder: folderID),
                 acceptedSuggestions: acceptedSuggestions
             )
             return FolderPreview(
@@ -531,12 +657,14 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
                 inputs: Self.planInputs(forFolder: folderID, state: state, filing: filing),
                 destinationFolderName: filing.destination?.displayName
             )
-        } catch FolderAccessError.accessLost {
+        } catch let FolderAccessError.accessLost(lost) {
             // Surface it on the chip rather than failing silently: the user can
-            // re-open the folder to re-grant.
-            try? await stateStore.markAccessLost(id: folderID)
+            // re-open the folder to re-grant. On the folder that was lost —
+            // the one filed into, as often as not — rather than the one being
+            // previewed, which was flagged for a grant it still had.
+            try? await stateStore.markAccessLost(id: lost)
             await onFoldersChanged()
-            throw FolderAccessError.accessLost(folderID)
+            throw FolderAccessError.accessLost(lost)
         }
     }
 
@@ -582,7 +710,7 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
     /// showing the user the old location would be showing them nothing.
     func showInFinder(folderID: FolderID) async -> Bool {
         let state = await stateStore.currentState()
-        guard let remembered = state.folders.first(where: { $0.id == folderID }) else {
+        guard let remembered = state.grantedFolder(id: folderID) else {
             return false
         }
         let folder = FolderReference(
@@ -620,8 +748,10 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
             throw TidyError.recordNotFound(recordID)
         }
 
+        // Forgotten folders too: forgetting one keeps its grant for exactly
+        // this, for as long as History names it.
         let state = await stateStore.currentState()
-        guard let remembered = state.folders.first(where: { $0.id == record.sourceFolderID }) else {
+        guard let remembered = state.grantedFolder(id: record.sourceFolderID) else {
             throw FolderAccessError.notGranted(record.sourceFolderID)
         }
         let folder = FolderReference(
@@ -639,9 +769,7 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
                 destination: nil
             )
         }
-        guard let destination = state.folders.first(
-            where: { $0.id == record.destinationFolderID }
-        ) else {
+        guard let destination = state.grantedFolder(id: record.destinationFolderID) else {
             throw FolderAccessError.notGranted(record.destinationFolderID)
         }
         return try await coordinator.undo(
@@ -696,8 +824,32 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         await coordinator.historyWasLost()
     }
 
+    /// Empties History, and lets go of the grants it was the last to need.
     func clearHistory() async throws {
         try await coordinator.clearHistory()
+        try? await stateStore.pruneRetiredFolders(keeping: [])
+    }
+
+    /// Lets go of every forgotten folder's grant History no longer names.
+    ///
+    /// Asked at launch, and when a folder is forgotten: a grant kept for undo
+    /// is kept only while a tidy could want it. Kept, every one, when that
+    /// cannot be told — a history that cannot be read, or a tidy part way
+    /// through, whose record may be about to name a folder just forgotten.
+    /// Losing a grant undo still needs is the one mistake that cannot be put
+    /// right; keeping one a little longer costs nothing.
+    func pruneRetiredGrants() async {
+        guard await !coordinator.isWorkInFlight,
+              let records = try? await coordinator.history(),
+              let unfinished = try? await coordinator.unfinishedTidies()
+        else { return }
+        // An unfinished tidy is listed in History too, with its folder to
+        // show in the Finder.
+        let referenced = Set(
+            records.flatMap { [$0.sourceFolderID, $0.destinationFolderID] }
+                + unfinished.flatMap { [$0.sourceFolderID, $0.destinationFolderID] }
+        )
+        try? await stateStore.pruneRetiredFolders(keeping: referenced)
     }
 }
 

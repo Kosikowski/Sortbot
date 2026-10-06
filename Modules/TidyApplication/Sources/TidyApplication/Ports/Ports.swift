@@ -377,6 +377,16 @@ public enum FolderAccessError: Error, Equatable, Sendable {
     /// is not connected, or its volume did not answer in time. Asking the user
     /// to grant it again would send them after the wrong problem.
     case unreachable(FolderID)
+
+    /// The folder the error is about. An operation that opens two folders —
+    /// one tidied, one filed into — fails on either, and a caller that blamed
+    /// the folder it was asked about flagged a healthy Downloads as lost when
+    /// its archive was the one that had gone.
+    public var folderID: FolderID {
+        switch self {
+        case let .notGranted(id), let .accessLost(id), let .unreachable(id): id
+        }
+    }
 }
 
 /// Why a folder the user just handed over could not be kept.

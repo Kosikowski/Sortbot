@@ -127,6 +127,10 @@ public struct AppState: Codable, Sendable {
     /// Optional so state written before an alternate destination existed still
     /// decodes. A missing key is the default, which is filing in place.
     public var storedDestination: DestinationSetting?
+    /// Folders the user forgot whose grants are kept because History still
+    /// names them. Optional for the same reason as `storedDestination`; read
+    /// it through `retiredFolders`.
+    public var storedRetiredFolders: [RememberedFolder]?
     /// The tidies that used up one of the free ones, by the id of the record
     /// each wrote. Optional for the same reason as `storedDestination`.
     ///
@@ -138,6 +142,30 @@ public struct AppState: Codable, Sendable {
     public var destination: DestinationSetting {
         get { storedDestination ?? .inPlace }
         set { storedDestination = newValue == .inPlace ? nil : newValue }
+    }
+
+    /// Folders forgotten by the user whose grants are kept for undo alone.
+    ///
+    /// Forgetting a folder takes it off every list, out of every rule's scope,
+    /// and stops its watch and reminder — but a tidy of it is still in History,
+    /// and undo puts files back by resolving the folder's grant. Deleting the
+    /// grant with the folder made every one of those tidies impossible to undo
+    /// for good, while History went on offering Undo and the error advised
+    /// opening the folder again: which minted a new identity History had never
+    /// heard of. Spec 05 §2 keeps a tidy's grants until the tidy is cleared
+    /// from History, and this is where they are kept.
+    public var retiredFolders: [RememberedFolder] {
+        get { storedRetiredFolders ?? [] }
+        set { storedRetiredFolders = newValue.isEmpty ? nil : newValue }
+    }
+
+    /// A folder the app holds a grant for, whether it is still remembered or
+    /// kept only for History's sake.
+    ///
+    /// For what undo and History reach for. Everything that offers folders to
+    /// the user reads `folders`, which leaves the retired ones out.
+    public func grantedFolder(id: FolderID) -> RememberedFolder? {
+        folders.first { $0.id == id } ?? retiredFolders.first { $0.id == id }
     }
 
     /// The free tidies used so far.
@@ -295,19 +323,27 @@ public struct AppState: Codable, Sendable {
     /// The subset shown as chips. Capping happens here, at the presentation
     /// boundary, so no grant is lost.
     ///
-    /// The folder tidies file *into* is left out. Granting it goes through the
-    /// same "remember" as opening a folder to tidy, which stamps it as just
-    /// used — so without this it would take the first chip, ahead of every
-    /// folder the user actually tidies, and offer to tidy the archive. The
-    /// grant is untouched: it is still listed under Folders, and dropping it
-    /// still works.
+    /// Every folder tidies file *into* is left out — the global destination
+    /// and any one folder's own. Granting one goes through the same "remember"
+    /// as opening a folder to tidy, which stamps it as just used — so without
+    /// this it would take the first chip, ahead of every folder the user
+    /// actually tidies, and offer to tidy the archive. Only the global one used
+    /// to be left out, so picking a destination for one folder put that
+    /// folder's archive first in the window and the menu bar. The grant is
+    /// untouched: it is still listed under Folders, and dropping it still works.
     public var chipFolders: [RememberedFolder] {
-        let destinationID = destination.folderID
+        let destinations = destinationFolderIDs
         return Array(
             recentFolders
-                .filter { $0.id != destinationID }
+                .filter { !destinations.contains($0.id) }
                 .prefix(AppStateStore.maximumRecentChips)
         )
+    }
+
+    /// Every folder some tidy files into: the global destination and each
+    /// remembered folder's own.
+    public var destinationFolderIDs: Set<FolderID> {
+        Set([destination.folderID].compactMap(\.self) + folders.compactMap(\.profile.destination?.folderID))
     }
 }
 
@@ -427,7 +463,16 @@ public actor AppStateStore: BookmarkStoring {
         // where it was last seen, and it may since have moved on.
         let match = identity.flatMap { identity in state.folders.first { $0.identity == identity } }
             ?? state.folders.first { Self.isSameFolder($0, path: path, identity: identity) }
-        if var existing = match {
+        // A folder forgotten earlier and handed over again is the folder it
+        // was to History: it comes back under the id History knows it by, so
+        // its tidies can be undone again — with nothing else of what it had,
+        // since forgetting it was the user deciding about its settings, and
+        // its profile was not kept.
+        let retired = match == nil
+            ? identity.flatMap { identity in state.retiredFolders.first { $0.identity == identity } }
+                ?? state.retiredFolders.first { Self.isSameFolder($0, path: path, identity: identity) }
+            : nil
+        if var existing = match ?? retired {
             existing.bookmark = bookmark
             existing.lastUsedAt = now
             existing.hasLostAccess = false
@@ -461,6 +506,7 @@ public actor AppStateStore: BookmarkStoring {
             }
             let folded = Set(duplicates.map(\.id))
             state.folders.removeAll { $0.id == kept.id || folded.contains($0.id) }
+            state.retiredFolders.removeAll { $0.id == kept.id }
             state.folders.append(kept)
             state.replaceDestinations(filingInto: folded) { .folder(id: kept.id, isDated: $0.isDated) }
             state.reassigningRuleScopes(from: folded, to: kept.id)
@@ -501,8 +547,28 @@ public actor AppStateStore: BookmarkStoring {
         state.folders.first { $0.id == id }?.profile ?? .empty
     }
 
+    /// Forgets a folder: off every list, out of every rule's scope, its watch
+    /// and reminder gone with its profile.
+    ///
+    /// Its grant is kept, apart, for as long as History may need it to undo a
+    /// tidy of the folder — `pruneRetiredFolders(keeping:)` lets it go once
+    /// nothing there names it.
     public func forgetFolder(id: FolderID) throws {
         try update { state in
+            if let forgotten = state.folders.first(where: { $0.id == id }) {
+                state.retiredFolders.removeAll { $0.id == id }
+                state.retiredFolders.append(
+                    RememberedFolder(
+                        id: forgotten.id,
+                        bookmark: forgotten.bookmark,
+                        lastKnownPath: forgotten.lastKnownPath,
+                        displayName: forgotten.displayName,
+                        lastUsedAt: forgotten.lastUsedAt,
+                        hasLostAccess: forgotten.hasLostAccess,
+                        identity: forgotten.identity
+                    )
+                )
+            }
             state.folders.removeAll { $0.id == id }
             // A destination the app no longer has a grant for is not a
             // destination. Left set, every later tidy would fail to resolve it
@@ -514,12 +580,28 @@ public actor AppStateStore: BookmarkStoring {
         }
     }
 
+    /// Lets go of the grants kept for History that it no longer needs: every
+    /// retired folder no tidy in `referenced` names.
+    ///
+    /// Called with the folders the history still names — after History is
+    /// cleared, with none — so a forgotten folder's grant lasts exactly as
+    /// long as an undo could want it.
+    public func pruneRetiredFolders(keeping referenced: Set<FolderID>) throws {
+        guard state.retiredFolders.contains(where: { !referenced.contains($0.id) }) else { return }
+        try update { state in
+            state.retiredFolders.removeAll { !referenced.contains($0.id) }
+        }
+    }
+
     /// Records that a grant no longer resolves, so the UI can offer to re-open
     /// the folder instead of failing silently.
     public func markAccessLost(id: FolderID) throws {
         try update { state in
-            guard let index = state.folders.firstIndex(where: { $0.id == id }) else { return }
-            state.folders[index].hasLostAccess = true
+            if let index = state.folders.firstIndex(where: { $0.id == id }) {
+                state.folders[index].hasLostAccess = true
+            } else if let index = state.retiredFolders.firstIndex(where: { $0.id == id }) {
+                state.retiredFolders[index].hasLostAccess = true
+            }
         }
     }
 
@@ -545,14 +627,19 @@ public actor AppStateStore: BookmarkStoring {
 
     // MARK: BookmarkStoring
 
+    /// The grant of a remembered folder, or of a forgotten one History still
+    /// needs, so undo can reach either.
     public func bookmark(for id: FolderID) async -> Data? {
-        state.folders.first { $0.id == id }?.bookmark
+        state.grantedFolder(id: id)?.bookmark
     }
 
     public func setBookmark(_ data: Data, for id: FolderID) async throws {
         try update { state in
-            guard let index = state.folders.firstIndex(where: { $0.id == id }) else { return }
-            state.folders[index].bookmark = data
+            if let index = state.folders.firstIndex(where: { $0.id == id }) {
+                state.folders[index].bookmark = data
+            } else if let index = state.retiredFolders.firstIndex(where: { $0.id == id }) {
+                state.retiredFolders[index].bookmark = data
+            }
         }
     }
 
@@ -563,16 +650,22 @@ public actor AppStateStore: BookmarkStoring {
     /// Writes nothing when neither has changed: this is said after every
     /// resolve, and a save per preview would be a file rewritten for no reason.
     public func markResolved(id: FolderID, at path: String) throws {
-        guard let folder = state.folders.first(where: { $0.id == id }) else { return }
+        guard let folder = state.grantedFolder(id: id) else { return }
         let hasMoved = !path.isEmpty && folder.lastKnownPath != path
         guard folder.hasLostAccess || hasMoved else { return }
 
         try update { state in
-            guard let index = state.folders.firstIndex(where: { $0.id == id }) else { return }
-            state.folders[index].hasLostAccess = false
-            guard hasMoved else { return }
-            state.folders[index].lastKnownPath = path
-            state.folders[index].displayName = URL(fileURLWithPath: path).lastPathComponent
+            func resolved(_ folder: inout RememberedFolder) {
+                folder.hasLostAccess = false
+                guard hasMoved else { return }
+                folder.lastKnownPath = path
+                folder.displayName = URL(fileURLWithPath: path).lastPathComponent
+            }
+            if let index = state.folders.firstIndex(where: { $0.id == id }) {
+                resolved(&state.folders[index])
+            } else if let index = state.retiredFolders.firstIndex(where: { $0.id == id }) {
+                resolved(&state.retiredFolders[index])
+            }
         }
     }
 }

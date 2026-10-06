@@ -525,6 +525,7 @@ private struct FolderRow: View {
 
             Button(module: "Forget", role: .destructive, action: forget)
                 .buttonStyle(.borderless)
+                .accessibilityIdentifier("folders.forget.\(folder.displayName)")
         }
     }
 
@@ -693,6 +694,7 @@ private struct FolderProfileView: View {
                             set: { value in Task { await viewModel.setWatching(value) } }
                         )
                     )
+                    .accessibilityIdentifier("folder.watching")
                     Text(module: "Sortbot will tell you when files are ready, and never move anything on its own.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -709,6 +711,7 @@ private struct FolderProfileView: View {
                                 Text(gracePeriodLabel(seconds)).tag(seconds)
                             }
                         }
+                        .accessibilityIdentifier("folder.gracePeriod")
 
                         if !viewModel.watchPolicy.learnedExceptions.isEmpty {
                             DisclosureGroup(module: "Files you moved back (\(viewModel.watchPolicy.learnedExceptions.count))") {
@@ -737,6 +740,7 @@ private struct FolderProfileView: View {
                             set: { value in Task { await viewModel.setScheduleEnabled(value) } }
                         )
                     )
+                    .accessibilityIdentifier("folder.reminder")
 
                     if viewModel.schedule.isEnabled {
                         Picker(
@@ -774,6 +778,7 @@ private struct FolderProfileView: View {
                     Text(viewModel.scheduleDescription)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("folder.reminder.summary")
 
                     Text(
                         viewModel.reminderHint

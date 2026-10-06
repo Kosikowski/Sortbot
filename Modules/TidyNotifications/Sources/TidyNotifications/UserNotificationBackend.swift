@@ -83,7 +83,22 @@ public struct UserNotificationBackend: ReminderBackend {
 
     public func replaceScheduled(_ reminders: [Reminder]) async -> ReminderSchedulingOutcome {
         let center = UNUserNotificationCenter.current()
-        await cancelAll()
+
+        // Only what no wanted reminder accounts for is taken away. The rest is
+        // filed again under its own identifier, which replaces the request in
+        // place — so there is no moment with nothing registered, and a
+        // reminder already delivered for a folder that still has one stays in
+        // Notification Centre. It used to be cleared with everything else on
+        // every launch and every edit of any folder's schedule, so a reminder
+        // delivered while the Mac was asleep was gone before anyone saw it.
+        let pending = await center.pendingNotificationRequests().map(\.identifier)
+        center.removePendingNotificationRequests(
+            withIdentifiers: ReminderHousekeeping.stale(pending, keeping: reminders)
+        )
+        let delivered = await center.deliveredNotifications().map(\.request.identifier)
+        center.removeDeliveredNotifications(
+            withIdentifiers: ReminderHousekeeping.stale(delivered, keeping: reminders)
+        )
 
         var scheduled: [Reminder] = []
         var unscheduled: [UnscheduledReminder] = []
@@ -100,6 +115,10 @@ public struct UserNotificationBackend: ReminderBackend {
                 log.error(
                     "Filing a reminder failed: \(failure.domain, privacy: .public) \(failure.code)"
                 )
+                // Not left behind under its old trigger either: a reminder the
+                // user changed and macOS would not take must not go on firing
+                // at the time they changed it from.
+                center.removePendingNotificationRequests(withIdentifiers: [reminder.requestIdentifier])
                 unscheduled.append(UnscheduledReminder(reminder: reminder, reason: .refused(error)))
             }
         }
@@ -108,21 +127,25 @@ public struct UserNotificationBackend: ReminderBackend {
     }
 
     public func cancelAll() async {
-        let center = UNUserNotificationCenter.current()
-
-        let pending = await center.pendingNotificationRequests()
-            .map(\.identifier)
-            .filter(Reminder.isOurs)
-        center.removePendingNotificationRequests(withIdentifiers: pending)
+        await withdrawPending()
 
         // The delivered ones too. A reminder from last Friday sitting in
         // Notification Centre still asks the user to tidy a folder they may have
-        // stopped watching since, and clearing only the pending ones leaves it
-        // there for as long as they ignore it.
-        let delivered = await center.deliveredNotifications()
-            .map(\.request.identifier)
-            .filter(Reminder.isOurs)
-        center.removeDeliveredNotifications(withIdentifiers: delivered)
+        // stopped being reminded about since, and clearing only the pending
+        // ones leaves it there for as long as they ignore it.
+        let center = UNUserNotificationCenter.current()
+        let delivered = await center.deliveredNotifications().map(\.request.identifier)
+        center.removeDeliveredNotifications(
+            withIdentifiers: ReminderHousekeeping.stale(delivered, keeping: [])
+        )
+    }
+
+    public func withdrawPending() async {
+        let center = UNUserNotificationCenter.current()
+        let pending = await center.pendingNotificationRequests().map(\.identifier)
+        center.removePendingNotificationRequests(
+            withIdentifiers: ReminderHousekeeping.stale(pending, keeping: [])
+        )
     }
 
     /// The request one reminder is filed as.

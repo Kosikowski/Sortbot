@@ -38,6 +38,7 @@ struct MenuBarContentView: View {
                             Text(summary)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("menubar.summary.\(folder.displayName)")
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)

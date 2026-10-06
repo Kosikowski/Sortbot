@@ -651,7 +651,7 @@ struct AppStateStoreTests {
         #expect(await store.currentState().recentFolders.map(\.displayName) == ["New", "Old"])
     }
 
-    @Test("Forgetting a folder removes its bookmark as well")
+    @Test("Forgetting a folder removes it, and its bookmark once History no longer needs it")
     func forgetFolder() async throws {
         let directory = try TempDirectory()
         let store = try makeStore(directory)
@@ -662,9 +662,10 @@ struct AppStateStoreTests {
         )
 
         try await store.forgetFolder(id: folder.id)
-
-        #expect(await store.bookmark(for: folder.id) == nil)
         #expect(await store.currentState().folders.isEmpty)
+
+        try await store.pruneRetiredFolders(keeping: [])
+        #expect(await store.bookmark(for: folder.id) == nil)
     }
 
     @Test("A bookmark minted afresh replaces the stored one")

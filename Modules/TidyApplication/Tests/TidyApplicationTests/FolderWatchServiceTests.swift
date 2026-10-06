@@ -128,6 +128,29 @@ private struct LostAccessStub: FolderAccessing {
     }
 }
 
+/// Opens folders until told to refuse them, and opens them again when told to
+/// stop refusing — a disk unplugged and plugged back in, a grant lost and given
+/// again.
+final class SwitchableAccess: FolderAccessing, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _refusal: FolderAccessError?
+
+    var refusal: FolderAccessError? {
+        get { lock.withLock { _refusal } }
+        set { lock.withLock { _refusal = newValue } }
+    }
+
+    func withAccess<T: Sendable>(
+        to folders: [FolderReference],
+        perform: sending ([FolderID: URL]) async throws -> T
+    ) async throws -> T {
+        if let refusal { throw refusal }
+        var urls: [FolderID: URL] = [:]
+        for folder in folders { urls[folder.id] = folder.url }
+        return try await perform(urls)
+    }
+}
+
 /// Collects the folders reported as unreachable.
 private actor AccessLossRecorder {
     private(set) var folderIDs: [FolderID] = []
@@ -236,8 +259,11 @@ struct FolderWatchServiceTests {
         #expect(await eventually { observer.watchedPaths == ["/Users/tester/Downloads Old"] })
     }
 
-    @Test("An older read does not overwrite a newer count")
-    func aStaleRefreshIsIgnored() async {
+    /// Ordered by when each read began, not by the clock: a clock set back an
+    /// hour made every later read look older than the last, and nothing was
+    /// counted again until it caught up.
+    @Test("A clock set back does not stop the folder being counted")
+    func aClockSetBackStillCounts() async {
         let scanner = ScannerStub(candidates: [file("old.png", addedHoursAgo: 5)])
         let observer = ObserverStub()
         let clock = SteppingClock(start: TestFixture.now)
@@ -248,17 +274,17 @@ struct FolderWatchServiceTests {
             now: { clock.next() }
         )
         let folder = TestFixture.folder()
-
         await service.setWatchedFolders([watched(folder)])
+        #expect(await eventually { observer.activePathCount == 1 })
         let first = await service.status(for: folder.id)?.checkedAt
 
-        // Wind the clock backwards, which is what an out-of-order finish looks
-        // like from here: two refreshes of one folder can be in flight at once
-        // and finish in whatever order their reads happen to take.
-        clock.rewind(by: 60)
+        clock.rewind(by: 3_600)
         observer.emitChange(at: folder.url.path)
 
-        #expect(await eventually { await service.status(for: folder.id)?.checkedAt == first })
+        #expect(await eventually {
+            guard let later = await service.status(for: folder.id)?.checkedAt, let first else { return false }
+            return later < first
+        })
     }
 
     @Test("A folder is only watched while its policy says so")
@@ -369,21 +395,23 @@ struct FolderWatchServiceTests {
         #expect(await service.currentStatuses().isEmpty)
     }
 
-    @Test("A folder that cannot be read is skipped rather than crashing the watch")
-    func unreadableFolderIsSkipped() async {
+    @Test("A folder that is somewhere it cannot be tidied says so, and offers nothing")
+    func refusedFolderSaysWhy() async {
         let service = FolderWatchService(
             observer: ObserverStub(),
-            coordinator: makeCoordinator(scanner: ScannerStub()),
+            coordinator: makeCoordinator(scanner: ScannerStub(candidates: [file("old.png", addedHoursAgo: 5)])),
             access: AccessSpy(),
             now: { TestFixture.now }
         )
-        // The home folder is refused by the protected-location guard, so the
-        // preview throws and the status is simply never recorded.
-        let refused = TestFixture.folder("/Users/tester")
+        // A watched folder thrown in the Trash: its bookmark follows it there,
+        // and the protected-location guard refuses it.
+        let trashed = TestFixture.folder("/Users/tester/.Trash/Downloads")
 
-        await service.setWatchedFolders([watched(refused)])
+        await service.setWatchedFolders([watched(trashed)])
 
-        #expect(await service.status(for: refused.id) == nil)
+        let status = await service.status(for: trashed.id)
+        #expect(status?.condition == .refused(.inTrash))
+        #expect(status?.isReady == false)
     }
 }
 
@@ -599,7 +627,7 @@ struct WatchAccessLossTests {
         // The interactive path records this so the chip can offer to re-open the
         // folder; the background path had been swallowing it whole.
         #expect(await recorder.folderIDs == [folder.id])
-        #expect(await service.status(for: folder.id)?.hasLostAccess == true)
+        #expect(await service.status(for: folder.id)?.condition == .accessLost)
     }
 
     @Test("A folder whose disk is out of reach is not flagged for a re-grant")
@@ -622,7 +650,7 @@ struct WatchAccessLossTests {
         // The grant is fine and the disk will be back; flagging it would send
         // the user to re-open a folder that needs nothing of them.
         #expect(await recorder.folderIDs.isEmpty)
-        #expect(await service.status(for: folder.id)?.hasLostAccess != true)
+        #expect(await service.status(for: folder.id)?.condition == .outOfReach)
     }
 
     @Test("A folder nobody can read is not offered as one with work waiting")
@@ -652,12 +680,12 @@ struct WatchAccessLossTests {
         await lost.setWatchedFolders([watched(folder)])
 
         let status = await lost.status(for: folder.id)
-        #expect(status?.hasLostAccess == true)
+        #expect(status?.condition == .accessLost)
         #expect(status?.isReady == false)
     }
 
-    @Test("An error that is not about access leaves the last status standing")
-    func otherErrorsKeepThePreviousStatus() async {
+    @Test("A folder refused for where it is, is not flagged for a re-grant")
+    func aRefusedFolderIsNotLost() async {
         let scanner = ScannerStub(candidates: [file("old.png", addedHoursAgo: 5)])
         let recorder = AccessLossRecorder()
         let service = FolderWatchService(
@@ -673,7 +701,7 @@ struct WatchAccessLossTests {
 
         await service.setWatchedFolders([watched(refused)])
 
-        #expect(await service.status(for: refused.id) == nil)
+        #expect(await service.status(for: refused.id)?.condition == .refused(.homeRoot))
         #expect(await recorder.folderIDs.isEmpty)
     }
 }
@@ -714,10 +742,11 @@ struct WatchDisruptionTests {
         let observer = ObserverStub()
         let folder = TestFixture.folder()
         let recorder = AccessLossRecorder()
+        let access = SwitchableAccess()
         let service = FolderWatchService(
             observer: observer,
             coordinator: makeCoordinator(scanner: ScannerStub()),
-            access: LostAccessStub(folderID: folder.id),
+            access: access,
             now: { TestFixture.now },
             onAccessLost: { await recorder.record($0) }
         )
@@ -725,10 +754,113 @@ struct WatchDisruptionTests {
         await service.setWatchedFolders([watched(folder)])
         #expect(await eventually { observer.activePathCount == 1 })
 
-        observer.emitChange(at: folder.url.path, disruptions: [.volumeUnmounted])
+        // Deleted: the grant resolves to nothing at all.
+        access.refusal = .accessLost(folder.id)
+        observer.emitChange(at: folder.url.path, disruptions: [.rootChanged])
 
         #expect(await eventually { await recorder.folderIDs == [folder.id] })
-        #expect(await service.status(for: folder.id)?.hasLostAccess == true)
+        #expect(await service.status(for: folder.id)?.condition == .accessLost)
+    }
+
+    /// The disk was ejected, not the grant revoked. Flagging it sent the user
+    /// to re-open a folder that needed nothing but its disk back.
+    @Test("An ejected disk leaves its folder out of reach, not lost")
+    func anEjectedDiskIsOutOfReachNotLost() async {
+        let observer = ObserverStub()
+        let folder = TestFixture.folder("/Volumes/Backup/Scans")
+        let recorder = AccessLossRecorder()
+        let access = SwitchableAccess()
+        let scanner = ScannerStub(candidates: [file("old.png", addedHoursAgo: 5)])
+        let service = FolderWatchService(
+            observer: observer,
+            coordinator: makeCoordinator(scanner: scanner, access: access),
+            access: access,
+            now: { TestFixture.now },
+            onAccessLost: { await recorder.record($0) }
+        )
+        await service.setWatchedFolders([watched(folder)])
+        #expect(await service.status(for: folder.id)?.readyCount == 1)
+
+        access.refusal = .unreachable(folder.id)
+        observer.emitChange(at: folder.url.path, disruptions: [.volumeUnmounted])
+
+        #expect(await eventually { await service.status(for: folder.id)?.condition == .outOfReach })
+        let status = await service.status(for: folder.id)
+        // The last counts stand, but nothing is offered from a disk that is away.
+        #expect(status?.readyCount == 1)
+        #expect(status?.isReady == false)
+        #expect(await recorder.folderIDs.isEmpty)
+    }
+
+    @Test("An ejected disk's folder is watched again once the disk is back and watching is re-applied")
+    func aRemountedDiskIsWatchedAgain() async {
+        let observer = ObserverStub()
+        let folder = TestFixture.folder("/Volumes/Backup/Scans")
+        let access = SwitchableAccess()
+        let scanner = ScannerStub(candidates: [file("old.png", addedHoursAgo: 5)])
+        let service = FolderWatchService(
+            observer: observer,
+            coordinator: makeCoordinator(scanner: scanner, access: access),
+            access: access,
+            now: { TestFixture.now }
+        )
+        await service.setWatchedFolders([watched(folder)])
+        #expect(await eventually { observer.watchedPaths.count == 1 })
+        access.refusal = .unreachable(folder.id)
+        observer.emitChange(at: folder.url.path, disruptions: [.volumeUnmounted])
+        #expect(await eventually { await service.status(for: folder.id)?.condition == .outOfReach })
+
+        // The disk mounts, and the app re-applies what it watches.
+        access.refusal = nil
+        await service.setWatchedFolders([watched(folder)])
+
+        #expect(await eventually { observer.watchedPaths.count == 2 })
+        #expect(await service.status(for: folder.id)?.condition == .readable)
+        #expect(await service.status(for: folder.id)?.isReady == true)
+    }
+
+    @Test("A folder whose disk is away at launch is out of reach, and is not watched in vain")
+    func aFolderOutOfReachAtLaunchIsNotWatched() async {
+        let observer = ObserverStub()
+        let folder = TestFixture.folder("/Volumes/Backup/Scans")
+        let access = SwitchableAccess()
+        access.refusal = .unreachable(folder.id)
+        let recorder = AccessLossRecorder()
+        let service = FolderWatchService(
+            observer: observer,
+            coordinator: makeCoordinator(scanner: ScannerStub(), access: access),
+            access: access,
+            now: { TestFixture.now },
+            onAccessLost: { await recorder.record($0) }
+        )
+
+        await service.setWatchedFolders([watched(folder)])
+
+        #expect(await eventually { await service.status(for: folder.id)?.condition == .outOfReach })
+        #expect(observer.watchedPaths.isEmpty)
+        #expect(await recorder.folderIDs.isEmpty)
+    }
+
+    @Test("A folder whose grant is gone at launch is reported, and is not watched in vain")
+    func aFolderLostAtLaunchIsNotWatched() async {
+        let observer = ObserverStub()
+        let folder = TestFixture.folder()
+        let access = SwitchableAccess()
+        access.refusal = .accessLost(folder.id)
+        let recorder = AccessLossRecorder()
+        let service = FolderWatchService(
+            observer: observer,
+            coordinator: makeCoordinator(scanner: ScannerStub(), access: access),
+            access: access,
+            now: { TestFixture.now },
+            onAccessLost: { await recorder.record($0) }
+        )
+
+        await service.setWatchedFolders([watched(folder)])
+
+        #expect(await eventually { await recorder.folderIDs.contains(folder.id) })
+        #expect(await service.status(for: folder.id)?.condition == .accessLost)
+        #expect(observer.watchedPaths.isEmpty)
     }
 
     @Test("Dropped events are answered by a re-read, not by rebuilding the watch")
@@ -758,19 +890,22 @@ struct WatchDisruptionTests {
     func aWatchThatCouldNotBeRebuiltIsRetiredRatherThanLeftOnTheBooks() async {
         let observer = ObserverStub()
         let folder = TestFixture.folder()
+        let access = SwitchableAccess()
         let service = FolderWatchService(
             observer: observer,
-            coordinator: makeCoordinator(scanner: ScannerStub()),
-            access: LostAccessStub(folderID: folder.id),
+            coordinator: makeCoordinator(scanner: ScannerStub(), access: access),
+            access: access,
             now: { TestFixture.now }
         )
 
         await service.setWatchedFolders([watched(folder)])
         #expect(await eventually { observer.watchedPaths.count == 1 })
 
-        // The volume goes away, so the watch cannot be pointed anywhere.
-        observer.emitChange(at: folder.url.path, disruptions: [.volumeUnmounted])
-        #expect(await eventually { await service.status(for: folder.id)?.hasLostAccess == true })
+        // The grant goes, so the watch cannot be pointed anywhere.
+        access.refusal = .accessLost(folder.id)
+        observer.emitChange(at: folder.url.path, disruptions: [.rootChanged])
+        #expect(await eventually { await service.status(for: folder.id)?.condition == .accessLost })
+        access.refusal = nil
 
         // The user brings the disk back and re-grants the folder. A finished
         // task left in the slot read as "already covered", so the folder was
@@ -799,7 +934,7 @@ struct WatchDisruptionTests {
         // whether that change even found the slot free was a race.
         observer.finish(path: folder.url.path)
         #expect(await eventually { observer.watchedPaths.count == 2 })
-        #expect(await service.status(for: folder.id)?.hasLostAccess != true)
+        #expect(await service.status(for: folder.id)?.condition == .readable)
     }
 
     @Test("A path the observer will not watch at all is reported rather than retried forever")
@@ -823,7 +958,7 @@ struct WatchDisruptionTests {
         await service.setWatchedFolders([watched(folder)])
 
         #expect(await eventually { await recorder.folderIDs == [folder.id] })
-        #expect(await service.status(for: folder.id)?.hasLostAccess == true)
+        #expect(await service.status(for: folder.id)?.condition == .accessLost)
         // The first watch plus a bounded run of retries, and then it stops.
         #expect(observer.watchedPaths.count == FolderWatchService.watchRestartLimit + 1)
     }

@@ -19,12 +19,12 @@ scripts/test-sanitised.sh                          # every package under Thread 
 scripts/smoke-test.sh                              # cold-launch gate
 scripts/ui-tests.sh                                # UI tests on the invented Mac; takes over the desktop
 scripts/screenshots.sh --build-only                # the screenshot configuration still compiles
-scripts/screenshots.sh                             # App Store panels, English and Polish (docs/06)
+scripts/screenshots.sh                             # App Store panels, English and light (docs/06)
 ```
 
 Requires Xcode 26+ and XcodeGen ≥ 2.45.1. Use `xcrun swift` so tests run on the same toolchain as Xcode.
 
-Bookmarks and security-scoped access come from [swift-bookmarks](https://github.com/Kosikowski/swift-bookmarks), pinned to `0.1.0` in both `project.yml` and `Modules/TidyFileSystem/Package.swift`. Change the two together.
+Bookmarks and security-scoped access come from [swift-bookmarks](https://github.com/Kosikowski/swift-bookmarks), pinned to `0.2.1` in both `project.yml` and `Modules/TidyFileSystem/Package.swift`. Change the two together.
 
 ### Payments
 

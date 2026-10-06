@@ -151,11 +151,11 @@ struct PreviewView: View {
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
-                                Text(Self.describe(skipped.reason))
+                                Text(SkipWording.phrase(skipped.reason))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
-                            .help(Self.explain(skipped.reason))
+                            .help(SkipWording.explanation(for: skipped))
                         }
                     } header: {
                         Text(module: "Skipped")
@@ -381,35 +381,6 @@ struct PreviewView: View {
         }
     }
 
-    private static func describe(_ reason: SkipReason) -> String {
-        switch reason {
-        case .excluded: localised("on the ignore list")
-        case .dataless: localised("not downloaded")
-        case .alreadyInPlace: localised("already in place")
-        }
-    }
-
-    /// What the user could do about it, for the ones where there is something.
-    ///
-    /// The cloud case earns this: "not downloaded" is a fact about the file and
-    /// says nothing about the setting that decided to leave it, which is the
-    /// part the person can change.
-    private static func explain(_ reason: SkipReason) -> String {
-        switch reason {
-        case .excluded:
-            localised(
-                "Left alone because it is on the ignore list. Remove it in Settings › Exclusions."
-            )
-        case .dataless:
-            localised(
-                "Left where it is because its contents are not on this Mac. Choose “Download, then move” in Settings › General to fetch it first."
-            )
-        case .alreadyInPlace:
-            localised(
-                "Already in the folder this rule would file it into, under the name the rule would give it."
-            )
-        }
-    }
 }
 
 /// One file in the classic preview: its checkbox, its name, and what the tidy

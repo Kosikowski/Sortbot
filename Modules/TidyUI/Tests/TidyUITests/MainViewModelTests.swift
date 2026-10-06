@@ -1223,6 +1223,28 @@ struct MainViewModelTests {
         #expect(viewModel.ruleSourceSummary == "Rules used for Downloads: 0 of 1")
     }
 
+    /// A file found moved back, or a longer grace period, changes what the
+    /// plan would move — and the plan on screen is where that is noticed.
+    @Test("A change to the folder's watch re-plans the preview on screen")
+    func watchChangeReplans() async throws {
+        let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
+        stub.inputs = Self.inputs()
+        let (viewModel, _) = makeViewModel(stub)
+        await viewModel.open(url: stub.folder.url, origin: .drop)
+
+        stub.inputs = PlanInputs(
+            rules: RuleSet(custom: [], builtIn: []),
+            exclusions: .standard,
+            destination: nil,
+            options: .standard,
+            watch: WatchPolicy(isEnabled: true, learnedExceptions: ["photo0.png"])
+        )
+        stub.replannedPlan = Sample.plan(imageCount: 1)
+        await viewModel.planInputsChanged()
+
+        #expect(try #require(viewModel.plan).allEntries.count == 1)
+    }
+
     @Test("Drag targeting is reflected for the drop-zone highlight")
     func dropTargeting() {
         let (viewModel, _) = makeViewModel()

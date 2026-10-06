@@ -468,3 +468,21 @@
 "taller than %lld px" = "wyższe niż %lld px";
 "px" = "px";
 "The size in pixels was left out: the files you picked haven't been measured yet. Add it below if you want it." = "Rozmiar w pikselach pominięto: wybrane pliki nie zostały jeszcze zmierzone. Jeśli go potrzebujesz, dodaj go niżej.";
+
+/* Watching: files held back, and folders that cannot be read */
+"still settling" = "jeszcze się ustala";
+"you moved it back" = "przeniesiony z powrotem";
+"Still settling" = "Jeszcze się ustala";
+"You moved it back" = "Przeniesiony z powrotem";
+"You moved this back after a tidy, so it stays where you put it. Forget it in Settings › Folders to have it tidied again." = "Przeniesiono go z powrotem po porządkowaniu, więc zostaje tam, gdzie go odłożono. Zapomnij go w Ustawieniach › Foldery, aby znów był porządkowany.";
+"This folder is watched, and when this file arrived is not known, so it is left where it is for as long as the folder is watched." = "Ten folder jest obserwowany, a nie wiadomo, kiedy ten plik się w nim pojawił, więc zostaje na miejscu, dopóki folder jest obserwowany.";
+"Waiting for its disk to be connected" = "Czeka na podłączenie dysku";
+"This folder is in the Trash" = "Ten folder jest w Koszu";
+"Sortbot can't tidy this folder where it is now" = "Sortbot nie może uporządkować tego folderu tam, gdzie teraz jest";
+"That folder is in the Trash. Put it back first: Sortbot won’t tidy the Trash or file anything into it." = "Ten folder jest w Koszu. Najpierw go odłóż: Sortbot nie porządkuje Kosza ani niczego do niego nie odkłada.";
+
+/* Watching: a destination that cannot be used */
+"Sortbot can't reach the folder it files into" = "Sortbot nie może dotrzeć do folderu, do którego odkłada pliki";
+"The folder this one files into is in the Trash. Put it back, or choose another in Settings." = "Folder, do którego ten odkłada pliki, jest w Koszu. Odłóż go albo wybierz inny w Ustawieniach.";
+"Sortbot can't file into the folder chosen for this one. Choose another in Settings." = "Sortbot nie może odkładać plików do folderu wybranego dla tego folderu. Wybierz inny w Ustawieniach.";
+"New here, and this folder is watched, so it is left alone for now. It will be offered from %@. Change how long new files are left alone in Settings › Folders." = "Nowy, a ten folder jest obserwowany, więc na razie zostaje w spokoju. Zostanie zaproponowany od %@. Czas zostawiania nowych plików w spokoju zmienisz w Ustawieniach › Foldery.";

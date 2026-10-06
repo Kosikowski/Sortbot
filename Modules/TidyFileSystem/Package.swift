@@ -13,7 +13,7 @@ let package = Package(
         .package(path: "../TidyApplication"),
         // Bookmarks and security-scoped access. Exactly the release project.yml
         // names, so the package and the app never resolve two versions.
-        .package(url: "https://github.com/Kosikowski/swift-bookmarks.git", exact: "0.1.0")
+        .package(url: "https://github.com/Kosikowski/swift-bookmarks.git", exact: "0.2.1")
     ],
     targets: [
         .target(

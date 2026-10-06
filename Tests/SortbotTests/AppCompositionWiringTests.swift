@@ -207,7 +207,7 @@ struct AppCompositionStartupTests {
         harness.access.shut(folder.id)
 
         harness.composition.startWatching()
-        await harness.until { harness.menuBar.statuses.first?.hasLostAccess == true }
+        await harness.until { harness.menuBar.statuses.first?.condition == .accessLost }
         await harness.until { harness.menuBar.recentFolders.first?.hasLostAccess == true }
 
         #expect(try harness.savedState().folders.first?.hasLostAccess == true)
@@ -584,5 +584,200 @@ struct AppVersionTests {
         let parts = Bundle.main.appVersion.split(separator: ".")
         #expect(parts.count >= 2)
         #expect(parts.allSatisfy { Int($0) != nil })
+    }
+}
+
+
+@MainActor
+@Suite("AppComposition — folders coming back, reminders going away", .timeLimit(.minutes(1)))
+struct AppCompositionRecoveryTests {
+    /// The bug: re-granting refreshed only the menu bar's list. A watch that
+    /// stopped when the folder was lost stayed stopped until the next launch,
+    /// and the menu bar said it could not open the folder just opened.
+    @Test("A watched folder granted again is watched again, and the menu bar stops calling it lost")
+    func reGrantRestartsTheWatch() async throws {
+        let folder = watched(downloads)
+        let harness = try CompositionHarness(state: AppState(customRules: [report], folders: [folder]))
+        harness.files.put(["report-1.txt"], in: downloads)
+        harness.access.shut(folder.id)
+        harness.composition.startWatching()
+        await harness.until { harness.menuBar.statuses.first?.condition == .accessLost }
+
+        harness.access.reopen(folder.id)
+        harness.composition.openFolders([URL(fileURLWithPath: downloads)], origin: .drop)
+
+        await harness.until { harness.menuBar.statuses.first?.condition == .readable }
+        await harness.until { harness.menuBar.hasWorkReady }
+        await harness.until { harness.folderChanges.watchedPaths.contains(downloads) }
+        await harness.composition.stopWatching()
+    }
+
+    @Test("Waking, a disk mounting or the clock changing has every watched folder looked at again")
+    func systemChangesReapplyWatching() async throws {
+        let folder = watched(downloads)
+        let harness = try CompositionHarness(state: AppState(customRules: [report], folders: [folder]))
+        harness.access.shut(folder.id)
+        harness.composition.startWatching()
+        await harness.until { harness.menuBar.statuses.first?.condition == .accessLost }
+
+        harness.access.reopen(folder.id)
+        harness.files.put(["report-1.txt"], in: downloads)
+        await harness.composition.systemDidChange()
+
+        await harness.until { harness.menuBar.hasWorkReady }
+        await harness.composition.stopWatching()
+    }
+
+    @Test("A disk mounting reads again only when a watched folder could not be read")
+    func mountReadsOnlyWhatItCouldBringBack() async throws {
+        let folder = watched(downloads)
+        let harness = try CompositionHarness(state: AppState(customRules: [report], folders: [folder]))
+        harness.files.put(["report-1.txt"], in: downloads)
+        harness.composition.startWatching()
+        await harness.until { harness.menuBar.hasWorkReady }
+        let readsBefore = harness.files.scanCount
+
+        await harness.composition.volumeDidMount()
+        #expect(harness.files.scanCount == readsBefore)
+
+        harness.access.shut(folder.id)
+        await harness.composition.systemDidChange()
+        await harness.until { harness.menuBar.statuses.first?.condition == .accessLost }
+        harness.access.reopen(folder.id)
+
+        await harness.composition.volumeDidMount()
+        await harness.until { harness.menuBar.statuses.first?.condition == .readable }
+        await harness.composition.stopWatching()
+    }
+
+    /// Spec 03 §4.8: quitting stops everything. A reminder is the system's to
+    /// deliver, so one left registered went on arriving after Quit.
+    @Test("Quitting takes away the reminders still to come")
+    func quittingWithdrawsReminders() async throws {
+        var folder = CompositionHarness.folder(downloads)
+        folder.profile.schedule = TidySchedule(isEnabled: true)
+        let harness = try CompositionHarness(state: AppState(folders: [folder]))
+        await harness.composition.applyReminders()
+        #expect(harness.reminders.scheduled.last?.map(\.folderID) == [folder.id])
+
+        await harness.composition.finishWorkBeforeQuitting()
+
+        #expect(harness.reminders.withdrawn == 1)
+        // And nothing put back on the way out.
+        await harness.composition.applyReminders()
+        #expect(harness.reminders.scheduled.count == 1)
+    }
+
+    @Test("At launch, a forgotten folder's grant is kept while History names it, and let go once it does not")
+    func launchPrunesRetiredGrants() async throws {
+        let named = CompositionHarness.folder(downloads)
+        let unnamed = CompositionHarness.folder(desktop)
+        var state = AppState()
+        state.retiredFolders = [named, unnamed]
+        let harness = try CompositionHarness(state: state)
+        await harness.journal.seed(
+            TidyRecord(
+                performedAt: Date(timeIntervalSince1970: 1_700_000_000),
+                sourceFolderID: named.id,
+                destinationFolderID: named.id,
+                sourceFolderName: "Downloads",
+                entries: [TidyRecordEntry(sourceRelativePath: "a.txt", destinationRelativePath: "Text/a.txt", strategy: .move)],
+                appVersion: "1.0"
+            )
+        )
+
+        harness.composition.startWatching()
+
+        await harness.until { (try? harness.savedState().retiredFolders.map(\.id)) == [named.id] }
+        await harness.composition.stopWatching()
+    }
+
+    /// The trap the forgotten folder's kept grant closes: History offered Undo
+    /// and the undo could never be made to work again.
+    @Test("A tidy of a folder forgotten in Settings can still be undone from History")
+    func undoAfterForgetting() async throws {
+        let folder = CompositionHarness.folder(downloads)
+        let harness = try CompositionHarness(state: AppState(customRules: [report], folders: [folder]))
+        harness.files.put(["report-1.txt"], in: downloads)
+        let main = harness.composition.mainViewModel
+        await harness.composition.openRecentFolder(id: folder.id)
+        await main.tidy()
+        let record = try #require(await harness.journal.allRecords().first)
+
+        let settings = await harness.composition.makeSettingsViewModel()
+        await settings.forgetFolder(id: folder.id)
+        #expect(try harness.savedState().folders.isEmpty)
+
+        let history = harness.composition.historyViewModel
+        await history.load()
+        await history.undo(id: record.id)
+
+        #expect(await harness.mover.performed.count == 2)
+        #expect(await harness.journal.allRecords().first?.undoState == .fullyUndone)
+    }
+
+    /// The bug: the write that switched the reminder on waited on the
+    /// permission prompt, so every later edit of the folder queued behind it —
+    /// shown as made, not saved, and lost if the app was quit first.
+    @Test("A reminder edited while macOS is still asking permission is saved straight away")
+    func editsDuringThePromptAreSaved() async throws {
+        let folder = CompositionHarness.folder(downloads)
+        let harness = try CompositionHarness(state: AppState(folders: [folder]))
+        harness.reminders.holdPrompt()
+        let settings = await harness.composition.makeSettingsViewModel()
+        let profile = settings.makeProfileEditor(for: try #require(settings.snapshot.folders.first))
+        await profile.load()
+
+        let switchingOn = Task { await profile.setScheduleEnabled(true) }
+        await harness.until { harness.reminders.isPromptShown }
+        let moving = Task { await profile.setScheduleTime(hour: 9, minute: 0) }
+
+        await harness.until { (try? harness.savedState().folders.first?.profile.schedule.hour) == 9 }
+        #expect(harness.reminders.scheduled.isEmpty)
+
+        harness.reminders.answerPrompt()
+        await switchingOn.value
+        await moving.value
+
+        await harness.until { harness.reminders.scheduled.last?.first?.schedule.hour == 9 }
+        #expect(profile.reminderHint == nil)
+    }
+
+    @Test("Forgetting a folder History never names gives its permission up at once")
+    func forgettingAnUntidiedFolderLetsItsGrantGo() async throws {
+        let folder = CompositionHarness.folder(downloads)
+        let harness = try CompositionHarness(state: AppState(folders: [folder]))
+        let settings = await harness.composition.makeSettingsViewModel()
+
+        await settings.forgetFolder(id: folder.id)
+
+        #expect(try harness.savedState().retiredFolders.isEmpty)
+        #expect(try harness.savedState().folders.isEmpty)
+    }
+
+    @Test("Forgetting a folder History names keeps its permission for undo")
+    func forgettingATidiedFolderKeepsItsGrant() async throws {
+        let folder = CompositionHarness.folder(downloads)
+        let harness = try CompositionHarness(state: AppState(folders: [folder]))
+        await harness.journal.seed(
+            TidyRecord(
+                performedAt: Date(timeIntervalSince1970: 1_700_000_000),
+                sourceFolderID: folder.id,
+                destinationFolderID: folder.id,
+                sourceFolderName: "Downloads",
+                entries: [TidyRecordEntry(sourceRelativePath: "a.txt", destinationRelativePath: "Text/a.txt", strategy: .move)],
+                appVersion: "1.0"
+            )
+        )
+        let settings = await harness.composition.makeSettingsViewModel()
+
+        await settings.forgetFolder(id: folder.id)
+
+        #expect(try harness.savedState().retiredFolders.map(\.id) == [folder.id])
+
+        let history = harness.composition.historyViewModel
+        await history.load()
+        await history.clearHistory()
+        #expect(try harness.savedState().retiredFolders.isEmpty)
     }
 }

@@ -110,6 +110,59 @@ code comments where the fix is. What it turned into:
   of which hand over the resolved `/private` path, and the end-to-end tests
   tidy real folders under `/var/folders`. `ProtectedLocationPolicy` says so.
 
+## 2a. Watching, reminders and bookmarks, reviewed (2026-10-05)
+
+A review of the three asked "will anything here surprise someone?" and found
+nine things that would, all now fixed with tests, and UI tests to keep them so
+(`WatchingAndRemindersUITests`).
+
+- **The grace period only changed a count.** Nothing woke when a file
+  settled, so a quiet folder said "still settling" for days; and the plan never
+  heard of the grace period or the files moved back, so Preview… on "3 files
+  ready" moved thirty, the one downloaded a minute ago among them. The planner
+  now holds both back (`SkipReason.settling` / `.movedBack`), each folder keeps
+  one wake-up for its next file to settle, and wake, mount and clock change
+  re-read every watched folder.
+- **An ejected disk was "access lost".** Finding the folder again folded "disk
+  away" into "grant gone". Watch statuses now carry a condition, and a folder
+  out of reach is watched again when the disk mounts. **Re-granting a folder
+  did not restart its watch** either: grants, renames and folders reachable
+  again now reach every view of the folders (`AppComposition.catchUpWithFolders`).
+- **"Moved back" was decided by name.** Any second `invoice.pdf` became a
+  permanent exception while the first was still filed; and a file the tidy had
+  renamed was never recognised at all. Both are now judged against where the
+  tidy filed it, under the folder's lock.
+- **Every launch cleared delivered reminders**, and every schedule edit
+  cleared other folders'. Requests are now replaced in place and only those of
+  folders no longer reminded about are cleared. **Reminders outlived Quit**:
+  now withdrawn on the way out and registered again at launch.
+- **Reminder applies, and watch configurations, could land out of order** —
+  a folder forgotten while the permission prompt was up went on being reminded
+  about. Both now run one at a time and read the settings when their turn comes.
+  The settings write no longer waits on the prompt either, which had held every
+  later edit of the folder unsaved until it was answered.
+- **Forgetting a folder made its tidies impossible to undo**, and the advice
+  to open it again could never work. Its grant is now kept for History.
+- **A refused folder was remembered first**, so a dropped Library sat in the
+  chips; and **a folder in the Trash was still watched and tidied**. The Trash
+  is a protected location, and the check runs before the grant is kept. A
+  folder one folder files into is no longer the first chip.
+- The notification delegate is installed in `applicationWillFinishLaunching`,
+  as Apple requires, so a tap that launches the app opens its folder.
+- Found on the way: the four previews each had their own copy of the skip
+  wording (now `SkipWording`), and a vocabulary test failed on any Mac with
+  Squeak installed, which declares `.image`. And a folder's *destination*
+  that had gone was blamed on the folder filing into it — flagged lost in the
+  watch and in the preview alike, and in the watch flipped back and forth for
+  as long as the archive stayed gone. Errors now say which folder failed
+  (`FolderAccessError.folderID`, `TidyError.destinationRefused`).
+- A second review of the fixes found three more, also fixed: watch reads were
+  ordered by the wall clock, so a clock set back froze every count; a failed
+  read on a settle wake-up left the folder with no wake-up; and a folder
+  forgotten mid-tidy could lose the grant the tidy's record was about to need.
+  System changes are now let settle for two seconds, and a disk mounting reads
+  again only when some watched folder could not be read.
+
 ## 3. The smaller things, and the two kept on purpose
 
 - [x] **The example rules demonstrate every clause the builder offers again.**
@@ -151,11 +204,10 @@ code comments where the fix is. What it turned into:
   (#2F80F0-ish), or keep mint as a deliberate contrast.
 - [ ] **Optional: Dark and Mono icon variants** via Icon Composer, a GUI tool.
 - [ ] **Choose and upload the App Store panels.** `scripts/screenshots.sh`
-  makes eight in English and Polish (docs/06); read the Polish captions, which
-  are a first draft, and decide whether the Layout menu ships — one caption
-  describes it. The six faults the first run found (docs/06) are fixed in
-  code; re-run the panels to see them fixed, and let panel 6 show a rule with
-  more than one condition again.
+  makes eight, English and light (docs/06); decide whether the Layout menu
+  ships — one caption describes it. Before Polish panels ship, read the Polish
+  captions, which are a first draft. The faults the first two runs found
+  (docs/06) are fixed, and the panels were shot again on 5 October 2026.
 - [ ] **Read the Polish UI on screen.** It is verified to *resolve* — every
   string, in the shipped bundle, checked by tests and by a bilingual cold
   launch — but nobody has yet read it for tone, or for text that overflows its

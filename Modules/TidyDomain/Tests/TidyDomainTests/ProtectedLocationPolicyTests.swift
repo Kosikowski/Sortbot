@@ -185,4 +185,39 @@ struct ProtectedLocationPolicyTests {
         // policy exists to stop.
         #expect(!policy.allows(path: "/Volumes/Backup Disk"))
     }
+
+    // MARK: The Trash
+
+    /// A remembered folder's bookmark follows it into the Trash, so a folder
+    /// the user threw away arrives here still resolving.
+    @Test(
+        "Anything in a Trash is refused, whichever Trash it is",
+        arguments: [
+            "/Users/tester/.Trash",
+            "/Users/tester/.Trash/Old Downloads",
+            "/Users/tester/.Trash/Old Downloads/Nested",
+            "/Volumes/Backup/.Trashes/501/Scans",
+            "/Users/tester/Library/Mobile Documents/com~apple~CloudDocs/.Trash/Notes"
+        ]
+    )
+    func trashIsRefused(path: String) {
+        #expect(policy.rejectionReason(forPath: path) == .inTrash)
+    }
+
+    @Test("The Trash is recognised in any case, like the volume")
+    func trashIgnoresCase() {
+        #expect(policy.rejectionReason(forPath: "/Users/tester/.TRASH/Old") == .inTrash)
+    }
+
+    @Test("A folder merely named like the Trash is not in it")
+    func trashMatchesWholeComponents() {
+        #expect(policy.allows(path: "/Users/tester/Trash"))
+        #expect(policy.allows(path: "/Users/tester/.Trash-notes"))
+        #expect(policy.allows(path: "/Users/tester/Documents/Trash talk"))
+    }
+
+    @Test("A volume's root is a root before it is anything else")
+    func volumeRootOutranksTrash() {
+        #expect(policy.rejectionReason(forPath: "/Volumes/.Trashes") == .volumeRoot)
+    }
 }

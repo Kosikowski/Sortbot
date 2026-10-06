@@ -138,19 +138,25 @@ public struct PlanInputs: Hashable, Sendable {
     /// another folder leaves this folder's rules as they were but changes the
     /// "of" in "3 of 18", and a line left saying 17 would be wrong.
     let ruleUse: RuleUse
+    /// The folder's watch, whose grace period and files moved back the plan
+    /// leaves alone: a longer grace period, or a file found moved back, changes
+    /// what the plan on screen would move.
+    let watch: WatchPolicy
 
     public init(
         rules: RuleSet,
         exclusions: ExclusionPolicy,
         destination: FolderReference?,
         options: TidyOptions,
-        ruleUse: RuleUse = .everyRule
+        ruleUse: RuleUse = .everyRule,
+        watch: WatchPolicy = .disabled
     ) {
         self.rules = rules
         self.exclusions = exclusions
         self.destination = destination
         self.options = options
         self.ruleUse = ruleUse
+        self.watch = watch
     }
 }
 

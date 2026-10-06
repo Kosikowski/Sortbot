@@ -49,6 +49,7 @@ private struct Notifications: ReminderBackend {
         ReminderSchedulingOutcome(scheduled: reminders)
     }
     func cancelAll() async {}
+    func withdrawPending() async {}
 }
 
 /// Mints a blob per path and records where each grant came from.

@@ -1,4 +1,5 @@
 import Testing
+import TidyApplication
 import TidyDomain
 @testable import TidyUI
 
@@ -6,14 +7,14 @@ private func status(
     _ name: String,
     ready: Int,
     waiting: Int = 0,
-    hasLostAccess: Bool = false
+    condition: WatchStatus.Condition = .readable
 ) -> WatchedFolderStatus {
     WatchedFolderStatus(
         id: FolderID(),
         displayName: name,
         readyCount: ready,
         waitingCount: waiting,
-        hasLostAccess: hasLostAccess
+        condition: condition
     )
 }
 
@@ -49,7 +50,7 @@ struct MenuBarViewModelTests {
         // folder now: badging them would put a number on the icon that nobody
         // can stand behind, over a preview that could only fail.
         let viewModel = MenuBarViewModel(
-            statuses: [status("Downloads", ready: 4, hasLostAccess: true)]
+            statuses: [status("Downloads", ready: 4, condition: .accessLost)]
         )
 
         #expect(viewModel.isWatching)
@@ -59,7 +60,7 @@ struct MenuBarViewModelTests {
 
     @Test("A folder that can no longer be opened says so instead of showing a count")
     func lostAccessIsSaidOutLoud() {
-        let lost = status("Downloads", ready: 4, waiting: 2, hasLostAccess: true)
+        let lost = status("Downloads", ready: 4, waiting: 2, condition: .accessLost)
 
         // Silence, or a stale count, reads as a folder where nothing is
         // happening — the one thing it is not.
@@ -70,7 +71,7 @@ struct MenuBarViewModelTests {
     @Test("A reachable folder still counts alongside one that is not")
     func oneLostFolderDoesNotSilenceTheRest() {
         let viewModel = MenuBarViewModel(statuses: [
-            status("Downloads", ready: 4, hasLostAccess: true),
+            status("Downloads", ready: 4, condition: .accessLost),
             status("Desktop", ready: 3)
         ])
 

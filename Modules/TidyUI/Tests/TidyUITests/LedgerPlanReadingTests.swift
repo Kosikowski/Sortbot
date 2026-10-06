@@ -246,11 +246,16 @@ struct LedgerPlanWordingTests {
 
     @Test("Every reason for leaving a file alone has words, a glyph and an explanation")
     func skipReasonsAreComplete() {
-        for reason in [SkipReason.excluded, .dataless, .alreadyInPlace] {
-            #expect(!LedgerSkipReason.title(reason).isEmpty)
+        for reason in SkipReason.allCases {
+            #expect(!SkipWording.title(reason).isEmpty)
             #expect(!LedgerSkipReason.symbol(reason).isEmpty)
-            let title = LedgerSkipReason.title(reason)
-            #expect(LedgerSkipReason.explanation(reason).count > title.count)
+            let title = SkipWording.title(reason)
+            let skipped = SkippedEntry(
+                candidate: FileCandidate(relativePath: "a.png"),
+                reason: reason,
+                settlesAt: Date(timeIntervalSince1970: 1_800_000_000)
+            )
+            #expect(SkipWording.explanation(for: skipped).count > title.count)
         }
     }
 

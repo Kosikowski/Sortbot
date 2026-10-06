@@ -1,10 +1,14 @@
 public import Foundation
 
 /// Why a matched file will not be moved.
-public enum SkipReason: String, Hashable, Sendable, Codable {
+public enum SkipReason: String, Hashable, Sendable, Codable, CaseIterable {
     case excluded
     case dataless
     case alreadyInPlace
+    /// The folder is watched and the file is still inside its grace period.
+    case settling
+    /// The folder is watched and the user put the file back after a tidy.
+    case movedBack
 }
 
 /// What makes a destination name unavailable.
@@ -94,12 +98,26 @@ public struct PlanEntry: Hashable, Sendable, Identifiable, Codable {
 public struct SkippedEntry: Hashable, Sendable, Identifiable, Codable {
     public let candidate: FileCandidate
     public let reason: SkipReason
+    /// When a settling file stops being held back. `nil` for every other
+    /// reason, and for a settling file whose arrival time is unknown.
+    public let settlesAt: Date?
 
     public var id: String { candidate.relativePath }
 
-    public init(candidate: FileCandidate, reason: SkipReason) {
+    public init(candidate: FileCandidate, reason: SkipReason, settlesAt: Date? = nil) {
         self.candidate = candidate
         self.reason = reason
+        self.settlesAt = reason == .settling ? settlesAt : nil
+    }
+
+    /// The entry for a file a watched folder is holding back.
+    public init(candidate: FileCandidate, hold: WatchHold) {
+        switch hold {
+        case .movedBack:
+            self.init(candidate: candidate, reason: .movedBack)
+        case let .settling(until):
+            self.init(candidate: candidate, reason: .settling, settlesAt: until)
+        }
     }
 }
 
@@ -252,6 +270,29 @@ public struct TidyPlan: Hashable, Sendable, Codable {
 
     public var candidateCount: Int {
         allEntries.count + unsorted.count + skipped.count
+    }
+
+    /// Files a watched folder is leaving alone until they settle. Each would
+    /// otherwise have moved, so this is the count of what is still to come.
+    public var settlingEntries: [SkippedEntry] {
+        skipped.filter { $0.reason == .settling }
+    }
+
+    /// The next moment one of the settling files stops being held back, if any
+    /// of them ever will.
+    ///
+    /// Only moments after `now` count: one already past belongs to a file that
+    /// a plan made now would not have held, and waking for it would be waking
+    /// for nothing.
+    ///
+    /// - Parameter held: paths to leave out — files learnt to be moved back
+    ///   since the plan was made, which will never settle into a move.
+    public func nextSettling(after now: Date, leaving held: Set<String> = []) -> Date? {
+        settlingEntries
+            .filter { !held.contains($0.candidate.relativePath) }
+            .compactMap(\.settlesAt)
+            .filter { $0 > now }
+            .min()
     }
 
     /// Distinct destination folders the moving entries will create or fill.

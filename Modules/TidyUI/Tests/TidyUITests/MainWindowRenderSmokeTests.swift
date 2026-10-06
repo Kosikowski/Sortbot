@@ -1058,8 +1058,8 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             )
             defer { render.close() }
 
-            for reason in [SkipReason.excluded, .dataless, .alreadyInPlace] {
-                #expect(render.shows(WorkbenchSkipReason.describe(reason)), "\(reason)")
+            for reason in SkipReason.allCases {
+                #expect(render.shows(SkipWording.phrase(reason)), "\(reason)")
             }
             staged.finish()
         }
@@ -1544,7 +1544,9 @@ private enum SmokeFolders {
             skipped: [
                 SkippedEntry(candidate: file("~$Budget.xlsx"), reason: .excluded),
                 SkippedEntry(candidate: file("Film.mov", cloud: .dataless), reason: .dataless),
-                SkippedEntry(candidate: file("Images/logo.png"), reason: .alreadyInPlace)
+                SkippedEntry(candidate: file("Images/logo.png"), reason: .alreadyInPlace),
+                SkippedEntry(candidate: file("Fresh.pdf"), reason: .settling, settlesAt: Date(timeIntervalSince1970: 1_800_000_000)),
+                SkippedEntry(candidate: file("Kept.png"), reason: .movedBack)
             ]
         )
         return preview("Leftovers", plan, ruleUse: RuleUse(applied: 18, listed: 18, sweeps: true))

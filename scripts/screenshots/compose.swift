@@ -1,10 +1,12 @@
 // Composes the App Store panels from the raw captures (docs/06).
 //
 //   xcrun swift scripts/screenshots/compose.swift <panels.json> <captures> <output>
-//   xcrun swift scripts/screenshots/compose.swift --clock <language>   the menu bar clock
+//   xcrun swift scripts/screenshots/compose.swift --clock <language> <taken>   the menu bar clock
 //
 // Deterministic, so a change to the layout is a re-run over the kept captures
-// rather than a new UI run. Each panel is a flat sRGB PNG with no alpha, at the
+// rather than a new UI run. The one thing a panel takes from outside its
+// capture is the menu bar clock, and that comes from beside it: the moment it
+// was taken, kept in <capture>.json. Each panel is a flat sRGB PNG with no alpha, at the
 // size panels.json asks for, one folder per language; the captions come from
 // captions/<language>.json beside panels.json, so a translation is a file.
 //
@@ -56,6 +58,13 @@ struct Spec: Decodable {
     }
 }
 
+/// What scripts/screenshots.sh keeps beside each capture.
+struct CaptureStamp: Decodable {
+    /// When the capture was taken, as the shooting Mac's clock read it, with
+    /// that Mac's offset: "2026-10-05T19:16:03+01:00".
+    let takenAt: String
+}
+
 struct Caption: Decodable {
     let title: String
     let subtitle: String?
@@ -92,14 +101,15 @@ struct Palette {
 }
 
 enum Failure: Error, CustomStringConvertible {
-    case usage, unreadable(String), missingCaption(String, String), unwritable(String)
+    case usage, unreadable(String), missingCaption(String, String), unwritable(String), untimed(String)
 
     var description: String {
         switch self {
-        case .usage: "usage: compose.swift <panels.json> <captures> <output>"
+        case .usage: "usage: compose.swift <panels.json> <captures> <output> | --clock <language> <taken>"
         case let .unreadable(path): "cannot read \(path)"
         case let .missingCaption(locale, key): "captions/\(locale).json has no \"\(key)\""
         case let .unwritable(path): "cannot write \(path)"
+        case let .untimed(name): "\(name) does not say when the capture was taken, which the menu bar clock needs: shoot it again"
         }
     }
 }
@@ -152,7 +162,7 @@ func draw(_ setter: CTFramesetter, in rect: CGRect, context: CGContext) {
     CTFrameDraw(frame, context)
 }
 
-func compose(panel: Spec.Panel, caption: Caption, capture: CGImage, size: CGSize, locale: String) -> CGImage {
+func compose(panel: Spec.Panel, caption: Caption, capture: CGImage, size: CGSize, clock: String?) -> CGImage {
     // No alpha: App Store Connect refuses a panel that has any.
     let context = CGContext(
         data: nil, width: Int(size.width), height: Int(size.height),
@@ -220,9 +230,9 @@ func compose(panel: Spec.Panel, caption: Caption, capture: CGImage, size: CGSize
     context.draw(capture, in: rect)
     context.restoreGState()
 
-    if let bar = panel.menuBar {
+    if let bar = panel.menuBar, let clock {
         drawMenuBar(bar, over: rect, scale: scale, dark: panel.appearance == "dark",
-                    locale: locale, context: context)
+                    clock: clock, context: context)
     }
 
     return context.makeImage()!
@@ -283,7 +293,7 @@ func drawSymbol(_ image: NSImage, at origin: CGPoint, context: CGContext) {
 /// seen in the store, a bar in true proportion is too small to read as one.
 /// Every item is a system symbol or text: no other app's icon is in shot.
 func drawMenuBar(_ bar: Spec.MenuBar, over window: CGRect, scale: CGFloat, dark: Bool,
-                 locale: String, context: CGContext) {
+                 clock: String, context: CGContext) {
     let point = CGFloat(captureScale) * scale * 1.35
     let height = 24 * point
     let ink = dark ? CGColor(gray: 0.96, alpha: 1) : CGColor(gray: 0.08, alpha: 1)
@@ -297,7 +307,7 @@ func drawMenuBar(_ bar: Spec.MenuBar, over window: CGRect, scale: CGFloat, dark:
     let item = window.minX + window.width * CGFloat(bar.itemX)
     let iconSize = 13.5 * point
     let spacing = 24 * point
-    let clockLine = CTLineCreateWithAttributedString(NSAttributedString(string: clockText(locale: locale), attributes: [
+    let clockLine = CTLineCreateWithAttributedString(NSAttributedString(string: clock, attributes: [
         NSAttributedString.Key(kCTFontAttributeName as String): font(size: 13 * point, weight: .medium),
         NSAttributedString.Key(kCTForegroundColorAttributeName as String): dimmed
     ]))
@@ -348,14 +358,22 @@ func drawMenuBar(_ bar: Spec.MenuBar, over window: CGRect, scale: CGFloat, dark:
 }
 
 /// The menu bar clock as macOS writes it in that language — "Fri 25 Sep 10:41"
-/// — at a fixed moment, so every run draws the same panel.
+/// — at the moment the capture was taken. The invented Mac dates every file
+/// from its launch, so a clock fixed at one moment soon showed a day before
+/// the newest screenshots in the window under it.
 ///
-/// In a fixed zone as well: left to the composing Mac's, the one moment read
-/// 10:41 in London and 11:41 in Warsaw, and two machines drew two panels.
-func clockText(locale: String) -> String {
-    let moment = Date(timeIntervalSince1970: 1_790_329_260)
+/// In the zone of the Mac that took it, which the moment carries: left to the
+/// composing Mac's, one capture read 10:41 in London and 11:41 in Warsaw, and
+/// two machines drew two panels. Nil for a moment it cannot read.
+func clockText(locale: String, taken: String) -> String? {
+    // "2026-10-05T19:16:03+01:00": the offset is the last six characters.
+    let offset = taken.suffix(6)
+    guard let moment = ISO8601DateFormatter().date(from: taken),
+          let sign = offset.first, sign == "+" || sign == "-",
+          let hours = Int(offset.dropFirst().prefix(2)), let minutes = Int(offset.suffix(2)),
+          let zone = TimeZone(secondsFromGMT: (sign == "-" ? -1 : 1) * (hours * 3_600 + minutes * 60))
+    else { return nil }
     let region = Locale(identifier: locale == "pl" ? "pl_PL" : "en_GB")
-    let zone = TimeZone(identifier: "Europe/London")
     let day = DateFormatter()
     day.locale = region
     day.timeZone = zone
@@ -377,8 +395,11 @@ func write(_ image: CGImage, to url: URL) throws {
 
 func run() throws {
     let arguments = CommandLine.arguments
-    if arguments.count == 3, arguments[1] == "--clock" {
-        print(clockText(locale: arguments[2]))
+    if arguments.count == 4, arguments[1] == "--clock" {
+        guard let clock = clockText(locale: arguments[2], taken: arguments[3]) else {
+            throw Failure.untimed(arguments[3])
+        }
+        print(clock)
         return
     }
     guard arguments.count == 4 else { throw Failure.usage }
@@ -405,8 +426,17 @@ func run() throws {
                 print("    skipped \(locale)/\(panel.name): no \(captureURL.lastPathComponent)")
                 continue
             }
+            var clock: String?
+            if panel.menuBar != nil {
+                let stampURL = captureURL.deletingPathExtension().appendingPathExtension("json")
+                guard let data = try? Data(contentsOf: stampURL),
+                      let stamp = try? JSONDecoder().decode(CaptureStamp.self, from: data),
+                      let text = clockText(locale: locale, taken: stamp.takenAt)
+                else { throw Failure.untimed(stampURL.lastPathComponent) }
+                clock = text
+            }
             let image = compose(panel: panel, caption: caption, capture: try loadImage(captureURL),
-                                size: size, locale: locale)
+                                size: size, clock: clock)
             try write(image, to: folder.appending(path: "\(panel.name).png"))
         }
         print("    \(locale): \(spec.panels.count) panels")

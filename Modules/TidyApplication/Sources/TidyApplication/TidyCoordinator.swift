@@ -50,6 +50,25 @@ public struct UndoReceipt: Sendable {
     }
 }
 
+/// One look at a watched folder: what a tidy of it would do now, and which of
+/// its files the user has moved back since a tidy filed them away.
+///
+/// The two are read together, under the folder's lock, because they answer
+/// one question about one moment. Read apart, a tidy finishing in between
+/// leaves a plan that still shows a file at its old address beside a journal
+/// that says it has just been moved — which is exactly what a file moved back
+/// looks like.
+public struct WatchReading: Sendable {
+    public let plan: TidyPlan
+    /// Paths, relative to the folder, of files the user put back.
+    public let movedBack: Set<String>
+
+    public init(plan: TidyPlan, movedBack: Set<String> = []) {
+        self.plan = plan
+        self.movedBack = movedBack
+    }
+}
+
 /// Raised when a grant that was expected to be open could not be resolved.
 public enum FolderAccessFailure: Error, Equatable, Sendable {
     case unresolved(FolderID)
@@ -57,6 +76,11 @@ public enum FolderAccessFailure: Error, Equatable, Sendable {
 
 public enum TidyError: Error, Equatable, Sendable {
     case folderRefused(ProtectedLocationReason)
+    /// The folder the tidy would file into is somewhere Sortbot will not
+    /// write. Apart from `folderRefused`, so the folder being tidied is not
+    /// blamed for its destination: a watch flagged a healthy folder, and the
+    /// preview's message read as though the folder dropped were the problem.
+    case destinationRefused(ProtectedLocationReason)
     case recordNotFound(UUID)
     /// Undo needs a live reference to every folder the record names and was not
     /// given one for this folder.
@@ -247,19 +271,86 @@ public actor TidyCoordinator {
 
     // MARK: Preview
 
+    /// What a tidy of the folder would do, as it stands now.
+    ///
+    /// - Parameter watch: the folder's watch, whose grace period and files
+    ///   moved back are left where they are. Passed for every preview of a
+    ///   watched folder, however it was opened, so the plan a person approves
+    ///   is the one the menu bar counted.
     public func preview(
         folder: FolderReference,
         destination: FolderReference? = nil,
         rules: RuleSet,
         exclusions: ExclusionPolicy = .standard,
         options: TidyOptions = .standard,
+        watch: WatchPolicy = .disabled,
         acceptedSuggestions: [String: String] = [:]
     ) async throws -> TidyPlan {
+        try await read(
+            folder: folder,
+            destination: destination,
+            rules: rules,
+            exclusions: exclusions,
+            options: options,
+            watch: watch,
+            acceptedSuggestions: acceptedSuggestions,
+            findsMovedBack: false
+        ).plan
+    }
+
+    /// What a watched folder has waiting, and which of its files the user has
+    /// moved back — read together, under the folder's lock.
+    ///
+    /// - Parameter moment: the instant the reading is taken as of. The watch
+    ///   passes its own, so the counts, the moment they are stamped with and
+    ///   the wake-up it sets for the next file to settle all agree on what
+    ///   "now" was.
+    public func watchReading(
+        folder: FolderReference,
+        destination: FolderReference? = nil,
+        rules: RuleSet,
+        exclusions: ExclusionPolicy = .standard,
+        options: TidyOptions = .standard,
+        watch: WatchPolicy,
+        at moment: Date? = nil
+    ) async throws -> WatchReading {
+        try await read(
+            folder: folder,
+            destination: destination,
+            rules: rules,
+            exclusions: exclusions,
+            options: options,
+            watch: watch,
+            acceptedSuggestions: [:],
+            findsMovedBack: true,
+            at: moment
+        )
+    }
+
+    private func read(
+        folder: FolderReference,
+        destination: FolderReference?,
+        rules: RuleSet,
+        exclusions: ExclusionPolicy,
+        options: TidyOptions,
+        watch: WatchPolicy,
+        acceptedSuggestions: [String: String],
+        findsMovedBack: Bool,
+        at fixedMoment: Date? = nil
+    ) async throws -> WatchReading {
         let destination = destination ?? folder
         // Both folders, because a shared destination must not be written by two
         // operations at once.
         try await beginExclusive([folder.id, destination.id])
         defer { endExclusive([folder.id, destination.id]) }
+
+        // Read under the lock, so no tidy or undo of this folder can land
+        // between the journal and the scan. A journal that cannot be read has
+        // nothing to say about files moved back, which is no reason to stop
+        // counting what is waiting: History already says it was lost.
+        let records = findsMovedBack
+            ? ((try? await journal.allRecords()) ?? []).filter { $0.sourceFolderID == folder.id }
+            : []
 
         return try await withResolvedRoots(source: folder, destination: destination) { roots in
             // Checked against the resolved path, not the remembered one: a
@@ -274,7 +365,7 @@ public actor TidyCoordinator {
             // because nothing was being read from there.
             if destination.id != folder.id,
                let reason = protectedLocations.rejectionReason(forPath: roots.destination.path) {
-                throw TidyError.folderRefused(reason)
+                throw TidyError.destinationRefused(reason)
             }
 
             // A rule set carrying one id twice would file the same file under
@@ -303,7 +394,7 @@ public actor TidyCoordinator {
 
             // Classify first, then inventory exactly where the files are headed:
             // a dated rule's folder is only knowable once the files are known.
-            let moment = now()
+            let moment = fixedMoment ?? now()
             let planner = self.planner
             let directories = await Self.offActor {
                 planner.destinationDirectories(
@@ -320,7 +411,7 @@ public actor TidyCoordinator {
                 directories: directories
             )
 
-            return await Self.offActor {
+            let plan = await Self.offActor {
                 planner.makePlan(
                     candidates: result.candidates,
                     rules: rules,
@@ -335,9 +426,74 @@ public actor TidyCoordinator {
                     // predict, so the caution has to say the directory was not
                     // read rather than let it surface as a failed move.
                     unreadableItems: result.unreadableItems + inventoried.unreadableItems,
+                    watch: watch,
                     now: moment
                 )
             }
+
+            guard findsMovedBack else { return WatchReading(plan: plan) }
+            let movedBack = await Self.movedBack(
+                in: plan,
+                records: records,
+                folder: folder.id,
+                destination: destination.id,
+                roots: roots,
+                scanner: scanner
+            )
+            return WatchReading(plan: plan, movedBack: movedBack)
+        }
+    }
+
+    /// Files the user has put back since a tidy filed them away.
+    ///
+    /// A file at an address a tidy took one from counts only once the one it
+    /// filed has gone from where it was filed: a second download of a common
+    /// name, arriving while the first is still in its category folder, is a
+    /// newcomer and not a rescue. Only the folders this reading has open can be
+    /// looked in; a move into any other is judged without that look, which the
+    /// detector treats cautiously.
+    private static func movedBack(
+        in plan: TidyPlan,
+        records: [TidyRecord],
+        folder: FolderID,
+        destination: FolderID,
+        roots: ResolvedRoots,
+        scanner: any FolderScanning
+    ) async -> Set<String> {
+        let possible = RescuedFileDetector.possibleReturns(candidates: plan.allCandidates, records: records)
+        guard !possible.isEmpty else { return [] }
+
+        func root(for id: FolderID) -> URL? {
+            switch id {
+            case folder: roots.source
+            case destination: roots.destination
+            default: nil
+            }
+        }
+
+        // Only the directories those moves filed into, listed once per root.
+        var directories: [URL: Set<String>] = [:]
+        for candidate in possible {
+            guard let root = root(for: candidate.record.destinationFolderID) else { continue }
+            directories[root, default: []].insert(RelativePath.parent(of: candidate.entry.destinationRelativePath))
+        }
+        var listings: [URL: InventoryResult] = [:]
+        for (root, wanted) in directories {
+            listings[root] = await scanner.inventory(at: root, directories: wanted.sorted())
+        }
+
+        return RescuedFileDetector.rescuedPaths(from: possible) { record, entry in
+            guard let root = root(for: record.destinationFolderID), let listing = listings[root] else {
+                return .unknown
+            }
+            let directory = RelativePath.parent(of: entry.destinationRelativePath)
+            let name = RelativePath.lastComponent(of: entry.destinationRelativePath)
+            if listing.inventory.contains(name, in: directory) { return .stillFiled }
+            // A directory that exists and could not be listed says nothing
+            // about what is in it.
+            let unlisted = !directory.isEmpty
+                && listing.unreadableItems.contains(RelativePath.lastComponent(of: directory))
+            return unlisted ? .unknown : .gone
         }
     }
 
@@ -419,7 +575,7 @@ public actor TidyCoordinator {
             }
             if destination.id != folder.id,
                let reason = protectedLocations.rejectionReason(forPath: roots.destination.path) {
-                throw TidyError.folderRefused(reason)
+                throw TidyError.destinationRefused(reason)
             }
 
             let prepared = await Self.operationsAfterMaterializing(

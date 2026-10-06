@@ -17,6 +17,8 @@
 #
 # Output, all under build/screenshots (ignored by git):
 #   captures/<scene>__<locale>__<appearance>.png   raw captures, kept between runs
+#   captures/<scene>__<locale>__<appearance>.json  when each was taken, for the
+#                                                  menu bar clock
 #   panels/<locale>/NN-<panel>.png                 what goes to App Store Connect
 #
 set -euo pipefail
@@ -109,9 +111,12 @@ exported="$(mktemp -d)"
 xcrun xcresulttool export attachments --path "$RESULT" --output-path "$exported" >/dev/null
 mkdir -p "$CAPTURES"
 # Each file is renamed to the attachment's own name, the part before the
-# index and UUID xcresulttool appends to it.
+# index and UUID xcresulttool appends to it. Beside it goes when it was taken,
+# in this Mac's time and with its offset, so the composer's clock agrees with
+# the invented Mac — which dates everything from launch — wherever it composes.
 python3 - "$exported" "$CAPTURES" <<'PY'
 import json, re, shutil, sys, pathlib
+from datetime import datetime
 exported, captures = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 count = 0
 for test in json.loads((exported / "manifest.json").read_text()):
@@ -119,6 +124,10 @@ for test in json.loads((exported / "manifest.json").read_text()):
         name = re.match(r"(.+?__[a-z]+__[a-z]+)", attachment["suggestedHumanReadableName"])
         if name:
             shutil.copy(exported / attachment["exportedFileName"], captures / f"{name.group(1)}.png")
+            taken = datetime.fromtimestamp(attachment["timestamp"]).astimezone()
+            (captures / f"{name.group(1)}.json").write_text(
+                json.dumps({"takenAt": taken.isoformat(timespec="seconds")}) + "\n"
+            )
             count += 1
 print(f"    {count} captures in {captures}")
 PY

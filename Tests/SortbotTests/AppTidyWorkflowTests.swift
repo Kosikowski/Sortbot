@@ -25,6 +25,7 @@ private final class CoordinatorSpy: TidyCoordinating, @unchecked Sendable {
         let rules: RuleSet
         let exclusions: ExclusionPolicy
         let options: TidyOptions
+        let watch: WatchPolicy
         let acceptedSuggestions: [String: String]
     }
 
@@ -51,6 +52,7 @@ private final class CoordinatorSpy: TidyCoordinating, @unchecked Sendable {
         rules: RuleSet,
         exclusions: ExclusionPolicy,
         options: TidyOptions,
+        watch: WatchPolicy,
         acceptedSuggestions: [String: String]
     ) async throws -> TidyPlan {
         lock.withLock {
@@ -61,6 +63,7 @@ private final class CoordinatorSpy: TidyCoordinating, @unchecked Sendable {
                     rules: rules,
                     exclusions: exclusions,
                     options: options,
+                    watch: watch,
                     acceptedSuggestions: acceptedSuggestions
                 )
             )
@@ -106,8 +109,16 @@ private final class CoordinatorSpy: TidyCoordinating, @unchecked Sendable {
         )
     }
 
-    func history() async throws -> [TidyRecord] { lock.withLock { records } }
+    /// Stands in for a journal that cannot be read back.
+    var historyError: (any Error)?
+    func history() async throws -> [TidyRecord] {
+        if let historyError { throw historyError }
+        return lock.withLock { records }
+    }
     func unfinishedTidies() async throws -> [TidyIntent] { lock.withLock { intents } }
+    /// Stands in for a tidy part way through.
+    var workInFlight = false
+    var isWorkInFlight: Bool { get async { lock.withLock { workInFlight } } }
     /// Stands in for a journal file that could not be read at all.
     var lostHistory = false
     func historyWasLost() async -> Bool { lock.withLock { lostHistory } }
@@ -181,6 +192,17 @@ private final class StateStoreSpy: FolderStateStoring, @unchecked Sendable {
     func addIgnoredPath(_ relativePath: String) async throws {
         if let addIgnoredPathError { throw addIgnoredPathError }
         lock.withLock { _ignored.append(relativePath) }
+    }
+
+    private var _pruned: [Set<FolderID>] = []
+    /// Each set of folders a prune was told to keep.
+    var pruned: [Set<FolderID>] { lock.withLock { _pruned } }
+
+    func pruneRetiredFolders(keeping referenced: Set<FolderID>) async throws {
+        lock.withLock {
+            _pruned.append(referenced)
+            _state.retiredFolders.removeAll { !referenced.contains($0.id) }
+        }
     }
 }
 
@@ -297,7 +319,8 @@ private enum Sample {
         access: GrantingAccess = GrantingAccess(),
         finder: FinderSpy = FinderSpy(),
         accessGate: AccessGateSpy = AccessGateSpy(),
-        foldersChanged: FolderChangeSpy = FolderChangeSpy()
+        foldersChanged: FolderChangeSpy = FolderChangeSpy(),
+        granted: GrantCount = GrantCount()
     ) -> AppTidyWorkflow {
         AppTidyWorkflow(
             coordinator: coordinator,
@@ -305,10 +328,12 @@ private enum Sample {
             suggestionService: NoSuggestions(),
             access: access,
             accessGate: accessGate,
+            protectedLocations: ProtectedLocationPolicy(homeDirectoryPath: "/Users/tester"),
             bookmarks: bookmarks,
             finder: finder,
             now: { now },
-            onFoldersChanged: { await foldersChanged.record() }
+            onFoldersChanged: { await foldersChanged.record() },
+            onFolderGranted: { granted.add() }
         )
     }
 }
@@ -439,6 +464,26 @@ struct AppTidyWorkflowAccessTests {
         }
 
         #expect(stateStore.accessLost == [folder.id])
+    }
+
+    /// The bug: the folder being previewed was flagged when the folder it
+    /// files into was the one that had gone.
+    @Test("A destination whose grant is gone is the folder flagged, not the one previewed")
+    func lostDestinationIsTheOneFlagged() async {
+        let folder = Sample.folder()
+        let archive = Sample.folder(path: "/Users/tester/Archive")
+        let coordinator = CoordinatorSpy()
+        coordinator.previewError = FolderAccessError.accessLost(archive.id)
+        var state = AppState(folders: [folder, archive])
+        state.folders[0].profile.destination = .folder(id: archive.id, isDated: false)
+        let stateStore = StateStoreSpy(state: state)
+        let workflow = Sample.makeWorkflow(coordinator: coordinator, stateStore: stateStore)
+
+        await #expect(throws: FolderAccessError.accessLost(archive.id)) {
+            _ = try await workflow.openRecentFolder(id: folder.id)
+        }
+
+        #expect(stateStore.accessLost == [archive.id])
     }
 
     @Test("A folder found shut is announced, so the menu bar stops offering it")
@@ -1626,5 +1671,250 @@ struct AppTidyWorkflowSuggestionTests {
         #expect(asked.folder == reference)
         #expect(asked.rules == state.ruleSet(forFolder: folder.id))
         #expect(asked.rules.custom == [own])
+    }
+}
+
+
+/// Counts the times the workflow says a folder was granted.
+private final class GrantCount: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _count = 0
+    var count: Int { lock.withLock { _count } }
+    func add() { lock.withLock { _count += 1 } }
+}
+
+@Suite("AppTidyWorkflow — refusing before remembering")
+struct AppTidyWorkflowRefusalTests {
+    /// The bug: the coordinator refused such a folder only once the preview
+    /// was asked for, by which time it had been granted for good and sat in
+    /// the chips, the menu bar and Settings as a folder to tidy.
+    @Test(
+        "A folder Sortbot will not tidy is refused before it is remembered, and its grant is given back",
+        arguments: [
+            ("/Users/tester/.Trash/Old Downloads", ProtectedLocationReason.inTrash),
+            ("/Users/tester/Library/Caches", .libraryFolder),
+            ("/Users/tester", .homeRoot)
+        ]
+    )
+    func protectedFoldersAreNeverRemembered(path: String, reason: ProtectedLocationReason) async {
+        let stateStore = StateStoreSpy()
+        let bookmarks = BookmarkSpy()
+        let granted = GrantCount()
+        let workflow = Sample.makeWorkflow(stateStore: stateStore, bookmarks: bookmarks, granted: granted)
+        let url = URL(fileURLWithPath: path, isDirectory: true)
+
+        await #expect(throws: TidyError.folderRefused(reason)) {
+            try await workflow.openFolder(at: url, origin: .drop)
+        }
+
+        #expect(bookmarks.minted.isEmpty)
+        #expect(bookmarks.setAside == [.init(url: url, origin: .drop)])
+        #expect(stateStore.remembered.isEmpty)
+        #expect(granted.count == 0)
+    }
+
+    @Test("A folder that can be tidied is remembered, and the app is told it was granted")
+    func ordinaryFolderIsGranted() async throws {
+        let stateStore = StateStoreSpy()
+        let granted = GrantCount()
+        let workflow = Sample.makeWorkflow(stateStore: stateStore, granted: granted)
+
+        _ = try await workflow.openFolder(at: Sample.url, origin: .drop)
+
+        #expect(stateStore.remembered.count == 1)
+        #expect(granted.count == 1)
+    }
+}
+
+@Suite("AppTidyWorkflow — a watched folder's preview")
+struct AppTidyWorkflowWatchTests {
+    @Test("A watched folder is previewed with its watch, so the plan leaves alone what the menu bar did not count")
+    func previewCarriesTheWatch() async throws {
+        let policy = WatchPolicy(isEnabled: true, gracePeriodSeconds: 3_600, learnedExceptions: ["kept.png"])
+        var folder = Sample.folder()
+        folder.profile.watchPolicy = policy
+        let coordinator = CoordinatorSpy()
+        let workflow = Sample.makeWorkflow(coordinator: coordinator, stateStore: StateStoreSpy(state: AppState(folders: [folder])))
+
+        _ = try await workflow.openRecentFolder(id: folder.id)
+
+        #expect(coordinator.previews.last?.watch == policy)
+        #expect(await workflow.planInputs(forFolder: folder.id) == PlanInputs(
+            rules: AppState(folders: [folder]).ruleSet(forFolder: folder.id),
+            exclusions: .standard,
+            destination: nil,
+            options: .standard,
+            ruleUse: AppTidyWorkflow.ruleUse(in: AppState(folders: [folder]), forFolder: folder.id),
+            watch: policy
+        ))
+    }
+
+    @Test("A folder that is not watched is previewed holding nothing back")
+    func unwatchedPreviewHasNoWatch() async throws {
+        let folder = Sample.folder()
+        let coordinator = CoordinatorSpy()
+        let workflow = Sample.makeWorkflow(coordinator: coordinator, stateStore: StateStoreSpy(state: AppState(folders: [folder])))
+
+        _ = try await workflow.openRecentFolder(id: folder.id)
+
+        #expect(coordinator.previews.last?.watch == .disabled)
+    }
+
+    @Test("A longer grace period changes what the plan on screen was planned with")
+    func gracePeriodChangesThePlanInputs() async throws {
+        var folder = Sample.folder()
+        folder.profile.watchPolicy = WatchPolicy(isEnabled: true, gracePeriodSeconds: 3_600)
+        let stateStore = StateStoreSpy(state: AppState(folders: [folder]))
+        let workflow = Sample.makeWorkflow(stateStore: stateStore)
+        let before = await workflow.planInputs(forFolder: folder.id)
+
+        folder.profile.watchPolicy.gracePeriodSeconds = 86_400
+        stateStore.replaceState(AppState(folders: [folder]))
+
+        #expect(await workflow.planInputs(forFolder: folder.id) != before)
+    }
+}
+
+@Suite("AppTidyWorkflow — undo of a folder that has been forgotten")
+struct AppTidyWorkflowForgottenFolderTests {
+    /// The trap: History offered Undo, the undo said to open the folder again,
+    /// and opening it again could never help.
+    @Test("A tidy of a folder forgotten since is undone through the grant kept for it")
+    func undoReachesARetiredFolder() async throws {
+        let forgotten = Sample.folder()
+        var state = AppState()
+        state.retiredFolders = [forgotten]
+        let record = Sample.record(source: forgotten.id, destination: forgotten.id)
+        let coordinator = CoordinatorSpy()
+        coordinator.records = [record]
+        let workflow = Sample.makeWorkflow(coordinator: coordinator, stateStore: StateStoreSpy(state: state))
+
+        _ = try await workflow.undo(recordID: record.id)
+
+        #expect(coordinator.undos.first?.folder.id == forgotten.id)
+        #expect(coordinator.undos.first?.folder.url.path == forgotten.lastKnownPath)
+    }
+
+    @Test("A tidy that filed into a folder forgotten since is undone through that folder's kept grant")
+    func undoReachesARetiredDestination() async throws {
+        let source = Sample.folder()
+        let archive = Sample.folder(path: "/Users/tester/Archive")
+        var state = AppState(folders: [source])
+        state.retiredFolders = [archive]
+        let record = Sample.record(source: source.id, destination: archive.id)
+        let coordinator = CoordinatorSpy()
+        coordinator.records = [record]
+        let workflow = Sample.makeWorkflow(coordinator: coordinator, stateStore: StateStoreSpy(state: state))
+
+        _ = try await workflow.undo(recordID: record.id)
+
+        #expect(coordinator.undos.first?.destination?.id == archive.id)
+    }
+
+    @Test("A forgotten folder History still names can be shown in the Finder")
+    func showInFinderReachesARetiredFolder() async {
+        let forgotten = Sample.folder()
+        var state = AppState()
+        state.retiredFolders = [forgotten]
+        let finder = FinderSpy()
+        let workflow = Sample.makeWorkflow(stateStore: StateStoreSpy(state: state), finder: finder)
+
+        #expect(await workflow.showInFinder(folderID: forgotten.id))
+        #expect(finder.revealed.map(\.path) == [forgotten.lastKnownPath])
+    }
+
+    @Test("A forgotten folder is never offered as one to open")
+    func retiredFoldersAreNotOpened() async {
+        let forgotten = Sample.folder()
+        var state = AppState()
+        state.retiredFolders = [forgotten]
+        let workflow = Sample.makeWorkflow(stateStore: StateStoreSpy(state: state))
+
+        await #expect(throws: FolderAccessError.notGranted(forgotten.id)) {
+            try await workflow.openRecentFolder(id: forgotten.id)
+        }
+        #expect(await workflow.grantedFolders().isEmpty)
+    }
+
+    @Test("Clearing History lets every kept grant go")
+    func clearingHistoryPrunesEverything() async throws {
+        var state = AppState()
+        state.retiredFolders = [Sample.folder()]
+        let stateStore = StateStoreSpy(state: state)
+        let workflow = Sample.makeWorkflow(stateStore: stateStore)
+
+        try await workflow.clearHistory()
+
+        #expect(stateStore.pruned == [[]])
+        #expect(await stateStore.currentState().retiredFolders.isEmpty)
+    }
+
+    @Test("At launch, only the grants History still names are kept, as source or destination")
+    func launchPrunesWhatHistoryNoLongerNames() async {
+        let named = Sample.folder()
+        let filedInto = Sample.folder(path: "/Users/tester/Archive")
+        let unnamed = Sample.folder(path: "/Users/tester/Old")
+        var state = AppState()
+        state.retiredFolders = [named, filedInto, unnamed]
+        let coordinator = CoordinatorSpy()
+        coordinator.records = [Sample.record(source: named.id, destination: filedInto.id)]
+        let stateStore = StateStoreSpy(state: state)
+        let workflow = Sample.makeWorkflow(coordinator: coordinator, stateStore: stateStore)
+
+        await workflow.pruneRetiredGrants()
+
+        #expect(Set(await stateStore.currentState().retiredFolders.map(\.id)) == [named.id, filedInto.id])
+    }
+
+    @Test("A grant an unfinished tidy names is kept")
+    func unfinishedTidiesKeepTheirGrants() async {
+        let interrupted = Sample.folder()
+        var state = AppState()
+        state.retiredFolders = [interrupted]
+        let coordinator = CoordinatorSpy()
+        coordinator.intents = [TidyIntent(
+            startedAt: Sample.now,
+            sourceFolderID: interrupted.id,
+            destinationFolderID: interrupted.id,
+            sourceFolderName: "Downloads",
+            plannedMoves: [],
+            appVersion: "1.0"
+        )]
+        let stateStore = StateStoreSpy(state: state)
+        let workflow = Sample.makeWorkflow(coordinator: coordinator, stateStore: stateStore)
+
+        await workflow.pruneRetiredGrants()
+
+        #expect(await stateStore.currentState().retiredFolders.map(\.id) == [interrupted.id])
+    }
+
+    /// Its record may be about to name a folder forgotten a moment ago.
+    @Test("Nothing is let go while a tidy is part way through")
+    func noPruningMidTidy() async {
+        var state = AppState()
+        state.retiredFolders = [Sample.folder()]
+        let coordinator = CoordinatorSpy()
+        coordinator.workInFlight = true
+        let stateStore = StateStoreSpy(state: state)
+        let workflow = Sample.makeWorkflow(coordinator: coordinator, stateStore: stateStore)
+
+        await workflow.pruneRetiredGrants()
+
+        #expect(stateStore.pruned.isEmpty)
+    }
+
+    @Test("A history that cannot be read keeps every grant")
+    func unreadableHistoryKeepsEverything() async {
+        var state = AppState()
+        state.retiredFolders = [Sample.folder()]
+        let stateStore = StateStoreSpy(state: state)
+        let coordinator = CoordinatorSpy()
+        coordinator.historyError = CocoaError(.fileReadCorruptFile)
+        let workflow = Sample.makeWorkflow(coordinator: coordinator, stateStore: stateStore)
+
+        await workflow.pruneRetiredGrants()
+
+        #expect(stateStore.pruned.isEmpty)
+        #expect(await stateStore.currentState().retiredFolders.count == 1)
     }
 }

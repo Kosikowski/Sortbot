@@ -543,7 +543,7 @@ struct BeforeAfterSkippedFileRow: View {
             // behind because it is not on disk wears the cloud too, so the two
             // read as one choice — which is what the setting is.
             Label {
-                Text(Self.describe(skipped.reason))
+                Text(SkipWording.phrase(skipped.reason))
             } icon: {
                 Image(systemName: Self.symbol(for: skipped.reason))
             }
@@ -554,9 +554,9 @@ struct BeforeAfterSkippedFileRow: View {
         .padding(.leading, Indent.row(depth: 1) + Indent.checkbox)
         .padding(.vertical, 2)
         .padding(.trailing, 6)
-        .help(Self.explain(skipped.reason))
+        .help(SkipWording.explanation(for: skipped))
         .accessibilityElement(children: .combine)
-        .accessibilityHint(Self.explain(skipped.reason))
+        .accessibilityHint(SkipWording.explanation(for: skipped))
     }
 
     static func symbol(for reason: SkipReason) -> String {
@@ -564,34 +564,8 @@ struct BeforeAfterSkippedFileRow: View {
         case .excluded: "nosign"
         case .dataless: "icloud"
         case .alreadyInPlace: "checkmark.circle"
-        }
-    }
-
-    static func describe(_ reason: SkipReason) -> String {
-        switch reason {
-        case .excluded: localised("on the ignore list")
-        case .dataless: localised("not downloaded")
-        case .alreadyInPlace: localised("already in place")
-        }
-    }
-
-    /// What the user could do about it, where there is something. "Not
-    /// downloaded" is a fact about the file; the setting that decided to leave
-    /// it is the part the person can change.
-    static func explain(_ reason: SkipReason) -> String {
-        switch reason {
-        case .excluded:
-            localised(
-                "Left alone because it is on the ignore list. Remove it in Settings › Exclusions."
-            )
-        case .dataless:
-            localised(
-                "Left where it is because its contents are not on this Mac. Choose “Download, then move” in Settings › General to fetch it first."
-            )
-        case .alreadyInPlace:
-            localised(
-                "Already in the folder this rule would file it into, under the name the rule would give it."
-            )
+        case .settling: "hourglass"
+        case .movedBack: "arrow.uturn.backward"
         }
     }
 }

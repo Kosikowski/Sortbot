@@ -121,19 +121,37 @@ struct WatchStatusValueTests {
     @Test(
         "A folder is ready only when it can be read and something is past its grace period",
         arguments: [
-            (0, false, false),
-            (1, false, true),
-            (1, true, false),
-            (0, true, false)
+            (0, WatchStatus.Condition.readable, false),
+            (1, .readable, true),
+            (1, .accessLost, false),
+            (0, .accessLost, false),
+            (1, .outOfReach, false),
+            (1, .refused(.inTrash), false)
         ]
     )
-    func readiness(readyCount: Int, hasLostAccess: Bool, isReady: Bool) {
+    func readiness(readyCount: Int, condition: WatchStatus.Condition, isReady: Bool) {
         let status = WatchStatus(
             folderID: FolderID(), displayName: "Downloads", readyCount: readyCount,
-            waitingCount: 3, checkedAt: TestFixture.now, hasLostAccess: hasLostAccess
+            waitingCount: 3, checkedAt: TestFixture.now, condition: condition
         )
 
         #expect(status.isReady == isReady)
+    }
+
+    @Test("A folder found unreadable keeps the counts that were last true, and their moment")
+    func anotherConditionKeepsTheCounts() {
+        let status = WatchStatus(
+            folderID: FolderID(), displayName: "Downloads", readyCount: 1, waitingCount: 3,
+            checkedAt: TestFixture.now
+        )
+
+        let away = status.with(.outOfReach)
+
+        #expect(away.readyCount == 1)
+        #expect(away.waitingCount == 3)
+        #expect(away.checkedAt == status.checkedAt)
+        #expect(away.condition == .outOfReach)
+        #expect(!away.isReady)
     }
 }
 
@@ -149,7 +167,10 @@ struct WatchDefaultsTests {
         let service = FolderWatchService(
             observer: ScriptedObserver(),
             coordinator: makeCoordinator(
-                scanner: ScannerStub(candidates: [image("photo.png", addedHoursAgo: 5, before: now)]),
+                scanner: ScannerStub(candidates: [
+                    image("photo.png", addedHoursAgo: 5, before: now),
+                    image("other.png", addedHoursAgo: 5, before: now)
+                ]),
                 journal: journal
             ),
             access: AccessSpy()
@@ -161,6 +182,7 @@ struct WatchDefaultsTests {
 
         let status = try #require(await service.status(for: folder.id))
         #expect(status.checkedAt >= before && status.checkedAt <= after)
+        // The file put back is left alone from the read that finds it.
         #expect(status.readyCount == 1)
     }
 }
@@ -376,7 +398,7 @@ struct WatchReadFailureTests {
         coordinatorAccess.failure = FolderAccessError.accessLost(folder.id)
         observer.emitChange(at: folder.url.path)
 
-        #expect(await eventually { await service.status(for: folder.id)?.hasLostAccess == true })
+        #expect(await eventually { await service.status(for: folder.id)?.condition == .accessLost })
         let after = try #require(await service.status(for: folder.id))
         #expect(after.readyCount == before.readyCount)
         #expect(after.waitingCount == before.waitingCount)
@@ -399,13 +421,13 @@ struct WatchReadFailureTests {
             now: { TestFixture.now }
         )
         await service.setWatchedFolders([watching(folder)])
-        #expect(await service.status(for: folder.id)?.hasLostAccess == true)
+        #expect(await service.status(for: folder.id)?.condition == .accessLost)
         #expect(await eventually { observer.openStreamCount == 1 })
 
         coordinatorAccess.failure = nil
         observer.emitChange(at: folder.url.path)
 
-        #expect(await eventually { await service.status(for: folder.id)?.hasLostAccess == false })
+        #expect(await eventually { await service.status(for: folder.id)?.condition == .readable })
         #expect(await service.status(for: folder.id)?.isReady == true)
     }
 
@@ -427,7 +449,7 @@ struct WatchReadFailureTests {
         await service.setWatchedFolders([watching(folder)])
 
         #expect(await lost.ids == (refusal.meansLost ? [folder.id] : []))
-        #expect((await service.status(for: folder.id)?.hasLostAccess ?? false) == refusal.meansLost)
+        #expect(await service.status(for: folder.id)?.condition == (refusal.meansLost ? .accessLost : .outOfReach))
     }
 
     @Test("A read that fails for another reason never replaces the count with a zero")
@@ -467,7 +489,7 @@ struct WatchReadFailureTests {
 
         let seen = log.all.flatMap { $0 }
         #expect(!seen.isEmpty)
-        #expect(seen.allSatisfy { $0.readyCount > 0 && !$0.hasLostAccess })
+        #expect(seen.allSatisfy { $0.readyCount > 0 && $0.condition == .readable })
         #expect(await lost.ids.isEmpty)
     }
 
@@ -484,7 +506,7 @@ struct WatchReadFailureTests {
             now: { clock.next() }
         )
         await service.setWatchedFolders([watching(folder)])
-        #expect(await eventually { await service.status(for: folder.id)?.hasLostAccess == true })
+        #expect(await eventually { await service.status(for: folder.id)?.condition == .accessLost })
 
         await service.setWatchedFolders([])
 

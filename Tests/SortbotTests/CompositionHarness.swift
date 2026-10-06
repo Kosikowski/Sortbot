@@ -151,6 +151,10 @@ final class CompositionHarness {
     /// period.
     final class Files: FolderScanning, Sendable {
         private let byFolder = Mutex<[String: [FileCandidate]]>([:])
+        private let scans = Mutex(0)
+
+        /// How many times any folder has been read.
+        var scanCount: Int { scans.withLock { $0 } }
 
         func put(_ names: [String], in path: String) {
             let candidates = names.map {
@@ -160,7 +164,8 @@ final class CompositionHarness {
         }
 
         func scan(_ request: ScanRequest) async throws -> ScanResult {
-            ScanResult(candidates: byFolder.withLock { $0[request.sourceRoot.path] ?? [] })
+            scans.withLock { $0 += 1 }
+            return ScanResult(candidates: byFolder.withLock { $0[request.sourceRoot.path] ?? [] })
         }
 
         func inventory(at root: URL, directories: [String]) async -> InventoryResult {
@@ -179,6 +184,11 @@ final class CompositionHarness {
 
         func shut(_ id: FolderID) {
             _ = shut.withLock { $0.insert(id) }
+        }
+
+        /// Opens a folder shut before: the grant given again, or its disk back.
+        func reopen(_ id: FolderID) {
+            _ = shut.withLock { $0.remove(id) }
         }
 
         func withAccess<T: Sendable>(
@@ -244,14 +254,49 @@ final class CompositionHarness {
 
     /// Allows every reminder, and records what it was asked to hold.
     final class Reminders: ReminderBackend, Sendable {
-        private let calls = Mutex<(scheduled: [[Reminder]], cancelled: Int)>(([], 0))
+        private let calls = Mutex<(scheduled: [[Reminder]], cancelled: Int, withdrawn: Int)>(([], 0, 0))
 
         /// Each set of reminders the system was asked to hold, in order.
         var scheduled: [[Reminder]] { calls.withLock { $0.scheduled } }
         var cancelled: Int { calls.withLock { $0.cancelled } }
+        /// How many times the reminders still to come were taken away.
+        var withdrawn: Int { calls.withLock { $0.withdrawn } }
 
-        func currentAuthorization() async -> ReminderAuthorization { .allowed }
-        func requestAuthorization() async -> ReminderAuthorization { .allowed }
+        /// Permission not yet asked for, and a prompt that waits for
+        /// `answerPrompt()` — how long a real one waits for a person.
+        private let prompt = Mutex<(undecided: Bool, shown: Bool, waiting: CheckedContinuation<Void, Never>?)>((false, false, nil))
+
+        func holdPrompt() {
+            prompt.withLock { $0.undecided = true }
+        }
+
+        var isPromptShown: Bool { prompt.withLock { $0.shown } }
+
+        func answerPrompt() {
+            let waiting = prompt.withLock { state -> CheckedContinuation<Void, Never>? in
+                state.undecided = false
+                defer { state.waiting = nil }
+                return state.waiting
+            }
+            waiting?.resume()
+        }
+
+        func currentAuthorization() async -> ReminderAuthorization {
+            prompt.withLock { $0.undecided } ? .notDetermined : .allowed
+        }
+
+        func requestAuthorization() async -> ReminderAuthorization {
+            await withCheckedContinuation { continuation in
+                let answered = prompt.withLock { state -> Bool in
+                    guard state.undecided else { return true }
+                    state.shown = true
+                    state.waiting = continuation
+                    return false
+                }
+                if answered { continuation.resume() }
+            }
+            return .allowed
+        }
 
         func replaceScheduled(_ reminders: [Reminder]) async -> ReminderSchedulingOutcome {
             calls.withLock { $0.scheduled.append(reminders) }
@@ -260,6 +305,10 @@ final class CompositionHarness {
 
         func cancelAll() async {
             calls.withLock { $0.cancelled += 1 }
+        }
+
+        func withdrawPending() async {
+            calls.withLock { $0.withdrawn += 1 }
         }
     }
 

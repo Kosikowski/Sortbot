@@ -470,7 +470,7 @@ struct LedgerSkippedRow: View {
                 .truncationMode(.middle)
             Spacer(minLength: 8)
             Label(
-                LedgerSkipReason.title(skipped.reason),
+                SkipWording.title(skipped.reason),
                 systemImage: LedgerSkipReason.symbol(skipped.reason)
             )
             .font(.callout)
@@ -480,8 +480,9 @@ struct LedgerSkippedRow: View {
         }
         .padding(.leading, foldGutter + glyphColumn)
         .padding(.vertical, 3)
-        .help(LedgerSkipReason.explanation(skipped.reason))
+        .help(SkipWording.explanation(for: skipped))
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("ledger.skipped.\(skipped.candidate.relativePath)")
     }
 }
 

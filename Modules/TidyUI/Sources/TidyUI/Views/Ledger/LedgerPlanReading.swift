@@ -154,16 +154,9 @@ enum LedgerGroupDestination {
     }
 }
 
-/// Why a file was left alone, in the words and glyph the Ledger shows beside it.
+/// The glyph the Ledger shows beside a file left alone; the words are
+/// `SkipWording`'s, as every preview's are.
 enum LedgerSkipReason {
-    static func title(_ reason: SkipReason) -> String {
-        switch reason {
-        case .excluded: localised("On the ignore list")
-        case .dataless: localised("Not downloaded")
-        case .alreadyInPlace: localised("Already in place")
-        }
-    }
-
     static func symbol(_ reason: SkipReason) -> String {
         switch reason {
         case .excluded: "nosign"
@@ -171,27 +164,11 @@ enum LedgerSkipReason {
         // the same cloud, struck through, because it will not be.
         case .dataless: "icloud.slash"
         case .alreadyInPlace: "checkmark.circle"
+        case .settling: "hourglass"
+        case .movedBack: "arrow.uturn.backward"
         }
     }
 
-    /// What the user could do about it — the same account the classic preview
-    /// gives, because the setting behind it is the same.
-    static func explanation(_ reason: SkipReason) -> String {
-        switch reason {
-        case .excluded:
-            localised(
-                "Left alone because it is on the ignore list. Remove it in Settings › Exclusions."
-            )
-        case .dataless:
-            localised(
-                "Left where it is because its contents are not on this Mac. Choose “Download, then move” in Settings › General to fetch it first."
-            )
-        case .alreadyInPlace:
-            localised(
-                "Already in the folder this rule would file it into, under the name the rule would give it."
-            )
-        }
-    }
 }
 
 /// A sentence cut into its numbers and the words between them, so the numbers

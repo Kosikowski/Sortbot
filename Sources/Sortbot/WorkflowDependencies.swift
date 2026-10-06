@@ -25,6 +25,7 @@ protocol TidyCoordinating: Sendable {
         rules: RuleSet,
         exclusions: ExclusionPolicy,
         options: TidyOptions,
+        watch: WatchPolicy,
         acceptedSuggestions: [String: String]
     ) async throws -> TidyPlan
 
@@ -43,6 +44,8 @@ protocol TidyCoordinating: Sendable {
 
     func history() async throws -> [TidyRecord]
     func unfinishedTidies() async throws -> [TidyIntent]
+    /// True while a tidy or undo is between being asked for and being recorded.
+    var isWorkInFlight: Bool { get async }
     func historyWasLost() async -> Bool
     func clearHistory() async throws
 }
@@ -61,6 +64,9 @@ protocol FolderStateStoring: Sendable {
     func markUsed(id: FolderID, now: Date) async throws
     /// Adds one file to the ignore list, so no tidy proposes moving it again.
     func addIgnoredPath(_ relativePath: String) async throws
+    /// Lets go of the grants of forgotten folders that `referenced` does not
+    /// name.
+    func pruneRetiredFolders(keeping referenced: Set<FolderID>) async throws
 }
 
 extension AppStateStore: FolderStateStoring {

@@ -324,7 +324,9 @@ struct ExecuteGuardTests {
         let folder = TestFixture.folder()
         let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
 
-        await #expect(throws: TidyError.folderRefused(.homeRoot)) {
+        // Refused as the destination, which is what is wrong with it — not
+        // as the folder being tidied, which is fine.
+        await #expect(throws: TidyError.destinationRefused(.homeRoot)) {
             _ = try await coordinator.execute(
                 plan: plan, folder: folder, destination: TestFixture.folder("/Users/tester")
             )

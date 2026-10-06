@@ -46,6 +46,12 @@ private actor BackendSpy: ReminderBackend {
         cancelCount += 1
     }
 
+    private(set) var withdrawCount = 0
+
+    func withdrawPending() async {
+        withdrawCount += 1
+    }
+
     func setGrant(_ value: ReminderAuthorization) { grantOnRequest = value }
     /// Stands in for the user changing their mind in System Settings.
     func setAuthorization(_ value: ReminderAuthorization) { authorization = value }

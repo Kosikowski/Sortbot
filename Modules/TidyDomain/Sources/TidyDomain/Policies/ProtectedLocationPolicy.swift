@@ -5,11 +5,13 @@ public enum ProtectedLocationReason: String, Hashable, Sendable, Codable {
     case volumeRoot
     case libraryFolder
     case insideAPackage
+    /// In a Trash: the home folder's, a volume's, or iCloud Drive's.
+    case inTrash
 }
 
 /// Refuses folders where a bulk move would be destructive or nonsensical:
-/// system trees, the home root itself, a volume root, `Library`, and the inside
-/// of a package.
+/// system trees, the home root itself, a volume root, `Library`, the inside of
+/// a package, and anything in a Trash.
 ///
 /// Absolute paths in, verdict out, no file system access — the caller supplies
 /// the home directory, which keeps this pure and testable.
@@ -45,6 +47,10 @@ public struct ProtectedLocationPolicy: Sendable {
     /// — matched none of them, at any depth.
     private static let protectedVolumeNamePrefixes = ["com.apple"]
 
+    /// The directories macOS keeps trashed items in: `.Trash` in the home
+    /// folder and in iCloud Drive, `.Trashes` at the root of other volumes.
+    private static let trashDirectoryNames: Set<String> = [".trash", ".trashes"]
+
     private static let packageExtensions: Set<String> = [
         "app", "bundle", "framework", "photoslibrary", "photolibrary", "musiclibrary",
         "tvlibrary", "rtfd", "logicx", "fcpbundle", "sparsebundle", "aplibrary"
@@ -73,6 +79,15 @@ public struct ProtectedLocationPolicy: Sendable {
             }) {
                 return .systemLocation
             }
+        }
+
+        // A remembered folder's bookmark follows it into the Trash, so this is
+        // how a folder the user threw away arrives here — still resolving, and
+        // still watched, reminded about and offered for a tidy unless refused.
+        // Tidying it would rearrange something the person has already
+        // discarded, and filing into it would send files to be deleted.
+        if components.contains(where: Self.trashDirectoryNames.contains) {
+            return .inTrash
         }
 
         if let prefix = Self.protectedPrefixes.first(where: {

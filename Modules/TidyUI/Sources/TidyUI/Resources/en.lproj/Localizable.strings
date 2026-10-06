@@ -468,3 +468,21 @@
 "taller than %lld px" = "taller than %lld px";
 "px" = "px";
 "The size in pixels was left out: the files you picked haven't been measured yet. Add it below if you want it." = "The size in pixels was left out: the files you picked haven't been measured yet. Add it below if you want it.";
+
+/* Watching: files held back, and folders that cannot be read */
+"still settling" = "still settling";
+"you moved it back" = "you moved it back";
+"Still settling" = "Still settling";
+"You moved it back" = "You moved it back";
+"You moved this back after a tidy, so it stays where you put it. Forget it in Settings › Folders to have it tidied again." = "You moved this back after a tidy, so it stays where you put it. Forget it in Settings › Folders to have it tidied again.";
+"This folder is watched, and when this file arrived is not known, so it is left where it is for as long as the folder is watched." = "This folder is watched, and when this file arrived is not known, so it is left where it is for as long as the folder is watched.";
+"Waiting for its disk to be connected" = "Waiting for its disk to be connected";
+"This folder is in the Trash" = "This folder is in the Trash";
+"Sortbot can't tidy this folder where it is now" = "Sortbot can't tidy this folder where it is now";
+"That folder is in the Trash. Put it back first: Sortbot won’t tidy the Trash or file anything into it." = "That folder is in the Trash. Put it back first: Sortbot won’t tidy the Trash or file anything into it.";
+
+/* Watching: a destination that cannot be used */
+"Sortbot can't reach the folder it files into" = "Sortbot can't reach the folder it files into";
+"The folder this one files into is in the Trash. Put it back, or choose another in Settings." = "The folder this one files into is in the Trash. Put it back, or choose another in Settings.";
+"Sortbot can't file into the folder chosen for this one. Choose another in Settings." = "Sortbot can't file into the folder chosen for this one. Choose another in Settings.";
+"New here, and this folder is watched, so it is left alone for now. It will be offered from %@. Change how long new files are left alone in Settings › Folders." = "New here, and this folder is watched, so it is left alone for now. It will be offered from %@. Change how long new files are left alone in Settings › Folders.";

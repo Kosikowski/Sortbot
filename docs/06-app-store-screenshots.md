@@ -20,27 +20,28 @@ start while an alert is on screen, because a window capture includes anything
 above the window.
 
 Output is under `build/screenshots/` (ignored by git): `captures/` keeps the raw
-captures between runs, and `panels/<language>/NN-<panel>.png` is what goes to App
-Store Connect — 2880 × 1800, sRGB, no alpha, in upload order.
+captures between runs, each with a `.json` beside it saying when it was taken,
+and `panels/<language>/NN-<panel>.png` is what goes to App Store Connect —
+2880 × 1800, sRGB, no alpha, in upload order.
 
 ## The panels
 
 | # | Panel | Scene | Look | Caption (English) |
 |---|---|---|---|---|
-| 1 | `01-preview` | Ledger preview of Downloads, with two on-device suggestions | light | See every move before it happens |
+| 1 | `01-preview` | Workbench preview of Downloads, with two on-device suggestions | light | See every move before it happens, AI-aided |
 | 2 | `02-before-after` | Before & After preview of Downloads | light | The mess, and the folder it becomes |
 | 3 | `03-receipt` | The receipt after tidying Downloads | light | One click. Every file in its place. |
 | 4 | `04-history` | History, after that tidy | light | Undo any tidy, even weeks later |
 | 5 | `05-menu-bar` | The menu bar's window over the Downloads preview | light | Keeps an eye on the folders you choose |
-| 6 | `06-rules` | The rule editor on the Receipts example | light | Rules that read like sentences |
-| 7 | `07-folder` | Downloads' own settings: watching and a Friday reminder | light | Every folder, its own way |
+| 6 | `06-rules` | The rule editor on the Invoices example | light | Rules that read like sentences |
+| 7 | `07-folder` | Downloads' own settings: how many of the rules it uses, watching and a Friday reminder | light | Every folder, its own way |
 | 8 | `08-private` | The empty window | light | Drop a folder. That is the setup. |
 
 Every panel is light. Every scene is captured in both looks all the same, so
 putting one in dark is a line in
 [`scripts/screenshots/panels.json`](../scripts/screenshots/panels.json) and a
-`--compose-only`, with no new run. The Workbench preview is captured too but is not a panel yet:
-see [what the run found](#what-the-first-run-found).
+`--compose-only`, with no new run. The Ledger preview is captured too but is
+not a panel.
 
 ## How it is built
 
@@ -73,8 +74,11 @@ or product; the user is `/Users/alex`. File names follow the run's language — 
 Polish Mac's screenshots are "Zrzut ekranu", its invoices "Faktura" — and the
 on-device model is unavailable in Polish, as the real one is, so Polish panels
 show no suggestions and no rule described in words. Its rule list is the shipped
-one with "Bank statements" at the top, given to Downloads alone, so the list and
-Downloads' settings both show a rule that is not every folder's.
+one with "Bank statements" at the top, given to Downloads alone, so the Rules list
+shows a rule that is not every folder's. Downloads uses every rule, which the UI
+tests start from, so the folder scene takes Old installers away from Downloads in
+its own settings before it shoots: the sheet then says how many of the list's
+rules Downloads uses.
 
 **The UI tests.** `SortbotUITests` (`scripts/ui-tests.sh`) drives the same build on
 the same invented Mac, fresh on every launch, through giving rules to folders and
@@ -108,6 +112,15 @@ a clip leaves inside and the window pixels it cuts off. Measure again when macOS
 changes. After any change to composition, look at every corner of one light and
 one dark panel at 8×.
 
+**The menu bar clock.** Panel 5's capture holds the popover but not the bar it
+hangs from, so the composer draws the end of a menu bar, clock included. The
+clock is the moment the capture was taken: the script writes it beside the
+capture, in `<capture>.json`, in the shooting Mac's time with its offset from
+UTC. A fixed clock fell behind the invented Mac, which dates its files from
+launch, and a clock in the composing Mac's zone would make one capture into two
+panels on two Macs. A capture shot before the `.json` existed has to be shot
+again before it can be panel 5.
+
 ## Captions are metadata
 
 Captions live in
@@ -131,9 +144,7 @@ The Polish captions are a first draft and need a native read.
 ## What the first run found
 
 Pictures of a real app show its real faults. The first run found these, and
-all of them are now fixed in code. The panels were arranged around them and
-have not been re-run since: panel 6 still shows a one-condition rule, and
-panels 5 and 6 need a fresh capture to show the fixes.
+all of them are now fixed, in code and in the panels.
 
 - **The menu bar never showed a watched folder.** It was drawn from a
   placeholder view model that the composition root's never replaced.
@@ -143,19 +154,35 @@ panels 5 and 6 need a fresh capture to show the fixes.
   clause narrows it: "Move PDFs whose name contains "invoice"…".
 - **"1 days", "1 hours", "1 dni", "1 godzin".** Days and hours, and the two
   date clauses, are plurals in the stringsdict now. (A folder's rule counts
-  have since become bare numbers — "Rules used: 16 of 18" — and need no plural.)
+  have since become bare numbers — "Rules Downloads uses: 18 of 19." — and
+  need no plural.)
 - **The rule editor's text fields showed their titles as labels.** A grouped
   form puts a `TextField`'s title beside it. The title is the prompt as well
   now, and the label is hidden wherever a field sits in a form.
 - **Workbench's sidebar footer was drawn over its last rows** in a short
   window. It sits under the list now rather than in its safe-area inset, which
-  a macOS `List` does not scroll clear of. Workbench could be a panel.
+  a macOS `List` does not scroll clear of. Workbench is panel 1 now.
 - **The menu bar's window cut Polish summaries short.** It is 280 points wide
   and a summary wraps.
 - **The example rules matched English words in Polish.** The words a seeded
   example looks for — "invoice", "receipt", "contract", "-draft" and the
   "Review" tag — come from the catalog, so a Polish first run looks for
   "faktur", "paragon", "umow", "-szkic" and "Do przeglądu".
+
+## What the October run found
+
+The run on 5 October 2026 shot every panel again and found three more faults,
+all fixed:
+
+- **Panels 5 and 7 still said "Tidy Folders"**, in the popover's title and
+  the watching note. Neither had been shot since the rename.
+- **The menu bar clock fell behind the files.** Every panel 5 read "Fri 25 Sep
+  10:41", while the window under it listed screenshots from days later. The
+  clock now comes from the capture.
+- **Panel 7 lost the rules it was about.** Once rules were given to folders
+  rather than copied into them, Downloads' settings said "Downloads uses every
+  rule in the list", under a caption about rules of its own. The scene now
+  leaves a rule out first.
 
 ## Adding a scene
 

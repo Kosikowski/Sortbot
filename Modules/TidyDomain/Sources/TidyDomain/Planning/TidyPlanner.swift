@@ -27,6 +27,11 @@ public struct TidyPlanner: Sendable {
         /// Anything the scan could not read, by name. Reported as a caution
         /// above the plan rather than silently left out of it.
         unreadableItems: [String] = [],
+        /// The folder's watch, which leaves new files alone for its grace
+        /// period and never moves a file the user put back. Asked only about a
+        /// file a rule would actually move, so what it holds back is exactly
+        /// what a watched folder counts as "still settling".
+        watch: WatchPolicy = .disabled,
         now: Date,
         calendar: Calendar = .current
     ) -> TidyPlan {
@@ -63,11 +68,14 @@ public struct TidyPlanner: Sendable {
             // own: they were shown what the rule would do with this file and
             // chose otherwise for this file alone.
             let rule: TidyRule
+            let isAccepted: Bool
             if let accepted = Self.acceptedRule(for: candidate, in: acceptedSuggestions) {
                 rule = accepted
+                isAccepted = true
                 acceptedRules[accepted.id] = accepted
             } else if let matched = orderedRules.first(where: { $0.matches(candidate, now: now) }) {
                 rule = matched
+                isAccepted = false
             } else {
                 unsorted.append(candidate)
                 continue
@@ -97,6 +105,16 @@ public struct TidyPlanner: Sendable {
                    == directory.lowercased(),
                intendedName == candidate.name {
                 skipped.append(SkippedEntry(candidate: candidate, reason: .alreadyInPlace))
+                continue
+            }
+
+            // Held after the rule is known, never before: a file no rule would
+            // move is unsorted whatever its age, and counting it as "settling"
+            // would promise a move that is never coming. A suggestion the user
+            // accepted for this one file is that person choosing to file it
+            // now, which no grace period overrules.
+            if !isAccepted, let hold = watch.hold(on: candidate, now: now) {
+                skipped.append(SkippedEntry(candidate: candidate, hold: hold))
                 continue
             }
 

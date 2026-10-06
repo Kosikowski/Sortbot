@@ -148,11 +148,35 @@ public protocol ReminderBackend: Sendable {
     /// Registers exactly these, replacing whatever was registered before, and
     /// reports which of them the system actually took.
     ///
+    /// A reminder of a folder that still has one is left in Notification
+    /// Centre once delivered; only those of folders no longer reminded about
+    /// are cleared from it.
+    ///
     /// Given no more than `ReminderScheduler.schedulingBudget` of them: keeping
     /// inside the system's limit is the scheduler's job, since it is the one
     /// that knows which reminders come round soonest.
     func replaceScheduled(_ reminders: [Reminder]) async -> ReminderSchedulingOutcome
+    /// Removes every reminder this app filed, pending and delivered alike.
     func cancelAll() async
+    /// Removes the reminders still to come, and leaves the ones already
+    /// delivered where the user can see them.
+    func withdrawPending() async
+}
+
+/// Which of the system's requests to take away when the wanted set changes.
+///
+/// Worked out here, apart from the notification centre, so what is kept and
+/// what is cleared can be tested without one.
+enum ReminderHousekeeping {
+    /// The app's own requests that no wanted reminder accounts for.
+    ///
+    /// A delivered reminder of a folder that still has one is kept: it is the
+    /// reminder the user has not got to yet, and clearing it on every launch
+    /// or every edit of any folder's schedule took it away before they did.
+    static func stale(_ identifiers: [String], keeping wanted: [Reminder]) -> [String] {
+        let kept = Set(wanted.map(\.requestIdentifier))
+        return identifiers.filter { Reminder.isOurs($0) && !kept.contains($0) }
+    }
 }
 
 /// Keeps the system's scheduled reminders in step with the user's settings.
@@ -168,6 +192,19 @@ public actor ReminderScheduler {
 
     private let backend: any ReminderBackend
     private var authorization: ReminderAuthorization = .notDetermined
+
+    /// The last change asked for, which the next waits behind.
+    ///
+    /// An `apply` suspends many times — for the permission check, for the
+    /// prompt itself, which waits on the person, and for every request filed —
+    /// and an actor lets the next call in at each one. Two applies a moment
+    /// apart could finish in either order, and the older could register a
+    /// reminder the newer had just taken away: a folder forgotten while the
+    /// permission prompt was up went on being reminded about.
+    private var tail: Task<Void, Never>?
+    /// Set once the reminders still to come have been withdrawn for the app
+    /// to quit; nothing registers after that.
+    private var isWithdrawn = false
 
     /// What the last `apply` actually achieved.
     ///
@@ -223,7 +260,35 @@ public actor ReminderScheduler {
     /// was registered before, and reports what was achieved.
     @discardableResult
     public func apply(_ reminders: [Reminder]) async -> ReminderSchedulingOutcome {
-        await apply(reminders, now: .now)
+        await apply(reading: { reminders })
+    }
+
+    /// Registers exactly the reminders `source` names when this call's turn
+    /// comes, and reports what was achieved.
+    ///
+    /// Calls are taken one at a time in the order they were made, and each
+    /// reads what is wanted only once every earlier one has finished — so the
+    /// last to finish read the settings last, whatever order its callers' tasks
+    /// happened to run in.
+    @discardableResult
+    public func apply(reading source: @escaping @Sendable () async -> [Reminder]) async -> ReminderSchedulingOutcome {
+        await enqueue(reading: source).value
+    }
+
+    /// Queues the same change and returns without waiting for it — which may
+    /// mean waiting on the person answering the permission prompt.
+    ///
+    /// For a caller that must not be held up by that: the settings window
+    /// writes each change behind the last, and a toggle whose write waited on
+    /// the prompt held every later edit of the folder unsaved until it was
+    /// answered. `settled()` waits for what was queued here.
+    @discardableResult
+    public func enqueue(
+        reading source: @escaping @Sendable () async -> [Reminder]
+    ) -> Task<ReminderSchedulingOutcome, Never> {
+        enqueueTurn { scheduler in
+            await scheduler.applyNow(await source(), now: .now)
+        }
     }
 
     /// Takes the moment and the calendar to measure "soonest" against, so the
@@ -234,6 +299,64 @@ public actor ReminderScheduler {
         now: Date,
         calendar: Calendar = .current
     ) async -> ReminderSchedulingOutcome {
+        await inTurn { scheduler in
+            await scheduler.applyNow(reminders, now: now, calendar: calendar)
+        }
+    }
+
+    /// Returns once every change asked for so far has finished — the moment
+    /// `currentHint()` speaks for all of them, permission prompt included.
+    public func settled() async {
+        await tail?.value
+    }
+
+    /// Takes away the reminders still to come, for the app to quit.
+    ///
+    /// Quitting stops everything (spec 03 §4.8), and a reminder is the system's
+    /// to deliver whether or not Sortbot is running: left registered, it went
+    /// on arriving after the user had quit to make it stop. Delivered ones stay
+    /// in Notification Centre. The next launch registers them again.
+    ///
+    /// Not queued behind the changes already asked for: one of them may be
+    /// waiting on a permission prompt nobody is answering, and Quit must not
+    /// wait on that. Nothing registers from this moment, and a change already
+    /// part way through registering takes its reminders away again once it is
+    /// done.
+    public func withdrawPending() async {
+        isWithdrawn = true
+        await backend.withdrawPending()
+        lastOutcome = ReminderSchedulingOutcome()
+    }
+
+    /// Runs `work` once every change asked for before it has finished.
+    private func inTurn<T: Sendable>(
+        _ work: @escaping @Sendable (isolated ReminderScheduler) async -> T
+    ) async -> T {
+        await enqueueTurn(work).value
+    }
+
+    /// Queues `work` behind every change asked for before it.
+    private func enqueueTurn<T: Sendable>(
+        _ work: @escaping @Sendable (isolated ReminderScheduler) async -> T
+    ) -> Task<T, Never> {
+        let previous = tail
+        let turn = Task<T, Never> {
+            await previous?.value
+            return await work(self)
+        }
+        tail = Task { _ = await turn.value }
+        return turn
+    }
+
+    private func applyNow(
+        _ reminders: [Reminder],
+        now: Date,
+        calendar: Calendar = .current
+    ) async -> ReminderSchedulingOutcome {
+        // The app is quitting and its reminders have been taken away; one
+        // registered now would outlive it.
+        guard !isWithdrawn else { return lastOutcome }
+
         let wanted = reminders.filter(\.schedule.isEnabled)
 
         guard !wanted.isEmpty else {
@@ -260,8 +383,18 @@ public actor ReminderScheduler {
             return lastOutcome
         }
 
+        // The prompt may have been up for as long as it took someone to answer
+        // it, and the app may have started quitting meanwhile.
+        guard !isWithdrawn else { return lastOutcome }
+
         let ordered = Self.soonestFirst(wanted, from: now, calendar: calendar)
         let outcome = await backend.replaceScheduled(Array(ordered.prefix(Self.schedulingBudget)))
+        // Withdrawn while this was registering: what it registered goes too,
+        // or it would outlive the app.
+        if isWithdrawn {
+            await backend.withdrawPending()
+            return lastOutcome
+        }
         let overBudget = ordered
             .dropFirst(Self.schedulingBudget)
             .map { UnscheduledReminder(reminder: $0, reason: .overBudget) }
@@ -274,6 +407,12 @@ public actor ReminderScheduler {
     }
 
     public func cancelAll() async {
+        await inTurn { scheduler in
+            await scheduler.cancelAllNow()
+        }
+    }
+
+    private func cancelAllNow() async {
         await backend.cancelAll()
         lastOutcome = ReminderSchedulingOutcome()
     }

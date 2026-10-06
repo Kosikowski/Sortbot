@@ -254,9 +254,12 @@ struct RuleSuggestionEditorTests {
     /// it that is also an extension its files are not would keep the kind for
     /// a request about exactly those files. Ordinary words that happen to be
     /// an extension too — "docs", "notes" — mean the kind, not the extension.
+    /// So does "image": the only `.image` files are Squeak and Pharo images,
+    /// declared by those apps where they are installed — which made this test
+    /// pass or fail by what else was on the Mac running it.
     @Test("No word the vocabulary counts for a kind is an extension macOS files as something else")
     func vocabularyExtensionsAreTheirKind() throws {
-        let ordinaryWords: Set<String> = ["doc", "note"]
+        let ordinaryWords: Set<String> = ["doc", "note", "image"]
         for (kind, words) in KindVocabulary.english.wordsByKind {
             let editorKind = try #require(RuleSuggestion.editorKind(for: kind))
             for word in words.subtracting(ordinaryWords) {

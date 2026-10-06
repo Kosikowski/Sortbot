@@ -225,34 +225,6 @@ struct WorkbenchNoticeBar: View {
     }
 }
 
-/// Why a file was left alone, and what the user could do about it.
-enum WorkbenchSkipReason {
-    static func describe(_ reason: SkipReason) -> String {
-        switch reason {
-        case .excluded: localised("on the ignore list")
-        case .dataless: localised("not downloaded")
-        case .alreadyInPlace: localised("already in place")
-        }
-    }
-
-    static func explain(_ reason: SkipReason) -> String {
-        switch reason {
-        case .excluded:
-            localised(
-                "Left alone because it is on the ignore list. Remove it in Settings › Exclusions."
-            )
-        case .dataless:
-            localised(
-                "Left where it is because its contents are not on this Mac. Choose “Download, then move” in Settings › General to fetch it first."
-            )
-        case .alreadyInPlace:
-            localised(
-                "Already in the folder this rule would file it into, under the name the rule would give it."
-            )
-        }
-    }
-}
-
 extension View {
     /// "Never Move This", where the classic preview offers it: on a file the
     /// plan would move. Deselecting keeps a file out of this tidy; this keeps

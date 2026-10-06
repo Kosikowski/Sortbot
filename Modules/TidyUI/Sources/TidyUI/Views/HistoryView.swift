@@ -141,6 +141,7 @@ private struct HistoryRow: View {
                     Label(module: "Undo", systemImage: "arrow.uturn.backward")
                 }
                     .buttonStyle(.borderless)
+                    .accessibilityIdentifier("history.undo.\(entry.folderName)")
             } else if entry.isUnfinished {
                 // No Undo offered: putting files back means knowing which ones
                 // moved, and that is exactly what was never written down.

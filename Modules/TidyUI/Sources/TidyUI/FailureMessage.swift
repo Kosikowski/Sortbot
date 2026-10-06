@@ -22,6 +22,16 @@ public enum FailureMessage {
         switch error {
         case let TidyError.folderRefused(reason):
             describe(reason)
+        // Said as the folder filed into, which is the setting to change — not
+        // as the folder being tidied, which is fine.
+        case TidyError.destinationRefused(.inTrash):
+            localised(
+                "The folder this one files into is in the Trash. Put it back, or choose another in Settings."
+            )
+        case TidyError.destinationRefused:
+            localised(
+                "Sortbot can't file into the folder chosen for this one. Choose another in Settings."
+            )
         case TidyError.recordNotFound:
             localised("That tidy is no longer in the history, so it can't be undone.")
         // The record names a folder the app has no live grant for. Said as a
@@ -83,6 +93,11 @@ public enum FailureMessage {
             )
         case .insideAPackage:
             localised("That item is an app or a library bundle, not a folder to tidy.")
+        // Usually a remembered folder thrown away since: its bookmark followed
+        // it into the Trash. Said as where it is, because putting it back is
+        // what the person can do about it.
+        case .inTrash:
+            localised("That folder is in the Trash. Put it back first: Sortbot won’t tidy the Trash or file anything into it.")
         }
     }
 }

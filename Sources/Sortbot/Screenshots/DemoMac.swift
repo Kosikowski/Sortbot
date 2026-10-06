@@ -72,11 +72,15 @@ struct DemoMac {
             ),
             customRules: rules,
             folders: [
+                // An hour's grace, not longer: a preview leaves every file still
+                // inside it alone, and the receipt and boarding pass the
+                // on-device model reads are hours old. Desktop's three fresh
+                // screenshots are what shows files settling.
                 folder(
                     .downloads,
                     usedAgo: hours(2),
                     profile: FolderProfile(
-                        watchPolicy: WatchPolicy(isEnabled: true, gracePeriodSeconds: 3 * 24 * 60 * 60),
+                        watchPolicy: WatchPolicy(isEnabled: true, gracePeriodSeconds: 60 * 60),
                         schedule: TidySchedule(isEnabled: true, cadence: .weekly(weekday: 6), hour: 17)
                     )
                 ),

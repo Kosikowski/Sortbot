@@ -39,6 +39,33 @@ final class AppDelegate:
     /// bar showed no watched folder, and no badge, for the whole session.
     let menuBarViewModel = MenuBarViewModel()
 
+    /// What the Mac tells every app that changes what a watched folder holds
+    /// without the folder itself changing: waking from sleep, a disk mounting,
+    /// the clock being set.
+    private var systemObservers: [any NSObjectProtocol] = []
+    /// The catch-up a burst of those asks for, run once the burst is over.
+    private var pendingCatchUp: Task<Void, Never>?
+    /// Whether anything in the burst asked for every folder to be read again,
+    /// rather than only those a mounted disk could bring back.
+    private var catchUpReadsEverything = false
+    /// How long a burst of system changes is let settle: waking brings disks
+    /// and the network back one after another, and one look is enough.
+    private static let catchUpDelay: Duration = .seconds(2)
+
+    /// Installs the notification delegate and the reminder's button before
+    /// launch finishes, as Apple requires.
+    ///
+    /// A click on a reminder that launches the app is delivered to the delegate
+    /// as launch finishes. Installed in `applicationDidFinishLaunching`, after
+    /// the composition root was built, the delegate could arrive too late for
+    /// it — and since a launch from a notification is not a "default" launch,
+    /// the app then stayed hidden in the menu bar with nothing opened. The
+    /// delegate waits for the root itself, so nothing here depends on it.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        UNUserNotificationCenter.current().delegate = self
+        UserNotificationBackend.registerActions()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if SCREENSHOTS
         ScreenshotStage.begin()
@@ -71,13 +98,8 @@ final class AppDelegate:
             MainActor.assumeIsolated { self?.showMainWindow() }
         }
 
-        // Tapping a reminder has to reach the app, so the delegate is installed
-        // before any reminder can be delivered — and the Preview button with
-        // it, since a category registered later is a category the reminder
-        // already on screen was not filed under.
-        UNUserNotificationCenter.current().delegate = self
-        UserNotificationBackend.registerActions()
         composition?.startWatching()
+        observeSystemChanges()
 
         // A login launch stays hidden in the menu bar; a launch the user asked
         // for opens the window. A launch that brought folders with it is one
@@ -143,8 +165,51 @@ final class AppDelegate:
         mainWindowController?.show()
     }
 
+    /// Looks at every watched folder again when the Mac wakes, a disk mounts,
+    /// or the clock or time zone is changed.
+    ///
+    /// None of those is a change any watch reports. A file that settled while
+    /// the lid was closed is ready, and the folders on a disk that has just
+    /// mounted have had no watch since it went.
+    private func observeSystemChanges() {
+        let workspace = NSWorkspace.shared.notificationCenter
+        // Whether each asks for every folder to be looked at, or only for the
+        // ones a disk coming back could bring back.
+        let reasons: [(NotificationCenter, Notification.Name, readsEverything: Bool)] = [
+            (workspace, NSWorkspace.didWakeNotification, true),
+            (workspace, NSWorkspace.didMountNotification, false),
+            (NotificationCenter.default, .NSSystemClockDidChange, true),
+            (NotificationCenter.default, .NSSystemTimeZoneDidChange, true)
+        ]
+        systemObservers = reasons.map { center, name, readsEverything in
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.catchUp(readingEverything: readsEverything) }
+            }
+        }
+    }
+
+    /// Queues one catch-up for a burst of system changes.
+    private func catchUp(readingEverything: Bool) {
+        catchUpReadsEverything = catchUpReadsEverything || readingEverything
+        pendingCatchUp?.cancel()
+        pendingCatchUp = Task { [weak self] in
+            try? await Task.sleep(for: Self.catchUpDelay)
+            guard !Task.isCancelled, let self, let composition = self.composition else { return }
+            let everything = self.catchUpReadsEverything
+            self.catchUpReadsEverything = false
+            if everything {
+                await composition.systemDidChange()
+            } else {
+                await composition.volumeDidMount()
+            }
+        }
+    }
+
     /// A reminder is an offer: tapping it opens the folder's preview, and never
     /// moves anything on its own.
+    ///
+    /// Waits for the composition root rather than requiring it: a tap that
+    /// launched the app arrives while launch is still building it.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
@@ -153,7 +218,9 @@ final class AppDelegate:
         guard let raw = userInfo[UserNotificationBackend.folderIdentifierKey] as? String,
               let uuid = UUID(uuidString: raw) else { return }
 
-        await MainActor.run { self.openRememberedFolder(FolderID(rawValue: uuid)) }
+        let composition = await compositionWhenReady()
+        await MainActor.run { self.showMainWindow() }
+        await composition.openRecentFolder(id: FolderID(rawValue: uuid))
     }
 
     /// Show the reminder even when Sortbot is frontmost; the menu bar is easy

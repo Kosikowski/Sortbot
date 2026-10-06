@@ -24,6 +24,7 @@ private struct QuietReminders: ReminderBackend {
         _ reminders: [Reminder]
     ) async -> ReminderSchedulingOutcome { ReminderSchedulingOutcome() }
     func cancelAll() async {}
+    func withdrawPending() async {}
 }
 
 /// Records when the watch re-read started and finished, and can be told to take

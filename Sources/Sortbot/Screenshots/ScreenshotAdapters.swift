@@ -284,6 +284,7 @@ struct DemoReminders: ReminderBackend {
     }
 
     func cancelAll() async {}
+    func withdrawPending() async {}
 }
 
 struct DemoTextExtractor: DocumentTextExtracting {

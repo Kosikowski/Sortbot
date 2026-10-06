@@ -549,12 +549,12 @@ struct WorkbenchSkippedList<Facts: View>: View {
                             .labelStyle(.iconOnly)
                             .foregroundStyle(.secondary)
                     }
-                    Text(WorkbenchSkipReason.describe(skipped.reason))
+                    Text(SkipWording.phrase(skipped.reason))
                         .foregroundStyle(.secondary)
                 }
                 .font(.body)
                 .padding(.vertical, 2)
-                .help(WorkbenchSkipReason.explain(skipped.reason))
+                .help(SkipWording.explanation(for: skipped))
             }
             .listStyle(.inset)
             .scrollEdgeEffectStyle(.soft, for: .bottom)

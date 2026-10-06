@@ -9,27 +9,28 @@ public struct WatchedFolderStatus: Identifiable, Hashable, Sendable {
     public let displayName: String
     public let readyCount: Int
     public let waitingCount: Int
-    /// True when the folder could not be read at all. The counts beside it are
-    /// then the last ones that were true, not a claim about the folder now.
-    public let hasLostAccess: Bool
+    /// Whether the folder could be read. Anything but `readable` means the
+    /// counts beside it are the last ones that were true, not a claim about the
+    /// folder now.
+    public let condition: WatchStatus.Condition
 
     /// A folder nobody can currently read offers nothing, whatever it had
     /// waiting the last time anyone could look. Without this the menu bar would
     /// badge a count it can no longer stand behind and offer a preview that can
     /// only fail.
-    public var isReady: Bool { !hasLostAccess && readyCount > 0 }
+    public var isReady: Bool { condition == .readable && readyCount > 0 }
 
     /// Built from what the watch service reports, rather than restated field by
     /// field at the call site. Two hand-written copies of one mapping is how the
-    /// menu bar came to drop `hasLostAccess` and badge a folder it could no
-    /// longer read.
+    /// menu bar came to drop whether a folder could be read, and badge one it
+    /// could not.
     public init(watch status: WatchStatus) {
         self.init(
             id: status.folderID,
             displayName: status.displayName,
             readyCount: status.readyCount,
             waitingCount: status.waitingCount,
-            hasLostAccess: status.hasLostAccess
+            condition: status.condition
         )
     }
 
@@ -38,22 +39,36 @@ public struct WatchedFolderStatus: Identifiable, Hashable, Sendable {
         displayName: String,
         readyCount: Int,
         waitingCount: Int,
-        hasLostAccess: Bool = false
+        condition: WatchStatus.Condition = .readable
     ) {
         self.id = id
         self.displayName = displayName
         self.readyCount = readyCount
         self.waitingCount = waitingCount
-        self.hasLostAccess = hasLostAccess
+        self.condition = condition
     }
 
     /// What the row says. Deliberately states the waiting files too, so a folder
     /// with nothing ready does not look like a folder with nothing in it.
     public var summary: String {
-        guard !hasLostAccess else {
-            // Said plainly: silence here reads as a folder where nothing is
-            // happening, which is the one thing it is not.
+        // Said plainly when the folder cannot be read: silence here reads as a
+        // folder where nothing is happening, which is the one thing it is not.
+        // And said apart, because each asks something different of the person
+        // reading it — open the folder again, plug the disk back in, or take
+        // the folder back out of the Trash.
+        switch condition {
+        case .readable:
+            break
+        case .accessLost:
             return localised("Sortbot can no longer open this folder")
+        case .outOfReach:
+            return localised("Waiting for its disk to be connected")
+        case .refused(.inTrash):
+            return localised("This folder is in the Trash")
+        case .refused:
+            return localised("Sortbot can't tidy this folder where it is now")
+        case .destinationUnavailable:
+            return localised("Sortbot can't reach the folder it files into")
         }
 
         return switch (readyCount, waitingCount) {
@@ -137,7 +152,7 @@ public final class MenuBarViewModel {
                 id: status.id,
                 displayName: status.displayName,
                 status: status,
-                hasLostAccess: status.hasLostAccess
+                hasLostAccess: status.condition == .accessLost
             )
         }
         return recent + watched
