@@ -266,7 +266,7 @@ struct FailureWordingTests {
 
         await viewModel.undo(id: Sample.record.id)
 
-        expectCurated(viewModel.message, framedBy: "That tidy could not be undone")
+        expectCurated(viewModel.message, framedBy: "That sort could not be undone")
     }
 
     @Test("A history that cannot be cleared explains itself")

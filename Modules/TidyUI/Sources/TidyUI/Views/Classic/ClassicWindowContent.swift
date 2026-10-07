@@ -25,7 +25,7 @@ struct ClassicWindowContent: View {
 
         case let .tidying(folderName):
             ProgressStateView(
-                title: localised("Tidying \(folderName)…"),
+                title: localised("Sorting \(folderName)…"),
                 notice: viewModel.notice,
                 dismissNotice: { viewModel.dismissNotice() }
             )

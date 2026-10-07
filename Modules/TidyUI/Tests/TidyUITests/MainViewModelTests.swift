@@ -415,7 +415,7 @@ struct MainViewModelTests {
         let (viewModel, _) = makeViewModel(stub)
         await viewModel.open(url: stub.folder.url, origin: .drop)
 
-        #expect(viewModel.primaryActionTitle == "Tidy 2 Files")
+        #expect(viewModel.primaryActionTitle == "Sort 2 Files")
         #expect(viewModel.canTidy)
     }
 
@@ -425,7 +425,7 @@ struct MainViewModelTests {
         let (viewModel, _) = makeViewModel(stub)
         await viewModel.open(url: stub.folder.url, origin: .drop)
 
-        #expect(viewModel.primaryActionTitle == "Tidy 1 File")
+        #expect(viewModel.primaryActionTitle == "Sort 1 File")
     }
 
     @Test("The summary counts the whole scan, including files that stay put")
@@ -443,7 +443,7 @@ struct MainViewModelTests {
         let (viewModel, _) = makeViewModel(stub)
         await viewModel.open(url: stub.folder.url, origin: .drop)
 
-        #expect(viewModel.summary == "This folder has nothing to tidy.")
+        #expect(viewModel.summary == "This folder has nothing to sort.")
         #expect(!viewModel.canTidy)
     }
 
@@ -470,7 +470,7 @@ struct MainViewModelTests {
         viewModel.setSelected(false, entryID: "photo0.png")
 
         #expect(viewModel.plan?.movingCount == 1)
-        #expect(viewModel.primaryActionTitle == "Tidy 1 File")
+        #expect(viewModel.primaryActionTitle == "Sort 1 File")
     }
 
     @Test("Several folders dropped at once open the first, say so, and let the rest go")
@@ -688,7 +688,7 @@ struct MainViewModelTests {
         let (viewModel, _) = makeViewModel(stub)
         await viewModel.open(url: stub.folder.url, origin: .drop)
 
-        #expect(viewModel.primaryActionTitle == "Unlock to Tidy")
+        #expect(viewModel.primaryActionTitle == "Unlock to Sort")
         await viewModel.tidy()
 
         #expect(viewModel.isShowingUnlock)
@@ -763,12 +763,12 @@ struct MainViewModelTests {
         let stub = WorkflowStub(plan: Sample.plan(imageCount: 2))
         let (viewModel, _) = makeViewModel(stub)
         await viewModel.open(url: stub.folder.url, origin: .drop)
-        #expect(viewModel.primaryActionTitle != "Unlock to Tidy")
+        #expect(viewModel.primaryActionTitle != "Unlock to Sort")
 
         stub.access = .exhausted
         await viewModel.storeDidChange()
 
-        #expect(viewModel.primaryActionTitle == "Unlock to Tidy")
+        #expect(viewModel.primaryActionTitle == "Unlock to Sort")
         #expect(!viewModel.isShowingUnlock)
         #expect(stub.executedPlans.isEmpty)
     }

@@ -206,7 +206,7 @@ public final class SettingsViewModel {
         let names = ScopeWording.folderNames(in: rule.scope, among: snapshot.folders)
         switch rule.scope {
         case .allFolders:
-            return localised("It is used by every folder you tidy, and goes from all of them.")
+            return localised("It is used by every folder you sort, and goes from all of them.")
         case .folders where names.isEmpty:
             return localised("No folder uses it.")
         case .folders:

@@ -68,7 +68,7 @@ struct BeforeAfterPreviewView: View {
     private func afterPane(folder: FolderReference, digest: PlanDigest) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             BeforeAfterPaneHeader(
-                title: localised("After tidying"),
+                title: localised("After sorting"),
                 detail: destination(of: folder)
             )
             facts

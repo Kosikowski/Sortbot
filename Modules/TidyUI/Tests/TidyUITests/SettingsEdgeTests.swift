@@ -729,8 +729,8 @@ struct SettingsFolderEdgeTests {
         var auckland = Calendar(identifier: .gregorian)
         auckland.timeZone = try #require(TimeZone(identifier: "Pacific/Auckland"))
 
-        #expect(SettingsViewModel.datedFolderExample(now: instant, calendar: london) == "Tidied 2026-12-31")
-        #expect(SettingsViewModel.datedFolderExample(now: instant, calendar: auckland) == "Tidied 2027-01-01")
+        #expect(SettingsViewModel.datedFolderExample(now: instant, calendar: london) == "Sorted 2026-12-31")
+        #expect(SettingsViewModel.datedFolderExample(now: instant, calendar: auckland) == "Sorted 2027-01-01")
     }
 }
 

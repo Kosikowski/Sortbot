@@ -22,12 +22,12 @@ struct PolishWordingEdgeTests {
     @Test(
         "The Tidy button names the files in the right form",
         arguments: [
-            (1, "Uporządkuj 1 plik"), (3, "Uporządkuj 3 pliki"), (5, "Uporządkuj 5 plików"),
-            (12, "Uporządkuj 12 plików"), (22, "Uporządkuj 22 pliki")
+            (1, "Posortuj 1 plik"), (3, "Posortuj 3 pliki"), (5, "Posortuj 5 plików"),
+            (12, "Posortuj 12 plików"), (22, "Posortuj 22 pliki")
         ]
     )
     func tidyButton(count: Int, expected: String) throws {
-        #expect(try polish("Tidy %lld Files", count) == expected)
+        #expect(try polish("Sort %lld Files", count) == expected)
     }
 
     /// Bare numbers, so "1 z 5", "2 z 5" and "5 z 5" all read right without a
@@ -197,7 +197,7 @@ struct PolishWordingEdgeTests {
     /// the name.
     @Test("A tidied folder is named as a folder, whatever its name's gender or number")
     func tidyFolderIsAFolder() throws {
-        #expect(try polish("%@ is tidy", "Pobrane" as NSString) == "Folder „Pobrane” jest uporządkowany")
+        #expect(try polish("%@ is sorted", "Pobrane" as NSString) == "Folder „Pobrane” jest posortowany")
     }
 
     @Test("A rule's folders are named without declining them")

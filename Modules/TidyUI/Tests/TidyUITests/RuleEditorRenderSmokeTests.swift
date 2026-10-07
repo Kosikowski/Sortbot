@@ -403,7 +403,7 @@ extension DrawnWindows {
 
             let screen = stage.read()
             #expect(screen.contains("Choose which files to move, and where to"))
-            #expect(screen.contains("Applies to every folder you tidy."))
+            #expect(screen.contains("Applies to every folder you sort."))
             #expect(screen.contains("Add Rule"))
             #expect(!screen.contains("Describe it"))
             #expect(!screen.contains("A file must fit"))
@@ -523,7 +523,7 @@ extension DrawnWindows {
             arguments: [
                 ("", "report", false, "Choose a folder to move matching files into."),
                 ("Reports", "", false, "Add at least one condition, so the rule cannot match everything."),
-                ("../Elsewhere", "report", false, "A folder name can't step outside the folder being tidied."),
+                ("../Elsewhere", "report", false, "A folder name can't step outside the folder being sorted."),
                 ("Reports", "report", true, "The rule could not be saved")
             ]
         )
@@ -574,9 +574,9 @@ extension DrawnWindows {
             let screen = await sheet.stage.readThrough()
 
             #expect(screen.contains(localised(
-                "If the folder isn't there yet, it's made inside the folder you tidy, or inside the other folder you chose to file into."
+                "If the folder isn't there yet, it's made inside the folder you sort, or inside the other folder you chose to file into."
             )))
-            #expect(!screen.contains { $0.contains("The folder is made inside the folder you tidy") })
+            #expect(!screen.contains { $0.contains("The folder is made inside the folder you sort") })
         }
 
         /// The field wrote its number back only when editing ended, and
@@ -695,8 +695,8 @@ extension DrawnWindows {
             await stage.settle(until: { stage.shows("Applies to Downloads and Desktop.") })
             #expect(viewModel.scope == .folders([downloads.id, desktop.id]))
 
-            #expect(await stage.press { ($0.label ?? "").hasSuffix("Every folder you tidy") })
-            await stage.settle(until: { stage.shows("Applies to every folder you tidy.") })
+            #expect(await stage.press { ($0.label ?? "").hasSuffix("Every folder you sort") })
+            await stage.settle(until: { stage.shows("Applies to every folder you sort.") })
             #expect(viewModel.appliesToEveryFolder)
             #expect(stage.count { $0.label == "Desktop" } == 0, "no boxes while the rule is for every folder")
         }

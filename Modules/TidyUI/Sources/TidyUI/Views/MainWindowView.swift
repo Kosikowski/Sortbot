@@ -205,7 +205,7 @@ extension MainViewModel {
     MainWindowPreview(.scanning)
 }
 
-#Preview("Tidying", traits: .fixedLayout(width: 780, height: 560)) {
+#Preview("Sorting", traits: .fixedLayout(width: 780, height: 560)) {
     MainWindowPreview(.tidying)
 }
 

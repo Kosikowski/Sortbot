@@ -108,7 +108,7 @@ A single window with three states. No wizard, no steps counter.
 
 ### 4.3 Destination
 - **Default: in-place** — category subfolders are created inside the source folder itself (no second permission grant, matches the mental model "tidy *this* folder").
-- Optional: a different destination folder (chosen via open panel → its own grant), with an optional date-stamped wrapper folder (`Tidied 2026-09-02/`).
+- Optional: a different destination folder (chosen via open panel → its own grant), with an optional date-stamped wrapper folder (`Sorted 2026-09-02/`).
 
 ### 4.4 Tidy engine & safety
 - Same-volume moves are atomic renames; cross-volume falls back to copy-verify-delete, recorded as such in the journal.

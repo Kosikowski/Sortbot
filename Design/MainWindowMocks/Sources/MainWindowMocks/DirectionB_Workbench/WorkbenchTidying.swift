@@ -84,7 +84,7 @@ public struct WorkbenchTidyingState: View {
                 Button {} label: {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)
-                        Text(s.pick("Tidying…", "Porządkowanie…"))
+                        Text(s.pick("Sorting…", "Sortowanie…"))
                     }
                 }
                 .tidyButtonStyle(.primary)

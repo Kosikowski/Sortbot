@@ -120,36 +120,36 @@
         }
       }
     },
-    "Tidy Folder": {
+    "Sort Folder": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tidy Folder"
+            "value": "Sort Folder"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uporządkuj folder"
+            "value": "Posortuj folder"
           }
         }
       }
     },
-    "Tidy Folder (with confirmation)": {
+    "Sort Folder (with confirmation)": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tidy Folder (with confirmation)"
+            "value": "Sort Folder (with confirmation)"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uporządkuj folder (z potwierdzeniem)"
+            "value": "Posortuj folder (z potwierdzeniem)"
           }
         }
       }

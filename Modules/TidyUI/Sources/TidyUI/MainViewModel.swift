@@ -192,11 +192,11 @@ public final class MainViewModel {
     /// The primary button's label states exactly what will happen — the button
     /// text is the contract with the user.
     public var primaryActionTitle: String {
-        guard let plan else { return localised("Tidy") }
+        guard let plan else { return localised("Sort") }
         // Said on the button before it is pressed, so the unlock sheet is never
         // a surprise sprung on someone who thought they were tidying.
-        if access == .exhausted { return localised("Unlock to Tidy") }
-        return localised("Tidy \(plan.movingCount) Files")
+        if access == .exhausted { return localised("Unlock to Sort") }
+        return localised("Sort \(plan.movingCount) Files")
     }
 
     public var canTidy: Bool {
@@ -235,7 +235,7 @@ public final class MainViewModel {
 
         guard selected > 0 else {
             return total == 0
-                ? localised("This folder has nothing to tidy.")
+                ? localised("This folder has nothing to sort.")
                 : localised("Nothing selected to move.")
         }
         return localised("\(selected) of \(total) files will move into \(folders) folders")
@@ -315,7 +315,7 @@ public final class MainViewModel {
         await open(url: first, origin: origin)
         if !rest.isEmpty, case .preview = state {
             notice = localised(
-                "Sortbot tidies one folder at a time, so it opened only “\(first.lastPathComponent)”."
+                "Sortbot sorts one folder at a time, so it opened only “\(first.lastPathComponent)”."
             )
         }
     }

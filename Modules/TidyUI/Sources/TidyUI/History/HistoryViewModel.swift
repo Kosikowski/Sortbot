@@ -54,7 +54,7 @@ public final class HistoryViewModel {
     /// Whether the list has been read at least once.
     ///
     /// Until it has, nothing about it is known — not even that it is empty.
-    /// Without this the sheet opened on "No tidies yet" for a frame before the
+    /// Without this the sheet opened on "No sorts yet" for a frame before the
     /// first read began, and every reload swapped a long list for a spinner,
     /// which threw away the reader's place in it.
     public private(set) var hasLoaded = false
@@ -127,7 +127,7 @@ public final class HistoryViewModel {
             message = Self.describe(receipt)
         } catch {
             message = localised(
-                "That tidy could not be undone: \(FailureMessage.text(for: error))"
+                "That sort could not be undone: \(FailureMessage.text(for: error))"
             )
         }
         await load()

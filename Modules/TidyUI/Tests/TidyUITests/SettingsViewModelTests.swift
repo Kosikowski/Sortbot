@@ -832,7 +832,7 @@ struct SettingsDestinationTests {
 
         let example = SettingsViewModel.datedFolderExample(now: day, calendar: calendar)
 
-        #expect(example == "Tidied 2027-01-15")
+        #expect(example == "Sorted 2027-01-15")
     }
 
     @Test("An example rule is taken up by switching it on")

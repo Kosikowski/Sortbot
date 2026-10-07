@@ -1,4 +1,4 @@
-"%@ could use a tidy" = "Warto uporządkować: %@";
+"%@ could use sorting" = "Warto posortować: %@";
 "macOS will ask permission to notify you the first time you set a reminder." = "Przy pierwszym przypomnieniu macOS poprosi o zgodę na powiadomienia.";
 "macOS would not accept this reminder. Turning it off and on again asks for it afresh." = "macOS nie przyjął tego przypomnienia. Wyłączenie i ponowne włączenie prosi o nie od nowa.";
 "Open Sortbot to see what would move. Nothing has been moved." = "Otwórz Sortbot, aby zobaczyć, co zostałoby przeniesione. Nic nie zostało przeniesione.";

@@ -52,7 +52,7 @@ struct LedgerReceiptView: View {
                 } else if viewModel.lastTidyWasUndoneElsewhere {
                     // Why the Undo has gone: History put this tidy back while
                     // its receipt was on screen.
-                    Label(module: "This tidy was undone from History", systemImage: "clock.arrow.circlepath")
+                    Label(module: "This sort was undone from History", systemImage: "clock.arrow.circlepath")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else if offersUndo {
@@ -92,7 +92,7 @@ struct LedgerReceiptView: View {
                     .font(.body)
                     .foregroundStyle(.secondary)
             } else {
-                Text(module: "“\(folderName)” is tidy")
+                Text(module: "“\(folderName)” is sorted")
                     .font(.title.weight(.semibold))
                 Text(verbatim: ReceiptWording.summary(receipt))
                     .font(.body)
@@ -195,7 +195,7 @@ struct LedgerReceiptView: View {
     /// files did move, and that is exactly why the missing record matters.
     private var unrecordedNotice: some View {
         Label {
-            Text(module: "The files moved, but this tidy could not be written to the history — so it can't be undone from here. Open the folder in the Finder to see where they went.")
+            Text(module: "The files moved, but this sort could not be written to the history — so it can't be undone from here. Open the folder in the Finder to see where they went.")
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
         } icon: {
@@ -229,7 +229,7 @@ struct LedgerReceiptView: View {
                 Button {
                     viewModel.startOver()
                 } label: {
-                    Label(module: "New Tidy", systemImage: "wand.and.sparkles")
+                    Label(module: "New Sort", systemImage: "wand.and.sparkles")
                 }
                 .tidyButtonStyle(.primary)
                 // The window cannot leave the receipt while the undo is
@@ -328,13 +328,13 @@ struct LedgerUndoneView: View {
                         Button {
                             Task { await viewModel.tidyAgain() }
                         } label: {
-                            Label(module: "Tidy Again", systemImage: "arrow.uturn.forward")
+                            Label(module: "Sort Again", systemImage: "arrow.uturn.forward")
                         }
                         .tidyButtonStyle(.secondary)
                         Button {
                             viewModel.startOver()
                         } label: {
-                            Label(module: "New Tidy", systemImage: "wand.and.sparkles")
+                            Label(module: "New Sort", systemImage: "wand.and.sparkles")
                         }
                         .tidyButtonStyle(.primary)
                     }

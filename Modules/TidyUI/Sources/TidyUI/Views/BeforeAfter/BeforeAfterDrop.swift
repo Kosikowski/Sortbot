@@ -47,14 +47,6 @@ struct BeforeAfterDropView: View {
                 .opacity(isTargeted ? 0.35 : 1)
 
             Spacer(minLength: 0)
-            Label {
-                Text(module: "Everything happens on this Mac.")
-            } icon: {
-                Image(systemName: "lock")
-            }
-            .font(.caption)
-            .foregroundStyle(.tertiary)
-            .frame(maxWidth: .infinity)
         }
         .padding(.top, 4)
         .padding(.bottom, 14)
@@ -112,7 +104,7 @@ struct BeforeAfterDropView: View {
                     if isTargeted {
                         Text(module: "Release to see the plan")
                     } else {
-                        Text(module: "Drop a folder to tidy")
+                        Text(module: "Drop a folder to sort")
                     }
                 }
                 .font(.title2.weight(.semibold))

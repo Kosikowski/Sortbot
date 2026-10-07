@@ -42,9 +42,9 @@ struct TidyNotificationsLocalisationTests {
         arguments: ["Pobrane", "Biurko", "Dokumenty", "Zrzuty ekranu"]
     )
     func polishTitleNeedsNoDeclension(folder: String) throws {
-        let template = try #require(try LocalisationFixture.strings(for: "pl")["%@ could use a tidy"])
+        let template = try #require(try LocalisationFixture.strings(for: "pl")["%@ could use sorting"])
 
-        #expect(String(format: template, folder) == "Warto uporządkować: \(folder)")
+        #expect(String(format: template, folder) == "Warto posortować: \(folder)")
         #expect(template.hasSuffix(": %@"), "the name must stand last, after a colon")
     }
 

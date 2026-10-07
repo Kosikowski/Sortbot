@@ -31,7 +31,7 @@ struct DropView: View {
                 .font(.system(size: 34, weight: .light))
                 .foregroundStyle(viewModel.isDropTargeted ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
 
-            Text(module: "Drop a folder to tidy")
+            Text(module: "Drop a folder to sort")
                 .font(.title2.weight(.semibold))
 
             Text(module: "Files are sorted into neat subfolders.\nNothing moves until you approve it.")

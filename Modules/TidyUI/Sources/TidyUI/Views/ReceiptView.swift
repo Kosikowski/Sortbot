@@ -96,7 +96,7 @@ struct ReceiptView: View {
                     .transition(.symbolEffect(.drawOn))
                     .accessibilityHidden(true)
 
-                Text(module: "\(folderName) is tidy")
+                Text(module: "\(folderName) is sorted")
                     .font(.title2.weight(.semibold))
 
                 Text(verbatim: ReceiptWording.summary(receipt))
@@ -124,7 +124,7 @@ struct ReceiptView: View {
             if viewModel.lastTidyWasUndoneElsewhere {
                 // Why there is no Undo: History put this tidy back while its
                 // receipt was on screen.
-                Label(module: "This tidy was undone from History", systemImage: "clock.arrow.circlepath")
+                Label(module: "This sort was undone from History", systemImage: "clock.arrow.circlepath")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -148,7 +148,7 @@ struct ReceiptView: View {
                 Button {
                     viewModel.startOver()
                 } label: {
-                    Label(module: "New Tidy", systemImage: "wand.and.sparkles")
+                    Label(module: "New Sort", systemImage: "wand.and.sparkles")
                 }
                 .buttonStyle(.glassProminent)
                 .controlSize(.large)
@@ -166,7 +166,7 @@ struct ReceiptView: View {
     /// did move, and that is exactly why the missing record matters.
     private var unrecordedNotice: some View {
         Label {
-            Text(module: "The files moved, but this tidy could not be written to the history — so it can't be undone from here. Open the folder in the Finder to see where they went.")
+            Text(module: "The files moved, but this sort could not be written to the history — so it can't be undone from here. Open the folder in the Finder to see where they went.")
                 .font(.callout)
                 .multilineTextAlignment(.leading)
         } icon: {
@@ -244,7 +244,7 @@ struct UndoneView: View {
             Button {
                 viewModel.startOver()
             } label: {
-                Label(module: "New Tidy", systemImage: "wand.and.sparkles")
+                Label(module: "New Sort", systemImage: "wand.and.sparkles")
             }
             .buttonStyle(.glassProminent)
             .controlSize(.large)

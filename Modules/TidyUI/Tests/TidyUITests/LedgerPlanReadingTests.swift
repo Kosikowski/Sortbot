@@ -344,8 +344,8 @@ struct LedgerPluralTests {
     @Test("A folder is named as a folder in Polish, whatever its gender or number")
     func folderNamedAsFolder() throws {
         #expect(
-            try format("“%@” is tidy", "pl", "Pobrane" as NSString)
-                == "Folder „Pobrane” jest uporządkowany"
+            try format("“%@” is sorted", "pl", "Pobrane" as NSString)
+                == "Folder „Pobrane” jest posortowany"
         )
         #expect(
             try format("“%@” is back to how it was.", "pl", "Biurko" as NSString)

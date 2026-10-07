@@ -66,10 +66,10 @@ struct GregorianNameTests {
     func wrapper(identifier: Calendar.Identifier) {
         let setting = DestinationSetting.folder(id: FolderID(), isDated: true)
 
-        #expect(setting.wrapperDirectory(on: midJanuary, calendar: calendar(identifier)) == "Tidied 2027-01-15")
+        #expect(setting.wrapperDirectory(on: midJanuary, calendar: calendar(identifier)) == "Sorted 2027-01-15")
         #expect(
             DestinationSetting.datedWrapperDirectory(on: midJanuary, calendar: calendar(identifier))
-                == "Tidied 2027-01-15"
+                == "Sorted 2027-01-15"
         )
     }
 
@@ -97,7 +97,7 @@ struct GregorianNameTests {
             DestinationStyle.dated(field: .modified, granularity: .day)
                 .subfolder(for: candidate, calendar: calendar) == day
         )
-        #expect(DestinationSetting.datedWrapperDirectory(on: newYearsEve, calendar: calendar) == "Tidied \(day)")
+        #expect(DestinationSetting.datedWrapperDirectory(on: newYearsEve, calendar: calendar) == "Sorted \(day)")
     }
 
     @Test("A Gregorian calendar is used as it is, zone and all")

@@ -723,11 +723,11 @@ extension DrawnWindows {
 
             let screen = stage.read()
             #expect(screen.shows("/Volumes/Archive/Sorted"))
-            #expect(screen.shows("Give each tidy its own dated folder"))
+            #expect(screen.shows("Give each sort its own dated folder"))
             #expect(screen.shows(SettingsViewModel.datedFolderExample()))
             #expect(screen.texts.contains("Choose…"))
 
-            #expect(await stage.pressCheckbox(after: "Give each tidy its own dated folder"))
+            #expect(await stage.pressCheckbox(after: "Give each sort its own dated folder"))
             await stage.settle(until: { store.destinationIsDated == false })
             #expect(store.destinationIsDated == false)
         }
@@ -750,11 +750,11 @@ extension DrawnWindows {
             let (stage, viewModel, _) = await settingsStage(store)
             defer { stage.close() }
 
-            #expect(await stage.press("In the folder being tidied"))
+            #expect(await stage.press("In the folder being sorted"))
             await stage.settle(until: { !stage.shows("/Volumes/Archive/Sorted") })
 
             #expect(viewModel.snapshot.destination == .inPlace)
-            #expect(!stage.shows("Give each tidy its own dated folder"))
+            #expect(!stage.shows("Give each sort its own dated folder"))
         }
 
         @Test("Each choice in the form reaches the store")
@@ -910,7 +910,7 @@ extension DrawnWindows {
             #expect(await stage.press("Delete the rule “First”"))
             await stage.settle(until: { stage.sheetCount == 1 })
             #expect(store.deletedRules.isEmpty, "nothing is deleted before the answer")
-            #expect(stage.shows("It is used by every folder you tidy, and goes from all of them."))
+            #expect(stage.shows("It is used by every folder you sort, and goes from all of them."))
 
             #expect(await stage.press("Delete Rule"))
             await stage.settle(until: { viewModel.snapshot.customRules.count == 1 })
@@ -1015,7 +1015,7 @@ extension DrawnWindows {
             await stage.settle(until: { stage.sheetCount == 1 })
             let screen = stage.read()
             #expect(screen.shows("Choose which files to move, and where to"))
-            #expect(screen.shows("Applies to every folder you tidy."))
+            #expect(screen.shows("Applies to every folder you sort."))
 
             #expect(await stage.press("Cancel"))
             await stage.settle(until: { stage.sheetCount == 0 })
@@ -1121,7 +1121,7 @@ extension DrawnWindows {
             let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot(folders: [])), tab: .folders)
             defer { stage.close() }
 
-            #expect(stage.shows("Folders you tidy appear here"))
+            #expect(stage.shows("Folders you sort appear here"))
         }
 
         @Test("Each folder says how many of the rules it uses, or that it is swept")
@@ -1191,7 +1191,7 @@ extension DrawnWindows {
             await stage.settle(until: { viewModel.snapshot.folders.isEmpty })
 
             #expect(store.forgottenFolders == [SmokeSample.downloads.id])
-            #expect(stage.shows("Folders you tidy appear here"))
+            #expect(stage.shows("Folders you sort appear here"))
         }
 
         /// One click used to let go of the folder's rules, watch, the files
@@ -1218,7 +1218,7 @@ extension DrawnWindows {
             #expect(dialog.shows("Forget “Downloads”?"))
             #expect(dialog.shows("stops watching it, reminding you about it and filing into it"))
             #expect(dialog.shows("the files you moved back"))
-            #expect(dialog.shows("its past tidies can still be undone"))
+            #expect(dialog.shows("its past sorts can still be undone"))
 
             #expect(await stage.press("Cancel"))
             await stage.settle(until: { stage.sheetCount == 0 })
@@ -1325,7 +1325,7 @@ extension DrawnWindows {
 
             let screen = stage.read()
             #expect(screen.shows("/Volumes/Archive/Downloads"))
-            #expect(screen.shows("Give each tidy its own dated folder"))
+            #expect(screen.shows("Give each sort its own dated folder"))
             #expect(screen.texts.contains("Choose…"))
             #expect(!screen.shows("Changing it in Settings › General changes it here too."))
             #expect(screen.shows("Leave new files alone for"))
@@ -1337,7 +1337,7 @@ extension DrawnWindows {
             #expect(screen.shows("Notifications are switched off for Sortbot."))
             #expect(!screen.shows("A reminder only offers"))
 
-            #expect(await stage.pressCheckbox(after: "Give each tidy its own dated folder"))
+            #expect(await stage.pressCheckbox(after: "Give each sort its own dated folder"))
             await stage.settle(until: { store.folderDestinationIsDated(downloads) == false })
             #expect(store.folderDestinationIsDated(downloads) == false)
         }
@@ -1370,7 +1370,7 @@ extension DrawnWindows {
             let (stage, _) = await profile(store)
             defer { stage.close() }
 
-            #expect(await stage.pressCheckbox(after: "Remind me to tidy this folder"))
+            #expect(await stage.pressCheckbox(after: "Remind me to sort this folder"))
             await stage.settle(until: { stage.read().texts.contains("Open at Login") })
             #expect(await stage.press("Open at Login"))
             await stage.settle(until: { stage.shows("Approve it in System Settings.") })
@@ -1458,7 +1458,7 @@ extension DrawnWindows {
             await stage.settle(until: { stage.sheetCount == 2 })
             await stage.scrollToEnd()
             #expect(stage.shows("Changes reach every folder this rule applies to."))
-            #expect(stage.shows("Applies to every folder you tidy."))
+            #expect(stage.shows("Applies to every folder you sort."))
 
             #expect(await stage.type("Shared/Moved", into: "Folder, e.g. Finance/Invoices", submits: false))
             #expect(await stage.press("Save Changes"))
@@ -1641,7 +1641,7 @@ extension DrawnWindows {
 
             #expect(viewModel.tidyAccess == nil)
             #expect(!stage.shows("Unlocked"))
-            #expect(!stage.shows("free tidies"))
+            #expect(!stage.shows("free sorts"))
             #expect(stage.shows("Sortbot"))
 
             store.releaseAccess()
@@ -1652,8 +1652,8 @@ extension DrawnWindows {
         @Test(
             "Each standing says where the unlock is, and offers it until it is bought",
             arguments: [
-                (TidyAccess.free(remaining: 3), "3 free tidies left"),
-                (.exhausted, "You’ve used your free tidies."),
+                (TidyAccess.free(remaining: 3), "3 free sorts left"),
+                (.exhausted, "You’ve used your free sorts."),
                 (.unlocked, "Unlocked. Thank you for buying Sortbot.")
             ]
         )

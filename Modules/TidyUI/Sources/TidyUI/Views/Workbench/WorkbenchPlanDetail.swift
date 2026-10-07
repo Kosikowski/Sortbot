@@ -295,7 +295,7 @@ struct WorkbenchClashNote: View {
             return localised("Stays where it is")
         case .keepBoth:
             return entry.conflict == .planCollision
-                ? localised("Another file in this tidy has the same name")
+                ? localised("Another file in this sort has the same name")
                 : localised("A file with this name is already there")
         }
     }

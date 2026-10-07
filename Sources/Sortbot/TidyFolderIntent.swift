@@ -30,14 +30,14 @@ struct RememberedFolderQuery: EntityQuery {
     }
 }
 
-/// "Tidy Folder (with confirmation)" — deliberately a *preview*, never an
+/// "Sort Folder (with confirmation)" — deliberately a *preview*, never an
 /// unattended move.
 ///
 /// The confirmation is in the name because it is the whole contract: automation
 /// is welcome to decide *when* to tidy, and only the person decides whether the
 /// plan is right.
 struct TidyFolderIntent: AppIntent {
-    static let title: LocalizedStringResource = "Tidy Folder (with confirmation)"
+    static let title: LocalizedStringResource = "Sort Folder (with confirmation)"
 
     static let description = IntentDescription(
         """
@@ -85,10 +85,10 @@ struct TidyFolderShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: TidyFolderIntent(),
             phrases: [
-                "Tidy a folder with \(.applicationName)",
-                "Tidy \(\.$folder) with \(.applicationName)"
+                "Sort a folder with \(.applicationName)",
+                "Sort \(\.$folder) with \(.applicationName)"
             ],
-            shortTitle: "Tidy Folder",
+            shortTitle: "Sort Folder",
             systemImageName: "wand.and.sparkles"
         )
     }

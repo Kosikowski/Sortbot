@@ -112,7 +112,7 @@ private struct GeneralSettingsTab: View {
 
     var body: some View {
         Form {
-            Section(module: "Tidying") {
+            Section(module: "Sorting") {
                 Toggle(
                     module: "Include files inside subfolders",
                     isOn: binding(\.snapshot.options.includesSubfolders, viewModel.setIncludesSubfolders)
@@ -130,7 +130,7 @@ private struct GeneralSettingsTab: View {
                     .foregroundStyle(.secondary)
             }
 
-            Section(module: "Where tidied files go") {
+            Section(module: "Where sorted files go") {
                 Picker(
                     module: "Put them",
                     selection: Binding(
@@ -147,7 +147,7 @@ private struct GeneralSettingsTab: View {
                         }
                     )
                 ) {
-                    Text(module: "In the folder being tidied").tag(false)
+                    Text(module: "In the folder being sorted").tag(false)
                     Text(module: "In another folder").tag(true)
                 }
                 .pickerStyle(.inline)
@@ -166,7 +166,7 @@ private struct GeneralSettingsTab: View {
                     }
 
                     Toggle(
-                        module: "Give each tidy its own dated folder",
+                        module: "Give each sort its own dated folder",
                         isOn: Binding(
                             get: { viewModel.snapshot.destination.isDated },
                             set: { value in
@@ -465,7 +465,7 @@ private struct FoldersSettingsTab: View {
         Form {
             Section(module: "Remembered folders") {
                 if viewModel.snapshot.folders.isEmpty {
-                    Text(module: "Folders you tidy appear here, so you can open them again in one click.")
+                    Text(module: "Folders you sort appear here, so you can open them again in one click.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else {
@@ -550,7 +550,7 @@ private struct FolderRow: View {
             Button(module: "Forget Folder", role: .destructive, action: forget)
             Button(module: "Cancel", role: .cancel) {}
         } message: {
-            Text(module: "Sortbot stops watching it, reminding you about it and filing into it, and forgets everything set for it, including which rules it uses, where its files go and the files you moved back. Rules given only to it stay in the list, for no folder. Nothing in it is moved, and its past tidies can still be undone. To tidy it again, open it again.")
+            Text(module: "Sortbot stops watching it, reminding you about it and filing into it, and forgets everything set for it, including which rules it uses, where its files go and the files you moved back. Rules given only to it stay in the list, for no folder. Nothing in it is moved, and its past sorts can still be undone. To sort it again, open it again.")
         }
     }
 
@@ -694,7 +694,7 @@ private struct FolderProfileView: View {
                         }
 
                         Toggle(
-                            module: "Give each tidy its own dated folder",
+                            module: "Give each sort its own dated folder",
                             isOn: Binding(
                                 get: { viewModel.destination.setting?.isDated ?? false },
                                 set: { value in
@@ -774,7 +774,7 @@ private struct FolderProfileView: View {
 
                 Section(module: "Remind me") {
                     Toggle(
-                        module: "Remind me to tidy this folder",
+                        module: "Remind me to sort this folder",
                         isOn: Binding(
                             get: { viewModel.schedule.isEnabled },
                             set: { value in Task { await viewModel.setScheduleEnabled(value) } }
@@ -1078,7 +1078,7 @@ private struct ExclusionsSettingsTab: View {
                 }
 
                 HStack {
-                    Text(module: "Files here are never moved, in any folder you tidy.")
+                    Text(module: "Files here are never moved, in any folder you sort.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()

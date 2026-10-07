@@ -216,7 +216,7 @@ struct MainViewModelEdgeTests {
         #expect(viewModel.plan == nil)
         #expect(viewModel.planDigest == nil)
         #expect(viewModel.summary == nil)
-        #expect(viewModel.primaryActionTitle == "Tidy")
+        #expect(viewModel.primaryActionTitle == "Sort")
         #expect(!viewModel.canTidy)
         #expect(viewModel.ruleSourceSummary == nil)
         #expect(viewModel.ruleSourcesDestination == nil)
@@ -430,7 +430,7 @@ struct MainViewModelEdgeTests {
 
         #expect(viewModel.isShowingUnlock)
         #expect(workflow.executed == 0)
-        #expect(viewModel.primaryActionTitle == "Unlock to Tidy")
+        #expect(viewModel.primaryActionTitle == "Unlock to Sort")
     }
 
     @Test("The last free tidy is offered as an ordinary tidy, not as the unlock")
@@ -439,7 +439,7 @@ struct MainViewModelEdgeTests {
         workflow.access = .free(remaining: 1)
         let (viewModel, _) = await previewing(workflow)
 
-        #expect(viewModel.primaryActionTitle == "Tidy 2 Files")
+        #expect(viewModel.primaryActionTitle == "Sort 2 Files")
         await viewModel.tidy()
 
         #expect(!viewModel.isShowingUnlock)

@@ -15,7 +15,7 @@
 "%@ could only be partly removed after copying. Everything in it is in the copy at %@; what is left of the original is still in %@" = "Po skopiowaniu udało się usunąć tylko część elementu %1$@. Cała jego zawartość jest w kopii w folderze %2$@; reszta oryginału nadal jest w folderze %3$@";
 "%@ is no longer where the preview found it" = "Elementu %@ nie ma już tam, gdzie był w podglądzie";
 
-"The %@ there now is not the one the tidy filed, so it was left where it is" = "Plik %@, który jest tam teraz, nie jest tym, który odłożono podczas porządkowania, więc został na miejscu";
+"The %@ there now is not the one the sort filed, so it was left where it is" = "Plik %@, który jest tam teraz, nie jest tym, który odłożono podczas sortowania, więc został na miejscu";
 "%@ was left where it is: its name, or the folders it would go into, are too long for that disk" = "Element %@ pozostał na miejscu: jego nazwa lub ścieżka folderów, do których miał trafić, jest za długa dla tego dysku";
-"%@ is no longer where the tidy put it, so it could not be put back" = "Elementu %@ nie ma już tam, gdzie odłożono go podczas porządkowania, więc nie można go przywrócić";
+"%@ is no longer where the sort put it, so it could not be put back" = "Elementu %@ nie ma już tam, gdzie odłożono go podczas sortowania, więc nie można go przywrócić";
 "%@. The %@ it was replacing is in the Trash; use Put Back in the Finder to restore it" = "%1$@. Zastępowany element %2$@ jest w Koszu; przywróć go poleceniem „Odłóż z powrotem” w Finderze";

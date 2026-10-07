@@ -85,7 +85,7 @@ struct WorkbenchReceiptDetail: View {
             }
             if !receipt.isRecorded {
                 WorkbenchCautionBanner(
-                    text: localised("The files moved, but this tidy could not be written to the history — so it can't be undone from here. Open the folder in the Finder to see where they went.")
+                    text: localised("The files moved, but this sort could not be written to the history — so it can't be undone from here. Open the folder in the Finder to see where they went.")
                 )
                 .padding(.horizontal, 16)
             }
@@ -112,7 +112,7 @@ struct WorkbenchReceiptDetail: View {
                     if movedNothing {
                         Text(verbatim: ReceiptWording.nothingMoved)
                     } else {
-                        Text(module: "“\(folderName)” is tidy")
+                        Text(module: "“\(folderName)” is sorted")
                     }
                 }
                 .font(.title2.weight(.semibold))

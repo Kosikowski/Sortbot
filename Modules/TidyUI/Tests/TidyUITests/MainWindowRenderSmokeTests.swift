@@ -135,7 +135,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             defer { render.close() }
             await staged.settle(render)
 
-            #expect(render.shows("Drop a folder to tidy"))
+            #expect(render.shows("Drop a folder to sort"))
             // Names no layout uses for anything else: Before & After draws an
             // example tree with a Screenshots folder in it.
             for name in ["Project Dump", "Old Mac Backup"] {
@@ -214,12 +214,12 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
         @Test("The Xcode previews walk the window into the state each is named for")
         func previews() async {
             let expected: [(MainWindowPreview.Stage, String)] = [
-                (.drop, "Drop a folder to tidy"),
-                (.dragging, "Drop a folder to tidy"),
+                (.drop, "Drop a folder to sort"),
+                (.dragging, "Drop a folder to sort"),
                 (.scanning, "Reading Downloads…"),
-                (.preview, "Tidy 129 Files"),
-                (.tidying, "Tidying Downloads…"),
-                (.done, "Downloads is tidy"),
+                (.preview, "Sort 129 Files"),
+                (.tidying, "Sorting Downloads…"),
+                (.done, "Downloads is sorted"),
                 (.undone, "Restored 126 files"),
                 (.partlyUndone, "Restored 123 of 126 files"),
                 (.failure, FailureMessage.text(for: TidyError.folderRefused(.systemLocation)))
@@ -554,7 +554,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
 
             #expect(render.shows("could not be written to the history"))
             #expect(render.find("Undo") == nil)
-            #expect(render.find("New Tidy") != nil)
+            #expect(render.find("New Sort") != nil)
             staged.finish()
         }
 
@@ -588,9 +588,9 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             #expect(render.drewSomething)
             #expect(render.shows(failed), "\(layout)")
             #expect(render.shows("Nothing could be moved"), "\(layout)")
-            #expect(!render.shows("is tidy"), "\(layout)")
+            #expect(!render.shows("is sorted"), "\(layout)")
             #expect(render.find("Undo") == nil, "\(layout)")
-            #expect(render.find("New Tidy") != nil, "\(layout)")
+            #expect(render.find("New Sort") != nil, "\(layout)")
             staged.finish()
         }
 
@@ -713,7 +713,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             try #require(render.press("Cancel"), "\(layout)")
 
             #expect(staged.viewModel.isAtDrop, "\(layout)")
-            #expect(render.shows("Drop a folder to tidy", inRows: false), "\(layout)")
+            #expect(render.shows("Drop a folder to sort", inRows: false), "\(layout)")
             staged.finish()
         }
 
@@ -751,7 +751,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
                 let (staged, render) = await open(stage, in: layout)
                 defer { render.close() }
 
-                try #require(render.press("New Tidy"), "\(layout) \(stage)")
+                try #require(render.press("New Sort"), "\(layout) \(stage)")
 
                 #expect(staged.viewModel.isAtDrop, "\(layout) \(stage)")
                 staged.finish()
@@ -763,7 +763,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             let (staged, render) = await open(.undone, in: layout)
             defer { render.close() }
 
-            try #require(render.press("Tidy Again"))
+            try #require(render.press("Sort Again"))
             await render.settle(until: { staged.viewModel.plan != nil })
 
             #expect(staged.viewModel.plan != nil)
@@ -1002,7 +1002,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
 
             viewModel.startOver()
             render.settle()
-            #expect(render.shows("Drop a folder to tidy", inRows: false), "\(layout) drop")
+            #expect(render.shows("Drop a folder to sort", inRows: false), "\(layout) drop")
             staged.finish()
         }
 
@@ -1020,7 +1020,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
 
             staged.viewModel.startOver()
             render.settle()
-            #expect(render.shows("Drop a folder to tidy", inRows: false))
+            #expect(render.shows("Drop a folder to sort", inRows: false))
             #expect(!render.shows(FailureMessage.text(for: error), inRows: false))
             staged.finish()
         }
@@ -1083,7 +1083,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             defaults.set(MainWindowLayout.ledger.rawValue, forKey: MainWindowLayout.storageKey)
             await render.settle(until: { render.shows("Show All 48 in Images") })
             defaults.set(MainWindowLayout.beforeAfter.rawValue, forKey: MainWindowLayout.storageKey)
-            await render.settle(until: { render.shows("After tidying") })
+            await render.settle(until: { render.shows("After sorting") })
 
             #expect(render.shows("Show Fewer"))
 
@@ -1091,7 +1091,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             staged.viewModel.startOver()
             render.settle()
             await staged.viewModel.open(url: staged.workflow.preview.folder.url, origin: .fileImporter)
-            await render.settle(until: { render.shows("After tidying") })
+            await render.settle(until: { render.shows("After sorting") })
             #expect(!render.shows("Show Fewer"))
             staged.finish()
         }
@@ -1227,7 +1227,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             defer { render.close() }
             await staged.settle(render)
 
-            #expect(render.shows("This tidy was undone from History"), "\(layout)")
+            #expect(render.shows("This sort was undone from History"), "\(layout)")
             #expect(render.find("Undo") == nil, "\(layout)")
             #expect(!render.shows("Reversible any time from History."), "\(layout)")
             staged.finish()
@@ -1260,10 +1260,10 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
                 #expect(render.shows("1 still here"))
                 #expect(render.shows("Partly undone"))
                 #expect(render.shows("Folders still holding a file"))
-                #expect(!render.shows("The folders this tidy made were removed"))
+                #expect(!render.shows("The folders this sort made were removed"))
             case .workbench:
                 #expect(render.shows("Partly undone"))
-                #expect(render.shows("History shows this tidy as partly undone."))
+                #expect(render.shows("History shows this sort as partly undone."))
             case .ledger, .classic:
                 break
             }
@@ -1280,16 +1280,16 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             let render = WindowRender(staged.window(layout: layout), size: layout.idealSize)
             defer { render.close() }
             await staged.settle(render)
-            #expect(render.isEnabled("New Tidy") == true, "\(layout) before")
+            #expect(render.isEnabled("New Sort") == true, "\(layout) before")
 
             let putting = Task { await viewModel.undo() }
             await render.settle(until: { viewModel.isUndoing })
-            #expect(render.isEnabled("New Tidy") == false, "\(layout) during")
+            #expect(render.isEnabled("New Sort") == false, "\(layout) during")
 
             undoing.open()
             await putting.value
             render.settle()
-            #expect(render.isEnabled("New Tidy") == true, "\(layout) after")
+            #expect(render.isEnabled("New Sort") == true, "\(layout) after")
             staged.finish()
         }
     }
@@ -1374,9 +1374,9 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             let render = WindowRender(staged.window(layout: .ledger), size: MainWindowLayout.ledger.idealSize)
             defer { render.close() }
             await staged.settle(render)
-            #expect(staged.viewModel.primaryActionTitle == "Unlock to Tidy")
+            #expect(staged.viewModel.primaryActionTitle == "Unlock to Sort")
 
-            try #require(render.press("Unlock to Tidy"))
+            try #require(render.press("Unlock to Sort"))
             await render.settle(until: { render.sheet != nil })
             let sheet = try #require(render.sheet)
             #expect(render.shows("Unlock Sortbot", in: sheet))
@@ -1762,7 +1762,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             let (render, _, _) = await history(SmokeWorkflow(records: []))
             defer { render.close() }
 
-            #expect(render.shows("No tidies yet"))
+            #expect(render.shows("No sorts yet"))
             #expect(render.find("Clear History…") == nil)
         }
 
@@ -1771,8 +1771,8 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             let (render, _, _) = await history(SmokeWorkflow(records: [], historyLost: true))
             defer { render.close() }
 
-            #expect(render.shows("The tidy history could not be read"))
-            #expect(!render.shows("No tidies yet"))
+            #expect(render.shows("The sorting history could not be read"))
+            #expect(!render.shows("No sorts yet"))
         }
 
         @Test("Each past tidy is listed with what can still be done about it, in light and dark", arguments: [ColorScheme.light, .dark])
@@ -1793,7 +1793,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             #expect(render.shows("Check this folder"))
             #expect(render.shows("partly undone"))
             // Named for the tidy it puts back, as VoiceOver reads it.
-            #expect(render.firstLabel(startingWith: "Undo the tidy of “") != nil)
+            #expect(render.firstLabel(startingWith: "Undo the sort of “") != nil)
             #expect(render.find("Clear History…") != nil)
         }
 
@@ -1810,7 +1810,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             let (render, viewModel, _) = await history(SmokeWorkflow())
             defer { render.close() }
 
-            try #require(render.press(containing: "Undo the tidy of “"))
+            try #require(render.press(containing: "Undo the sort of “"))
             await render.settle(until: { viewModel.message != nil && viewModel.undoingID == nil })
             let message = try #require(viewModel.message)
             #expect(render.shows(message))
@@ -2084,9 +2084,9 @@ private final class StagedWindow {
     func expectedTexts(in layout: MainWindowLayout) -> [String] {
         let folder = workflow.preview.folder.displayName
         return switch stage {
-        case .drop: ["Drop a folder to tidy", "Desktop"]
+        case .drop: ["Drop a folder to sort", "Desktop"]
         // The classic window says it only with its symbol.
-        case .dragging: [layout == .classic ? "Drop a folder to tidy" : "Release to see the plan"]
+        case .dragging: [layout == .classic ? "Drop a folder to sort" : "Release to see the plan"]
         case .scanning, .tidying: [folder]
         case .preview: [viewModel.primaryActionTitle]
         case .done: [folder, "\(workflow.receipt.movedCount) files"]

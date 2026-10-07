@@ -55,7 +55,7 @@ public struct MockStrings: Sendable {
 
     // MARK: Drop
 
-    var dropTitle: String { pick("Drop a folder to tidy", "Upuść folder, aby go uporządkować") }
+    var dropTitle: String { pick("Drop a folder to sort", "Upuść folder, aby go posortować") }
     var dropSubtitle: String {
         pick("Files are sorted into neat subfolders.\nNothing moves until you approve it.",
              "Pliki trafiają do uporządkowanych podfolderów.\nNic się nie przeniesie, dopóki tego nie zatwierdzisz.")
@@ -64,11 +64,11 @@ public struct MockStrings: Sendable {
     var dropReleaseSubtitle: String { pick("Nothing moves yet — you’ll review every file first.", "Jeszcze nic się nie przenosi — najpierw przejrzysz każdy plik.") }
     var chooseFolder: String { pick("Choose Folder…", "Wybierz folder…") }
     var recent: String { pick("Recent", "Ostatnie") }
-    var tidyAgain: String { pick("Tidy Again", "Uporządkuj ponownie") }
+    var tidyAgain: String { pick("Sort Again", "Posortuj ponownie") }
     func newFiles(_ n: Int) -> String { pick("\(n) new", "\(n) nowych") }
     var accessLost: String { pick("Access lost", "Utracono dostęp") }
     var watching: String { pick("Watching", "Obserwowany") }
-    func tidiedAgo(_ when: String) -> String { pick("Tidied \(when)", "Uporządkowano \(when)") }
+    func tidiedAgo(_ when: String) -> String { pick("Sorted \(when)", "Posortowano \(when)") }
     var threeDaysAgo: String { pick("3 days ago", "3 dni temu") }
     var lastWeek: String { pick("last week", "w zeszłym tygodniu") }
     var privacyLine: String { pick("Everything happens on this Mac. Every tidy can be undone.", "Wszystko dzieje się na tym Macu. Każde porządkowanie można cofnąć.") }
@@ -184,18 +184,18 @@ public struct MockStrings: Sendable {
 
     // MARK: Actions
 
-    func tidyFiles(_ n: Int) -> String { pick("Tidy \(n) Files", "Uporządkuj \(files(n))") }
-    var tidy: String { pick("Tidy", "Uporządkuj") }
+    func tidyFiles(_ n: Int) -> String { pick("Sort \(n) Files", "Posortuj \(files(n))") }
+    var tidy: String { pick("Sort", "Posortuj") }
     var cancel: String { pick("Cancel", "Anuluj") }
     var undo: String { pick("Undo", "Cofnij") }
     var redoTidy: String { pick("Redo Tidy", "Uporządkuj ponownie") }
-    var newTidy: String { pick("New Tidy", "Nowe porządkowanie") }
+    var newTidy: String { pick("New Sort", "Nowe sortowanie") }
     var chooseAnotherFolder: String { pick("Choose Another Folder", "Wybierz inny folder") }
     var reversibleNote: String { pick("Reversible any time from History.", "Możesz to cofnąć w dowolnej chwili w Historii.") }
 
     // MARK: Tidying
 
-    func tidying(_ folder: String) -> String { pick("Tidying \(folder)…", "Porządkowanie folderu „\(folder)”…") }
+    func tidying(_ folder: String) -> String { pick("Sorting \(folder)…", "Sortowanie folderu „\(folder)”…") }
     func movedOf(_ done: Int, _ total: Int) -> String { pick("\(done) of \(total) files moved", "Przeniesiono \(done) z \(total) plików") }
     var tidyingNote: String { pick("Every move is written down as it happens, so it can be undone.", "Każde przeniesienie jest zapisywane na bieżąco, więc można je cofnąć.") }
     var nowMoving: String { pick("Now moving", "Teraz przenoszę") }
@@ -206,7 +206,7 @@ public struct MockStrings: Sendable {
 
     /// Polish names the folder as a folder: "Pobrane" is plural, "Biurko"
     /// neuter, so "%@ jest uporządkowany" is wrong for most of them.
-    func isTidy(_ folder: String) -> String { pick("\(folder) is tidy", "Folder „\(folder)” jest uporządkowany") }
+    func isTidy(_ folder: String) -> String { pick("\(folder) is sorted", "Folder „\(folder)” jest posortowany") }
     func sortedInto(_ files: Int, _ foldersCount: Int, seconds: Double) -> String {
         let s = seconds.formatted(.number.precision(.fractionLength(1)).locale(locale))
         return pick("\(self.files(files)) sorted into \(folders(foldersCount)) in \(s) s",
@@ -228,7 +228,7 @@ public struct MockStrings: Sendable {
 
     // MARK: Failure
 
-    var cantTidyHome: String { pick("Sortbot can’t tidy your home folder", "Sortbot nie może uporządkować folderu domowego") }
+    var cantTidyHome: String { pick("Sortbot can’t tidy your home folder", "Sortbot nie może posortować folderu domowego") }
     var cantTidyHomeWhy: String {
         pick("Your home folder holds your whole account. Choose a folder inside it, like Downloads or Desktop.",
              "Folder domowy zawiera całe Twoje konto. Wybierz folder wewnątrz niego, na przykład Pobrane lub Biurko.")

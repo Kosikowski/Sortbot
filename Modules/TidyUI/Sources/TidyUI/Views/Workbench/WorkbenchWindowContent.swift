@@ -181,10 +181,7 @@ struct WorkbenchWindowContent: View {
         switch viewModel.state {
         case .drop:
             WorkbenchActionBar {
-                Label(
-                    module: "Everything happens on this Mac. Every tidy can be undone.",
-                    systemImage: "lock"
-                )
+                EmptyView()
             } actions: {
                 Button(module: "Choose Folder…") { isChoosingFolder = true }
                     .tidyButtonStyle(.primary)
@@ -208,7 +205,7 @@ struct WorkbenchWindowContent: View {
                 Button(module: "Cancel") { viewModel.startOver() }
                     .tidyButtonStyle(.secondary)
                     .keyboardShortcut(.cancelAction)
-                WorkbenchBusyButton(title: localised("Tidy"))
+                WorkbenchBusyButton(title: localised("Sort"))
             }
         case .preview:
             previewBar
@@ -219,7 +216,7 @@ struct WorkbenchWindowContent: View {
                     systemImage: "list.bullet.clipboard"
                 )
             } actions: {
-                WorkbenchBusyButton(title: localised("Tidying…"))
+                WorkbenchBusyButton(title: localised("Sorting…"))
             }
         case let .done(_, receipt):
             receiptBar(receipt)
@@ -230,9 +227,9 @@ struct WorkbenchWindowContent: View {
                 if receipt.isRecorded {
                     switch receipt.state {
                     case .fullyUndone:
-                        Text(module: "History shows this tidy as undone.")
+                        Text(module: "History shows this sort as undone.")
                     case .partiallyUndone:
-                        Text(module: "History shows this tidy as partly undone.")
+                        Text(module: "History shows this sort as partly undone.")
                     case .notUndone:
                         EmptyView()
                     }
@@ -241,7 +238,7 @@ struct WorkbenchWindowContent: View {
                 Button {
                     Task { await viewModel.tidyAgain() }
                 } label: {
-                    Label(module: "Tidy Again", systemImage: "arrow.clockwise")
+                    Label(module: "Sort Again", systemImage: "arrow.clockwise")
                 }
                 .tidyButtonStyle(.secondary)
                 .disabled(viewModel.isUndoing)
@@ -286,7 +283,7 @@ struct WorkbenchWindowContent: View {
             } else if viewModel.lastTidyWasUndoneElsewhere {
                 // Why the Undo has gone: History put this tidy back while
                 // its receipt was on screen.
-                Label(module: "This tidy was undone from History", systemImage: "clock.arrow.circlepath")
+                Label(module: "This sort was undone from History", systemImage: "clock.arrow.circlepath")
             } else if offersUndo {
                 Text(module: "Reversible any time from History.")
             }
@@ -317,7 +314,7 @@ struct WorkbenchWindowContent: View {
         Button {
             viewModel.startOver()
         } label: {
-            Label(module: "New Tidy", systemImage: "wand.and.sparkles")
+            Label(module: "New Sort", systemImage: "wand.and.sparkles")
         }
         .tidyButtonStyle(.primary)
         // The window cannot leave while an undo is moving files, so the

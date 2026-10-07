@@ -149,9 +149,9 @@ struct BeforeAfterTileTests {
             BeforeAfterUndoneView.note(for: UndoReceipt(recordID: UUID(), restoredCount: 1, failures: [], state: state))
         }
 
-        #expect(note(.fullyUndone) == "The folders this tidy made were removed, unless something else is in them.")
+        #expect(note(.fullyUndone) == "The folders this sort made were removed, unless something else is in them.")
         #expect(note(.partiallyUndone).hasPrefix("Folders still holding a file"))
-        #expect(note(.notUndone) == "Nothing came back, so the folders this tidy made are still there.")
+        #expect(note(.notUndone) == "Nothing came back, so the folders this sort made are still there.")
     }
 
     private func entry(_ name: String, to directory: String) -> PlanEntry {

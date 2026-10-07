@@ -39,7 +39,7 @@ struct BeforeAfterDoneView: View {
             if viewModel.lastTidyWasUndoneElsewhere {
                 // Why the Undo has gone: History put this tidy back while its
                 // receipt was on screen.
-                Label(module: "This tidy was undone from History", systemImage: "clock.arrow.circlepath")
+                Label(module: "This sort was undone from History", systemImage: "clock.arrow.circlepath")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 20)
@@ -78,7 +78,7 @@ struct BeforeAfterDoneView: View {
                     // matters.
                     if !receipt.isRecorded {
                         BeforeAfterCautionBanner(
-                            text: localised("The files moved, but this tidy could not be written to the history — so it can't be undone from here. Open the folder in the Finder to see where they went.")
+                            text: localised("The files moved, but this sort could not be written to the history — so it can't be undone from here. Open the folder in the Finder to see where they went.")
                         )
                     }
                     BeforeAfterStatusTree(folders: folders, mark: .done) {
@@ -106,7 +106,7 @@ struct BeforeAfterDoneView: View {
             BeforeAfterOutcomeHeader(
                 symbol: "checkmark.circle.fill",
                 tint: AnyShapeStyle(Theme.mintMark),
-                title: localised("\(folder.displayName) is tidy now"),
+                title: localised("\(folder.displayName) is sorted now"),
                 detail: ReceiptWording.summary(receipt)
             )
         }
@@ -170,7 +170,7 @@ struct BeforeAfterDoneView: View {
             Button {
                 viewModel.startOver()
             } label: {
-                Label(module: "New Tidy", systemImage: "wand.and.sparkles")
+                Label(module: "New Sort", systemImage: "wand.and.sparkles")
             }
             .tidyButtonStyle(.primary)
             // The window cannot leave the receipt while the undo is moving
@@ -209,7 +209,7 @@ struct BeforeAfterUndoneView: View {
                 tint: AnyShapeStyle(.secondary),
                 title: UndoWording.headline(receipt),
                 detail: UndoWording.isComplete(receipt)
-                    ? localised("\(folder.displayName) is as it was before the tidy")
+                    ? localised("\(folder.displayName) is as it was before sorting")
                     : UndoWording.detail(folderName: folder.displayName, receipt)
             )
             UndoAccount(receipt: receipt, alignment: .leading)
@@ -260,13 +260,13 @@ struct BeforeAfterUndoneView: View {
                 Button {
                     Task { await viewModel.tidyAgain() }
                 } label: {
-                    Label(module: "Tidy Again", systemImage: "arrow.clockwise")
+                    Label(module: "Sort Again", systemImage: "arrow.clockwise")
                 }
                 .tidyButtonStyle(.secondary)
                 Button {
                     viewModel.startOver()
                 } label: {
-                    Label(module: "New Tidy", systemImage: "wand.and.sparkles")
+                    Label(module: "New Sort", systemImage: "wand.and.sparkles")
                 }
                 .tidyButtonStyle(.primary)
             }
@@ -280,11 +280,11 @@ struct BeforeAfterUndoneView: View {
     static func note(for receipt: UndoReceipt) -> String {
         switch receipt.state {
         case .fullyUndone:
-            localised("The folders this tidy made were removed, unless something else is in them.")
+            localised("The folders this sort made were removed, unless something else is in them.")
         case .partiallyUndone:
             localised("Folders still holding a file that couldn’t be put back were kept; the rest were removed, unless something else is in them.")
         case .notUndone:
-            localised("Nothing came back, so the folders this tidy made are still there.")
+            localised("Nothing came back, so the folders this sort made are still there.")
         }
     }
 }

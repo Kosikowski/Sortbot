@@ -35,7 +35,7 @@ public struct WorkbenchDoneState: View {
         WorkbenchWindow(title: s.downloads, subtitle: s.receiptTitle) {
             WorkbenchProgressSidebar(
                 folderName: s.downloads,
-                folderDetail: s.pick("Tidied just now", "Uporządkowano przed chwilą"),
+                folderDetail: s.pick("Sorted just now", "Posortowano przed chwilą"),
                 sectionTitle: s.pick("Now in \(s.sorted)", "Teraz w \(s.sorted)"),
                 rows: [
                     .init(symbol: "camera.viewfinder", title: s.screenshotsFolder, trailing: .done("16")),

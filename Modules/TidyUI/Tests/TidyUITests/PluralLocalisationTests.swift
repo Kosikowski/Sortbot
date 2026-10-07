@@ -171,10 +171,10 @@ struct PluralLocalisationTests {
     /// The nouns a count is put before in this module, in each form.
     private static let countedNouns: Set<String> = [
         "file", "files", "folder", "folders", "item", "items", "day", "days", "hour", "hours",
-        "tidy", "tidies", "rule", "rules",
+        "sort", "sorts", "rule", "rules",
         "plik", "pliki", "plików", "pliku", "foldery", "folderów", "folderu",
         "element", "elementy", "elementów", "elementu", "dzień", "dni", "godzina", "godziny", "godzin",
-        "reguła", "reguły", "reguł", "porządkowanie", "porządkowania", "porządkowań"
+        "reguła", "reguły", "reguł", "sortowanie", "sortowania", "sortowań"
     ]
 
     static func countsANoun(_ value: String) -> Bool {

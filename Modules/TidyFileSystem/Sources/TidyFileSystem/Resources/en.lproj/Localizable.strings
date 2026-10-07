@@ -15,7 +15,7 @@
 "%@ could only be partly removed after copying. Everything in it is in the copy at %@; what is left of the original is still in %@" = "%1$@ could only be partly removed after copying. Everything in it is in the copy at %2$@; what is left of the original is still in %3$@";
 "%@ is no longer where the preview found it" = "%@ is no longer where the preview found it";
 
-"The %@ there now is not the one the tidy filed, so it was left where it is" = "The %@ there now is not the one the tidy filed, so it was left where it is";
+"The %@ there now is not the one the sort filed, so it was left where it is" = "The %@ there now is not the one the sort filed, so it was left where it is";
 "%@ was left where it is: its name, or the folders it would go into, are too long for that disk" = "%@ was left where it is: its name, or the folders it would go into, are too long for that disk";
-"%@ is no longer where the tidy put it, so it could not be put back" = "%@ is no longer where the tidy put it, so it could not be put back";
+"%@ is no longer where the sort put it, so it could not be put back" = "%@ is no longer where the sort put it, so it could not be put back";
 "%@. The %@ it was replacing is in the Trash; use Put Back in the Finder to restore it" = "%1$@. The %2$@ it was replacing is in the Trash; use Put Back in the Finder to restore it";

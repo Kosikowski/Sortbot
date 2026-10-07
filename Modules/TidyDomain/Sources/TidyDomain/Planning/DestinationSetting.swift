@@ -11,7 +11,7 @@ public enum DestinationSetting: Hashable, Sendable, Codable {
     case inPlace
     /// Category folders are created inside another folder the user has granted.
     ///
-    /// `isDated` wraps each tidy in a folder of its own — "Tidied 2026-09-03" —
+    /// `isDated` wraps each tidy in a folder of its own — "Sorted 2026-09-03" —
     /// so a destination collecting many tidies stays readable instead of
     /// becoming one flat pile of categories.
     case folder(id: FolderID, isDated: Bool)
@@ -68,6 +68,6 @@ public enum DestinationSetting: Hashable, Sendable, Codable {
         // `RenameStyle` writes, for the same reasons.
         let parts = calendar.gregorianInSameTimeZone.dateComponents([.year, .month, .day], from: date)
         guard let year = parts.year, let month = parts.month, let day = parts.day else { return "" }
-        return String(format: "Tidied %04d-%02d-%02d", year, month, day)
+        return String(format: "Sorted %04d-%02d-%02d", year, month, day)
     }
 }

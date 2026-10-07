@@ -21,7 +21,7 @@ struct WatchWordingTests {
             (WatchStatus.Condition.accessLost, "Sortbot can no longer open this folder"),
             (.outOfReach, "Waiting for its disk to be connected"),
             (.refused(.inTrash), "This folder is in the Trash"),
-            (.refused(.libraryFolder), "Sortbot can't tidy this folder where it is now"),
+            (.refused(.libraryFolder), "Sortbot can't sort this folder where it is now"),
             (.destinationUnavailable, "Sortbot can't reach the folder it files into")
         ]
     )
@@ -151,7 +151,7 @@ struct WatchWordingTests {
         let message = FailureMessage.text(for: TidyError.destinationRefused(reason))
 
         #expect(message.contains("file into") || message.contains("files into"), "\(message)")
-        #expect(!message.contains("tidy your") && !message.contains("can't tidy"), "\(message)")
+        #expect(!message.contains("sort your") && !message.contains("can't sort"), "\(message)")
         #expect(message != FailureMessage.text(for: TidyError.folderRefused(reason)))
     }
 }

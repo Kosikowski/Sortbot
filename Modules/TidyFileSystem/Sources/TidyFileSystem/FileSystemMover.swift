@@ -713,10 +713,10 @@ public enum MoveError: Error, Equatable, Sendable, CustomStringConvertible, Loca
         case let .sourceGone(url):
             localised("\(url.lastPathComponent) is no longer where the preview found it")
         case let .filedFileGone(url):
-            localised("\(url.lastPathComponent) is no longer where the tidy put it, so it could not be put back")
+            localised("\(url.lastPathComponent) is no longer where the sort put it, so it could not be put back")
         case let .notTheFiledFile(url):
             localised(
-                "The \(url.lastPathComponent) there now is not the one the tidy filed, so it was left where it is"
+                "The \(url.lastPathComponent) there now is not the one the sort filed, so it was left where it is"
             )
         case let .nameTooLong(url):
             localised(

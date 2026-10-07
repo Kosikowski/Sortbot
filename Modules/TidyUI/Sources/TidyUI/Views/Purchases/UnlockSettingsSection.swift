@@ -23,10 +23,10 @@ struct UnlockSettingsSection: View {
                     systemImage: "checkmark.seal"
                 )
             case let .free(remaining)?:
-                Text(localised("\(remaining) free tidies left"))
+                Text(localised("\(remaining) free sorts left"))
                 purchaseRow
             case .exhausted?:
-                Text(module: "You’ve used your free tidies. Previews, undo and history stay free.")
+                Text(module: "You’ve used your free sorts. Previews, undo and history stay free.")
                 purchaseRow
             }
 

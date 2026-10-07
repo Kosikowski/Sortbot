@@ -18,12 +18,6 @@ struct LedgerDropView: View {
             if !viewModel.recentFolders.isEmpty {
                 recents
             }
-            Label(
-                module: "Everything happens on this Mac. Every tidy can be undone.",
-                systemImage: "lock"
-            )
-            .font(.caption)
-            .foregroundStyle(.tertiary)
         }
         .padding(.horizontal, 20)
         .padding(.top, 16)
@@ -59,7 +53,7 @@ struct LedgerDropView: View {
                         if isTargeted {
                             Text(module: "Release to see the plan")
                         } else {
-                            Text(module: "Drop a folder to tidy")
+                            Text(module: "Drop a folder to sort")
                         }
                     }
                     .font(.title.weight(.semibold))

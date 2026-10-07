@@ -15,8 +15,8 @@ struct LocalisedControlTests {
         case text, button, buttonWithRole, label, toggle, textField, section, picker, disclosureGroup
     }
 
-    private static let key: LocalizedStringKey = "Drop a folder to tidy"
-    private static let polish = "Upuść folder, aby go uporządkować"
+    private static let key: LocalizedStringKey = "Drop a folder to sort"
+    private static let polish = "Upuść folder, aby go posortować"
     private static let polishLocale = Locale(identifier: "pl")
 
     /// The control titled through its wrapper, and the same control titled

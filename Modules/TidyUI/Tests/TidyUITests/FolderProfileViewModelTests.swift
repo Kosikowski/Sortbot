@@ -404,7 +404,7 @@ struct FolderProfileViewModelTests {
     func globalEditorStatesItsScope() {
         let editor = RuleEditorViewModel(store: ProfileStoreSpy())
 
-        #expect(editor.scopeDescription == "Applies to every folder you tidy.")
+        #expect(editor.scopeDescription == "Applies to every folder you sort.")
     }
 
     @Test("Editing a shared rule from a folder changes it for every folder, and says so first")

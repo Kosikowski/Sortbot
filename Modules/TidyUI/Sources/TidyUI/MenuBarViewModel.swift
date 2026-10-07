@@ -66,7 +66,7 @@ public struct WatchedFolderStatus: Identifiable, Hashable, Sendable {
         case .refused(.inTrash):
             return localised("This folder is in the Trash")
         case .refused:
-            return localised("Sortbot can't tidy this folder where it is now")
+            return localised("Sortbot can't sort this folder where it is now")
         case .destinationUnavailable:
             return localised("Sortbot can't reach the folder it files into")
         }

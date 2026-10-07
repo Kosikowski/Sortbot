@@ -18,7 +18,7 @@ struct WorkbenchRecentsSidebar: View {
         List(selection: .constant(currentID)) {
             Section {
                 if viewModel.recentFolders.isEmpty {
-                    Text(module: "Folders you tidy appear here, so you can open them again in one click.")
+                    Text(module: "Folders you sort appear here, so you can open them again in one click.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .selectionDisabled()
@@ -131,7 +131,7 @@ struct WorkbenchDropPrompt: View {
                     Text(module: "Nothing moves yet — you’ll review every file first.")
                         .foregroundStyle(.secondary)
                 } else {
-                    Text(module: "Drop a folder to tidy")
+                    Text(module: "Drop a folder to sort")
                         .font(.title.weight(.semibold))
                     Text(module: "Files are sorted into neat subfolders.\nNothing moves until you approve it.")
                         .foregroundStyle(.secondary)

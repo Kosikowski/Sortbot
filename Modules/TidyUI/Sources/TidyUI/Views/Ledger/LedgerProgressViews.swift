@@ -93,7 +93,7 @@ private struct LedgerWaitingActionBar: View {
                     HStack(spacing: 6) {
                         ProgressView()
                             .controlSize(.small)
-                        Text(module: "Tidy")
+                        Text(module: "Sort")
                     }
                 }
                 .tidyButtonStyle(.primary)
@@ -135,15 +135,15 @@ struct LedgerTidyingView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
                 } else {
-                    Text(module: "Tidying “\(folderName)”…")
+                    Text(module: "Sorting “\(folderName)”…")
                         .font(.title3.weight(.semibold))
                 }
                 ProgressView()
                     .progressViewStyle(.linear)
                     .tint(Theme.mint)
-                    .accessibilityLabel(Text(module: "Tidying “\(folderName)”…"))
+                    .accessibilityLabel(Text(module: "Sorting “\(folderName)”…"))
                 Label(
-                    module: "Everything this tidy does is written down first, so it can be undone.",
+                    module: "Everything this sort does is written down first, so it can be undone.",
                     systemImage: "list.bullet.clipboard"
                 )
                 .font(.callout)
@@ -165,7 +165,7 @@ struct LedgerTidyingView: View {
             .tidyBar(edge: .bottom) {
                 GlassEffectContainer {
                     Label {
-                        Text(module: "Tidying “\(folderName)”…")
+                        Text(module: "Sorting “\(folderName)”…")
                     } icon: {
                         Image(systemName: "wand.and.sparkles")
                     }

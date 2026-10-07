@@ -843,7 +843,7 @@ public final class RuleEditorViewModel: Identifiable {
         let names = ScopeWording.folderNames(in: scope, among: folders, fallback: fallbackFolder)
         switch scope {
         case .allFolders:
-            return localised("Applies to every folder you tidy.")
+            return localised("Applies to every folder you sort.")
         case .folders where names.isEmpty:
             return localised("Applies to no folder yet. Tick one for it to do anything.")
         case .folders where names.count == 1:
@@ -1045,7 +1045,7 @@ public final class RuleEditorViewModel: Identifiable {
         }
 
         guard let destination = Self.sanitisedDestination(destination) else {
-            validationMessage = localised("A folder name can't step outside the folder being tidied.")
+            validationMessage = localised("A folder name can't step outside the folder being sorted.")
             return false
         }
 

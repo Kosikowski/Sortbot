@@ -36,15 +36,15 @@ public struct HistoryView: View {
             // Saying nothing here would let the app pass the second off as the
             // first.
             ContentUnavailableView {
-                Label(module: "The tidy history could not be read", systemImage: "exclamationmark.triangle")
+                Label(module: "The sorting history could not be read", systemImage: "exclamationmark.triangle")
             } description: {
-                Text(module: "Past tidies can no longer be undone. The file it was kept in was left beside the new one, in case it can still be read by hand. Your files have not been changed.")
+                Text(module: "Past sorts can no longer be undone. The file it was kept in was left beside the new one, in case it can still be read by hand. Your files have not been changed.")
             }
         } else if viewModel.isEmpty {
             ContentUnavailableView {
-                Label(module: "No tidies yet", systemImage: "clock.arrow.circlepath")
+                Label(module: "No sorts yet", systemImage: "clock.arrow.circlepath")
             } description: {
-                Text(module: "Folders you tidy appear here, and can be undone at any time.")
+                Text(module: "Folders you sort appear here, and can be undone at any time.")
             }
         } else {
             List(viewModel.entries) { entry in
@@ -91,7 +91,7 @@ public struct HistoryView: View {
         }
         .padding(14)
         .confirmationDialog(
-            Text(module: "Clear the tidy history?"),
+            Text(module: "Clear the sorting history?"),
             isPresented: $isConfirmingClear,
             titleVisibility: .visible
         ) {
@@ -101,7 +101,7 @@ public struct HistoryView: View {
             Button(module: "Cancel", role: .cancel) {}
         } message: {
             // The files stay put; it is only the ability to undo that goes.
-            Text(module: "Past tidies can no longer be undone. Your files are not changed.")
+            Text(module: "Past sorts can no longer be undone. Your files are not changed.")
         }
     }
 }
@@ -152,7 +152,7 @@ private struct HistoryRow: View {
                     Label(module: "Undo", systemImage: "arrow.uturn.backward")
                 }
                     .buttonStyle(.borderless)
-                    .accessibilityLabel(Text(module: "Undo the tidy of “\(entry.folderName)” (\(when))"))
+                    .accessibilityLabel(Text(module: "Undo the sort of “\(entry.folderName)” (\(when))"))
                     .accessibilityIdentifier("history.undo.\(entry.folderName)")
             } else if entry.isUnfinished {
                 // No Undo offered: putting files back means knowing which ones

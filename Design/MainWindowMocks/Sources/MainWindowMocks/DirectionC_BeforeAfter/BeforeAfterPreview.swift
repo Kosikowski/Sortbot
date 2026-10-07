@@ -63,7 +63,7 @@ struct BeforeAfterPreviewContent: View {
             } after: {
                 VStack(alignment: .leading, spacing: 8) {
                     PaneHeader(
-                        title: s.pick("After tidying", "Po uporządkowaniu"),
+                        title: s.pick("After sorting", "Po posortowaniu"),
                         detail: s.movingOutTo(plan.destinationFolder ?? plan.folderName, in: plan.destinationParent)
                     ) {
                         Menu {

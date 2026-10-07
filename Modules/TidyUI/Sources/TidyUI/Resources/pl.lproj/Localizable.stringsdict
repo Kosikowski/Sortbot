@@ -262,7 +262,7 @@
 			<string>%lld folderów</string>
 		</dict>
 	</dict>
-	<key>Tidy %lld Files</key>
+	<key>Sort %lld Files</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%#@count@</string>
@@ -273,13 +273,13 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>few</key>
-			<string>Uporządkuj %lld pliki</string>
+			<string>Posortuj %lld pliki</string>
 			<key>many</key>
-			<string>Uporządkuj %lld plików</string>
+			<string>Posortuj %lld plików</string>
 			<key>one</key>
-			<string>Uporządkuj %lld plik</string>
+			<string>Posortuj %lld plik</string>
 			<key>other</key>
-			<string>Uporządkuj %lld plików</string>
+			<string>Posortuj %lld plików</string>
 		</dict>
 	</dict>
 	<key>%lld files will move into %lld folders</key>
@@ -624,7 +624,7 @@
 			<string>%lld folderów</string>
 		</dict>
 	</dict>
-	<key>%lld free tidies left</key>
+	<key>%lld free sorts left</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%#@count@</string>
@@ -635,16 +635,16 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>few</key>
-			<string>Zostały %lld darmowe porządkowania</string>
+			<string>Zostały %lld darmowe sortowania</string>
 			<key>many</key>
-			<string>Zostało %lld darmowych porządkowań</string>
+			<string>Zostało %lld darmowych sortowań</string>
 			<key>one</key>
-			<string>Zostało %lld darmowe porządkowanie</string>
+			<string>Zostało %lld darmowe sortowanie</string>
 			<key>other</key>
-			<string>Zostało %lld darmowego porządkowania</string>
+			<string>Zostało %lld darmowego sortowania</string>
 		</dict>
 	</dict>
-	<key>You’ve used all %lld free tidies.</key>
+	<key>You’ve used all %lld free sorts.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%#@count@</string>
@@ -655,13 +655,13 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>few</key>
-			<string>Wykorzystano wszystkie %lld darmowe porządkowania.</string>
+			<string>Wykorzystano wszystkie %lld darmowe sortowania.</string>
 			<key>many</key>
-			<string>Wykorzystano wszystkie %lld darmowych porządkowań.</string>
+			<string>Wykorzystano wszystkie %lld darmowych sortowań.</string>
 			<key>one</key>
-			<string>Wykorzystano %lld darmowe porządkowanie.</string>
+			<string>Wykorzystano %lld darmowe sortowanie.</string>
 			<key>other</key>
-			<string>Wykorzystano wszystkie %lld darmowego porządkowania.</string>
+			<string>Wykorzystano wszystkie %lld darmowego sortowania.</string>
 		</dict>
 	</dict>
 	<key>%lld days</key>

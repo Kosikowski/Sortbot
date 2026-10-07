@@ -44,7 +44,7 @@ struct BeforeAfterScanningView: View {
         } after: {
             VStack(alignment: .leading, spacing: 12) {
                 BeforeAfterPaneHeader(
-                    title: localised("After tidying"),
+                    title: localised("After sorting"),
                     detail: localised("Sorting into categories")
                 ) {
                     ProgressView().controlSize(.small)
@@ -63,7 +63,7 @@ struct BeforeAfterScanningView: View {
                     .tidyButtonStyle(.secondary)
                     .keyboardShortcut(.cancelAction)
                 Button {} label: {
-                    BeforeAfterBusyLabel(title: localised("Tidy"))
+                    BeforeAfterBusyLabel(title: localised("Sort"))
                 }
                 .tidyButtonStyle(.primary)
                 .disabled(true)
@@ -121,7 +121,7 @@ struct BeforeAfterTidyingView: View {
         .tidyBar(edge: .bottom) {
             BeforeAfterActionBar {
                 Button {} label: {
-                    BeforeAfterBusyLabel(title: localised("Tidying"))
+                    BeforeAfterBusyLabel(title: localised("Sorting"))
                 }
                 .tidyButtonStyle(.primary)
                 .disabled(true)
@@ -147,7 +147,7 @@ struct BeforeAfterTidyingView: View {
                     highlightsMoving: true
                 )
                 Label {
-                    Text(module: "Each move is written down before it happens, so the tidy can be undone.")
+                    Text(module: "Each move is written down before it happens, so the sort can be undone.")
                 } icon: {
                     Image(systemName: "list.bullet.clipboard")
                 }
@@ -164,7 +164,7 @@ struct BeforeAfterTidyingView: View {
                 ProgressView()
                     .progressViewStyle(.linear)
                     .tint(Theme.mint)
-                    .accessibilityLabel(Text(module: "Tidying"))
+                    .accessibilityLabel(Text(module: "Sorting"))
                 BeforeAfterStatusTree(folders: folders, mark: .none)
                     .padding(.top, 6)
             }

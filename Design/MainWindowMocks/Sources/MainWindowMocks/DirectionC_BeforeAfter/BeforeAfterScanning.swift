@@ -25,7 +25,7 @@ public struct BeforeAfterScanningState: View {
                 }
             } after: {
                 VStack(alignment: .leading, spacing: 8) {
-                    PaneHeader(title: s.pick("After tidying", "Po uporządkowaniu"), detail: s.sortingIntoCategories) {
+                    PaneHeader(title: s.pick("After sorting", "Po posortowaniu"), detail: s.sortingIntoCategories) {
                         ProgressView().controlSize(.small)
                     }
                     AfterStatusTree(rows: [

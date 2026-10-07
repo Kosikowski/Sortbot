@@ -130,7 +130,7 @@ extension DrawnWindows {
     @MainActor
     struct HistoryRenderTests {
         /// Before the first read nothing about the list is known, not even
-        /// that it is empty, and "No tidies yet" over a history of forty tidies
+        /// that it is empty, and "No sorts yet" over a history of forty tidies
         /// is a claim the app cannot stand behind.
         @Test("Until the list has been read, History shows a spinner, never “No tidies yet” or Clear History")
         func beforeTheFirstRead() async {
@@ -144,7 +144,7 @@ extension DrawnWindows {
             await stage.settle(until: { viewModel.isLoading })
 
             #expect(!viewModel.hasLoaded)
-            #expect(!stage.shows("No tidies yet"))
+            #expect(!stage.shows("No sorts yet"))
             #expect(!stage.read().texts.contains("Clear History…"))
             #expect(stage.count(where: isSpinner) == 1)
 
@@ -161,9 +161,9 @@ extension DrawnWindows {
             let workflow = GatedHistoryWorkflow()
             let (stage, _) = historyStage(workflow)
             defer { stage.close() }
-            await stage.settle(until: { stage.shows("No tidies yet") })
+            await stage.settle(until: { stage.shows("No sorts yet") })
 
-            #expect(stage.shows("No tidies yet"))
+            #expect(stage.shows("No sorts yet"))
             #expect(!stage.read().texts.contains("Clear History…"))
         }
 
@@ -209,13 +209,13 @@ extension DrawnWindows {
 
             let when = desktop.performedAt.formatted(.relative(presentation: .named))
             for name in ["Downloads", "Desktop"] {
-                #expect(stage.count { $0.label == "Undo the tidy of “\(name)” (\(when))" } == 1, "\(name)")
+                #expect(stage.count { $0.label == "Undo the sort of “\(name)” (\(when))" } == 1, "\(name)")
                 #expect(stage.count { $0.label == "Show “\(name)” in Finder" } == 1, "\(name)")
             }
             #expect(stage.count { $0.label == "Undo" } == 0)
             #expect(stage.count { $0.label == "Show in Finder" } == 0)
 
-            #expect(await stage.press("Undo the tidy of “Desktop” (\(when))"))
+            #expect(await stage.press("Undo the sort of “Desktop” (\(when))"))
             await stage.settle(until: { !workflow.undone.isEmpty })
             #expect(workflow.undone == [desktop.id])
         }
@@ -240,7 +240,7 @@ extension DrawnWindows {
 
             #expect(stage.shows("Nothing more to put back"))
             #expect(stage.count { $0.label == "Undone" || $0.value == "Undone" } == 1)
-            #expect(stage.count { $0.label?.hasPrefix("Undo the tidy of") == true } == 0)
+            #expect(stage.count { $0.label?.hasPrefix("Undo the sort of") == true } == 0)
         }
     }
 }

@@ -62,7 +62,7 @@ public enum UndoWording {
     public static func unrecordedNote(_ receipt: UndoReceipt) -> String? {
         guard !receipt.isRecorded else { return nil }
         return localised(
-            "The files were put back, but the history could not be updated, so it may still offer to undo this tidy."
+            "The files were put back, but the history could not be updated, so it may still offer to undo this sort."
         )
     }
 

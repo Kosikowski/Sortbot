@@ -195,7 +195,7 @@
 			<string>%lld folders</string>
 		</dict>
 	</dict>
-	<key>Tidy %lld Files</key>
+	<key>Sort %lld Files</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%#@count@</string>
@@ -206,9 +206,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>Tidy %lld File</string>
+			<string>Sort %lld File</string>
 			<key>other</key>
-			<string>Tidy %lld Files</string>
+			<string>Sort %lld Files</string>
 		</dict>
 	</dict>
 	<key>%lld files will move into %lld folders</key>
@@ -481,7 +481,7 @@
 			<string>%lld folders</string>
 		</dict>
 	</dict>
-	<key>%lld free tidies left</key>
+	<key>%lld free sorts left</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%#@count@</string>
@@ -492,12 +492,12 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>%lld free tidy left</string>
+			<string>%lld free sort left</string>
 			<key>other</key>
-			<string>%lld free tidies left</string>
+			<string>%lld free sorts left</string>
 		</dict>
 	</dict>
-	<key>You’ve used all %lld free tidies.</key>
+	<key>You’ve used all %lld free sorts.</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%#@count@</string>
@@ -508,9 +508,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>lld</string>
 			<key>one</key>
-			<string>You’ve used your %lld free tidy.</string>
+			<string>You’ve used your %lld free sort.</string>
 			<key>other</key>
-			<string>You’ve used all %lld free tidies.</string>
+			<string>You’ve used all %lld free sorts.</string>
 		</dict>
 	</dict>
 	<key>%lld days</key>

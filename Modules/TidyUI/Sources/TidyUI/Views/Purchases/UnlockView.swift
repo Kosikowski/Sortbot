@@ -24,7 +24,7 @@ struct UnlockView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(module: "Unlock Sortbot")
                         .font(.title2.bold())
-                    Text(localised("You’ve used all \(TidyAccess.freeTidies) free tidies."))
+                    Text(localised("You’ve used all \(TidyAccess.freeTidies) free sorts."))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -32,7 +32,7 @@ struct UnlockView: View {
             VStack(alignment: .leading, spacing: 10) {
                 UnlockPoint(
                     symbol: "infinity",
-                    text: localised("Tidy as many folders as you like, as often as you like.")
+                    text: localised("Sort as many folders as you like, as often as you like.")
                 )
                 UnlockPoint(
                     symbol: "checkmark.seal",

@@ -53,7 +53,7 @@ struct TidyUICatalogueTests {
     @Test("Keys resolve through the module's own bundle")
     func resolvesFromModule() {
         #expect(localised("Cancel") == "Cancel")
-        #expect(localised("Drop a folder to tidy") == "Drop a folder to tidy")
+        #expect(localised("Drop a folder to sort") == "Drop a folder to sort")
         #expect(localised("Nothing waiting") == "Nothing waiting")
     }
 
@@ -65,8 +65,8 @@ struct TidyUICatalogueTests {
 
         #expect(polish.localizedString(forKey: "Cancel", value: nil, table: nil) == "Anuluj")
         #expect(
-            polish.localizedString(forKey: "Drop a folder to tidy", value: nil, table: nil)
-                == "Upuść folder, aby go uporządkować"
+            polish.localizedString(forKey: "Drop a folder to sort", value: nil, table: nil)
+                == "Upuść folder, aby go posortować"
         )
     }
 

@@ -208,16 +208,16 @@ class DeclaredStrings(unittest.TestCase):
     def test_the_app_declares_what_its_catalog_carries(self):
         found, phrases, problems = keys.declared_keys(pathlib.Path("Sources/Sortbot"))
         self.assertEqual(problems, [])
-        self.assertIn("Tidy Folder (with confirmation)", found)
+        self.assertIn("Sort Folder (with confirmation)", found)
         self.assertIn(
             "Opens Sortbot showing exactly what would move. Nothing is moved until you approve the plan.",
             found,
         )
         self.assertEqual(
             phrases,
-            {"Tidy a folder with ${applicationName}", "Tidy ${folder} with ${applicationName}"},
+            {"Sort a folder with ${applicationName}", "Sort ${folder} with ${applicationName}"},
         )
-        self.assertNotIn("Tidy %@ with %@", found)
+        self.assertNotIn("Sort %@ with %@", found)
 
 
 class Phrases(unittest.TestCase):

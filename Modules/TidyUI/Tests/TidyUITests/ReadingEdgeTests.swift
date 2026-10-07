@@ -509,7 +509,7 @@ struct UnlockWordingEdgeTests {
     func lastGate() {
         let message = FailureMessage.text(for: TidyAccessError.unlockRequired)
 
-        #expect(message == "Unlock Sortbot to tidy more folders. Previews, undo and history stay free.")
+        #expect(message == "Unlock Sortbot to sort more folders. Previews, undo and history stay free.")
     }
 }
 

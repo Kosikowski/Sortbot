@@ -123,7 +123,7 @@ struct RuleEditorView: View {
                     // Both places, because the editor cannot say which: a rule
                     // can apply to several folders, and each can be set to
                     // file "In another folder" or not.
-                    Text(module: "If the folder isn't there yet, it's made inside the folder you tidy, or inside the other folder you chose to file into.")
+                    Text(module: "If the folder isn't there yet, it's made inside the folder you sort, or inside the other folder you chose to file into.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } header: {
@@ -158,7 +158,7 @@ struct RuleEditorView: View {
                             module: "Applies to",
                             selection: $viewModel.appliesToEveryFolder
                         ) {
-                            Text(module: "Every folder you tidy").tag(true)
+                            Text(module: "Every folder you sort").tag(true)
                             Text(module: "Only the folders ticked below").tag(false)
                         }
                         .pickerStyle(.inline)

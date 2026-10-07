@@ -1075,7 +1075,7 @@ struct WatchFilingTests {
         // yesterday's folder, which is exactly the trap the interactive path
         // recomputes its filing to avoid.
         #expect(today.destinationPrefix != tomorrow.destinationPrefix)
-        #expect(today.destinationPrefix.hasPrefix("Tidied "))
+        #expect(today.destinationPrefix.hasPrefix("Sorted "))
     }
 
     @Test("An undated destination has no wrapper to go stale")

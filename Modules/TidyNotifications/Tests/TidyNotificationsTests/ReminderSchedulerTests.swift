@@ -404,7 +404,7 @@ struct ReminderSchedulerTests {
     func reminderWording() {
         let reminder = reminder("Downloads")
 
-        #expect(reminder.title == "Downloads could use a tidy")
+        #expect(reminder.title == "Downloads could use sorting")
         #expect(reminder.body.contains("Nothing has been moved"))
     }
 
@@ -467,7 +467,7 @@ struct UserNotificationBackendTests {
     func requestCarriesTheWording() {
         let content = UserNotificationBackend.request(for: reminder("Downloads")).content
 
-        #expect(content.title == "Downloads could use a tidy")
+        #expect(content.title == "Downloads could use sorting")
         #expect(content.body.contains("Nothing has been moved"))
     }
 
@@ -524,7 +524,7 @@ struct UserNotificationBackendTests {
     func folderNameIsNotAFormat() {
         let content = UserNotificationBackend.request(for: reminder("100% %@ %d {0}")).content
 
-        #expect(content.title == "100% %@ %d {0} could use a tidy")
+        #expect(content.title == "100% %@ %d {0} could use sorting")
     }
 
     @Test("Two folders with the same name keep separate reminders")

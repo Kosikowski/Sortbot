@@ -1,36 +1,36 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "Tidy ${folder} with ${applicationName}": {
+    "Sort ${folder} with ${applicationName}": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tidy ${folder} with ${applicationName}"
+            "value": "Sort ${folder} with ${applicationName}"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uporządkuj ${folder} w aplikacji ${applicationName}"
+            "value": "Posortuj ${folder} w aplikacji ${applicationName}"
           }
         }
       }
     },
-    "Tidy a folder with ${applicationName}": {
+    "Sort a folder with ${applicationName}": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tidy a folder with ${applicationName}"
+            "value": "Sort a folder with ${applicationName}"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uporządkuj folder w aplikacji ${applicationName}"
+            "value": "Posortuj folder w aplikacji ${applicationName}"
           }
         }
       }

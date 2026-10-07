@@ -38,7 +38,7 @@ struct DestinationSettingTests {
     func datedFolderWrapsTheTidy() {
         let setting = DestinationSetting.folder(id: granted, isDated: true)
 
-        #expect(setting.wrapperDirectory(on: midSeptember, calendar: Fixture.utc) == "Tidied 2026-09-03")
+        #expect(setting.wrapperDirectory(on: midSeptember, calendar: Fixture.utc) == "Sorted 2026-09-03")
     }
 
     @Test("Month and day are written with two digits, so the wrappers sort by date")
@@ -48,7 +48,7 @@ struct DestinationSettingTests {
             calendar: Fixture.utc
         )
 
-        #expect(wrapper == "Tidied 2026-01-05")
+        #expect(wrapper == "Sorted 2026-01-05")
     }
 
     /// Half an hour before midnight UTC is already the next day in Warsaw, and
@@ -56,9 +56,9 @@ struct DestinationSettingTests {
     @Test(
         "The day is the one the given calendar is on, not the machine's",
         arguments: [
-            ("2026-08-31T23:30:00Z", "Tidied 2026-08-31", "Tidied 2026-09-01"),
-            ("2026-12-31T23:30:00Z", "Tidied 2026-12-31", "Tidied 2027-01-01"),
-            ("2028-02-28T23:30:00Z", "Tidied 2028-02-28", "Tidied 2028-02-29")
+            ("2026-08-31T23:30:00Z", "Sorted 2026-08-31", "Sorted 2026-09-01"),
+            ("2026-12-31T23:30:00Z", "Sorted 2026-12-31", "Sorted 2027-01-01"),
+            ("2028-02-28T23:30:00Z", "Sorted 2028-02-28", "Sorted 2028-02-29")
         ]
     )
     func wrapperFollowsTheCalendar(instant: String, inUTC: String, inWarsaw: String) {

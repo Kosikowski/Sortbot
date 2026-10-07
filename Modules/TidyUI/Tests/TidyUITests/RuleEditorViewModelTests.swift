@@ -692,7 +692,7 @@ struct RuleScopeTests {
         let editor = listEditor(RuleStoreSpy())
 
         #expect(editor.scope == .allFolders)
-        #expect(editor.scopeDescription == "Applies to every folder you tidy.")
+        #expect(editor.scopeDescription == "Applies to every folder you sort.")
     }
 
     /// The sentence follows the choice, not the screen it was opened from —
@@ -703,7 +703,7 @@ struct RuleScopeTests {
 
         editor.appliesToEveryFolder = true
         #expect(editor.scope == .allFolders)
-        #expect(editor.scopeDescription == "Applies to every folder you tidy.")
+        #expect(editor.scopeDescription == "Applies to every folder you sort.")
 
         editor.appliesToEveryFolder = false
         #expect(editor.scope == .folders([downloads.id]))

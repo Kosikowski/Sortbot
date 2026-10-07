@@ -57,7 +57,7 @@ enum SkipWording {
         // people.
         case .movedBack:
             localised(
-                "You moved this back after a tidy, so it stays where you put it. To have it tidied again, click Rules… beside this folder in Settings › Folders, open “Files you moved back” and click Forget beside it."
+                "You moved this back after a sort, so it stays where you put it. To have it sorted again, click Rules… beside this folder in Settings › Folders, open “Files you moved back” and click Forget beside it."
             )
         }
     }

@@ -21,7 +21,7 @@ public struct TidyOptions: Hashable, Sendable, Codable {
     public var defaultConflictResolution: ConflictResolution
     public var datalessPolicy: DatalessPolicy
     /// Optional wrapper directory placed above every category folder, used by
-    /// the date-stamped destination option ("Tidied 2026-09-02").
+    /// the date-stamped destination option ("Sorted 2026-09-02").
     public var destinationPrefix: String
 
     public init(

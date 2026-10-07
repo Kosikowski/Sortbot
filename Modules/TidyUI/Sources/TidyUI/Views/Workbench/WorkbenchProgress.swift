@@ -94,14 +94,14 @@ struct WorkbenchTidyingDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             WorkbenchDetailHeader(
-                title: localised("Tidying “\(folderName)”…"),
+                title: localised("Sorting “\(folderName)”…"),
                 subtitle: summary
             ) {
                 ProgressView()
                     .progressViewStyle(.linear)
                     .tint(Theme.mint)
                     .padding(.top, 4)
-                    .accessibilityLabel(Text(module: "Tidying"))
+                    .accessibilityLabel(Text(module: "Sorting"))
             }
             if let notice {
                 WorkbenchNoticeBar(text: notice, dismiss: dismissNotice)

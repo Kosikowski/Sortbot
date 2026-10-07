@@ -28,15 +28,15 @@ public enum FailureMessage {
         case let TidyError.destinationRefused(reason):
             describeDestination(reason)
         case let TidyError.notAFolder(name):
-            localised("“\(name)” is a file, not a folder. Drop a folder to tidy what is in it.")
+            localised("“\(name)” is a file, not a folder. Drop a folder to sort what is in it.")
         case TidyError.recordNotFound:
-            localised("That tidy is no longer in the history, so it can't be undone.")
+            localised("That sort is no longer in the history, so it can't be undone.")
         // The record names a folder the app has no live grant for. Said as a
         // folder problem, because that is what it is to the person reading it:
         // the tidy is still on record, and re-opening the folder restores it.
         case TidyError.undoFolderUnavailable:
             localised(
-                "That tidy can't be undone until Sortbot can reach both folders again. Open them once to restore access."
+                "That sort can't be undone until Sortbot can reach both folders again. Open them once to restore access."
             )
         // Records written by a newer build. The user's files are untouched; it
         // is Sortbot's own account of them this version cannot read.
@@ -78,7 +78,7 @@ public enum FailureMessage {
         // The window offers the unlock before a tidy gets this far; this is
         // for the rare tidy that reaches the last gate anyway.
         case TidyAccessError.unlockRequired:
-            localised("Unlock Sortbot to tidy more folders. Previews, undo and history stay free.")
+            localised("Unlock Sortbot to sort more folders. Previews, undo and history stay free.")
         case FolderAccessError.notGranted:
             localised(
                 "Sortbot doesn't have access to that folder. Open it once to grant access."
@@ -110,21 +110,21 @@ public enum FailureMessage {
         switch reason {
         case .homeRoot:
             localised(
-                "Sortbot can't tidy your home folder — choose a folder inside it, like Downloads."
+                "Sortbot can't sort your home folder — choose a folder inside it, like Downloads."
             )
         case .volumeRoot:
-            localised("Sortbot can't tidy the root of a disk — choose a folder on it instead.")
+            localised("Sortbot can't sort the root of a disk — choose a folder on it instead.")
         case .systemLocation, .libraryFolder:
             localised(
-                "Sortbot can't tidy system folders, which macOS needs to stay as they are."
+                "Sortbot can't sort system folders, which macOS needs to stay as they are."
             )
         case .insideAPackage:
-            localised("That item is an app or a library bundle, not a folder to tidy.")
+            localised("That item is an app or a library bundle, not a folder to sort.")
         // Usually a remembered folder thrown away since: its bookmark followed
         // it into the Trash. Said as where it is, because putting it back is
         // what the person can do about it.
         case .inTrash:
-            localised("That folder is in the Trash. Put it back first: Sortbot won’t tidy the Trash or file anything into it.")
+            localised("That folder is in the Trash. Put it back first: Sortbot won’t sort the Trash or file anything into it.")
         }
     }
 }

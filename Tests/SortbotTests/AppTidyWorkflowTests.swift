@@ -813,7 +813,7 @@ struct FilingTests {
         let tomorrow = try Filing.resolve(from: state, now: moment.addingTimeInterval(86_400))
 
         #expect(today.destination?.id == archive.id)
-        #expect(today.options.destinationPrefix.hasPrefix("Tidied "))
+        #expect(today.options.destinationPrefix.hasPrefix("Sorted "))
         // An app left open overnight must not go on filing into yesterday.
         #expect(today.options.destinationPrefix != tomorrow.options.destinationPrefix)
     }
@@ -1223,7 +1223,7 @@ struct FolderFilingTests {
             now: moment.addingTimeInterval(86_400)
         )
 
-        #expect(today.options.destinationPrefix.hasPrefix("Tidied "))
+        #expect(today.options.destinationPrefix.hasPrefix("Sorted "))
         #expect(today.options.destinationPrefix != tomorrow.options.destinationPrefix)
     }
 
