@@ -6,7 +6,8 @@ internal import TidyDomain
 /// file: what moves filled, what stays outlined, what wants a look dotted. On
 /// the right the folder it will become, drawn as Finder will draw it, with
 /// every file under the name it will have. Choosing or pointing at a folder on
-/// the right lights up its files on the left.
+/// the right lights up its files on the left; clicking a tile on the left
+/// finds its file on the right.
 struct BeforeAfterPreviewView: View {
     @Bindable var viewModel: MainViewModel
     /// What is lit up and unfolded, kept by the window so a switch of layout
@@ -48,7 +49,9 @@ struct BeforeAfterPreviewView: View {
                 detail: viewModel.summary ?? ""
             )
             if !field.tiles.isEmpty {
-                BeforeAfterTileFieldView(field: field, summary: summary, selection: selection)
+                BeforeAfterPreviewTiles(viewModel: viewModel, field: field, summary: summary, selection: selection) {
+                    memory.reveal($0, in: digest.plan, viewModel: viewModel)
+                }
                 BeforeAfterLegend(items: legend)
             }
             // A caution, not a refusal: the folder is the user's to tidy, and
@@ -74,7 +77,8 @@ struct BeforeAfterPreviewView: View {
                 digest: digest,
                 folderName: folder.displayName,
                 selection: selection,
-                folding: $memory.folding
+                folding: $memory.folding,
+                scrollRequest: memory.scrollRequest
             )
         }
     }
@@ -135,6 +139,29 @@ struct BeforeAfterPreviewView: View {
     }
 }
 
+/// The Now pane's tiles in the preview, where a click on one finds its file in
+/// the tree and the files picked there are ringed.
+///
+/// A view of its own so the picks are read here: a pick redraws the tiles,
+/// not the pane that works the field out.
+private struct BeforeAfterPreviewTiles: View {
+    let viewModel: MainViewModel
+    let field: BeforeAfterTileField
+    let summary: String
+    let selection: BeforeAfterSelection
+    let reveal: (String) -> Void
+
+    var body: some View {
+        BeforeAfterTileFieldView(
+            field: field,
+            summary: summary,
+            selection: selection,
+            marked: viewModel.pickedForRule,
+            onReveal: reveal
+        )
+    }
+}
+
 /// What Before & After has lit up and unfolded for the plan on screen.
 ///
 /// Kept by the window rather than in the layout's own state, which went with
@@ -146,6 +173,8 @@ struct BeforeAfterPreviewView: View {
 final class BeforeAfterMemory {
     let selection = BeforeAfterSelection()
     var folding = BeforeAfterFolding()
+    /// The row a click on a tile asked the tree to bring into view.
+    var scrollRequest: BeforeAfterScrollRequest?
     @ObservationIgnored let finderOrder = BeforeAfterFinderOrder()
 
     /// - Parameters:
@@ -161,6 +190,45 @@ final class BeforeAfterMemory {
         selection.selected = nil
         selection.hovered = nil
         folding = BeforeAfterFolding()
+        scrollRequest = nil
+    }
+
+    /// Takes the tree to a file clicked in the Now pane: opens whatever hides
+    /// its row, picks it, and asks the tree to scroll to it.
+    ///
+    /// Picked rather than given a highlight of its own, so the row is drawn
+    /// as any clicked row is, and "Create Rule from…" on it means this file.
+    /// A skipped file cannot be picked: the picks are let go instead, as a
+    /// click on another file lets them go, and its row is washed while
+    /// nothing else is picked.
+    func reveal(_ path: String, in plan: TidyPlan, viewModel: MainViewModel) {
+        guard let reveal = BeforeAfterTree.reveal(path, in: plan) else { return }
+        if let groupID = reveal.groupID, !viewModel.isExpanded(groupID: groupID) {
+            viewModel.setExpanded(true, groupID: groupID)
+        }
+        // Set even where it would open by itself: one the user closed stays
+        // closed until something opens it.
+        if let period = reveal.period {
+            folding.periods[period] = true
+        }
+        folding.revealed = path
+        if reveal.isPickable {
+            viewModel.pick(path, .alone)
+        } else {
+            viewModel.clearPicks()
+        }
+        scrollRequest = BeforeAfterScrollRequest(rowID: reveal.rowID)
+    }
+}
+
+/// A row the tree is asked to scroll to. Each request is new, so clicking the
+/// same tile again scrolls back to a row the user has since scrolled away from.
+struct BeforeAfterScrollRequest: Equatable {
+    let rowID: String
+    private let serial = UUID()
+
+    init(rowID: String) {
+        self.rowID = rowID
     }
 }
 
@@ -201,6 +269,9 @@ struct BeforeAfterPlanTree: View {
     let folderName: String
     let selection: BeforeAfterSelection
     @Binding var folding: BeforeAfterFolding
+    /// The row a click on a tile asked to see.
+    var scrollRequest: BeforeAfterScrollRequest?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let rows = BeforeAfterTree.rows(
@@ -209,13 +280,23 @@ struct BeforeAfterPlanTree: View {
             folding: folding,
             suggestedPaths: Set(viewModel.suggestions.map(\.relativePath))
         )
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 2) {
-                ForEach(rows) { row in
-                    view(for: row)
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(rows) { row in
+                        view(for: row)
+                    }
+                }
+                .padding(.bottom, 12)
+            }
+            // Read after the rows the request unfolded are laid out, so the
+            // row is there to scroll to.
+            .onChange(of: scrollRequest) { _, request in
+                guard let request else { return }
+                withAnimation(.fold(reduceMotion: reduceMotion)) {
+                    proxy.scrollTo(request.rowID, anchor: .center)
                 }
             }
-            .padding(.bottom, 12)
         }
         .environment(\.pickableFiles, BeforeAfterTree.pickableFiles(in: rows))
     }
@@ -274,7 +355,7 @@ struct BeforeAfterPlanTree: View {
                 count: count
             )
         case let .skippedFile(skipped):
-            BeforeAfterSkippedFileRow(skipped: skipped)
+            BeforeAfterSkippedFileRow(skipped: skipped, viewModel: viewModel, isRevealed: folding.revealed == skipped.id)
         }
     }
 }

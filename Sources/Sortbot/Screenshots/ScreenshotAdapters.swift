@@ -8,6 +8,7 @@ import TidyLoginItem
 import TidyNotifications
 import TidyPersistence
 import TidyUI
+import UniformTypeIdentifiers
 
 /// The ports a screenshot run is built on: the invented Mac of `DemoMac`, held
 /// in memory. Everything above them — the coordinator, the planner, the watch
@@ -50,6 +51,7 @@ extension AppAdapters {
             loginItems: DemoLoginItems(),
             reminders: DemoReminders(),
             textExtractor: DemoTextExtractor(),
+            inspector: DemoInspector(disk: disk),
             categoriser: DemoCategoriser(categories: mac.documentCategories, availability: intelligence),
             ruleSuggester: DemoRuleSuggester(availability: intelligence),
             // Unlocked, unless the run asks for another scenario: the pictures
@@ -144,6 +146,19 @@ actor DemoDisk {
             guard let file = folders[root.path]?[path] else { continue }
             folders[root.path]?[path] = file.moved(to: path, cloudStatus: .local)
         }
+    }
+
+    /// The invented file at `url`, found the way the volume would find it:
+    /// whichever folder it is under, its name compared without case.
+    func file(at url: URL) -> FileCandidate? {
+        let path = url.path(percentEncoded: false)
+        for (root, files) in folders where path.hasPrefix(root + "/") {
+            let relative = String(path.dropFirst(root.count + 1)).lowercased()
+            if let file = files.first(where: { $0.key.lowercased() == relative })?.value {
+                return file
+            }
+        }
+        return nil
     }
 
     private func hasDirectory(_ directory: String, in root: String) -> Bool {
@@ -292,6 +307,31 @@ struct DemoReminders: ReminderBackend {
 
 struct DemoTextExtractor: DocumentTextExtracting {
     func extractText(from url: URL, limit: Int) async -> String? { nil }
+}
+
+/// Describes the invented files from what the invented disk holds: no
+/// pictures, since there are no contents to draw them from.
+struct DemoInspector: FileInspecting {
+    let disk: DemoDisk
+
+    func details(of url: URL, thumbnailSide: Int) async -> FileDetails? {
+        guard let file = await disk.file(at: url) else { return nil }
+        return FileDetails(
+            name: file.name,
+            kind: file.type.flatMap { UTType($0.identifier)?.localizedDescription },
+            byteSize: file.isDirectory && !file.isPackage ? nil : file.byteSize,
+            modifiedAt: file.modifiedAt,
+            pixelSize: file.pixelSize,
+            isFolder: file.isDirectory && !file.isPackage,
+            isInCloud: file.cloudStatus != .local
+        )
+    }
+
+    /// Copies, on a disk with no contents: the same size and the same date.
+    func hasSameContents(_ first: URL, _ second: URL) async -> Bool? {
+        guard let first = await disk.file(at: first), let second = await disk.file(at: second) else { return nil }
+        return first.byteSize == second.byteSize && first.modifiedAt == second.modifiedAt
+    }
 }
 
 /// What the on-device model says about the invented files, said at once.

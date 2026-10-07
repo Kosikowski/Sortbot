@@ -165,7 +165,19 @@ public struct VisionTextExtractor: DocumentTextExtracting {
         case scannedPage = "scanned page"
     }
 
+    /// The words in `image`, read once no other picture is being read: see
+    /// `RecognitionLane` for why two must never be read at once. One whose
+    /// reading was cancelled while it waited — its folder closed — is not
+    /// read when its turn comes.
     private func recognisedText(in image: CGImage, from source: Source, limit: Int) async -> String? {
+        let lane = RecognitionLane.shared
+        await lane.enter()
+        let text = Task.isCancelled ? nil : await recognisedTextAlone(in: image, from: source, limit: limit)
+        await lane.leave()
+        return text
+    }
+
+    private func recognisedTextAlone(in image: CGImage, from source: Source, limit: Int) async -> String? {
         // Accurate rather than fast. Fast knows six Western European languages
         // and reads English unless told otherwise, so "Płatność gotówką" came
         // back "Platnosc gotowkq"; accurate read every line exactly. It costs

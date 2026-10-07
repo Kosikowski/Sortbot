@@ -280,7 +280,7 @@ public struct FileSystemScanner: FolderScanning {
     ///
     /// `fileSize` is not a materialisation signal — a dataless file reports its
     /// full logical size — so the downloading status is what decides.
-    private static func cloudStatus(from values: URLResourceValues) -> CloudStatus {
+    static func cloudStatus(from values: URLResourceValues) -> CloudStatus {
         guard values.isUbiquitousItem == true else { return .local }
 
         switch values.ubiquitousItemDownloadingStatus {

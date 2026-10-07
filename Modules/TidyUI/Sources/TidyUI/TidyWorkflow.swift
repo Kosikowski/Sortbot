@@ -102,6 +102,27 @@ public protocol TidyWorkflowProviding: Sendable {
     func showInFinder(folderID: FolderID) async -> Bool
     /// Adds a file to the ignore list, so no tidy proposes moving it again.
     func neverMove(relativePath: String) async throws
+    /// Both files of an entry's name clash as they are on disk, for the person
+    /// settling it — nil when they cannot be read, and the comparison makes do
+    /// with what the plan knows.
+    ///
+    /// Given the filing the plan was previewed with, as a tidy is: the file in
+    /// the way is where this plan would have filed, not wherever filing points
+    /// now.
+    func clashComparison(
+        of entry: PlanEntry,
+        in plan: TidyPlan,
+        folder: FolderReference,
+        filing: PreviewedFiling
+    ) async -> ClashComparison?
+    /// Whether the two files of an entry's clash hold the same bytes, or nil
+    /// when that cannot be told without downloading one.
+    func clashHasSameContents(
+        of entry: PlanEntry,
+        in plan: TidyPlan,
+        folder: FolderReference,
+        filing: PreviewedFiling
+    ) async -> Bool?
     /// Whether a tidy may run now: unlocked, free ones left, or neither.
     ///
     /// Waits for the store's first answer rather than guessing while it has
@@ -120,6 +141,22 @@ extension TidyWorkflowProviding {
 
     /// Not known, so every settings change reads the folder again.
     public func planInputs(forFolder id: FolderID) async -> PlanInputs? { nil }
+
+    /// Nothing read: the comparison shows what the plan knows.
+    public func clashComparison(
+        of entry: PlanEntry,
+        in plan: TidyPlan,
+        folder: FolderReference,
+        filing: PreviewedFiling
+    ) async -> ClashComparison? { nil }
+
+    /// Not known, so the comparison never calls the two the same.
+    public func clashHasSameContents(
+        of entry: PlanEntry,
+        in plan: TidyPlan,
+        folder: FolderReference,
+        filing: PreviewedFiling
+    ) async -> Bool? { nil }
 }
 
 /// What a plan was made from besides the files in the folder: the rules as

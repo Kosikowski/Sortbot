@@ -38,6 +38,33 @@ extension DrawnWindows {
             }
         }
 
+        /// The Compare button sits beside the clash's menu on the same row:
+        /// it must neither take the click on the name nor pass for a checkbox.
+        @Test("leaves a clashing file ticked too, in Before & After, whose row offers a comparison")
+        func clashingRowKeepsTheTick() async throws {
+            let folder = FolderReference(id: FolderID(), url: URL(fileURLWithPath: "/Users/tester/Downloads"))
+            let clash = PlanEntry(
+                candidate: FileCandidate(relativePath: "IMG_0042.HEIC"),
+                ruleID: RuleID("images"),
+                destinationDirectory: "Images",
+                intendedName: "IMG_0042.HEIC",
+                numberedName: "IMG_0042 2.HEIC",
+                conflict: .existingFile
+            )
+            let viewModel = MainViewModel(workflow: ClashWorkflow(preview: FolderPreview(
+                folder: folder,
+                plan: TidyPlan(groups: [PlanGroup(ruleID: RuleID("images"), title: "Images", entries: [clash])])
+            )))
+            await viewModel.open(url: folder.url, origin: .fileImporter)
+
+            let row = AnyView(BeforeAfterFileRow(file: .init(entry: clash, depth: 1), viewModel: viewModel))
+            try click(row, at: .name)
+            #expect(isTicked(clash, in: viewModel))
+
+            try click(row, at: .box)
+            #expect(!isTicked(clash, in: viewModel))
+        }
+
         // MARK: Helpers
 
         private enum Layout: CaseIterable {

@@ -2007,3 +2007,104 @@ struct AppTidyWorkflowForgottenFolderTests {
         #expect(await stateStore.currentState().retiredFolders.count == 1)
     }
 }
+
+/// Notes the files it is asked about, and calls any two the same.
+private final class InspectorSpy: FileInspecting, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _described: [URL] = []
+    private var _compared: [[URL]] = []
+
+    var described: [URL] { lock.withLock { _described } }
+    var compared: [[URL]] { lock.withLock { _compared } }
+
+    func details(of url: URL, thumbnailSide: Int) async -> FileDetails? {
+        lock.withLock { _described.append(url) }
+        return FileDetails(name: url.lastPathComponent, byteSize: 1)
+    }
+
+    func hasSameContents(_ first: URL, _ second: URL) async -> Bool? {
+        lock.withLock { _compared.append([first, second]) }
+        return true
+    }
+}
+
+@Suite("AppTidyWorkflow — comparing the two files of a clash")
+struct AppTidyWorkflowClashTests {
+    private let downloads = FolderReference(id: FolderID(), url: URL(fileURLWithPath: "/Users/tester/Downloads"))
+    private let archive = FolderReference(id: FolderID(), url: URL(fileURLWithPath: "/Users/tester/Archive"))
+    private let clash = PlanEntry(
+        candidate: FileCandidate(relativePath: "new/photo.png"),
+        ruleID: KindRules.images.id,
+        destinationDirectory: "Images",
+        intendedName: "photo.png",
+        numberedName: "photo 2.png",
+        conflict: .existingFile
+    )
+
+    private var plan: TidyPlan {
+        TidyPlan(groups: [PlanGroup(ruleID: KindRules.images.id, title: "Images", entries: [clash])])
+    }
+
+    private func workflow(_ inspector: InspectorSpy, access: GrantingAccess = GrantingAccess()) -> AppTidyWorkflow {
+        AppTidyWorkflow(
+            coordinator: CoordinatorSpy(),
+            stateStore: StateStoreSpy(),
+            suggestionService: NoSuggestions(),
+            access: access,
+            inspector: inspector,
+            accessGate: AccessGateSpy(),
+            bookmarks: BookmarkSpy(),
+            finder: FinderSpy()
+        )
+    }
+
+    private func filing(_ destination: FolderReference?) -> PreviewedFiling {
+        PreviewedFiling(destination: destination, options: .standard)
+    }
+
+    /// The previewed filing, not wherever filing points now: the file in the
+    /// way is the one this plan was made against.
+    @Test("The file in the way is read where the previewed plan files", arguments: [false, true])
+    func readsWhereThePlanFiles(filesElsewhere: Bool) async throws {
+        let inspector = InspectorSpy()
+        let destination = filesElsewhere ? archive : nil
+
+        let comparison = try #require(await workflow(inspector).clashComparison(
+            of: clash, in: plan, folder: downloads, filing: filing(destination)
+        ))
+
+        let root = (destination ?? downloads).url
+        // Read side by side, so in either order.
+        #expect(Set(inspector.described) == [
+            downloads.url.appending(path: "new/photo.png"),
+            root.appending(path: "Images/photo.png")
+        ])
+        #expect(comparison.incoming.name == "photo.png")
+    }
+
+    @Test("Whether the two are the same is asked about the same two files")
+    func sameContentsOfTheSameFiles() async {
+        let inspector = InspectorSpy()
+
+        let same = await workflow(inspector).clashHasSameContents(
+            of: clash, in: plan, folder: downloads, filing: filing(archive)
+        )
+
+        #expect(same == true)
+        #expect(inspector.compared == [[
+            downloads.url.appending(path: "new/photo.png"),
+            archive.url.appending(path: "Images/photo.png")
+        ]])
+    }
+
+    @Test("A grant refused reads nothing, and answers nothing")
+    func refusedGrant() async {
+        let inspector = InspectorSpy()
+        let workflow = workflow(inspector, access: GrantingAccess(refuses: true))
+
+        #expect(await workflow.clashComparison(of: clash, in: plan, folder: downloads, filing: filing(nil)) == nil)
+        #expect(await workflow.clashHasSameContents(of: clash, in: plan, folder: downloads, filing: filing(nil)) == nil)
+        #expect(inspector.described.isEmpty)
+        #expect(inspector.compared.isEmpty)
+    }
+}

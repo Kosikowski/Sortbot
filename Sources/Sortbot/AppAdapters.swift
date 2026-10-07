@@ -31,6 +31,8 @@ struct AppAdapters {
     let loginItems: any LoginItemBackend
     let reminders: any ReminderBackend
     let textExtractor: any DocumentTextExtracting
+    /// Reads the two files of a name clash for the comparison.
+    let inspector: any FileInspecting
     let categoriser: any FileCategorising
     let ruleSuggester: any RuleSuggesting
     let store: StoreLaunch
@@ -66,6 +68,7 @@ struct AppAdapters {
             loginItems: SystemLoginItemBackend(),
             reminders: UserNotificationBackend(),
             textExtractor: VisionTextExtractor(),
+            inspector: FileSystemInspector(),
             categoriser: FoundationModelsFileCategoriser(),
             ruleSuggester: FoundationModelsRuleSuggester(),
             store: StoreLaunch.make(

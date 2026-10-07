@@ -2124,6 +2124,261 @@ private final class Calls<Value> {
     var values: [Value] = []
 }
 
+// MARK: - A clash, compared
+
+extension DrawnWindows.MainWindowRenderSmokeTests {
+    /// The popover that puts a clash's two files side by side, drawn on its
+    /// own: a popover opens over a window the person is looking at, which an
+    /// offscreen one is not.
+    @Suite("A clash, compared")
+    @MainActor
+    struct ClashCompared {
+        private static let folder = FolderReference(id: FolderID(), url: URL(fileURLWithPath: "/Users/tester/Downloads"))
+        private static let modified = Date(timeIntervalSince1970: 1_790_000_000)
+
+        private static func entry(
+            _ path: String,
+            conflict: ConflictKind? = .existingFile,
+            clashesWith: PlanEntry.ID? = nil,
+            selected: Bool = true,
+            size: Int64 = 3_100_000
+        ) -> PlanEntry {
+            PlanEntry(
+                candidate: FileCandidate(
+                    relativePath: path,
+                    byteSize: size,
+                    modifiedAt: modified,
+                    pixelSize: PixelSize(width: 4032, height: 3024)
+                ),
+                ruleID: KindRules.images.id,
+                destinationDirectory: "Images",
+                intendedName: "IMG_0042.HEIC",
+                numberedName: conflict == nil ? nil : "IMG_0042 2.HEIC",
+                conflict: conflict,
+                clashesWith: clashesWith,
+                isSelected: selected,
+                replacing: conflict == .existingFile
+                    ? FileFingerprint(size: 812_000, modifiedAt: modified.addingTimeInterval(-86_400 * 200))
+                    : nil
+            )
+        }
+
+        private static func details(size: Int64, pixels: PixelSize) -> FileDetails {
+            FileDetails(name: "IMG_0042.HEIC", kind: "HEIF Image", byteSize: size, modifiedAt: modified, pixelSize: pixels)
+        }
+
+        /// The clash of the loose IMG_0042.HEIC with the one already in Images.
+        private static let subject = ClashSubject(
+            entryID: "IMG_0042.HEIC",
+            kind: .existingFile,
+            other: "Images/IMG_0042.HEIC",
+            otherPlace: .destination
+        )
+
+        /// A window on the comparison of the plan's first clash, its files
+        /// read as `workflow` says.
+        private func drawn(
+            _ entries: [PlanEntry],
+            clash: ClashComparison? = nil,
+            same: Bool? = nil
+        ) async -> (WindowRender, MainViewModel, Calls<Void>, PlanEntry.ID) {
+            let workflow = SmokeWorkflow(
+                preview: FolderPreview(
+                    folder: Self.folder,
+                    plan: TidyPlan(groups: [PlanGroup(ruleID: KindRules.images.id, title: "Images", entries: entries)])
+                ),
+                suggestions: [],
+                clash: clash,
+                clashSame: same
+            )
+            let viewModel = MainViewModel(workflow: workflow)
+            await viewModel.open(url: Self.folder.url, origin: .fileImporter)
+            let id = entries.last { $0.conflict != nil }?.id ?? ""
+            let closed = Calls<Void>()
+            let render = WindowRender(
+                ClashComparisonView(entryID: id, viewModel: viewModel) { closed.values.append(()) },
+                size: CGSize(width: 480, height: 560)
+            )
+            return (render, viewModel, closed, id)
+        }
+
+        @Test("Draws both files, what the plan knows, and every way to settle a clash with a file already there")
+        func existingFile() async {
+            let (render, _, _, _) = await drawn([Self.entry("IMG_0042.HEIC")])
+            defer { render.close() }
+            await render.settle { render.shows("Moving in") }
+
+            #expect(render.drewSomething)
+            for text in [
+                "“IMG_0042.HEIC” is already in “Images”", "Already there", "Size", "Modified",
+                "Dimensions", "4032 × 3024", "Keep Both", "Skip", "Replace"
+            ] {
+                #expect(render.shows(text), "should say “\(text)”")
+            }
+        }
+
+        @Test("Fills in what the files say once they are read")
+        func readFiles() async {
+            let (render, _, _, _) = await drawn(
+                [Self.entry("IMG_0042.HEIC")],
+                clash: ClashComparison(
+                    subject: Self.subject,
+                    incoming: Self.details(size: 3_100_000, pixels: PixelSize(width: 4032, height: 3024)),
+                    other: Self.details(size: 812_000, pixels: PixelSize(width: 1920, height: 1440)),
+                    wasRead: true
+                )
+            )
+            defer { render.close() }
+
+            await render.settle { render.shows("1920 × 1440") }
+
+            #expect(render.shows("HEIF Image"))
+            #expect(!render.shows("Identical copies"))
+        }
+
+        @Test("Says when the two are the same file, and only then")
+        func identical() async {
+            let same = Self.details(size: 3_100_000, pixels: PixelSize(width: 4032, height: 3024))
+            let (render, _, _, _) = await drawn(
+                [Self.entry("IMG_0042.HEIC")],
+                clash: ClashComparison(subject: Self.subject, incoming: same, other: same, wasRead: true),
+                same: true
+            )
+            defer { render.close() }
+
+            await render.settle { render.shows("Identical copies") }
+
+            #expect(render.shows("Identical copies — nothing is lost whichever you keep."))
+            #expect(!render.shows("Checking whether they’re identical…"))
+        }
+
+        @Test("Two files moving to one name: no Replace, and where the other one is now")
+        func planCollision() async {
+            let first = Self.entry("Trips/IMG_0042.HEIC", conflict: nil)
+            let second = Self.entry("IMG_0042.HEIC", conflict: .planCollision, clashesWith: first.id)
+            let (render, _, _, _) = await drawn([first, second])
+            defer { render.close() }
+            await render.settle { render.shows("Also moving here") }
+
+            #expect(render.shows("Two files want “IMG_0042.HEIC” in “Images”"))
+            #expect(render.shows("from Trips"))
+            #expect(render.shows("Keep Both"))
+            #expect(!render.shows("Replace"))
+        }
+
+        @Test("Another file of the plan that is not moving is said to stay where it is")
+        func idlePartner() async {
+            let first = Self.entry("Trips/IMG_0042.HEIC", conflict: nil, selected: false)
+            let second = Self.entry("IMG_0042.HEIC", conflict: .planCollision, clashesWith: first.id)
+            let (render, _, _, _) = await drawn([first, second])
+            defer { render.close() }
+            await render.settle { render.shows("Staying where it is") }
+
+            #expect(render.shows("in Trips"))
+            #expect(!render.shows("Also moving here"))
+        }
+
+        /// A comparison read of one clash is not shown for another: the read
+        /// here is of a different file in the way than the plan's.
+        @Test("What was read about other files is not shown for this clash")
+        func readOfAnotherClashIsNotShown() async {
+            let (render, _, _, _) = await drawn(
+                [Self.entry("IMG_0042.HEIC")],
+                clash: ClashComparison(
+                    subject: ClashSubject(
+                        entryID: "IMG_0042.HEIC",
+                        kind: .existingFile,
+                        other: "Elsewhere/IMG_0042.HEIC",
+                        otherPlace: .destination
+                    ),
+                    incoming: Self.details(size: 3_100_000, pixels: PixelSize(width: 4032, height: 3024)),
+                    other: Self.details(size: 812_000, pixels: PixelSize(width: 1920, height: 1440)),
+                    wasRead: true
+                )
+            )
+            defer { render.close() }
+            await render.settle { render.shows("Moving in") }
+            // Long enough for the read to have come back and been set aside.
+            for _ in 0 ..< 20 { await Task.yield(); render.settle() }
+
+            #expect(render.shows("4032 × 3024"))
+            #expect(!render.shows("1920 × 1440"))
+            #expect(!render.shows("HEIF Image"))
+        }
+
+        /// A popover closed while its files are read must not leave the read
+        /// running, holding the folders' grants for no one.
+        @Test("Closing the comparison stops the read of its files")
+        func closingStopsTheRead() async {
+            let workflow = SmokeWorkflow(
+                preview: FolderPreview(
+                    folder: Self.folder,
+                    plan: TidyPlan(groups: [
+                        PlanGroup(ruleID: KindRules.images.id, title: "Images", entries: [Self.entry("IMG_0042.HEIC")])
+                    ])
+                ),
+                suggestions: [],
+                clashStalls: true
+            )
+            let viewModel = MainViewModel(workflow: workflow)
+            await viewModel.open(url: Self.folder.url, origin: .fileImporter)
+            let render = WindowRender(
+                ClashComparisonView(entryID: "IMG_0042.HEIC", viewModel: viewModel) {},
+                size: CGSize(width: 480, height: 560)
+            )
+            #expect(await until { render.settle(); return workflow.clashReads == 1 }, "the read never began")
+            #expect(workflow.clashReadsStopped == 0)
+
+            render.close()
+
+            #expect(await until { workflow.clashReadsStopped == 1 }, "the read went on after the comparison closed")
+        }
+
+        @Test("A choice made here settles the clash and closes the comparison")
+        func choosing() async throws {
+            let (render, viewModel, closed, id) = await drawn([Self.entry("IMG_0042.HEIC")])
+            defer { render.close() }
+            await render.settle { render.shows("Skip") }
+
+            #expect(render.press("Skip"))
+            await render.settle { !closed.values.isEmpty }
+
+            #expect(viewModel.plan?.allEntries.first { $0.id == id }?.resolution == .skip)
+            #expect(closed.values.count == 1)
+        }
+
+        @Test("Says so when the file no longer clashes")
+        func noLongerClashing() async {
+            let (render, _, _, _) = await drawn([Self.entry("IMG_0042.HEIC", conflict: nil)])
+            defer { render.close() }
+
+            #expect(render.shows("This file no longer clashes with another."))
+        }
+
+        @Test("A clashing row in Before & After offers the comparison; an ordinary one does not")
+        func compareButton() async throws {
+            let clash = Self.entry("IMG_0042.HEIC")
+            let ordinary = Self.entry("other.HEIC", conflict: nil)
+            let (render, viewModel, _, _) = await drawn([ordinary, clash])
+            render.close()
+
+            let clashRow = WindowRender(
+                BeforeAfterFileRow(file: .init(entry: clash, depth: 1), viewModel: viewModel),
+                size: CGSize(width: 600, height: 60)
+            )
+            defer { clashRow.close() }
+            #expect(clashRow.find("Compare with the file already there") != nil)
+
+            let plainRow = WindowRender(
+                BeforeAfterFileRow(file: .init(entry: ordinary, depth: 1), viewModel: viewModel),
+                size: CGSize(width: 600, height: 60)
+            )
+            defer { plainRow.close() }
+            #expect(plainRow.find("Compare with the file already there") == nil)
+        }
+    }
+}
+
 // MARK: - Folders of other shapes
 
 /// Folders shaped to reach what the sample Downloads folder does not: the
@@ -2380,6 +2635,12 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
     let undoGate: SmokeGate?
     /// The files an undo could not put back: none, unless told otherwise.
     let undoFailures: [MoveFailure]
+    /// What a clash's files are found to be on disk: nothing read, unless told.
+    let clash: ClashComparison?
+    let clashSame: Bool?
+    /// Reads a clash's files until the read is cancelled, for the closing of
+    /// the comparison to be seen to stop it.
+    let clashStalls: Bool
     private let state: Mutex<Counts>
 
     private struct Counts {
@@ -2393,6 +2654,8 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
         var executions = 0
         var reveals = 0
         var clears = 0
+        var clashReads = 0
+        var clashReadsStopped = 0
     }
 
     init(
@@ -2414,7 +2677,10 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
         tidyGate: SmokeGate? = nil,
         undoGate: SmokeGate? = nil,
         undoFailures: [MoveFailure] = [],
-        replans: [FolderPreview] = []
+        replans: [FolderPreview] = [],
+        clash: ClashComparison? = nil,
+        clashSame: Bool? = nil,
+        clashStalls: Bool = false
     ) {
         self.preview = preview
         self.receipt = receipt
@@ -2433,6 +2699,9 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
         self.tidyGate = tidyGate
         self.undoGate = undoGate
         self.undoFailures = undoFailures
+        self.clash = clash
+        self.clashSame = clashSame
+        self.clashStalls = clashStalls
         self.state = Mutex(Counts(access: access, replans: replans))
     }
 
@@ -2442,6 +2711,8 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
     var executions: Int { state.withLock { $0.executions } }
     var reveals: Int { state.withLock { $0.reveals } }
     var clears: Int { state.withLock { $0.clears } }
+    var clashReads: Int { state.withLock { $0.clashReads } }
+    var clashReadsStopped: Int { state.withLock { $0.clashReadsStopped } }
 
     /// What the gate says from now on: a purchase or a restore, say.
     func grant(_ access: TidyAccess) {
@@ -2518,6 +2789,31 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
     }
 
     func neverMove(relativePath: String) async throws {}
+
+    func clashComparison(
+        of entry: PlanEntry,
+        in plan: TidyPlan,
+        folder: FolderReference,
+        filing: PreviewedFiling
+    ) async -> ClashComparison? {
+        state.withLock { $0.clashReads += 1 }
+        if clashStalls {
+            do {
+                try await Task.sleep(for: .seconds(3_600))
+            } catch {
+                state.withLock { $0.clashReadsStopped += 1 }
+                return nil
+            }
+        }
+        return clash
+    }
+
+    func clashHasSameContents(
+        of entry: PlanEntry,
+        in plan: TidyPlan,
+        folder: FolderReference,
+        filing: PreviewedFiling
+    ) async -> Bool? { clashSame }
 
     func tidyAccess() async -> TidyAccess {
         state.withLock {

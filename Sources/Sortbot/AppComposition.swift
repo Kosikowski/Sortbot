@@ -3,6 +3,7 @@ import PurchaseCore
 import PurchaseLaunch
 import TidyApplication
 import TidyDomain
+import TidyFileSystem
 import TidyLoginItem
 import TidyNotifications
 import TidyPersistence
@@ -151,6 +152,7 @@ final class AppComposition {
                 categoriser: adapters.categoriser
             ),
             access: adapters.folderAccess(grants),
+            inspector: adapters.inspector,
             accessGate: accessGate,
             protectedLocations: protectedLocations,
             bookmarks: adapters.bookmarks,
@@ -500,6 +502,7 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
     private let suggestionService: any SuggestionProviding
     private let bookmarks: any BookmarkMaking
     private let access: any FolderAccessing
+    private let comparisonService: ClashComparisonService
     private let finder: any FinderRevealing
     private let accessGate: any TidyAccessGating
     /// The same policy the coordinator refuses folders with, applied before a
@@ -522,6 +525,7 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         stateStore: any FolderStateStoring,
         suggestionService: any SuggestionProviding,
         access: any FolderAccessing,
+        inspector: any FileInspecting = FileSystemInspector(),
         accessGate: any TidyAccessGating,
         protectedLocations: ProtectedLocationPolicy = ProtectedLocationPolicy(
             homeDirectoryPath: UserHome.path
@@ -538,6 +542,7 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         self.stateStore = stateStore
         self.suggestionService = suggestionService
         self.access = access
+        self.comparisonService = ClashComparisonService(access: access, inspector: inspector)
         self.accessGate = accessGate
         self.protectedLocations = protectedLocations
         self.bookmarks = bookmarks
@@ -787,6 +792,24 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
     func neverMove(relativePath: String) async throws {
         try await stateStore.addIgnoredPath(relativePath)
         onWatchedReadingChanged()
+    }
+
+    func clashComparison(
+        of entry: PlanEntry,
+        in plan: TidyPlan,
+        folder: FolderReference,
+        filing: PreviewedFiling
+    ) async -> ClashComparison? {
+        await comparisonService.comparison(of: entry, in: plan, source: folder, destination: filing.destination)
+    }
+
+    func clashHasSameContents(
+        of entry: PlanEntry,
+        in plan: TidyPlan,
+        folder: FolderReference,
+        filing: PreviewedFiling
+    ) async -> Bool? {
+        await comparisonService.sameContents(of: entry, in: plan, source: folder, destination: filing.destination)
     }
 
     /// Puts one tidy back, resolving every folder it names from the record

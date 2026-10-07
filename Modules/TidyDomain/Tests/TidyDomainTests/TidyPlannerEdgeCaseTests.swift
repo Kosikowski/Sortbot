@@ -403,3 +403,162 @@ struct TidyPlannerInventoryDirectoryTests {
         #expect(Set(planned.allEntries.map(\.destinationDirectory)).isSubset(of: Set(listed)))
     }
 }
+
+@Suite("TidyPlan — the other file in a clash between two moving")
+struct ClashPartnerTests {
+    private func plan(
+        _ candidates: [FileCandidate],
+        inventory: DestinationInventory = .empty
+    ) -> TidyPlan {
+        TidyPlanner().makePlan(
+            candidates: candidates,
+            rules: RuleSet(),
+            options: TidyOptions(includesSubfolders: true),
+            inventory: inventory,
+            now: Fixture.now
+        )
+    }
+
+    @Test("Two files after one name: each later one is matched to the one holding it")
+    func partnerHoldsTheName() throws {
+        let result = plan([
+            Fixture.file("a/photo.png", type: Fixture.UTI.png),
+            Fixture.file("b/photo.png", type: Fixture.UTI.png),
+            Fixture.file("c/photo.png", type: Fixture.UTI.png)
+        ])
+        let entries = result.allEntries
+
+        #expect(result.clashPartner(of: entries[0]) == nil)
+        #expect(result.clashPartner(of: entries[1])?.id == "a/photo.png")
+        #expect(result.clashPartner(of: entries[2])?.id == "a/photo.png")
+    }
+
+    @Test("Names that differ only in case are one name, as on the volume")
+    func partnerIgnoresCase() throws {
+        let result = plan([
+            Fixture.file("a/Photo.png", type: Fixture.UTI.png),
+            Fixture.file("b/photo.PNG", type: Fixture.UTI.png)
+        ])
+
+        let second = try #require(result.allEntries.last)
+        #expect(result.clashPartner(of: second)?.id == "a/Photo.png")
+    }
+
+    /// The name a later file wants can be one the plan reserved as another's
+    /// Keep Both number: that other file is the one in the way.
+    @Test("A file wanting another's reserved number is matched to that file")
+    func partnerHoldsTheNumber() throws {
+        let result = plan(
+            [
+                Fixture.file("photo.png", type: Fixture.UTI.png),
+                Fixture.file("sub/photo 2.png", type: Fixture.UTI.png)
+            ],
+            inventory: DestinationInventory(namesByDirectory: ["Images": ["photo.png"]])
+        )
+
+        let second = try #require(result.allEntries.last)
+        #expect(second.conflict == .planCollision)
+        #expect(result.clashPartner(of: second)?.id == "photo.png")
+    }
+
+    /// The plan lists its files group by group, rule by rule — not in the
+    /// order they were planned. Two rules filing into one folder put the
+    /// second rule's files first in the merged group when that rule comes
+    /// first in the list, so the first file of a name in the plan's list is
+    /// not always the one that took the name.
+    @Test("Two rules sharing a folder, listed out of planning order: the partner is still the file that took the name")
+    func partnerFollowsPlanningOrder() throws {
+        let big = TidyRule(
+            id: RuleID("custom.big"),
+            name: "Big",
+            destinationSubpath: "Images",
+            condition: .largerThan(bytes: 1_000_000)
+        )
+        let any = TidyRule(
+            id: RuleID("custom.any"),
+            name: "Any",
+            destinationSubpath: "Images",
+            condition: .pathExtensionIn(["png"])
+        )
+        let result = TidyPlanner().makePlan(
+            candidates: [
+                Fixture.file("a/photo.png"),
+                Fixture.file("b/photo.png", byteSize: 2_000_000),
+                Fixture.file("c/photo.png")
+            ],
+            rules: RuleSet(custom: [big, any], builtIn: []),
+            options: TidyOptions(includesSubfolders: true),
+            inventory: .empty,
+            now: Fixture.now
+        )
+
+        // Big's file leads the merged group, though it was planned second.
+        #expect(result.allEntries.map(\.id) == ["b/photo.png", "a/photo.png", "c/photo.png"])
+        let third = try #require(result.allEntries.last)
+        #expect(third.conflict == .planCollision)
+        #expect(result.clashPartner(of: third)?.id == "a/photo.png")
+        let second = try #require(result.allEntries.first)
+        #expect(result.clashPartner(of: second)?.id == "a/photo.png")
+    }
+
+    @Test("A partner the plan no longer holds is none, and only a collision records one")
+    func partnerOnlyForCollisions() {
+        let orphan = PlanEntry(
+            candidate: Fixture.file("b/photo.png"),
+            ruleID: RuleID("rule"),
+            destinationDirectory: "Images",
+            intendedName: "photo.png",
+            conflict: .planCollision,
+            clashesWith: "gone/photo.png"
+        )
+        let existing = PlanEntry(
+            candidate: Fixture.file("c/photo.png"),
+            ruleID: RuleID("rule"),
+            destinationDirectory: "Images",
+            intendedName: "photo.png",
+            conflict: .existingFile,
+            clashesWith: "b/photo.png"
+        )
+        let plan = TidyPlan(groups: [PlanGroup(ruleID: RuleID("rule"), title: "Images", entries: [orphan, existing])])
+
+        #expect(plan.clashPartner(of: orphan) == nil)
+        #expect(existing.clashesWith == nil)
+        #expect(plan.clashPartner(of: existing) == nil)
+    }
+
+    @Test("A plan stored before partners were noted still reads back, with none")
+    func olderPlanDecodes() throws {
+        let entry = PlanEntry(
+            candidate: Fixture.file("b/photo.png"),
+            ruleID: RuleID("rule"),
+            destinationDirectory: "Images",
+            intendedName: "photo.png",
+            conflict: .planCollision,
+            clashesWith: "a/photo.png"
+        )
+        var stored = try #require(
+            try JSONSerialization.jsonObject(with: JSONEncoder().encode(entry)) as? [String: Any]
+        )
+        stored["clashesWith"] = nil
+
+        let decoded = try JSONDecoder().decode(
+            PlanEntry.self,
+            from: JSONSerialization.data(withJSONObject: stored)
+        )
+
+        #expect(decoded.clashesWith == nil)
+        #expect(decoded.conflict == .planCollision)
+    }
+
+    @Test("A clash with a file already there has no partner in the plan")
+    func existingFileHasNoPartner() throws {
+        let result = plan(
+            [Fixture.file("photo.png", type: Fixture.UTI.png)],
+            inventory: DestinationInventory(namesByDirectory: ["Images": ["photo.png"]])
+        )
+
+        let entry = try #require(result.allEntries.first)
+        #expect(entry.conflict == .existingFile)
+        #expect(result.clashPartner(of: entry) == nil)
+    }
+}

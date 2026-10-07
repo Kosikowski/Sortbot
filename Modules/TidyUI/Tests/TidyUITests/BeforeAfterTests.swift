@@ -596,6 +596,191 @@ struct BeforeAfterTreeTests {
             of: TidiedFolder(groupID: RuleID("builtin.desktoparchive"), title: "Sweep", directory: "", count: 3)
         ) == "Sweep")
     }
+
+    // MARK: Finding a tile's file
+
+    /// The rows drawn once whatever a reveal names is open.
+    private func rows(revealing path: String, in plan: TidyPlan) -> (BeforeAfterReveal?, [String]) {
+        let reveal = BeforeAfterTree.reveal(path, in: plan)
+        var folding = BeforeAfterFolding(revealed: path)
+        if let period = reveal?.period { folding.periods[period] = true }
+        let ids = BeforeAfterTree.rows(
+            digest: PlanDigest(plan: plan),
+            isExpanded: { $0 == reveal?.groupID },
+            folding: folding
+        ).map(\.id)
+        return (reveal, ids)
+    }
+
+    /// The tiles show every file; the tree hides most of a big group behind
+    /// a fold, a closed group and a closed dated folder. A click on a tile
+    /// has to get past all three to the one row.
+    @Test("A tile's file deep in a closed group, a closed dated folder and a fold is drawn once revealed")
+    func revealsThroughEveryFold() throws {
+        let group = PlanGroup(
+            ruleID: RuleID("shots"),
+            title: "Screenshots",
+            entries: [entry("new.png", in: "Screenshots/2026-09")]
+                + (1 ... 20).map { entry("\($0).png", in: "Screenshots/2026-08") }
+        )
+        let plan = TidyPlan(groups: [group])
+        let hidden = BeforeAfterTree.rows(
+            digest: PlanDigest(plan: plan),
+            isExpanded: { _ in true },
+            folding: BeforeAfterFolding(periods: ["Screenshots/2026-08": true])
+        ).map(\.id)
+        #expect(!hidden.contains("file:15.png"))
+
+        let (reveal, ids) = rows(revealing: "15.png", in: plan)
+
+        let found = try #require(reveal)
+        #expect(found == BeforeAfterReveal(
+            rowID: "file:15.png",
+            groupID: RuleID("shots"),
+            period: "Screenshots/2026-08",
+            isPickable: true
+        ))
+        #expect(ids.contains("file:15.png"))
+        // Kept in view on its own: the rest of the fold stays folded.
+        #expect(ids.contains("more:period:Screenshots/2026-08"))
+    }
+
+    @Test("A file in a group with one folder needs no dated folder opened")
+    func revealsInAPlainGroup() {
+        let group = PlanGroup(
+            ruleID: RuleID("images"),
+            title: "Images",
+            entries: (1 ... 20).map { entry("\($0).png") }
+        )
+
+        let (reveal, ids) = rows(revealing: "15.png", in: TidyPlan(groups: [group]))
+
+        #expect(reveal?.period == nil)
+        #expect(reveal?.groupID == RuleID("images"))
+        #expect(ids.contains("file:15.png"))
+    }
+
+    @Test("Unsorted and skipped files folded away are drawn once revealed")
+    func revealsWhatStays() {
+        let plan = TidyPlan(
+            unsorted: (1 ... 10).map { FileCandidate(relativePath: "loose \($0)") },
+            skipped: (1 ... 10).map {
+                SkippedEntry(candidate: FileCandidate(relativePath: "left \($0)"), reason: .excluded)
+            }
+        )
+
+        let (unsorted, unsortedRows) = rows(revealing: "loose 9", in: plan)
+        let (skipped, skippedRows) = rows(revealing: "left 9", in: plan)
+
+        #expect(unsorted == BeforeAfterReveal(rowID: "unsorted:loose 9", groupID: nil, period: nil, isPickable: true))
+        #expect(unsortedRows.contains("unsorted:loose 9"))
+        // A skipped file cannot be picked for a rule.
+        #expect(skipped == BeforeAfterReveal(rowID: "skipped:left 9", groupID: nil, period: nil, isPickable: false))
+        #expect(skippedRows.contains("skipped:left 9"))
+    }
+
+    @Test("A path the plan does not hold reveals nothing")
+    func revealsNothingUnknown() {
+        #expect(BeforeAfterTree.reveal("nowhere.png", in: PreviewSamples.plan) == nil)
+        #expect(BeforeAfterTree.reveal("placeholder-3", in: PreviewSamples.plan) == nil)
+    }
+
+    @Test("Revealing another file lets the last one fold away again")
+    func revealMovesOn() {
+        let group = PlanGroup(
+            ruleID: RuleID("images"),
+            title: "Images",
+            entries: (1 ... 20).map { entry("\($0).png") }
+        )
+        let plan = TidyPlan(groups: [group])
+
+        let (_, ids) = rows(revealing: "16.png", in: plan)
+
+        #expect(ids.contains("file:16.png"))
+        #expect(!ids.contains("file:15.png"))
+    }
+}
+
+@Suite("Before & After — a click on a tile")
+@MainActor
+struct BeforeAfterRevealTests {
+    @Test("opens the file's group, picks it, and asks the tree to scroll to it")
+    func revealOpensPicksAndScrolls() throws {
+        let viewModel = MainViewModel(workflow: PreviewWorkflow())
+        let memory = BeforeAfterMemory()
+        let plan = PreviewSamples.plan
+        let entry = try #require(plan.groups.first?.entries.last)
+        let groupID = try #require(plan.groups.first?.id)
+        viewModel.setExpanded(false, groupID: groupID)
+
+        memory.reveal(entry.id, in: plan, viewModel: viewModel)
+
+        #expect(viewModel.isExpanded(groupID: groupID))
+        #expect(viewModel.pickedForRule == [entry.id])
+        #expect(memory.folding.revealed == entry.id)
+        #expect(memory.scrollRequest?.rowID == "file:\(entry.id)")
+    }
+
+    /// Clicking the tile again after scrolling away from its row has to
+    /// scroll back, so the second request is not the first.
+    @Test("asks again when the same tile is clicked again")
+    func secondClickAsksAgain() throws {
+        let viewModel = MainViewModel(workflow: PreviewWorkflow())
+        let memory = BeforeAfterMemory()
+        let plan = PreviewSamples.plan
+        let path = try #require(plan.allEntries.first?.id)
+
+        memory.reveal(path, in: plan, viewModel: viewModel)
+        let first = memory.scrollRequest
+        memory.reveal(path, in: plan, viewModel: viewModel)
+
+        #expect(memory.scrollRequest != first)
+        #expect(memory.scrollRequest?.rowID == first?.rowID)
+    }
+
+    /// Picking a path no rule can be made from would leave the picks holding
+    /// nothing usable; and a pick left standing beside the washed skipped
+    /// row would show two rows selected.
+    @Test("to a skipped file lets the picks go, as a click on any other file does")
+    func skippedFileLetsPicksGo() throws {
+        let viewModel = MainViewModel(workflow: PreviewWorkflow())
+        let memory = BeforeAfterMemory()
+        let plan = PreviewSamples.plan
+        let skipped = try #require(plan.skipped.first)
+        viewModel.pick("a.png", .alone)
+        viewModel.pick("b.png", .toggle)
+
+        memory.reveal(skipped.id, in: plan, viewModel: viewModel)
+
+        #expect(viewModel.pickedForRule.isEmpty)
+        #expect(memory.folding.revealed == skipped.id)
+        #expect(memory.scrollRequest?.rowID == "skipped:\(skipped.id)")
+    }
+
+    @Test("leaves everything as it was for a path the plan does not hold")
+    func unknownPathChangesNothing() {
+        let viewModel = MainViewModel(workflow: PreviewWorkflow())
+        let memory = BeforeAfterMemory()
+
+        memory.reveal("nowhere.png", in: PreviewSamples.plan, viewModel: viewModel)
+
+        #expect(viewModel.pickedForRule.isEmpty)
+        #expect(memory.scrollRequest == nil)
+        #expect(memory.folding == BeforeAfterFolding())
+    }
+
+    @Test("is forgotten with the plan")
+    func forgetLetsGo() throws {
+        let viewModel = MainViewModel(workflow: PreviewWorkflow())
+        let memory = BeforeAfterMemory()
+        let path = try #require(PreviewSamples.plan.allEntries.first?.id)
+        memory.reveal(path, in: PreviewSamples.plan, viewModel: viewModel)
+
+        memory.forget()
+
+        #expect(memory.scrollRequest == nil)
+        #expect(memory.folding.revealed == nil)
+    }
 }
 
 @Suite("Before & After — counted words in both languages")

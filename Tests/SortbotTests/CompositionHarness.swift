@@ -96,6 +96,7 @@ final class CompositionHarness {
             loginItems: loginItems,
             reminders: reminders,
             textExtractor: NoText(),
+            inspector: NoInspection(),
             categoriser: NoCategories(),
             ruleSuggester: NoRuleSuggestions(),
             store: StoreLaunch.make(
@@ -424,6 +425,11 @@ final class CompositionHarness {
 
     private struct NoText: DocumentTextExtracting {
         func extractText(from url: URL, limit: Int) async -> String? { nil }
+    }
+
+    private struct NoInspection: FileInspecting {
+        func details(of url: URL, thumbnailSide: Int) async -> FileDetails? { nil }
+        func hasSameContents(_ first: URL, _ second: URL) async -> Bool? { nil }
     }
 
     private struct NoCategories: FileCategorising {

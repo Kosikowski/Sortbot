@@ -33,6 +33,11 @@ public struct PlanEntry: Hashable, Sendable, Identifiable, Codable {
     /// the preview lands on a name no later entry in the plan can have taken.
     public let numberedName: String
     public let conflict: ConflictKind?
+    /// For a clash with another file of this plan, the file that took the
+    /// name first — noted by the planner as it found the clash, because which
+    /// one that was cannot be told from the plan afterwards: its files are
+    /// listed by group, not in the order they were planned.
+    public let clashesWith: PlanEntry.ID?
     public private(set) var resolution: ConflictResolution
     public var isSelected: Bool
     /// What the file already at the destination looked like when the plan was
@@ -70,6 +75,7 @@ public struct PlanEntry: Hashable, Sendable, Identifiable, Codable {
         intendedName: String,
         numberedName: String? = nil,
         conflict: ConflictKind? = nil,
+        clashesWith: PlanEntry.ID? = nil,
         resolution: ConflictResolution = .keepBoth,
         isSelected: Bool = true,
         replacing: FileFingerprint? = nil
@@ -80,6 +86,7 @@ public struct PlanEntry: Hashable, Sendable, Identifiable, Codable {
         self.intendedName = intendedName
         self.numberedName = numberedName ?? intendedName
         self.conflict = conflict
+        self.clashesWith = conflict == .planCollision ? clashesWith : nil
         self.isSelected = isSelected
         self.replacing = replacing
         self.resolution = resolution == .replace && conflict != .existingFile
@@ -301,6 +308,14 @@ public struct TidyPlan: Hashable, Sendable, Codable {
     /// Every file the scan saw, whatever the plan decided about it.
     public var allCandidates: [FileCandidate] {
         allEntries.map(\.candidate) + unsorted + skipped.map(\.candidate)
+    }
+
+    /// The other file of this plan that took the name `entry` wanted, for a
+    /// clash between two files moving — nil for any other entry, or when the
+    /// plan no longer holds that file.
+    public func clashPartner(of entry: PlanEntry) -> PlanEntry? {
+        guard let partner = entry.clashesWith else { return nil }
+        return allEntries.first { $0.id == partner }
     }
 
     public var candidateCount: Int {

@@ -46,7 +46,8 @@ public struct TidyPlanner: Sendable {
         let orderedRules = rules.resolutionOrder
         /// Names this plan has already claimed, so an in-plan clash is reported
         /// as one rather than as a pre-existing file.
-        var plannedNames: Set<String> = []
+        /// Each name this plan has reserved, and the file it is reserved for.
+        var plannedNames: [String: PlanEntry.ID] = [:]
         var entriesByRule: [RuleID: [PlanEntry]] = [:]
         /// The stand-in rules for suggestions the user accepted, kept so the
         /// groups can be built and titled like any other.
@@ -397,15 +398,14 @@ public struct TidyPlanner: Sendable {
         intendedName: String,
         options: TidyOptions,
         inventory: inout DestinationInventory,
-        plannedNames: inout Set<String>
+        plannedNames: inout [String: PlanEntry.ID]
     ) -> PlanEntry {
         let taken = inventory.contains(intendedName, in: directory)
         // Distinguish the two reasons a name is unavailable: telling the user a
         // file "already exists at the destination" when in fact two files in
         // this very plan want the name is simply wrong.
-        let conflict: ConflictKind? = taken
-            ? (plannedNames.contains(Self.key(intendedName, directory)) ? .planCollision : .existingFile)
-            : nil
+        let holder = taken ? plannedNames[Self.key(intendedName, directory)] : nil
+        let conflict: ConflictKind? = taken ? (holder != nil ? .planCollision : .existingFile) : nil
         let numberedName = taken
             ? NameResolver.availableName(for: intendedName, in: directory, inventory: inventory)
             : intendedName
@@ -415,8 +415,11 @@ public struct TidyPlanner: Sendable {
         // between them without landing on a name someone else now has.
         inventory.reserve(intendedName, in: directory)
         inventory.reserve(numberedName, in: directory)
-        plannedNames.insert(Self.key(intendedName, directory))
-        plannedNames.insert(Self.key(numberedName, directory))
+        // Kept for the file that reserved it first: that is the one a later
+        // file wanting the name clashes with.
+        for name in [intendedName, numberedName] where plannedNames[Self.key(name, directory)] == nil {
+            plannedNames[Self.key(name, directory)] = candidate.relativePath
+        }
 
         return PlanEntry(
             candidate: candidate,
@@ -425,6 +428,7 @@ public struct TidyPlanner: Sendable {
             intendedName: intendedName,
             numberedName: numberedName,
             conflict: conflict,
+            clashesWith: holder,
             // A plan collision under a Replace default falls back to Keep Both
             // inside `PlanEntry`: replacing the file this tidy has just moved
             // here would destroy one of the user's own files.

@@ -13,6 +13,7 @@ enum ApplicationLog {
     static let rules = Logger(subsystem: subsystem, category: "Rules")
     static let journal = Logger(subsystem: subsystem, category: "Journal")
     static let suggestions = Logger(subsystem: subsystem, category: "CategorySuggestionService")
+    static let comparison = Logger(subsystem: subsystem, category: "ClashComparisonService")
 
     private static let subsystem = "com.mateuszkosikowski.Sortbot.TidyApplication"
 }

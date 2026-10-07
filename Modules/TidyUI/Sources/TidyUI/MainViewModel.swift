@@ -735,6 +735,77 @@ public final class MainViewModel {
         }
     }
 
+    // MARK: Comparing a clash
+
+    /// The two files of an entry's clash as the plan already knows them, to
+    /// show at once — nil for an entry with no clash.
+    public func plannedComparison(forEntry id: PlanEntry.ID) -> ClashComparison? {
+        guard let plan, let entry = plan.allEntries.first(where: { $0.id == id }) else { return nil }
+        return ClashComparisonService.planned(entry, in: plan)
+    }
+
+    /// Which two files an entry's clash is between in the plan on screen.
+    public func clashSubject(forEntry id: PlanEntry.ID) -> ClashSubject? {
+        guard let plan, let entry = plan.allEntries.first(where: { $0.id == id }) else { return nil }
+        return ClashComparisonService.subject(of: entry, in: plan)
+    }
+
+    /// The two files of an entry's clash as they are on disk, or nil when they
+    /// cannot be read — or when, by the time they are, the clash on screen is
+    /// no longer the one asked about.
+    public func comparison(forEntry id: PlanEntry.ID) async -> ClashComparison? {
+        guard let asked = clashQuestion(forEntry: id) else { return nil }
+        let comparison = await workflow.clashComparison(
+            of: asked.entry,
+            in: asked.plan,
+            folder: asked.folder,
+            filing: asked.filing
+        )
+        return isStillAbout(asked) ? comparison : nil
+    }
+
+    /// Whether the two files of an entry's clash hold the same bytes, or nil
+    /// when that cannot be told — or is no longer about the clash on screen.
+    public func sameContents(forEntry id: PlanEntry.ID) async -> Bool? {
+        guard let asked = clashQuestion(forEntry: id) else { return nil }
+        let same = await workflow.clashHasSameContents(
+            of: asked.entry,
+            in: asked.plan,
+            folder: asked.folder,
+            filing: asked.filing
+        )
+        return isStillAbout(asked) ? same : nil
+    }
+
+    /// What a question about a clash was asked with.
+    private struct ClashQuestion {
+        let entry: PlanEntry
+        let plan: TidyPlan
+        let folder: FolderReference
+        let filing: PreviewedFiling
+        let subject: ClashSubject
+    }
+
+    private func clashQuestion(forEntry id: PlanEntry.ID) -> ClashQuestion? {
+        guard case let .preview(folder, plan, filing, _) = state,
+              let entry = plan.allEntries.first(where: { $0.id == id }),
+              let subject = ClashComparisonService.subject(of: entry, in: plan)
+        else { return nil }
+        return ClashQuestion(entry: entry, plan: plan, folder: folder, filing: filing, subject: subject)
+    }
+
+    /// True while the answer still describes the clash on screen: the same
+    /// folder, filing into the same place, the clash between the same two
+    /// files. A re-plan of the folder — a setting changed, a suggestion taken
+    /// up — can change any of them under an open comparison.
+    private func isStillAbout(_ asked: ClashQuestion) -> Bool {
+        guard case let .preview(folder, _, filing, _) = state,
+              folder.id == asked.folder.id,
+              filing.destination?.id == asked.filing.destination?.id
+        else { return false }
+        return clashSubject(forEntry: asked.entry.id) == asked.subject
+    }
+
     private func remember(_ isSelected: Bool, for entryIDs: [PlanEntry.ID]) {
         if isSelected {
             deselectedEntryIDs.subtract(entryIDs)

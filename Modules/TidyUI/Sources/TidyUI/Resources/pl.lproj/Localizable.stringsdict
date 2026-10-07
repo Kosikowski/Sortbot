@@ -881,5 +881,25 @@
 			<string>%lld pliku nie zostanie przeniesione</string>
 		</dict>
 	</dict>
+	<key>%lld pages</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>few</key>
+			<string>%lld strony</string>
+			<key>many</key>
+			<string>%lld stron</string>
+			<key>one</key>
+			<string>%lld strona</string>
+			<key>other</key>
+			<string>%lld stron</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

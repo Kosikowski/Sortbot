@@ -10,7 +10,7 @@ Legend: `[x]` delivered · `[ ]` not delivered · `[~]` partly delivered · `[?]
 
 **Status at a glance:** every feature in spec 03 §4 and §5 is built, and the
 fifth code review is closed — 1 Critical, 13 Major, 63 Minor and 31 Nit, with
-what the work on them found besides (§2b). 2,885 tests, both gate scripts
+what the work on them found besides (§2b). 2,994 tests, both gate scripts
 clean, no race reported in any package under the Thread Sanitizer, and the app
 cold-launches and quits cleanly in English and Polish. Nothing is left that is
 code. The things in §4 need Mateusz.
@@ -296,6 +296,22 @@ Everything below is built, tested, and verified in the running app.
   folder share a group), per-group and per-file checkboxes, the
   Unsorted group always visible, conflict resolution offered per file, a Skipped
   section with reasons, and the summary bar. 
+- [x] **Before & After: a tile leads to its file** (2026-10-07) — a click on a
+  tile in the Now pane opens whatever hides the file's row in the tree (a
+  closed group, a closed dated folder, "and N more"), scrolls it into view and
+  picks it; every picked file's tile is ringed, so a row clicked on the right
+  shows where its file is on the left. Hovering a tile names its file. Only the
+  preview's tiles answer a click.
+- [x] **Comparing a name clash** (2026-10-07) — a Compare button beside a
+  clash's Keep Both / Skip / Replace opens the two files side by side: a
+  thumbnail, kind, size, modified date, pixels for an image, length for a
+  recording, pages for a PDF, what differs set apart, and "Identical copies"
+  when the bytes match — read only for two local files of one size, and
+  stopped when the popover closes. The choice is made from there too. Opens at
+  once on what the plan knows and fills in from disk inside the folders'
+  grants; a cloud placeholder is described from its metadata and never opened,
+  Quick Look's thumbnails included. Wired in Before & After; the view is shared,
+  for the other layouts to take up.
 - [x] **§4.3 Destination** — in place by default; an alternate folder chosen
   through an open panel that is itself the grant, with an optional dated wrapper
   computed per tidy rather than persisted.
@@ -396,8 +412,9 @@ Everything below is built, tested, and verified in the running app.
   language only, then quit through `applicationShouldTerminate` as ⌘Q would.
 - [x] `scripts/ui-tests.sh` — XCUITest driving the Debug-Screenshots build
   through giving rules to folders and taking them away, checking what every
-  screen then says. Takes over the desktop, so it is its own scheme.
-- [x] 2,885 tests: 2,615 across the nine packages, 255 in the app target, 15 UI
+  screen then says, and through Before & After's tiles and the comparison of
+  a name clash. Takes over the desktop, so it is its own scheme.
+- [x] 2,994 tests: 2,719 across the nine packages, 258 in the app target, 17 UI
   tests.
 
 ---
@@ -429,6 +446,14 @@ Non-obvious things that cost time once and would cost it again.
 - **SPM caches a package's file list.** A new source file in a dependency is
   invisible to a dependent package until that package's `.build` is cleared —
   worth knowing before chasing a phantom "cannot find type" error.
+- **Vision's text recogniser must never run twice at once in one process.**
+  TextRecognition keeps the last request's configuration in a process-wide
+  cache it swaps without a lock, and every request swaps it; two at once can
+  free the configuration under each other and crash on `objc_retain`, inside
+  Vision, nowhere near our code. Swift Testing's parallel run lost the
+  TidyIntelligence test process about one run in ten (NSZombie named the freed
+  `CRMultiLocaleRecognizerConfiguration`); neither sanitiser saw it. Every
+  recognition takes its turn on `RecognitionLane` (2026-10-07).
 - **`FileManager.enumerator(at:)` succeeds for a folder that does not exist.** It
   returns a working enumerator that yields nothing, which is exactly the silent
   no-op that makes the incumbent "sort zero files". Check the root first.

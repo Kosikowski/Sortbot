@@ -303,6 +303,8 @@ struct BeforeAfterFileRow: View {
     @ViewBuilder
     private func badges(_ entry: PlanEntry) -> some View {
         if entry.conflict != nil {
+            // Beside the choice, so the files can be seen before it is made.
+            ClashCompareButton(entry: entry, viewModel: viewModel)
             BeforeAfterConflictMenu(entry: entry, viewModel: viewModel)
         }
         // Any file whose contents are not on disk yet. Reaching a group at all
@@ -564,6 +566,18 @@ struct BeforeAfterUnsortedFileRow: View {
 /// do about it.
 struct BeforeAfterSkippedFileRow: View {
     let skipped: SkippedEntry
+    var viewModel: MainViewModel?
+    /// The file a click on its tile went to. A skipped file cannot be picked
+    /// for a rule, so it is washed as a picked row is, without the pick —
+    /// while nothing else is picked, so it never looks picked beside a row
+    /// that is.
+    var isRevealed = false
+
+    /// Read here rather than by the tree, so a pick redraws this row and not
+    /// every row of the plan.
+    private var isWashed: Bool {
+        isRevealed && viewModel?.pickedForRule.isEmpty != false
+    }
 
     var body: some View {
         HStack(spacing: 7) {
@@ -592,9 +606,15 @@ struct BeforeAfterSkippedFileRow: View {
         .padding(.leading, Indent.row(depth: 1) + Indent.checkbox)
         .padding(.vertical, 2)
         .padding(.trailing, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 6)
+                .fill(isWashed ? Color.accentColor.opacity(0.16) : .clear)
+                .padding(.horizontal, -6)
+        )
         .help(SkipWording.explanation(for: skipped))
         .accessibilityElement(children: .combine)
         .accessibilityHint(SkipWording.explanation(for: skipped))
+        .accessibilityAddTraits(isWashed ? .isSelected : [])
     }
 
     static func symbol(for reason: SkipReason) -> String {

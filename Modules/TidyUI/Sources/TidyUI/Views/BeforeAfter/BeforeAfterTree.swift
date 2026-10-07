@@ -33,6 +33,23 @@ struct BeforeAfterFolding: Equatable, Sendable {
     /// view, so a row ticked back to ordinary does not fold away from under
     /// the click — the Ledger's rule, and the Workbench queue's.
     var touched: Set<PlanEntry.ID> = []
+    /// The file a click on its tile in the Now pane went to, kept in view by
+    /// every fold so the row it was taken to is there. One at a time: each
+    /// click lets the last one fold away again.
+    var revealed: String?
+}
+
+/// Where a file of the Now pane is in the tree, and what has to open for its
+/// row to be drawn.
+struct BeforeAfterReveal: Hashable, Sendable {
+    /// The row's id in the tree.
+    let rowID: String
+    /// The group to unfold, for a file the plan moves.
+    let groupID: RuleID?
+    /// The dated folder to open, for a file a dated rule files.
+    let period: String?
+    /// Whether the row can be picked for a rule: a skipped file's cannot.
+    let isPickable: Bool
 }
 
 /// The After pane's tree, flattened into the rows it draws: the folder the
@@ -143,6 +160,41 @@ enum BeforeAfterTree {
         }
     }
 
+    /// Where a file the Now pane shows is drawn in the tree, and what has to
+    /// open for it to be — or nil for a path the plan does not hold.
+    ///
+    /// The fold that would hide it among the ordinary files is not named
+    /// here: `BeforeAfterFolding.revealed` keeps it out of every fold.
+    static func reveal(_ path: String, in plan: TidyPlan) -> BeforeAfterReveal? {
+        for group in plan.groups {
+            guard let entry = group.entries.first(where: { $0.id == path }) else { continue }
+            let isDated = !folderLayout(of: group).periods.isEmpty
+            return BeforeAfterReveal(
+                rowID: BeforeAfterTreeRow.file(.init(entry: entry, depth: 0)).id,
+                groupID: group.id,
+                period: isDated ? entry.destinationDirectory : nil,
+                isPickable: true
+            )
+        }
+        if let candidate = plan.unsorted.first(where: { $0.id == path }) {
+            return BeforeAfterReveal(
+                rowID: BeforeAfterTreeRow.unsortedFile(candidate).id,
+                groupID: nil,
+                period: nil,
+                isPickable: true
+            )
+        }
+        if let skipped = plan.skipped.first(where: { $0.id == path }) {
+            return BeforeAfterReveal(
+                rowID: BeforeAfterTreeRow.skippedFile(skipped).id,
+                groupID: nil,
+                period: nil,
+                isPickable: false
+            )
+        }
+        return nil
+    }
+
     /// How many rows a folded run still shows, so a folder is never reduced to
     /// a count alone.
     static let minimumShown = 3
@@ -185,10 +237,12 @@ enum BeforeAfterTree {
     ) -> [BeforeAfterTreeRow] {
         let layout = folderLayout(of: group)
         let needsALook = Set(digest.entriesNeedingALook(in: group).map(\.id))
-        // What a folded run keeps in view: what needs a look, and what the
-        // user has just changed. Only the first is counted on the badge.
+        // What a folded run keeps in view: what needs a look, what the user
+        // has just changed, and the file a tile was clicked for. Only the
+        // first is counted on the badge.
         let isNotable = { (entry: PlanEntry) in
             needsALook.contains(entry.id) || folding.touched.contains(entry.id)
+                || folding.revealed == entry.id
         }
         var rows: [BeforeAfterTreeRow] = [.folder(.init(
             groupID: group.id,
@@ -336,7 +390,7 @@ enum BeforeAfterTree {
         if !plan.unsorted.isEmpty {
             rows.append(.unsorted(count: plan.unsorted.count))
             rows += folded(plan.unsorted, as: .unsorted, depth: 1, folding: folding) {
-                suggestedPaths.contains($0.id)
+                suggestedPaths.contains($0.id) || folding.revealed == $0.id
             } row: {
                 .unsortedFile($0)
             }
@@ -349,8 +403,8 @@ enum BeforeAfterTree {
         }
         if !plan.skipped.isEmpty {
             rows.append(.skipped(count: plan.skipped.count))
-            rows += folded(plan.skipped, as: .skipped, depth: 1, folding: folding) { _ in
-                false
+            rows += folded(plan.skipped, as: .skipped, depth: 1, folding: folding) {
+                folding.revealed == $0.id
             } row: {
                 .skippedFile($0)
             }

@@ -1,5 +1,6 @@
 internal import Observation
 internal import SwiftUI
+internal import TidyDomain
 
 /// The folder in the After tree whose files are lit up in the Now pane.
 ///
@@ -24,13 +25,18 @@ final class BeforeAfterSelection {
 ///
 /// A summary rather than an interface, so VoiceOver hears it as one sentence
 /// instead of hundreds of unlabelled squares; every file in it can be reached
-/// in the tree beside it.
+/// in the tree beside it. A click on a tile is a shortcut there for the
+/// pointer, not the only way.
 struct BeforeAfterTileFieldView: View {
     let field: BeforeAfterTileField
     let summary: String
     var selection: BeforeAfterSelection?
     /// Lights up every file that is moving, while the tidy runs.
     var highlightsMoving = false
+    /// Files ringed as picked in the tree beside the field.
+    var marked: Set<String> = []
+    /// Told the file of a tile clicked, when a click finds it in the tree.
+    var onReveal: ((String) -> Void)?
     @Environment(\.beforeAfterPaneWidth) private var paneWidth
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -54,13 +60,23 @@ struct BeforeAfterTileFieldView: View {
         ScrollView {
             LazyVGrid(columns: columns, alignment: .leading, spacing: metrics.spacing) {
                 ForEach(field.tiles) { tile in
-                    BeforeAfterTileView(
+                    let view = BeforeAfterTileView(
                         tile: tile,
                         isHighlighted: highlightsMoving
                             ? tile.look == .filled
                             : highlight?.covers(tile) == true,
+                        isMarked: marked.contains(tile.id),
                         metrics: metrics
                     )
+                    if let onReveal, tile.look != .placeholder {
+                        view
+                            .contentShape(.rect)
+                            .onTapGesture { onReveal(tile.id) }
+                            .pointerStyle(.link)
+                            .help(Text(verbatim: RelativePath.lastComponent(of: tile.id)))
+                    } else {
+                        view
+                    }
                 }
             }
             .padding(BeforeAfterTileMetrics.inset)
@@ -89,6 +105,8 @@ extension EnvironmentValues {
 struct BeforeAfterTileView: View {
     let tile: BeforeAfterTile
     let isHighlighted: Bool
+    /// Picked in the tree: ringed in the colour the picked row is washed in.
+    var isMarked = false
     let metrics: BeforeAfterTileMetrics
 
     var body: some View {
@@ -126,6 +144,14 @@ struct BeforeAfterTileView: View {
             }
         }
         .frame(width: metrics.size, height: metrics.size)
+        .overlay {
+            // Outside the tile, so it reads on a filled one, a ringed one and
+            // the smallest marks alike.
+            if isMarked {
+                shape.stroke(Color.accentColor, lineWidth: 1.5)
+                    .padding(-2)
+            }
+        }
         .overlay(alignment: .topTrailing) {
             if tile.isFlagged {
                 let dot = metrics.showsGlyph ? 6.0 : 4.0
