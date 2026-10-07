@@ -53,13 +53,17 @@ struct WorkbenchWindowContent: View {
         .onChange(of: isShowingReceipt) {
             couldNotReveal = false
         }
-        .onChange(of: shown, initial: true) { _, shown in
+        .onChange(of: shown, initial: true) { previous, shown in
             // What is on screen is kept as the selection. A fallback worked
             // out afresh on every drawing moved with the plan: a folder that
             // vanished left the selection naming it, and the detail jumped
             // from the first folder to the queue the moment one file came to
             // need a look — under the reader's eyes.
             if let shown, shown != selection { selection = shown }
+            // Picks are made in the part on screen, and go when it does:
+            // kept, files picked in one folder were taken into a rule made
+            // from another, unseen.
+            if previous != shown { viewModel.clearPicks() }
         }
     }
 

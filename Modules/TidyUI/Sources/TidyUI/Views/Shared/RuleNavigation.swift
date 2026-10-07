@@ -64,32 +64,19 @@ struct RuleEditMenuItems: View {
 /// window no way to make a rule.
 struct CreateRuleMenuItem: View {
     let viewModel: MainViewModel
-    /// The row the menu is for, whose targets are the picks it is among —
-    /// read when the menu is drawn, so a pick made since is in it — or nil
-    /// when the list said which rows the menu is for.
-    private let clicked: String?
-    private let listed: Set<String>
+    /// The row the menu is for. Its targets are the picks it is among, read
+    /// when the menu is drawn so a pick made since is in it, or it alone.
+    private let clicked: String
 
-    /// For a row the layout draws itself: the picked files if it is one of
-    /// them, or it alone.
     init(viewModel: MainViewModel, path: String) {
         self.viewModel = viewModel
         self.clicked = path
-        self.listed = []
-    }
-
-    /// For a Table or List that keeps its own selection and says which rows a
-    /// menu is for.
-    init(viewModel: MainViewModel, targets: Set<String>) {
-        self.viewModel = viewModel
-        self.clicked = nil
-        self.listed = targets
     }
 
     /// Read here rather than when the row is built, so only the menu item
     /// follows the picks, not every row that offers one.
     var targets: Set<String> {
-        clicked.map(viewModel.ruleTargets(clicked:)) ?? listed
+        viewModel.ruleTargets(clicked: clicked)
     }
 
     var body: some View {
@@ -153,5 +140,14 @@ private struct PickableForRule: ViewModifier {
                 }
             }
             .accessibilityAddTraits(isPicked ? .isSelected : [])
+            // The click's ⌘ for VoiceOver, which has no click to modify: the
+            // rows were a list's or a table's, whose selection it could make,
+            // and a rule from several files has to be possible without a mouse.
+            .accessibilityAction(named: isPicked
+                ? Text(module: "Unpick for a Rule")
+                : Text(module: "Pick for a Rule")
+            ) {
+                viewModel.pick(path, .toggle)
+            }
     }
 }

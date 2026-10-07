@@ -108,24 +108,11 @@ struct WorkbenchTidyingDetail: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
             }
-            Table(moves) {
-                TableColumn(localised("Moving")) { move in
-                    HStack(spacing: 6) {
-                        WorkbenchFileIcon(candidate: move.candidate)
-                        Text(move.name)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                }
-                TableColumn(localised("To")) { move in
-                    Text(move.nowIn)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-            }
-            .tableStyle(.inset)
-            .scrollEdgeEffectStyle(.soft, for: .bottom)
+            WorkbenchMovesList(
+                filesHeading: localised("Moving"),
+                placeHeading: localised("To"),
+                moves: moves
+            )
         }
     }
 

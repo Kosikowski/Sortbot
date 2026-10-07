@@ -203,8 +203,12 @@ struct ReceiptView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    .frame(maxWidth: 380, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                // The list's own width, centred under the line above it: a
+                // scroll view takes all the width it is offered, and the list
+                // sat against the window's edge.
+                .frame(maxWidth: 380)
             }
         }
     }

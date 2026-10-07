@@ -529,3 +529,8 @@
 "Discard Changes" = "Odrzuć zmiany";
 "Keep Plan" = "Zachowaj plan";
 "The files you unticked, the name clashes you settled and the suggestions you took up will be lost. Nothing has been moved." = "Odznaczone pliki, rozstrzygnięte konflikty nazw i przyjęte sugestie zostaną utracone. Nic nie zostało przeniesione.";
+"Sort by %@" = "Sortuj według: %@";
+"Ascending" = "Rosnąco";
+"Descending" = "Malejąco";
+"Pick for a Rule" = "Wybierz do reguły";
+"Unpick for a Rule" = "Usuń z wybranych do reguły";

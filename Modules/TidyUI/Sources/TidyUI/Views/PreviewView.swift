@@ -12,9 +12,11 @@ struct PreviewView: View {
             header
             planList
         }
-        // safeAreaBar (not an overlay) so the list is inset *and* the scroll edge
-        // effect extends under the bar, keeping content legible beneath it.
-        .safeAreaBar(edge: .bottom) { actionBar }
+        // A safe-area bar (not an overlay) so the list is inset *and* the
+        // scroll edge effect extends under the bar, keeping content legible
+        // beneath it — and drawn offscreen as the other layouts' bars are,
+        // where the real one covered the whole plan.
+        .tidyBar(edge: .bottom) { actionBar }
     }
 
     private var header: some View {
@@ -76,86 +78,101 @@ struct PreviewView: View {
         .padding(.bottom, 10)
     }
 
+    /// The plan, as one lazy stack: a group's header stays in view while its
+    /// files scroll beneath it. Not a `List`, which a folder of a few hundred
+    /// files made AppKit warn about — see `lazyListRow()`.
     private var planList: some View {
-        List {
-            if let plan = viewModel.plan {
-                // Disclosure rows, as spec 04 §4.2 draws them: a folder of
-                // several hundred files is otherwise several hundred rows with
-                // no way to put a category away once it has been read.
-                //
-                // The chevron is drawn and owned here rather than left to
-                // `Section(isExpanded:)`, whose affordance depends on the list
-                // style — and a fold with no visible control is a feature
-                // nobody finds.
-                ForEach(plan.groups) { group in
-                    Section {
-                        if viewModel.isExpanded(groupID: group.id) {
-                            let heading = group.destinationDirectory
-                            ForEach(group.entries) { entry in
-                                entryRow(entry, in: group, headingNames: heading)
-                            }
-                        }
-                    } header: {
-                        groupHeader(group)
-                    }
-                }
-
-                if !plan.unsorted.isEmpty {
-                    Section {
-                        ForEach(plan.unsorted) { candidate in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(candidate.name)
-                                    .foregroundStyle(.secondary)
-                                if let suggestion = viewModel.suggestion(forCandidate: candidate) {
-                                    suggestionRow(suggestion)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                if let plan = viewModel.plan {
+                    // Disclosure rows, as spec 04 §4.2 draws them: a folder of
+                    // several hundred files is otherwise several hundred rows
+                    // with no way to put a category away once it has been read.
+                    //
+                    // The chevron is drawn and owned here, a real button, so the
+                    // fold is a control people find and can reach by keyboard.
+                    ForEach(plan.groups) { group in
+                        Section {
+                            if viewModel.isExpanded(groupID: group.id) {
+                                let heading = group.destinationDirectory
+                                ForEach(group.entries) { entry in
+                                    entryRow(entry, in: group, headingNames: heading)
+                                        .lazyListRow()
                                 }
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .pickableForRule(candidate.relativePath, viewModel: viewModel)
-                            .contextMenu {
-                                CreateRuleMenuItem(viewModel: viewModel, path: candidate.relativePath)
-                            }
-                        }
-                    } header: {
-                        Label {
-                            Text(module: "Unsorted — \(plan.unsorted.count) files won't move")
-                        } icon: {
-                            Image(systemName: "questionmark.folder")
+                        } header: {
+                            groupHeader(group)
+                                .lazyListSectionHeader()
                         }
                     }
-                }
 
-                if !plan.skipped.isEmpty {
-                    Section {
-                        ForEach(plan.skipped) { skipped in
-                            HStack {
-                                Text(skipped.candidate.name)
-                                Spacer()
-                                // The other half of the cloud badge above. A
-                                // file left behind because it is not on disk
-                                // wears the same symbol as one about to be
-                                // fetched, so the two states read as one
-                                // choice — which is what the setting is.
-                                if skipped.reason == .dataless {
-                                    Label(module: "In the cloud", systemImage: "icloud")
-                                        .labelStyle(.iconOnly)
+                    if !plan.unsorted.isEmpty {
+                        Section {
+                            ForEach(plan.unsorted) { candidate in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(candidate.name)
+                                        .foregroundStyle(.secondary)
+                                    if let suggestion = viewModel.suggestion(forCandidate: candidate) {
+                                        suggestionRow(suggestion)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .pickableForRule(candidate.relativePath, viewModel: viewModel)
+                                .contextMenu {
+                                    CreateRuleMenuItem(viewModel: viewModel, path: candidate.relativePath)
+                                }
+                                .lazyListRow()
+                            }
+                        } header: {
+                            Label {
+                                Text(module: "Unsorted — \(plan.unsorted.count) files won't move")
+                            } icon: {
+                                Image(systemName: "questionmark.folder")
+                            }
+                            .font(.callout.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .accessibilityAddTraits(.isHeader)
+                            .lazyListSectionHeader()
+                        }
+                    }
+
+                    if !plan.skipped.isEmpty {
+                        Section {
+                            ForEach(plan.skipped) { skipped in
+                                HStack {
+                                    Text(skipped.candidate.name)
+                                    Spacer()
+                                    // The other half of the cloud badge above. A
+                                    // file left behind because it is not on disk
+                                    // wears the same symbol as one about to be
+                                    // fetched, so the two states read as one
+                                    // choice — which is what the setting is.
+                                    if skipped.reason == .dataless {
+                                        Label(module: "In the cloud", systemImage: "icloud")
+                                            .labelStyle(.iconOnly)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Text(SkipWording.phrase(skipped.reason))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
-                                Text(SkipWording.phrase(skipped.reason))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                .help(SkipWording.explanation(for: skipped))
+                                .lazyListRow()
                             }
-                            .help(SkipWording.explanation(for: skipped))
+                        } header: {
+                            Text(module: "Skipped")
+                                .font(.callout.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .accessibilityAddTraits(.isHeader)
+                                .lazyListSectionHeader()
                         }
-                    } header: {
-                        Text(module: "Skipped")
                     }
                 }
             }
+            .padding(.bottom, 8)
         }
-        .listStyle(.inset)
-        .scrollEdgeEffectStyle(.soft, for: .bottom)
+        .lazyListScroller()
         .environment(
             \.pickableFiles,
             viewModel.plan.map { Self.pickableFiles(in: $0, isExpanded: viewModel.isExpanded(groupID:)) } ?? []
@@ -208,6 +225,9 @@ struct PreviewView: View {
                     .monospacedDigit()
             }
         }
+        // A section heading to VoiceOver, as the list's own headers were.
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isHeader)
         .contextMenu {
             RuleEditMenuItems(group: group, viewModel: viewModel)
         }

@@ -681,7 +681,7 @@ struct MainViewModelUnknownIDTests {
         #expect(viewModel.ruleEditor == nil)
     }
 
-    @Test("A row's Create Rule means the picked files it is among; a table's means the rows it names")
+    @Test("A row's Create Rule means the picked files it is among, or the row alone")
     func createRuleMenuTargets() async {
         let viewModel = MainViewModel(workflow: EdgeWorkflow())
         await viewModel.open(url: downloads, origin: .drop)
@@ -690,7 +690,25 @@ struct MainViewModelUnknownIDTests {
 
         #expect(CreateRuleMenuItem(viewModel: viewModel, path: "Downloads-0.png").targets == ["Downloads-0.png", "Downloads-1.png"])
         #expect(CreateRuleMenuItem(viewModel: viewModel, path: "other.png").targets == ["other.png"])
-        #expect(CreateRuleMenuItem(viewModel: viewModel, targets: ["Downloads-1.png"]).targets == ["Downloads-1.png"])
+    }
+
+    /// The Workbench shows the plan a part at a time, and lets the picks go
+    /// as the part changes: picks made where they cannot be seen were taken
+    /// into a rule made from what can.
+    @Test("Letting the picks go lets the ⇧-click's starting point go too")
+    func clearPicks() async {
+        let viewModel = MainViewModel(workflow: EdgeWorkflow())
+        await viewModel.open(url: downloads, origin: .drop)
+        let shown = ["Downloads-0.png", "Downloads-1.png", "Downloads-2.png"]
+        viewModel.pick("Downloads-0.png", .alone)
+        viewModel.pick("Downloads-1.png", .toggle)
+
+        viewModel.clearPicks()
+
+        #expect(viewModel.pickedForRule.isEmpty)
+        // With nowhere to run from, a ⇧-click picks the one file.
+        viewModel.pick("Downloads-2.png", .extend(over: shown))
+        #expect(viewModel.pickedForRule == ["Downloads-2.png"])
     }
 
     @Test("A row's Create Rule built before a pick says the pick when it is shown")

@@ -257,6 +257,231 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
 }
 
 extension DrawnWindows.MainWindowRenderSmokeTests {
+    /// A SwiftUI `List` or `Table` handed 250 rows or more in one update makes
+    /// AppKit log a reentrant operation in its NSTableView delegate — "this
+    /// warning will become an assert in the future". The plans, the queue,
+    /// the receipt and the progress list are drawn without one, so a folder
+    /// of any size is safe from it in every layout. `Spikes/ListReentrancy`
+    /// shows the warning with nothing of Sortbot's in it.
+    @Suite("No layout hands hundreds of files to a table")
+    @MainActor
+    struct LongLists {
+        /// AppKit's warning, matched on its words that matter rather than
+        /// on the whole sentence, which a release may reword.
+        private func warns(_ log: String) -> Bool {
+            log.lowercased().contains("reentrant") && log.contains("NSTableView")
+        }
+
+        @Test("A long plan, read again, opened in every part, tidied and drawn as it moves, logs no reentrant table", arguments: MainWindowLayout.allCases)
+        func noReentrantTable(layout: MainWindowLayout) async throws {
+            let marker = "LongLists capture \(UUID().uuidString)"
+            let captured = await StandardError.captured {
+                // Proof the capture sees what AppKit writes, which goes
+                // through NSLog: without it, a capture that saw nothing
+                // would pass.
+                NSLog("%@", marker)
+                // Drawn fresh, then replaced by a small plan and by the long
+                // one again.
+                let staged = await StagedWindow(
+                    .preview,
+                    workflow: SmokeWorkflow(preview: SmokeFolders.long, replans: [SmokeFolders.calm, SmokeFolders.long])
+                )
+                let render = WindowRender(staged.window(layout: layout), size: layout.idealSize)
+                await staged.settle(render)
+                for _ in 0 ..< 2 {
+                    await staged.viewModel.planInputsChanged()
+                    render.settle()
+                }
+                render.close()
+
+                // Every part of the Workbench's plan, each a list of its own.
+                if layout == .workbench, let digest = staged.viewModel.planDigest {
+                    let parts: [WorkbenchSelection] = [.needsALook, .unsorted, .skipped]
+                        + digest.plan.groups.map { .group($0.id) }
+                    for part in parts {
+                        let pane = WindowRender(
+                            WorkbenchWindowContent(viewModel: staged.viewModel, selection: part),
+                            size: layout.idealSize
+                        )
+                        pane.settle()
+                        pane.close()
+                    }
+                }
+                staged.finish()
+
+                // Moving, and moved.
+                for stage in [MainWindowPreview.Stage.tidying, .done] {
+                    let preview = SmokeFolders.long
+                    let tidied = await StagedWindow(stage, workflow: SmokeWorkflow(
+                        preview: preview,
+                        receipt: SmokeFolders.receipt(for: preview.plan),
+                        stall: stage == .tidying ? .tidying : .none
+                    ))
+                    let drawn = WindowRender(tidied.window(layout: layout), size: layout.idealSize)
+                    await tidied.settle(drawn)
+                    drawn.close()
+                    tidied.finish()
+                }
+            }
+
+            let log = try #require(captured, "standard error could not be captured")
+            try #require(log.contains(marker), "the capture saw nothing NSLog wrote")
+            #expect(!warns(log), "\(layout): \(log.components(separatedBy: "\n").first { warns($0) } ?? "")")
+        }
+
+        /// Drawn lazily, rows are made as they come into view: each list the
+        /// plan is drawn in has to show its files, not only its headings.
+        @Test("Classic's plan, and every part of the Workbench's, shows its files")
+        func listsShowTheirFiles() async throws {
+            let staged = await StagedWindow(.preview)
+            let plan = try #require(staged.viewModel.plan)
+            let digest = try #require(staged.viewModel.planDigest)
+            let classic = WindowRender(staged.window(layout: .classic), size: MainWindowLayout.classic.idealSize)
+            await staged.settle(classic)
+            let first = try #require(plan.groups.first?.entries.first)
+            #expect(classic.shows(first.candidate.name), "classic: \(first.candidate.name)")
+            classic.close()
+
+            let queued = try #require(WorkbenchQueueSection.sections(of: digest, keeping: [:]).first?.entries.first)
+            let group = try #require(plan.groups.last)
+            let unsorted = try #require(plan.unsorted.first)
+            let skipped = try #require(plan.skipped.first)
+            let parts: [(WorkbenchSelection, String)] = [
+                (.needsALook, queued.candidate.name),
+                (.group(group.id), try #require(group.entries.first).candidate.name),
+                (.unsorted, unsorted.name),
+                (.skipped, skipped.candidate.name)
+            ]
+            for (part, name) in parts {
+                let pane = WindowRender(
+                    WorkbenchWindowContent(viewModel: staged.viewModel, selection: part),
+                    size: MainWindowLayout.workbench.idealSize
+                )
+                #expect(pane.shows(name), "\(part): \(name)")
+                pane.close()
+            }
+            staged.finish()
+        }
+
+        /// The headings and the rows were laid out apart, so a cell that
+        /// could not shrink pushed its row out of line with them.
+        @Test("A folder's rows line up with its headings, cell for cell")
+        func columnsLineUp() async throws {
+            let staged = await StagedWindow(.preview)
+            let images = try #require(staged.viewModel.plan?.groups.first { $0.title == "Images" })
+            let render = WindowRender(
+                WorkbenchWindowContent(viewModel: staged.viewModel, selection: .group(images.id)),
+                size: MainWindowLayout.workbench.idealSize
+            )
+            defer { render.close() }
+            await staged.settle(render)
+
+            let heading = try #require(render.frame(ofElementSaying: "Lands as"))
+            // An unticked file's cell says only that it stays put.
+            let cell = try #require(render.frame(ofElementSaying: "Stays put"))
+            #expect(abs(cell.minX - heading.minX) <= 1, "\(cell.minX) under \(heading.minX)")
+            staged.finish()
+        }
+
+        @Test("The Workbench's moves list every file moved, as it moves and once it has")
+        func movesListTheirFiles() async throws {
+            for stage in [MainWindowPreview.Stage.tidying, .done] {
+                let staged = await StagedWindow(stage, workflow: SmokeWorkflow(
+                    stall: stage == .tidying ? .tidying : .none
+                ))
+                let render = WindowRender(staged.window(layout: .workbench), size: MainWindowLayout.workbench.idealSize)
+                await staged.settle(render)
+                let moved = try #require(PreviewSamples.plan.movingEntries.first)
+                #expect(render.shows(moved.candidate.name), "\(stage): \(moved.candidate.name)")
+                render.close()
+                staged.finish()
+            }
+        }
+
+        /// The rows were a list's or a table's, whose selection VoiceOver
+        /// could make; drawn in a stack, they say how to be picked instead.
+        @Test("A file in Classic's plan, Ledger's or a Workbench folder can be picked for a rule, and unpicked, with VoiceOver")
+        func pickWithVoiceOver() async throws {
+            let staged = await StagedWindow(.preview)
+            let group = try #require(staged.viewModel.plan?.groups.last)
+            let windows: [(String, AnyView)] = [
+                ("classic", AnyView(staged.window(layout: .classic))),
+                ("ledger", AnyView(staged.window(layout: .ledger))),
+                ("workbench", AnyView(WorkbenchWindowContent(viewModel: staged.viewModel, selection: .group(group.id))))
+            ]
+            for (name, window) in windows {
+                let render = WindowRender(window, size: MainWindowLayout.workbench.idealSize)
+                await staged.settle(render)
+                staged.viewModel.clearPicks()
+
+                try #require(render.performAction(named: "Pick for a Rule"), "\(name): nothing offers a pick")
+                #expect(staged.viewModel.pickedForRule.count == 1, "\(name)")
+
+                try #require(render.performAction(named: "Unpick for a Rule"), "\(name): the pick offers no way back")
+                #expect(staged.viewModel.pickedForRule.isEmpty, "\(name)")
+                render.close()
+            }
+            staged.finish()
+        }
+
+        @Test("No table in any layout's plan, receipt or progress holds the files", arguments: MainWindowLayout.allCases)
+        func noTableOfFiles(layout: MainWindowLayout) async throws {
+            for stage in [MainWindowPreview.Stage.preview, .tidying, .done] {
+                let preview = SmokeFolders.long
+                let staged = await StagedWindow(stage, workflow: SmokeWorkflow(
+                    preview: preview,
+                    receipt: SmokeFolders.receipt(for: preview.plan),
+                    stall: stage == .tidying ? .tidying : .none
+                ))
+                let render = WindowRender(staged.window(layout: layout), size: layout.idealSize)
+                await staged.settle(render)
+
+                // The Workbench's sidebar is a list of the folders, and the drop
+                // screen's of recent folders: neither is the files.
+                let rows = render.tables.map(\.numberOfRows).max() ?? 0
+                #expect(rows < 100, "\(layout) \(stage): a table of \(rows) rows")
+                render.close()
+                staged.finish()
+            }
+        }
+    }
+}
+
+/// Everything the process writes to its standard error while `body` runs —
+/// where AppKit's warnings go — or nil when it could not be captured.
+///
+/// The whole process's, while it runs: what other suites write meanwhile is
+/// caught too, and written on to the real standard error afterwards, so none
+/// of it is lost from the run's output.
+@MainActor
+private enum StandardError {
+    static func captured(_ body: @MainActor () async -> Void) async -> String? {
+        let file = FileManager.default.temporaryDirectory
+            .appending(path: "stderr-\(UUID().uuidString).log", directoryHint: .notDirectory)
+        defer { try? FileManager.default.removeItem(at: file) }
+        guard FileManager.default.createFile(atPath: file.path, contents: nil),
+              let handle = try? FileHandle(forWritingTo: file)
+        else {
+            // Run anyway: a capture that cannot be made must not skip what
+            // it was to watch.
+            await body()
+            return nil
+        }
+        fflush(stderr)
+        let saved = dup(STDERR_FILENO)
+        dup2(handle.fileDescriptor, STDERR_FILENO)
+        await body()
+        fflush(stderr)
+        dup2(saved, STDERR_FILENO)
+        close(saved)
+        try? handle.close()
+        let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        FileHandle.standardError.write(Data(text.utf8))
+        return text
+    }
+}
+
+extension DrawnWindows.MainWindowRenderSmokeTests {
     @Suite("Every layout draws a plan of any shape")
     @MainActor
     struct PlanShapes {
@@ -400,7 +625,29 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             #expect(render.shows(moved.candidate.name))
             // Room for several rows of it, in a window of the size the layout
             // was designed at.
-            #expect(render.visibleHeight(ofWidest: "AXOutline") >= 150, "\(render.visibleHeight(ofWidest: "AXOutline"))")
+            #expect(render.visibleHeight(ofIdentifier: "workbench.moves") >= 150, "\(render.visibleHeight(ofIdentifier: "workbench.moves"))")
+            staged.finish()
+        }
+
+        /// Bounded by a scroll view, which takes all the width it is
+        /// offered, the list sat against the window's edge under a centred
+        /// heading.
+        @Test("Classic's receipt opens its list of failures centred under the heading, as wide as it was")
+        func classicFailuresCentred() async throws {
+            let preview = SmokeFolders.crowded
+            let workflow = SmokeWorkflow(preview: preview, receipt: SmokeFolders.receipt(for: preview.plan, failing: 3))
+            let staged = await StagedWindow(.done, workflow: workflow)
+            let size = MainWindowLayout.classic.idealSize
+            let render = WindowRender(staged.window(layout: .classic), size: size)
+            defer { render.close() }
+            await staged.settle(render)
+
+            try #require(render.press(containing: "Skipped: 3 files"))
+            let line = try #require(render.frame(ofElementSaying: "It is in use by another app"))
+
+            let column = (size.width - 380) / 2
+            #expect(line.minX - render.window.frame.minX >= column - 1, "\(line.minX - render.window.frame.minX)")
+            #expect(line.maxX - render.window.frame.minX <= size.width - column + 1)
             staged.finish()
         }
 
@@ -1934,6 +2181,31 @@ private enum SmokeFolders {
         return preview("Everything", plan, ruleUse: RuleUse(applied: 15, listed: 18))
     }()
 
+    /// Hundreds of files in every part of the plan: 400 images in one
+    /// folder, 300 of which clash with files already there, 300 files no rule
+    /// takes and 300 left alone on purpose. Past the 250 rows a SwiftUI table
+    /// cannot take in one update without AppKit warning.
+    static let long: FolderPreview = {
+        let images = (0 ..< 400).map { file("Image \($0).png") }
+        let notes = (0 ..< 300).map { file("Notes \($0)") }
+        let planned = TidyPlanner().makePlan(
+            candidates: images + notes,
+            rules: RuleSet(),
+            inventory: DestinationInventory(namesByDirectory: [
+                "Images": Set((0 ..< 300).map { "Image \($0).png" })
+            ]),
+            now: now,
+            calendar: utc
+        )
+        let skipped = (0 ..< 300).map {
+            SkippedEntry(candidate: file("Kept \($0).pdf"), reason: .excluded)
+        }
+        return preview(
+            "Long",
+            TidyPlan(groups: planned.groups, unsorted: planned.unsorted, skipped: skipped)
+        )
+    }()
+
     /// A folder with nothing in it at all.
     static var empty: FolderPreview {
         preview("Empty", TidyPlan())
@@ -2393,6 +2665,35 @@ private final class WindowRender {
         first(in: root, intoRows: inRows) { Self.said(by: $0).contains { $0.contains(text) } } != nil
     }
 
+    /// Performs the first custom action named `name` that any element
+    /// offers VoiceOver, as VoiceOver would; false when none offers it.
+    func performAction(named name: String) -> Bool {
+        var queue: [Any] = [host]
+        var index = 0
+        while index < queue.count {
+            defer { index += 1 }
+            guard let element = queue[index] as? NSObject else { continue }
+            let actions = (Self.ask(element, "accessibilityCustomActions") as? [NSAccessibilityCustomAction]) ?? []
+            if let action = actions.first(where: { $0.name == name }) {
+                if let handler = action.handler {
+                    _ = handler()
+                } else if let target = action.target as? NSObject, let selector = action.selector {
+                    _ = target.perform(selector, with: action)
+                }
+                settle()
+                return true
+            }
+            queue += (Self.ask(element, "accessibilityChildren") as? [Any]) ?? []
+        }
+        return false
+    }
+
+    /// Where the first element saying `text` is drawn, in screen points.
+    func frame(ofElementSaying text: String) -> NSRect? {
+        first(in: nil) { Self.said(by: $0).contains { $0.contains(text) } }
+            .flatMap { $0.value(forKey: "accessibilityFrame") as? NSRect }
+    }
+
     /// The element whose label or title is exactly `label`.
     func find(_ label: String, in root: NSView? = nil) -> NSObject? {
         first(in: root) { Self.names(of: $0).contains(label) }
@@ -2412,28 +2713,20 @@ private final class WindowRender {
         find(label).flatMap { Self.ask($0, "accessibilityValue") as? String }
     }
 
-    /// How much of the window the widest element of `role` has on screen, in
-    /// points: a table pushed out of the window has little or none. The
-    /// widest, because a sidebar is a list too — and a SwiftUI table is heard
-    /// as an outline, as a sidebar's list is.
-    func visibleHeight(ofWidest role: String) -> CGFloat {
-        var widest: NSRect?
-        var queue: [Any] = [host]
-        var index = 0
-        while index < queue.count {
-            defer { index += 1 }
-            guard let element = queue[index] as? NSObject else { continue }
-            let isRole = Self.ask(element, "accessibilityRole") as? String == role
-            if isRole, let frame = element.value(forKey: "accessibilityFrame") as? NSRect,
-               frame.width > widest?.width ?? 0 {
-                widest = frame
-            }
-            // Not into the rows: what is wanted is the list, not its contents.
-            if !isRole {
-                queue += (Self.ask(element, "accessibilityChildren") as? [Any]) ?? []
-            }
+    /// Every table and outline the window draws, as AppKit holds them.
+    var tables: [NSTableView] {
+        func tables(in view: NSView) -> [NSTableView] {
+            ((view as? NSTableView).map { [$0] } ?? []) + view.subviews.flatMap(tables(in:))
         }
-        return widest.map { $0.intersection(window.frame).height } ?? 0
+        return tables(in: host)
+    }
+
+    /// How much of the element with this identifier shows in the window.
+    func visibleHeight(ofIdentifier identifier: String) -> CGFloat {
+        guard let element = first(in: nil, where: { Self.ask($0, "accessibilityIdentifier") as? String == identifier }),
+              let frame = element.value(forKey: "accessibilityFrame") as? NSRect
+        else { return 0 }
+        return frame.intersection(window.frame).height
     }
 
     /// Whether VoiceOver hears `element` as selected.

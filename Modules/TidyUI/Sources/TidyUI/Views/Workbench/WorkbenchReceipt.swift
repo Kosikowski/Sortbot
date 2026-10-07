@@ -65,7 +65,7 @@ struct WorkbenchReceiptSidebar: View {
 }
 
 /// The receipt in full: the sentence, the files that did not move and why —
-/// first, never buried — then every move as a table.
+/// first, never buried — then every move, one row a file.
 struct WorkbenchReceiptDetail: View {
     @Bindable var viewModel: MainViewModel
     let folderName: String
@@ -89,24 +89,11 @@ struct WorkbenchReceiptDetail: View {
                 )
                 .padding(.horizontal, 16)
             }
-            Table(moves) {
-                TableColumn(localised("Moved")) { move in
-                    HStack(spacing: 6) {
-                        WorkbenchFileIcon(candidate: move.candidate)
-                        Text(move.name)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                }
-                TableColumn(localised("Now in")) { move in
-                    Text(move.nowIn)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-            }
-            .tableStyle(.inset)
-            .scrollEdgeEffectStyle(.soft, for: .bottom)
+            WorkbenchMovesList(
+                filesHeading: localised("Moved"),
+                placeHeading: localised("Now in"),
+                moves: moves
+            )
         }
         .padding(.top, 14)
     }
@@ -154,7 +141,7 @@ struct WorkbenchReceiptDetail: View {
             }
             .font(.callout.weight(.semibold))
             // Bounded, so a long list scrolls within the box rather than
-            // pushing the table of moves out of the window.
+            // pushing the list of moves out of the window.
             BoundedScroll(maxHeight: 132) {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(receipt.failures, id: \.operation.sourceRelativePath) { failure in

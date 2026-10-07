@@ -925,8 +925,10 @@ extension DrawnWindows {
             defer { one.close() }
             #expect(one.read().contains("Create Rule from “report.pdf”…"))
 
+            viewModel.pick("report.pdf", .alone)
+            viewModel.pick("Menu.pdf", .toggle)
             let several = await stage(
-                CreateRuleMenuItem(viewModel: viewModel, targets: ["report.pdf", "Menu.pdf"]),
+                CreateRuleMenuItem(viewModel: viewModel, path: "report.pdf"),
                 navigator: nil
             )
             defer { several.close() }

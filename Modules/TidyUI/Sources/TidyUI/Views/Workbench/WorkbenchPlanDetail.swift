@@ -16,9 +16,10 @@ struct WorkbenchPlanDetail: View {
                 WorkbenchReviewList(viewModel: viewModel, digest: digest) { facts }
             case let .group(id):
                 if let group = digest.plan.groups.first(where: { $0.id == id }) {
-                    WorkbenchGroupTable(viewModel: viewModel, group: group) { facts }
-                        // A fresh table per folder, so a sort or a selection
-                        // made in one is not carried into the next.
+                    WorkbenchGroupList(viewModel: viewModel, group: group) { facts }
+                        // A fresh list per folder, so a sort made in one is
+                        // not carried into the next. Picks are the window's,
+                        // and it lets them go as the part shown changes.
                         .id(id)
                 }
             case .unsorted:
@@ -82,24 +83,29 @@ struct WorkbenchReviewList<Facts: View>: View {
     }
 
     private func list(_ sections: [WorkbenchQueueSection]) -> some View {
-        List {
-            ForEach(sections) { section in
-                Section {
-                    ForEach(section.entries) { entry in
-                        row(entry, attention: section.attention)
-                            .workbenchFileMenu(entry.candidate, viewModel: viewModel)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                ForEach(sections) { section in
+                    Section {
+                        ForEach(section.entries) { entry in
+                            row(entry, attention: section.attention)
+                                .workbenchFileMenu(entry.candidate, viewModel: viewModel)
+                                .lazyListRow(inset: 16)
+                        }
+                    } header: {
+                        header(section.attention, count: section.entries.count)
+                            .lazyListSectionHeader(inset: 16)
                     }
-                } header: {
-                    header(section.attention, count: section.entries.count)
+                }
+                if viewModel.isReadingFiles {
+                    lookingForSuggestions
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
                 }
             }
-            if viewModel.isReadingFiles {
-                lookingForSuggestions
-                    .listRowSeparator(.hidden)
-            }
+            .padding(.bottom, 8)
         }
-        .listStyle(.inset)
-        .scrollEdgeEffectStyle(.soft, for: .bottom)
+        .lazyListScroller()
     }
 
     private var empty: some View {
@@ -152,7 +158,8 @@ struct WorkbenchReviewList<Facts: View>: View {
         }
         .font(.callout.weight(.semibold))
         .foregroundStyle(.secondary)
-        .padding(.top, 6)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 
     static func title(for attention: PlanDigest.Attention) -> String {
@@ -296,15 +303,17 @@ struct WorkbenchClashNote: View {
 
 // MARK: - One folder
 
-/// One destination folder's files as a Table: tick, name, where it lands when
-/// that is not simply the folder, and size. Sortable, and readable at 48 files
-/// or 1,400.
-struct WorkbenchGroupTable<Facts: View>: View {
+/// One destination folder's files, a row each under column headings: tick,
+/// name, where it lands when that is not simply the folder, and size. Sorted
+/// by name or size from the headings, and readable at 48 files or 1,400.
+///
+/// Picked the Finder's way — click, ⌘-click, ⇧-click — for a rule to be made
+/// from them, as the other layouts' rows are.
+struct WorkbenchGroupList<Facts: View>: View {
     @Bindable var viewModel: MainViewModel
     let group: PlanGroup
     @ViewBuilder var facts: Facts
-    @State private var sortOrder: [KeyPathComparator<PlanEntry>] = []
-    @State private var selectedRows: Set<PlanEntry.ID> = []
+    @State private var sort: WorkbenchSort?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -312,7 +321,7 @@ struct WorkbenchGroupTable<Facts: View>: View {
                 groupToggle
             }
             facts
-            table
+            list
         }
     }
 
@@ -365,62 +374,76 @@ struct WorkbenchGroupTable<Facts: View>: View {
         return localised("Move \(moving) of \(total) into \(folders) folders")
     }
 
-    private var rows: [PlanEntry] {
-        sortOrder.isEmpty ? group.entries : group.entries.sorted(using: sortOrder)
+    private var list: some View {
+        // Read once for every row's "Lands as" cell, and the order once for
+        // the rows and for a ⇧-click's run over them.
+        let heading = WorkbenchHeading(group)
+        let rows = WorkbenchSort.sorted(group.entries, by: sort)
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                Section {
+                    ForEach(rows) { entry in
+                        row(entry, heading: heading)
+                            .pickableForRule(entry.id, viewModel: viewModel)
+                            .workbenchFileMenu(entry.candidate, viewModel: viewModel)
+                            .lazyListRow(inset: 16)
+                    }
+                } header: {
+                    columnHeadings
+                        .lazyListSectionHeader(inset: 16)
+                }
+            }
+            .padding(.bottom, 8)
+        }
+        .lazyListScroller()
+        .environment(\.pickableFiles, rows.map(\.id))
     }
 
-    private var table: some View {
-        // Read once for every row's "Lands as" cell.
-        let heading = WorkbenchHeading(group)
-        return Table(of: PlanEntry.self, selection: $selectedRows, sortOrder: $sortOrder) {
-            TableColumn(String()) { entry in
-                Toggle(isOn: Binding(
-                    get: { entry.isSelected },
-                    set: { viewModel.setSelected($0, entryID: entry.id) }
-                )) {
-                    Text(entry.candidate.name)
-                }
-                .labelsHidden()
-                .tidyCheckbox()
-            }
-            .width(22)
-
-            TableColumn(localised("Name"), value: \.candidate.name) { entry in
-                HStack(spacing: 6) {
-                    WorkbenchFileIcon(candidate: entry.candidate)
-                    Text(entry.candidate.name)
-                        .foregroundStyle(entry.isSelected ? .primary : .secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-            }
-            .width(min: 140, ideal: 220)
-
-            TableColumn(localised("Lands as")) { entry in
-                WorkbenchLandsAs(viewModel: viewModel, entry: entry, heading: heading)
-            }
-            .width(min: 110, ideal: 170)
-
-            TableColumn(localised("Size"), value: \.candidate.byteSize) { entry in
-                WorkbenchFileSize(bytes: entry.candidate.byteSize)
-            }
-            .width(min: 56, ideal: 64)
-            .alignment(.numeric)
-        } rows: {
-            ForEach(rows) { entry in
-                TableRow(entry)
-            }
+    private var columnHeadings: some View {
+        WorkbenchColumnsLayout {
+            Color.clear
+                .frame(height: 1)
+                .accessibilityHidden(true)
+            WorkbenchSortHeading(title: localised("Name"), column: .name, sort: $sort)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(module: "Lands as")
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            WorkbenchSortHeading(title: localised("Size"), column: .size, sort: $sort)
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .tableStyle(.inset)
-        .scrollEdgeEffectStyle(.soft, for: .bottom)
-        .contextMenu(forSelectionType: PlanEntry.ID.self) { ids in
-            if ids.count == 1, let id = ids.first,
-               let entry = group.entries.first(where: { $0.id == id }) {
-                Button(module: "Never Move This") {
-                    Task { await viewModel.neverMove(entry.candidate) }
-                }
+        .font(.callout.weight(.semibold))
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private func row(_ entry: PlanEntry, heading: WorkbenchHeading) -> some View {
+        WorkbenchColumnsLayout {
+            Toggle(isOn: Binding(
+                get: { entry.isSelected },
+                set: { viewModel.setSelected($0, entryID: entry.id) }
+            )) {
+                Text(entry.candidate.name)
             }
-            CreateRuleMenuItem(viewModel: viewModel, targets: ids)
+            .labelsHidden()
+            .tidyCheckbox()
+
+            HStack(spacing: 6) {
+                WorkbenchFileIcon(candidate: entry.candidate)
+                Text(entry.candidate.name)
+                    .foregroundStyle(entry.isSelected ? .primary : .secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            WorkbenchLandsAs(viewModel: viewModel, entry: entry, heading: heading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .clipped()
+
+            WorkbenchFileSize(bytes: entry.candidate.byteSize)
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 }
@@ -431,7 +454,7 @@ struct WorkbenchGroupTable<Facts: View>: View {
 struct WorkbenchLandsAs: View {
     @Bindable var viewModel: MainViewModel
     let entry: PlanEntry
-    /// The folder's heading, read once by the table rather than by each row.
+    /// The folder's heading, read once by the list rather than by each row.
     let heading: WorkbenchHeading
 
     var body: some View {
@@ -509,31 +532,37 @@ struct WorkbenchUnsortedList<Facts: View>: View {
                 subtitle: localised("No rule matched these, so they stay where they are.")
             )
             facts
-            // Selectable, the Finder's way, for a rule to be made from the
-            // files picked — which is what a list of files no rule took is for.
-            List(files, selection: $viewModel.pickedForRule) { candidate in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        WorkbenchFileIcon(candidate: candidate)
-                        Text(candidate.name)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer()
-                        WorkbenchFileSize(bytes: candidate.byteSize)
-                            .font(.callout)
-                    }
-                    if let suggestion = viewModel.suggestion(forCandidate: candidate) {
-                        WorkbenchSuggestionLine(viewModel: viewModel, suggestion: suggestion)
-                            .padding(.leading, 26)
+            // Picked the Finder's way, for a rule to be made from them —
+            // which is what a list of files no rule took is for.
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(files) { candidate in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 8) {
+                                WorkbenchFileIcon(candidate: candidate)
+                                Text(candidate.name)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Spacer()
+                                WorkbenchFileSize(bytes: candidate.byteSize)
+                                    .font(.callout)
+                            }
+                            if let suggestion = viewModel.suggestion(forCandidate: candidate) {
+                                WorkbenchSuggestionLine(viewModel: viewModel, suggestion: suggestion)
+                                    .padding(.leading, 26)
+                            }
+                        }
+                        .pickableForRule(candidate.relativePath, viewModel: viewModel)
+                        .contextMenu {
+                            CreateRuleMenuItem(viewModel: viewModel, path: candidate.relativePath)
+                        }
+                        .lazyListRow(inset: 16)
                     }
                 }
-                .padding(.vertical, 2)
+                .padding(.bottom, 8)
             }
-            .listStyle(.inset)
-            .scrollEdgeEffectStyle(.soft, for: .bottom)
-            .contextMenu(forSelectionType: String.self) { paths in
-                CreateRuleMenuItem(viewModel: viewModel, targets: paths)
-            }
+            .lazyListScroller()
+            .environment(\.pickableFiles, files.map(\.relativePath))
         }
     }
 }
@@ -551,30 +580,35 @@ struct WorkbenchSkippedList<Facts: View>: View {
                 subtitle: localised("Left where they are on purpose.")
             )
             facts
-            List(files) { skipped in
-                HStack(spacing: 8) {
-                    WorkbenchFileIcon(candidate: skipped.candidate)
-                    Text(skipped.candidate.name)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer()
-                    // The other half of the cloud badge: a file left behind
-                    // because it is not on disk wears the same symbol as one
-                    // about to be fetched, so the two read as one setting.
-                    if skipped.reason == .dataless {
-                        Label(module: "In the cloud", systemImage: "icloud")
-                            .labelStyle(.iconOnly)
-                            .foregroundStyle(.secondary)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(files) { skipped in
+                        HStack(spacing: 8) {
+                            WorkbenchFileIcon(candidate: skipped.candidate)
+                            Text(skipped.candidate.name)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer()
+                            // The other half of the cloud badge: a file left
+                            // behind because it is not on disk wears the same
+                            // symbol as one about to be fetched, so the two
+                            // read as one setting.
+                            if skipped.reason == .dataless {
+                                Label(module: "In the cloud", systemImage: "icloud")
+                                    .labelStyle(.iconOnly)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Text(SkipWording.phrase(skipped.reason))
+                                .foregroundStyle(.secondary)
+                        }
+                        .font(.body)
+                        .help(SkipWording.explanation(for: skipped))
+                        .lazyListRow(inset: 16)
                     }
-                    Text(SkipWording.phrase(skipped.reason))
-                        .foregroundStyle(.secondary)
                 }
-                .font(.body)
-                .padding(.vertical, 2)
-                .help(SkipWording.explanation(for: skipped))
+                .padding(.bottom, 8)
             }
-            .listStyle(.inset)
-            .scrollEdgeEffectStyle(.soft, for: .bottom)
+            .lazyListScroller()
         }
     }
 }

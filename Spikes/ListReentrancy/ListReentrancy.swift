@@ -3,8 +3,8 @@
 //   WARNING: Application performed a reentrant operation in its NSTableView
 //   delegate. This warning will become an assert in the future.
 //
-// Found in Sortbot's Classic and Workbench layouts, whose plans are SwiftUI
-// Lists. The stack, taken at the NSLog, has no app code in it: SwiftUI's
+// Found in Sortbot's Classic and Workbench layouts, whose plans were SwiftUI
+// Lists; every list of files in the app is a LazyVStack since. The stack, taken at the NSLog, has no app code in it: SwiftUI's
 // OutlineListCoordinator.diffRows calls -[NSTableView endUpdates]; keeping the
 // top row in place asks -rowAtPoint:, which caches row heights; caching them
 // adjusts the table's size, and sizing it asks for the total height — which
@@ -18,8 +18,8 @@
 //   tests a list that grew while its existing rows stayed in place did not do
 //   it, and one whose rows were all replaced did.
 //
-// Sortbot's Ledger and Before & After lay their plans out in a LazyVStack,
-// which no NSTableView backs, and never log it.
+// A LazyVStack, which no NSTableView backs, never logs it: Sortbot's four
+// layouts draw their files in one, and a drawing test fails if any logs it.
 //
 // Run with ./run.sh. It prints the warning, if AppKit logs it, and says so.
 

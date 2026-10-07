@@ -530,3 +530,8 @@
 "Discard Changes" = "Discard Changes";
 "Keep Plan" = "Keep Plan";
 "The files you unticked, the name clashes you settled and the suggestions you took up will be lost. Nothing has been moved." = "The files you unticked, the name clashes you settled and the suggestions you took up will be lost. Nothing has been moved.";
+"Sort by %@" = "Sort by %@";
+"Ascending" = "Ascending";
+"Descending" = "Descending";
+"Pick for a Rule" = "Pick for a Rule";
+"Unpick for a Rule" = "Unpick for a Rule";

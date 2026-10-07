@@ -204,16 +204,33 @@ struct BoundedScroll<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        // The first that fits: the content itself when it is short enough,
-        // otherwise the same content scrolling within the height allowed.
-        ViewThatFits(in: .vertical) {
-            content
+        // As tall as the content, up to the height allowed, and scrolling past
+        // it — worked out in the one layout pass. A frame with only a maximum
+        // took the whole of that height whenever the screen had room to
+        // spare, and drew two lines of failures in the middle of an empty box.
+        CappedHeightLayout(maxHeight: maxHeight) {
             ScrollView {
                 content
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .frame(maxHeight: maxHeight)
+    }
+}
+
+/// Its one child as tall as the child would like to be, and no taller than
+/// `maxHeight`; as wide as it is offered.
+private struct CappedHeightLayout: Layout {
+    let maxHeight: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        // Asked with no height, a scroll view says how tall its content is.
+        let ideal = child.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: proposal.width ?? ideal.width, height: min(ideal.height, maxHeight))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 

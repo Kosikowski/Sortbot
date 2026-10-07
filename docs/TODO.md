@@ -10,7 +10,7 @@ Legend: `[x]` delivered · `[ ]` not delivered · `[~]` partly delivered · `[?]
 
 **Status at a glance:** every feature in spec 03 §4 and §5 is built, and the
 fifth code review is closed — 1 Critical, 13 Major, 63 Minor and 31 Nit, with
-what the work on them found besides (§2b). 2,865 tests, both gate scripts
+what the work on them found besides (§2b). 2,885 tests, both gate scripts
 clean, no race reported in any package under the Thread Sanitizer, and the app
 cold-launches and quits cleanly in English and Polish. Nothing is left that is
 code. The things in §4 need Mateusz.
@@ -264,13 +264,11 @@ is. What it turned into:
 - [ ] **Send Apple the List reentrancy report.** A plain SwiftUI `List` that
   is handed 250 rows or more in one update makes AppKit log "Application
   performed a reentrant operation in its NSTableView delegate. This warning
-  will become an assert in the future." Classic and Workbench plans are
-  `List`s, so a folder of a few hundred files logs it there today.
-  `Spikes/ListReentrancy` reproduces it with nothing of Sortbot's in it, and
-  its comment gives the stack; attach it to a Feedback report. Should Apple
-  turn the warning into an assert before fixing it, those two layouts would
-  move their plans to a `LazyVStack`, as Ledger and Before & After already
-  lay theirs out.
+  will become an assert in the future." `Spikes/ListReentrancy` reproduces it
+  with nothing of Sortbot's in it, and its comment gives the stack; attach it
+  to a Feedback report. Sortbot no longer hands it the chance: every list of
+  files, in all four layouts, is a `LazyVStack` (`lazyListRow()`), and a test
+  fails if the warning comes back.
 - [ ] **Read the Polish UI on screen.** It is verified to *resolve* — every
   string, in the shipped bundle, checked by tests and by a bilingual cold
   launch — but nobody has yet read it for tone, or for text that overflows its
@@ -399,7 +397,7 @@ Everything below is built, tested, and verified in the running app.
 - [x] `scripts/ui-tests.sh` — XCUITest driving the Debug-Screenshots build
   through giving rules to folders and taking them away, checking what every
   screen then says. Takes over the desktop, so it is its own scheme.
-- [x] 2,865 tests: 2,595 across the nine packages, 255 in the app target, 15 UI
+- [x] 2,885 tests: 2,615 across the nine packages, 255 in the app target, 15 UI
   tests.
 
 ---
@@ -465,11 +463,13 @@ Non-obvious things that cost time once and would cost it again.
   models has to be gated on it too, or CI hangs again.
 - **AppKit's "reentrant operation in its NSTableView delegate" warning is
   SwiftUI's.** A `List` or `Table` that takes 250 rows or more in one update
-  logs it; 200 do not. It shows in TidyUI's drawing tests that replace a plan
-  under Classic or Workbench, and on `main` as well. The stack, which
-  `Spikes/ListReentrancy` gives, has no app code in it, and nothing in a
-  row, a header or the list's style changes it. Look there before looking in
-  the views.
+  logs it; 200 do not. The stack, which `Spikes/ListReentrancy` gives, has no
+  app code in it, and nothing in a row, a header or the list's style changes
+  it. So a list whose length is the user's — files, moves — is drawn in a
+  `LazyVStack` with `lazyListRow()` and `lazyListSectionHeader()`, never a
+  `List` or `Table`; a list of folders, which a few hundred files cannot
+  reach, may stay one. `LongLists` in the drawing tests fails if a layout
+  logs the warning or hands a table the files.
 - **ICU writes twelve-hour times with a narrow no-break space** (U+202F) before
   "PM", and inside "a. m." in Spanish and Catalan. A pattern with an ordinary
   space matches what people type and nothing macOS writes; `\s` matches both.

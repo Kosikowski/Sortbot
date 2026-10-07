@@ -136,6 +136,7 @@ CLASSIFIED: dict[tuple[str, str], bool] = {
     ("MenuBarViewModel.swift", "ready"): INTEGER,
     ("MenuBarViewModel.swift", "ready[0].displayName"): TEXT,
     ("MenuBarContentView.swift", "folder.displayName"): TEXT,
+    ("WorkbenchLazyLists.swift", "title"): TEXT,
     ("MenuBarViewModel.swift", "total"): INTEGER,
     ("MenuBarViewModel.swift", "waiting"): INTEGER,
     ("FolderProfileViewModel.swift", "FailureMessage.text(for: error)"): TEXT,

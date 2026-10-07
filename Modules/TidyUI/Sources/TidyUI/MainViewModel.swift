@@ -345,8 +345,7 @@ public final class MainViewModel {
         // Picks belong to the folder they were made in, and so does a rule
         // being made from them: left open over the next plan, it would save
         // into the folder before.
-        pickedForRule = []
-        pickAnchor = nil
+        clearPicks()
         ruleEditor = nil
         // A re-plan of the folder that was on screen must not land on this
         // one, even when it is the same folder opened again: it was asked for
@@ -594,6 +593,16 @@ public final class MainViewModel {
     /// or files in a group alike.
     public var pickedForRule: Set<String> = []
     private var pickAnchor: String?
+
+    /// Lets every pick go, and the file a ⇧-click would run from.
+    ///
+    /// For a layout that shows the plan a part at a time: picks made in a
+    /// part no longer on screen were still made, and a rule made from what
+    /// is on screen took them in unseen.
+    public func clearPicks() {
+        pickedForRule = []
+        pickAnchor = nil
+    }
 
     public func pick(_ path: String, _ modifier: PickModifier) {
         switch modifier {
