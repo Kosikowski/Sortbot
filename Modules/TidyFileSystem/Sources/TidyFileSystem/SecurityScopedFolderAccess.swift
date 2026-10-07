@@ -24,9 +24,24 @@ public struct SecurityScopedFolderAccess: FolderAccessing {
         to folders: [FolderReference],
         perform: sending ([FolderID: URL]) async throws -> T
     ) async throws -> T {
+        try await withAccess(to: folders, policy: .allowingMount, perform: perform)
+    }
+
+    public func withAccessIfMounted<T: Sendable>(
+        to folders: [FolderReference],
+        perform: sending ([FolderID: URL]) async throws -> T
+    ) async throws -> T {
+        try await withAccess(to: folders, policy: ResolutionPolicy(mounting: .never), perform: perform)
+    }
+
+    private func withAccess<T: Sendable>(
+        to folders: [FolderReference],
+        policy: ResolutionPolicy,
+        perform: sending ([FolderID: URL]) async throws -> T
+    ) async throws -> T {
         var leases: [AccessLease] = []
         do {
-            let result = try await open(folders, into: &leases, then: perform)
+            let result = try await open(folders, policy: policy, into: &leases, then: perform)
             await Self.close(leases)
             return result
         } catch {
@@ -39,6 +54,7 @@ public struct SecurityScopedFolderAccess: FolderAccessing {
     /// can close whatever was opened however this ends, then runs the work.
     private func open<T: Sendable>(
         _ folders: [FolderReference],
+        policy: ResolutionPolicy,
         into leases: inout [AccessLease],
         then perform: sending ([FolderID: URL]) async throws -> T
     ) async throws -> T {
@@ -49,7 +65,7 @@ public struct SecurityScopedFolderAccess: FolderAccessing {
                 throw FolderAccessError.notGranted(folder.id)
             }
 
-            let bookmark = try await resolve(data, for: folder.id)
+            let bookmark = try await resolve(data, for: folder.id, policy: policy)
             guard let lease = try await Self.beginAccess(to: bookmark) else {
                 // Resolved and would not open — the scope cap, or a grant
                 // revoked since. Going on regardless would run every file
@@ -82,15 +98,15 @@ public struct SecurityScopedFolderAccess: FolderAccessing {
 
     /// Resolves the blob, refreshing it inside the item's scope when stale.
     ///
-    /// Mounting is allowed, so a folder on a network volume still resolves; a
-    /// volume that does not answer fails after the service's timeout rather
-    /// than holding the operation for ever.
-    private func resolve(_ data: Data, for id: FolderID) async throws -> ResolvedBookmark {
+    /// Mounting is allowed for ordinary work, so a folder on a network volume
+    /// still resolves; a volume that does not answer fails after the service's
+    /// timeout rather than holding the operation for ever.
+    private func resolve(_ data: Data, for id: FolderID, policy: ResolutionPolicy) async throws -> ResolvedBookmark {
         do {
             return try await service.resolve(
                 BookmarkData(data),
                 kind: FolderGrants.kind,
-                policy: .allowingMount
+                policy: policy
             )
         } catch {
             switch error.failure {

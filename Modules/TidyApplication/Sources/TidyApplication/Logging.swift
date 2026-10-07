@@ -11,6 +11,8 @@ internal import os
 enum ApplicationLog {
     static let watch = Logger(subsystem: subsystem, category: "FolderWatchService")
     static let rules = Logger(subsystem: subsystem, category: "Rules")
+    static let journal = Logger(subsystem: subsystem, category: "Journal")
+    static let suggestions = Logger(subsystem: subsystem, category: "CategorySuggestionService")
 
     private static let subsystem = "com.mateuszkosikowski.Sortbot.TidyApplication"
 }

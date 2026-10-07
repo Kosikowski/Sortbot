@@ -36,12 +36,15 @@ jobs:
 
       # Each package against a limit of its own, so a hang names its package
       # and the rest still run. The first CI run sat silent in
-      # TidyIntelligence's tests until the job timed out: they reach Apple
+      # TidyIntelligence's tests until the job timed out: some reach Apple
       # Intelligence and Vision's text recognition, which a hosted runner does
-      # not have, so that package is reported but allowed to fail here.
+      # not have. SORTBOT_SKIP_ON_DEVICE_AI skips those tests alone; the rest
+      # of the package, and its compile, must pass like any other's.
       - name: Module tests
         timeout-minutes: 60
-        run: scripts/test-modules.sh --limit=10 --allow-failure=TidyIntelligence
+        env:
+          SORTBOT_SKIP_ON_DEVICE_AI: "1"
+        run: scripts/test-modules.sh --limit=10
 
       - name: Generate project
         run: xcodegen generate
@@ -50,3 +53,37 @@ jobs:
         run: |
           xcodebuild -project Sortbot.xcodeproj -scheme Sortbot \
             -destination 'platform=macOS' -testPlan Fast test
+
+  # What the test job never compiles: Release, which is what ships and where
+  # the simulated store compiles away; Debug-Screenshots, with its demo
+  # adapters under #if SCREENSHOTS; and both UI-test bundles. An error in any
+  # of them is invisible to a Debug test run. Nothing here launches the app or
+  # takes over the desktop. Its own job, beside the tests rather than after
+  # them, so it adds no time to theirs.
+  builds:
+    name: Build every configuration
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen --version
+
+      # Generates the project, builds the SortbotScreenshots scheme for
+      # testing in Debug-Screenshots, and checks the panel composer.
+      - name: Screenshot configuration
+        run: scripts/screenshots.sh --build-only
+
+      - name: UI tests, built
+        run: |
+          xcodebuild -project Sortbot.xcodeproj -scheme SortbotUITests \
+            -destination 'platform=macOS' build-for-testing -quiet
+
+      - name: Release
+        run: |
+          xcodebuild -project Sortbot.xcodeproj -scheme Sortbot \
+            -configuration Release -destination 'platform=macOS' build -quiet

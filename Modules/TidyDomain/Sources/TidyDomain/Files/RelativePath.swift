@@ -14,15 +14,58 @@ public enum RelativePath {
         return String(path[path.startIndex ..< index])
     }
 
+    /// What follows a name's last dot, when that is plausibly an extension —
+    /// "" otherwise. See `extensionDot(in:)` for what counts.
     public static func pathExtension(of name: String) -> String {
-        // A leading dot marks a hidden file, not an extension: ".gitignore" has none.
-        guard let index = name.lastIndex(of: "."), index != name.startIndex else { return "" }
+        guard let index = extensionDot(in: name) else { return "" }
         return String(name[name.index(after: index)...])
     }
 
+    /// The name without its extension, or the whole name when it has none.
     public static func baseName(of name: String) -> String {
-        guard let index = name.lastIndex(of: "."), index != name.startIndex else { return name }
+        guard let index = extensionDot(in: name) else { return name }
         return String(name[name.startIndex ..< index])
+    }
+
+    /// The longest run after a dot still taken for an extension. Long enough
+    /// for the package extensions macOS uses — "photoslibrary" is thirteen,
+    /// "provisionprofile" sixteen — and for editors' hyphenated ones, up to
+    /// "sublime-completions" at nineteen; short enough that a run of words
+    /// after a dot is not mistaken for one.
+    static let longestExtension = 20
+
+    /// The dot that opens the name's extension, or `nil` when it has none.
+    ///
+    /// Not every last dot does. "v1.2 Notes", "Mr. Smith" and "Meeting 12.30"
+    /// have no extension, and treating "2 Notes" as one numbered the first
+    /// "v1 2.2 Notes" — a name that reads as a different version. So the run
+    /// after the dot has to look like an extension: short, and made of ASCII
+    /// letters and digits, with no spaces or punctuation but a hyphen between
+    /// parts ("code-workspace", "sublime-project"). Every part needs a letter,
+    /// since a number after a dot or a hyphen is far more often a version, a
+    /// time or a decimal than a format: "v1.2-beta" is a version, not a file
+    /// of type "2-beta". The few real extensions that break the rule — "001"
+    /// on a split archive's parts, "1" on a manual page — are numbered after
+    /// the whole name instead ("backup.zip.001 2"), and that is all it costs
+    /// them: no kind matches on either.
+    ///
+    /// A leading dot marks a hidden file, not an extension: ".gitignore" has
+    /// none. Nor does a trailing one: "report." keeps its dot as part of its
+    /// name, rather than losing it the moment it is numbered.
+    private static func extensionDot(in name: String) -> String.Index? {
+        guard let index = name.lastIndex(of: "."), index != name.startIndex else { return nil }
+        let candidate = name[name.index(after: index)...]
+        guard !candidate.isEmpty, candidate.count <= longestExtension else { return nil }
+
+        // Split keeping empty parts, so a leading, trailing or doubled hyphen
+        // shows up as one and is refused.
+        let parts = candidate.split(separator: "-", omittingEmptySubsequences: false)
+        let plausible = parts.allSatisfy { part in
+            !part.isEmpty
+                && part.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+                && part.contains(where: \.isLetter)
+        }
+        return plausible ? index : nil
     }
 
     public static func joining(_ components: String...) -> String {

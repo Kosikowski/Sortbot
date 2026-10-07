@@ -221,6 +221,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
                 (.tidying, "Tidying Downloads…"),
                 (.done, "Downloads is tidy"),
                 (.undone, "Restored 126 files"),
+                (.partlyUndone, "Restored 123 of 126 files"),
                 (.failure, FailureMessage.text(for: TidyError.folderRefused(.systemLocation)))
             ]
             for (stage, text) in expected {
@@ -346,7 +347,9 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             staged.finish()
         }
 
-        @Test("A tidy in which nothing moved still lists every file that failed", arguments: MainWindowLayout.allCases)
+        /// Every move failed: the folder is as it was, so it is not "tidy",
+        /// and there is nothing to undo — which every layout used to offer.
+        @Test("A tidy in which nothing moved says so, lists every file that failed, and offers no undo", arguments: MainWindowLayout.allCases)
         func everythingFailed(layout: MainWindowLayout) async {
             let plan = SmokeFolders.calm.plan
             let receipt = SmokeFolders.receipt(for: plan, failing: plan.movingCount)
@@ -359,6 +362,45 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             let failed = layout == .beforeAfter ? "\(plan.movingCount) couldn’t move" : "Skipped: \(plan.movingCount) files"
             #expect(render.drewSomething)
             #expect(render.shows(failed), "\(layout)")
+            #expect(render.shows("Nothing could be moved"), "\(layout)")
+            #expect(!render.shows("is tidy"), "\(layout)")
+            #expect(render.find("Undo") == nil, "\(layout)")
+            #expect(render.find("New Tidy") != nil, "\(layout)")
+            staged.finish()
+        }
+
+        /// The receipt's folders are relative to the folder filed into. Only
+        /// the Workbench named it, and only after its own Tidy button had
+        /// noted it: after a switch of layout it said "Where they went".
+        @Test("A receipt names the folder the tidy filed into, in every layout", arguments: MainWindowLayout.allCases)
+        func namesTheDestination(layout: MainWindowLayout) async {
+            #expect(PreviewSamples.preview.destinationFolderName == "Sorted")
+            let staged = await StagedWindow(.done)
+            let render = WindowRender(staged.window(layout: layout), size: layout.idealSize)
+            defer { render.close() }
+            await staged.settle(render)
+
+            #expect(render.shows("Now in “Sorted”"), "\(layout)")
+            staged.finish()
+        }
+
+        /// The files that failed sat in an unbounded list above the table of
+        /// moves, and 150 of them pushed the table out of the window.
+        @Test("The Workbench's receipt keeps its table of moves under a long list of failures")
+        func workbenchTableUnderFailures() async throws {
+            let preview = SmokeFolders.crowded
+            let failing = 150
+            let workflow = SmokeWorkflow(preview: preview, receipt: SmokeFolders.receipt(for: preview.plan, failing: failing))
+            let staged = await StagedWindow(.done, workflow: workflow)
+            let moved = try #require(staged.viewModel.tidiedPlan?.movingEntries.dropFirst(failing).first)
+            let render = WindowRender(staged.window(layout: .workbench), size: MainWindowLayout.workbench.idealSize)
+            defer { render.close() }
+            await staged.settle(render)
+
+            #expect(render.shows(moved.candidate.name))
+            // Room for several rows of it, in a window of the size the layout
+            // was designed at.
+            #expect(render.visibleHeight(ofWidest: "AXOutline") >= 150, "\(render.visibleHeight(ofWidest: "AXOutline"))")
             staged.finish()
         }
 
@@ -390,6 +432,44 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             staged.finish()
         }
 
+        /// Cancel threw a plan's unticks and settled clashes away unasked, and
+        /// Esc, which is its key, did so from three of the layouts.
+        @Test("Cancel on a plan with a file unticked asks first, and the plan stays until answered", arguments: MainWindowLayout.allCases)
+        func cancelAsksWhenThereAreChoices(layout: MainWindowLayout) async throws {
+            let (staged, render) = await open(.preview, in: layout)
+            defer { render.close() }
+            let entry = try #require(staged.viewModel.plan?.movingEntries.first)
+            staged.viewModel.setSelected(false, entryID: entry.id)
+            render.settle()
+
+            try #require(render.press("Cancel"), "\(layout)")
+
+            #expect(staged.viewModel.isConfirmingCancel, "\(layout)")
+            #expect(staged.viewModel.plan != nil, "\(layout)")
+            staged.viewModel.keepPlan()
+            #expect(staged.viewModel.plan?.allEntries.first { $0.id == entry.id }?.isSelected == false, "\(layout)")
+
+            try #require(render.press("Cancel"), "\(layout)")
+            staged.viewModel.discardPlan()
+            render.settle()
+            #expect(staged.viewModel.isAtDrop, "\(layout)")
+            staged.finish()
+        }
+
+        /// A read of a big folder, or of the wrong one, could not be stopped
+        /// in any layout: the only way out was to wait for the plan.
+        @Test("Cancel stops a read and goes back to the drop target", arguments: MainWindowLayout.allCases)
+        func cancelScanning(layout: MainWindowLayout) async throws {
+            let (staged, render) = await open(.scanning, in: layout)
+            defer { render.close() }
+
+            try #require(render.press("Cancel"), "\(layout)")
+
+            #expect(staged.viewModel.isAtDrop, "\(layout)")
+            #expect(render.shows("Drop a folder to tidy", inRows: false), "\(layout)")
+            staged.finish()
+        }
+
         @Test("The tidy button tidies, and the receipt follows", arguments: MainWindowLayout.allCases)
         func tidy(layout: MainWindowLayout) async throws {
             let (staged, render) = await open(.preview, in: layout)
@@ -403,9 +483,9 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             staged.finish()
         }
 
-        // Not the Ledger: leaving its receipt, by any button, crashes it (see the
-        // report that came with these tests).
-        @Test("Undo on the receipt puts the files back", arguments: [MainWindowLayout.workbench, .beforeAfter, .classic])
+        // The Ledger's receipt used to crash as it was left, by any button: its
+        // folder lines were read again mid-change, after the receipt had gone.
+        @Test("Undo on the receipt puts the files back", arguments: MainWindowLayout.allCases)
         func undo(layout: MainWindowLayout) async throws {
             let (staged, render) = await open(.done, in: layout)
             defer { render.close() }
@@ -420,9 +500,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
 
         @Test("New Tidy goes back to the drop target, from the receipt and after an undo", arguments: MainWindowLayout.allCases)
         func newTidy(layout: MainWindowLayout) async throws {
-            // The Ledger's receipt crashes as it is left, so only its undone screen.
-            let stages: [MainWindowPreview.Stage] = layout == .ledger ? [.undone] : [.done, .undone]
-            for stage in stages {
+            for stage in [MainWindowPreview.Stage.done, .undone] {
                 let (staged, render) = await open(stage, in: layout)
                 defer { render.close() }
 
@@ -543,6 +621,20 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             staged.finish()
         }
 
+        /// Every folder switched off is one decision per folder, already on its
+        /// checkbox: nothing in them is worth a look, so no dated folder opens
+        /// by itself to show it.
+        @Test("Folders switched off whole open no dated folder and flag nothing")
+        func switchedOffFolders() async throws {
+            let workflow = SmokeWorkflow(preview: SmokeFolders.allUnticked, suggestions: [])
+            let (staged, render) = await open(.preview, in: .beforeAfter, workflow: workflow, size: CGSize(width: 1_000, height: 1_600))
+            defer { render.close() }
+
+            #expect(render.find("Show the files in 2026-09") != nil)
+            #expect(render.find("Hide the files in 2026-09") == nil)
+            staged.finish()
+        }
+
         @Test("Show All unfolds a folder's quiet files, and Show Fewer folds them", arguments: [MainWindowLayout.ledger, .beforeAfter])
         func showAll(layout: MainWindowLayout) async throws {
             let (staged, render) = await open(.preview, in: layout, size: CGSize(width: 1_000, height: 2_400))
@@ -552,7 +644,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             try #require(render.press(showAll))
             #expect(render.shows("Show Fewer"))
 
-            try #require(render.press("Show Fewer"))
+            try #require(render.press(containing: "Show Fewer"))
             #expect(render.find(showAll) != nil)
             staged.finish()
         }
@@ -565,10 +657,10 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             let last = try #require(unsorted.last)
             #expect(!render.shows(last.name))
 
-            try #require(render.press("Show All \(unsorted.count)"))
+            try #require(render.press("Show All \(unsorted.count) in Unsorted"))
             #expect(render.shows(last.name))
 
-            try #require(render.press("Show Fewer"))
+            try #require(render.press("Show Fewer in Unsorted"))
             // The rows fold away with an animation, and are there until it ends.
             await render.settle(until: { !render.shows(last.name) })
             #expect(!render.shows(last.name))
@@ -577,7 +669,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
 
         @Test("A dated folder in the After tree folds, and says what folded away needs a look")
         func periodFold() async throws {
-            let workflow = SmokeWorkflow(preview: SmokeFolders.allUnticked, suggestions: [])
+            let workflow = SmokeWorkflow(preview: SmokeFolders.septemberUnticked, suggestions: [])
             let (staged, render) = await open(.preview, in: .beforeAfter, workflow: workflow, size: CGSize(width: 1_000, height: 1_600))
             defer { render.close() }
             #expect(!render.shows("worth a look"))
@@ -653,12 +745,6 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             render.settle()
             #expect(render.shows("\(workflow.receipt.movedCount) files", inRows: false), "\(layout) receipt")
 
-            // Leaving the Ledger's receipt crashes it: reported, not tested here.
-            guard layout != .ledger else {
-                staged.finish()
-                return
-            }
-
             await viewModel.undo()
             render.settle()
             #expect(render.shows("\(workflow.undoRestoredCount)", inRows: false), "\(layout) undone")
@@ -720,7 +806,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             let render = WindowRender(staged.window(layout: layout), size: CGSize(width: 1_000, height: 2_400))
             defer { render.close() }
             await staged.settle(render)
-            try #require(render.press("Show All 48"))
+            try #require(render.press(containing: "Show All 48"))
             #expect(render.shows("IMG_4445.HEIC"))
 
             await staged.viewModel.planInputsChanged()
@@ -728,6 +814,86 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
 
             #expect(render.shows("b.png"))
             #expect(!render.shows("IMG_4445.HEIC"))
+            staged.finish()
+        }
+
+        /// Before & After kept what it had lit up and unfolded in its own
+        /// state, which went with it when another layout was picked.
+        @Test("Before & After's unfolded folders survive a switch to another layout and back")
+        func beforeAfterRemembersAcrossLayouts() async throws {
+            let staged = await StagedWindow(.preview)
+            let defaults = try #require(UserDefaults(suiteName: "TidyUI.smoke.memory"))
+            defaults.set(MainWindowLayout.beforeAfter.rawValue, forKey: MainWindowLayout.storageKey)
+            let window = MainWindowView(viewModel: staged.viewModel, historyViewModel: staged.history)
+                .defaultAppStorage(defaults)
+            let render = WindowRender(window, size: CGSize(width: 1_000, height: 1_600))
+            defer { render.close() }
+            await staged.settle(render)
+
+            try #require(render.press("Show All 48"))
+            #expect(render.shows("Show Fewer"))
+
+            defaults.set(MainWindowLayout.ledger.rawValue, forKey: MainWindowLayout.storageKey)
+            await render.settle(until: { render.shows("Show All 48 in Images") })
+            defaults.set(MainWindowLayout.beforeAfter.rawValue, forKey: MainWindowLayout.storageKey)
+            await render.settle(until: { render.shows("After tidying") })
+
+            #expect(render.shows("Show Fewer"))
+
+            // Another plan starts afresh.
+            staged.viewModel.startOver()
+            render.settle()
+            await staged.viewModel.open(url: staged.workflow.preview.folder.url, origin: .fileImporter)
+            await render.settle(until: { render.shows("After tidying") })
+            #expect(!render.shows("Show Fewer"))
+            staged.finish()
+        }
+
+        /// A tidy the last gate turns back returns to the plan the user
+        /// approved, and what they had unfolded there has to come back too.
+        @Test("A tidy turned back by the gate finds Before & After as it was left")
+        func gateBounceKeepsTheLayoutsState() async throws {
+            let staged = await StagedWindow(.preview, workflow: SmokeWorkflow(tidyFailure: TidyAccessError.unlockRequired))
+            let defaults = try #require(UserDefaults(suiteName: "TidyUI.smoke.bounce"))
+            defaults.set(MainWindowLayout.beforeAfter.rawValue, forKey: MainWindowLayout.storageKey)
+            let window = MainWindowView(viewModel: staged.viewModel, historyViewModel: staged.history)
+                .defaultAppStorage(defaults)
+            let render = WindowRender(window, size: CGSize(width: 1_000, height: 1_600))
+            defer { render.close() }
+            await staged.settle(render)
+            try #require(render.press("Show All 48"))
+
+            await staged.viewModel.tidy()
+            staged.viewModel.dismissUnlock()
+            await render.settle(until: { render.sheet == nil })
+
+            #expect(staged.viewModel.plan != nil)
+            #expect(render.shows("Show Fewer"))
+            staged.finish()
+        }
+
+        /// The fallback was worked out afresh on every drawing, so the detail
+        /// moved with the plan under the reader's eyes.
+        @Test("The Workbench stays on the folder it fell back to when a file comes to need a look")
+        func workbenchFallbackHolds() async throws {
+            let staged = await StagedWindow(.preview, workflow: SmokeWorkflow(preview: SmokeFolders.calm, suggestions: []))
+            let render = WindowRender(
+                WorkbenchWindowContent(viewModel: staged.viewModel),
+                size: MainWindowLayout.workbench.idealSize
+            )
+            defer { render.close() }
+            let first = try #require(staged.viewModel.plan?.groups.first { $0.entries.count > 1 })
+            try #require(staged.viewModel.plan?.groups.first?.id == first.id)
+            #expect(!render.shows("Where Sortbot made a choice for you"))
+
+            // One file of the folder on screen unticked: it now needs a look,
+            // and a plan opened now would start on the queue.
+            staged.viewModel.setSelected(false, entryID: first.entries[1].id)
+            render.settle()
+
+            #expect(staged.viewModel.planDigest?.needsALookCount == 1)
+            #expect(!render.shows("Where Sortbot made a choice for you"))
+            #expect(render.shows("Move 1 of \(first.entries.count)"))
             staged.finish()
         }
 
@@ -750,6 +916,202 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             let digest = try #require(staged.viewModel.planDigest)
             #expect(!render.shows("Installers"))
             #expect(render.shows(WorkbenchOutline(digest: digest).destinations[0].title))
+            staged.finish()
+        }
+    }
+}
+
+extension DrawnWindows.MainWindowRenderSmokeTests {
+    @Suite("After the plan: what the window still has to say")
+    @MainActor
+    struct AfterThePlan {
+        /// A folder dropped while files move is refused, and the notice says
+        /// so — but only the plan drew notices, so it was never seen: the
+        /// tidy ran on, and the receipt replaced the screen.
+        @Test("A folder refused during a tidy is said while it runs, on the receipt and after an undo", arguments: MainWindowLayout.allCases)
+        func noticeOutlivesThePlan(layout: MainWindowLayout) async throws {
+            let tidying = SmokeGate()
+            let workflow = SmokeWorkflow(tidyGate: tidying)
+            let staged = await StagedWindow(.preview, workflow: workflow)
+            let viewModel = staged.viewModel
+            let render = WindowRender(staged.window(layout: layout), size: layout.idealSize)
+            defer { render.close() }
+            await staged.settle(render)
+
+            let moving = Task { await viewModel.tidy() }
+            await render.settle(until: { if case .tidying = viewModel.state { true } else { false } })
+            await viewModel.open(url: URL(filePath: "/Users/smoke/Elsewhere", directoryHint: .isDirectory), origin: .drop)
+            let notice = try #require(viewModel.notice)
+            render.settle()
+            #expect(render.shows(notice, inRows: false), "\(layout) tidying")
+
+            tidying.open()
+            await moving.value
+            render.settle()
+            #expect(render.shows(notice, inRows: false), "\(layout) receipt")
+
+            await viewModel.undo()
+            render.settle()
+            #expect(render.shows(notice, inRows: false), "\(layout) undone")
+
+            // The Ledger's banner has a close button; the rest are buttons whole.
+            try #require(layout == .ledger ? render.press("Dismiss") : render.press(containing: notice))
+            #expect(viewModel.notice == nil)
+            staged.finish()
+        }
+
+        @Test("A receipt whose tidy History has put back says so, and offers no Undo", arguments: MainWindowLayout.allCases)
+        func undoneFromHistory(layout: MainWindowLayout) async {
+            let receipt = PreviewSamples.receipt
+            var record = TidyRecord(
+                id: receipt.recordID,
+                performedAt: PreviewSamples.now,
+                sourceFolderID: PreviewSamples.folder.id,
+                destinationFolderID: PreviewSamples.folder.id,
+                sourceFolderName: PreviewSamples.folder.displayName,
+                entries: [TidyRecordEntry(sourceRelativePath: "a.pdf", destinationRelativePath: "Documents/a.pdf", strategy: .move)],
+                appVersion: "1.0"
+            )
+            record.markUndone(by: [FileOperation(sourceRelativePath: "Documents/a.pdf", destinationRelativePath: "a.pdf", resolution: .skip)])
+            let staged = await StagedWindow(.done, workflow: SmokeWorkflow(receipt: receipt, records: [record]))
+            await staged.viewModel.historyDidChange()
+            #expect(staged.viewModel.lastTidyWasUndoneElsewhere)
+            let render = WindowRender(staged.window(layout: layout), size: layout.idealSize)
+            defer { render.close() }
+            await staged.settle(render)
+
+            #expect(render.shows("This tidy was undone from History"), "\(layout)")
+            #expect(render.find("Undo") == nil, "\(layout)")
+            #expect(!render.shows("Reversible any time from History."), "\(layout)")
+            staged.finish()
+        }
+
+        /// Before & After drew every file back, and every folder the tidy made
+        /// as removed, whatever the undo had managed.
+        @Test("A partial undo is drawn as far as it went, in every layout", arguments: MainWindowLayout.allCases)
+        func partialUndo(layout: MainWindowLayout) async {
+            let stayed = MoveFailure(
+                operation: FileOperation(
+                    sourceRelativePath: "Images/IMG_4401.HEIC",
+                    destinationRelativePath: "IMG_4401.HEIC",
+                    resolution: .keepBoth
+                ),
+                reason: "It is in use by another app"
+            )
+            let workflow = SmokeWorkflow(undoRestoredCount: 120, undoFailures: [stayed])
+            let staged = await StagedWindow(.undone, workflow: workflow)
+            let render = WindowRender(staged.window(layout: layout), size: CGSize(width: 1_000, height: 900))
+            defer { render.close() }
+            await staged.settle(render)
+
+            #expect(render.shows("Restored 120 of 121 files"), "\(layout)")
+            #expect(render.shows("IMG_4401.HEIC"), "\(layout)")
+            #expect(!render.shows("back to how it was"), "\(layout)")
+            switch layout {
+            case .beforeAfter:
+                #expect(render.shows("1 couldn’t be put back"))
+                #expect(render.shows("1 still here"))
+                #expect(render.shows("Partly undone"))
+                #expect(render.shows("Folders still holding a file"))
+                #expect(!render.shows("The folders this tidy made were removed"))
+            case .workbench:
+                #expect(render.shows("Partly undone"))
+                #expect(render.shows("History shows this tidy as partly undone."))
+            case .ledger, .classic:
+                break
+            }
+            staged.finish()
+        }
+
+        /// The window cannot leave the receipt while an undo moves files, and
+        /// the buttons that would leave it said otherwise.
+        @Test("While an undo runs, New Tidy waits", arguments: MainWindowLayout.allCases)
+        func newTidyWaitsForTheUndo(layout: MainWindowLayout) async {
+            let undoing = SmokeGate()
+            let staged = await StagedWindow(.done, workflow: SmokeWorkflow(undoGate: undoing))
+            let viewModel = staged.viewModel
+            let render = WindowRender(staged.window(layout: layout), size: layout.idealSize)
+            defer { render.close() }
+            await staged.settle(render)
+            #expect(render.isEnabled("New Tidy") == true, "\(layout) before")
+
+            let putting = Task { await viewModel.undo() }
+            await render.settle(until: { viewModel.isUndoing })
+            #expect(render.isEnabled("New Tidy") == false, "\(layout) during")
+
+            undoing.open()
+            await putting.value
+            render.settle()
+            #expect(render.isEnabled("New Tidy") == true, "\(layout) after")
+            staged.finish()
+        }
+    }
+}
+
+extension DrawnWindows.MainWindowRenderSmokeTests {
+    @Suite("The layouts can be read and worked without a pointer")
+    @MainActor
+    struct Accessibility {
+        /// Only Unsorted and Skipped were headings: the name of each folder of
+        /// the plan was a checkbox's label, and a rotor of headings found none.
+        @Test("Each Ledger folder is a heading, beside its checkbox")
+        func ledgerHeadings() async throws {
+            let staged = await StagedWindow(.preview)
+            let render = WindowRender(staged.window(layout: .ledger), size: CGSize(width: 1_000, height: 2_400))
+            defer { render.close() }
+            await staged.settle(render)
+            let groups = try #require(staged.viewModel.plan?.groups)
+
+            for group in groups {
+                #expect(render.find(group.title, role: "AXHeading") != nil, "\(group.title)")
+                #expect(render.find(group.title, role: "AXCheckBox") != nil, "\(group.title)")
+            }
+            staged.finish()
+        }
+
+        @Test("A Ledger fold says whether it is open, and Show All names its folder")
+        func ledgerFoldsSayTheirState() async throws {
+            let staged = await StagedWindow(.preview)
+            let render = WindowRender(staged.window(layout: .ledger), size: CGSize(width: 1_000, height: 2_400))
+            defer { render.close() }
+            await staged.settle(render)
+            #expect(render.value(of: "Hide the files in Images") == "Expanded")
+
+            try #require(render.press("Show All 48 in Images"))
+            #expect(render.find("Show Fewer in Images") != nil)
+
+            try #require(render.press("Hide the files in Images"))
+            #expect(render.value(of: "Show the files in Images") == "Collapsed")
+            staged.finish()
+        }
+
+        /// The highlight was a tap and a hover on the row: nothing the
+        /// keyboard or VoiceOver could reach.
+        @Test("A folder in the After tree lights up from its name, as a button")
+        func beforeAfterHighlight() async throws {
+            let staged = await StagedWindow(.preview)
+            let render = WindowRender(staged.window(layout: .beforeAfter), size: CGSize(width: 1_000, height: 1_600))
+            defer { render.close() }
+            await staged.settle(render)
+            let name = try #require(render.find("Images", role: "AXButton"))
+            #expect(!render.isSelected(name))
+
+            try #require(render.press(element: name))
+
+            let chosen = try #require(render.find("Images", role: "AXButton"))
+            #expect(render.isSelected(chosen))
+            staged.finish()
+        }
+
+        @Test("The classic window's clash menu says what the choice is about")
+        func classicClashMenu() async {
+            let staged = await StagedWindow(.preview)
+            let render = WindowRender(staged.window(layout: .classic), size: CGSize(width: 1_000, height: 2_400))
+            defer { render.close() }
+            await staged.settle(render)
+
+            #expect(render.find("Name taken: Replace") != nil)
+            #expect(render.find("Name taken: Keep Both") != nil)
             staged.finish()
         }
     }
@@ -1085,6 +1447,42 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             staged.finish()
         }
 
+        @Test("A file ticked from the queue stays in it, and says it will move")
+        func tickedFromTheQueue() async throws {
+            let staged = await StagedWindow(.preview, workflow: SmokeWorkflow(suggestions: []))
+            let render = WindowRender(
+                WorkbenchWindowContent(viewModel: staged.viewModel, selection: .needsALook),
+                size: CGSize(width: 820, height: 1_200)
+            )
+            defer { render.close() }
+            #expect(render.shows("wallpaper-KEEP.png"))
+
+            try #require(render.press("wallpaper-KEEP.png"))
+
+            #expect(staged.viewModel.plan?.allEntries.first { $0.id == "wallpaper-KEEP.png" }?.isSelected == true)
+            #expect(render.shows("wallpaper-KEEP.png"))
+            #expect(render.shows("Ticked, so it will move"))
+            staged.finish()
+        }
+
+        @Test("A folder switched off as a whole puts nothing in the queue")
+        func switchedOffFolder() async throws {
+            let staged = await StagedWindow(.preview, workflow: SmokeWorkflow(preview: SmokeFolders.calm, suggestions: []))
+            let group = try #require(staged.viewModel.plan?.groups.first)
+            staged.viewModel.setSelected(false, groupID: group.id)
+            let render = WindowRender(
+                WorkbenchWindowContent(viewModel: staged.viewModel, selection: .needsALook),
+                size: MainWindowLayout.workbench.idealSize
+            )
+            defer { render.close() }
+
+            #expect(render.shows("Nothing needs a look"))
+            for entry in group.entries {
+                #expect(!render.shows(entry.candidate.name), "\(entry.id)")
+            }
+            staged.finish()
+        }
+
         @Test("A folder's box ticks and unticks every file in it")
         func groupToggle() async throws {
             let staged = await StagedWindow(.preview, workflow: SmokeWorkflow(preview: SmokeFolders.calm, suggestions: []))
@@ -1147,7 +1545,8 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             #expect(render.shows("Interrupted"))
             #expect(render.shows("Check this folder"))
             #expect(render.shows("partly undone"))
-            #expect(render.find("Undo") != nil)
+            // Named for the tidy it puts back, as VoiceOver reads it.
+            #expect(render.firstLabel(startingWith: "Undo the tidy of “") != nil)
             #expect(render.find("Clear History…") != nil)
         }
 
@@ -1164,7 +1563,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             let (render, viewModel, _) = await history(SmokeWorkflow())
             defer { render.close() }
 
-            try #require(render.press("Undo"))
+            try #require(render.press(containing: "Undo the tidy of “"))
             await render.settle(until: { viewModel.message != nil && viewModel.undoingID == nil })
             let message = try #require(viewModel.message)
             #expect(render.shows(message))
@@ -1178,7 +1577,7 @@ extension DrawnWindows.MainWindowRenderSmokeTests {
             let (render, viewModel, workflow) = await history(SmokeWorkflow(reachable: false))
             defer { render.close() }
 
-            try #require(render.press("Show in Finder"))
+            try #require(render.press(containing: "in Finder"))
             await render.settle(until: { viewModel.message != nil })
 
             #expect(workflow.reveals == 1)
@@ -1383,8 +1782,10 @@ private final class StagedWindow {
     init(_ stage: MainWindowPreview.Stage, workflow: SmokeWorkflow? = nil) async {
         self.stage = stage
         let workflow = workflow ?? SmokeWorkflow(
+            undoRestoredCount: stage == .partlyUndone ? 126 - PreviewSamples.undoFailures.count : 126,
             stall: stage == .scanning ? .opening : stage == .tidying ? .tidying : .none,
-            openFailure: stage == .failure ? TidyError.folderRefused(.systemLocation) : nil
+            openFailure: stage == .failure ? TidyError.folderRefused(.systemLocation) : nil,
+            undoFailures: stage == .partlyUndone ? PreviewSamples.undoFailures : []
         )
         self.workflow = workflow
         viewModel = MainViewModel(workflow: workflow)
@@ -1411,10 +1812,10 @@ private final class StagedWindow {
             await until { !self.viewModel.isReadingFiles }
             inFlight.append(Task { await viewModel.tidy() })
             await until { if case .tidying = self.viewModel.state { true } else { false } }
-        case .done, .undone:
+        case .done, .undone, .partlyUndone:
             await viewModel.open(url: url, origin: .fileImporter)
             await viewModel.tidy()
-            if stage == .undone { await viewModel.undo() }
+            if stage != .done { await viewModel.undo() }
         }
     }
 
@@ -1443,6 +1844,8 @@ private final class StagedWindow {
         case .preview: [viewModel.primaryActionTitle]
         case .done: [folder, "\(workflow.receipt.movedCount) files"]
         case .undone: ["\(workflow.undoRestoredCount)"]
+        // How many came back out of how many, and the first that did not.
+        case .partlyUndone: ["\(workflow.undoRestoredCount)", "IMG_0412.jpg"]
         case .failure: [FailureMessage.text(for: workflow.openFailure ?? TidyError.folderRefused(.systemLocation))]
         }
     }
@@ -1557,6 +1960,16 @@ private enum SmokeFolders {
         var plan = PreviewSamples.plan
         for group in plan.groups { plan.setSelected(false, groupID: group.id) }
         return preview("Unticked", plan)
+    }
+
+    /// The sample plan with September's seven screenshots unticked, and
+    /// August's left ticked, so their folder is not switched off whole.
+    static var septemberUnticked: FolderPreview {
+        var plan = PreviewSamples.plan
+        for entry in plan.allEntries where entry.destinationDirectory.hasSuffix("2026-09") {
+            plan.setSelected(false, entryID: entry.id)
+        }
+        return preview("September", plan)
     }
 
     /// Nothing to decide: every file ticked, on this Mac, with a name of its
@@ -1690,6 +2103,11 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
     /// to the next.
     let openGate: SmokeGate?
     let tidyGate: SmokeGate?
+    /// Holds an undo until the test opens it, for the window to be seen while
+    /// it runs.
+    let undoGate: SmokeGate?
+    /// The files an undo could not put back: none, unless told otherwise.
+    let undoFailures: [MoveFailure]
     private let state: Mutex<Counts>
 
     private struct Counts {
@@ -1722,6 +2140,8 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
         reachable: Bool = true,
         openGate: SmokeGate? = nil,
         tidyGate: SmokeGate? = nil,
+        undoGate: SmokeGate? = nil,
+        undoFailures: [MoveFailure] = [],
         replans: [FolderPreview] = []
     ) {
         self.preview = preview
@@ -1739,6 +2159,8 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
         self.reachable = reachable
         self.openGate = openGate
         self.tidyGate = tidyGate
+        self.undoGate = undoGate
+        self.undoFailures = undoFailures
         self.state = Mutex(Counts(access: access, replans: replans))
     }
 
@@ -1775,7 +2197,18 @@ private final class SmokeWorkflow: TidyWorkflowProviding, @unchecked Sendable {
     }
 
     func undo(recordID: UUID) async throws -> UndoReceipt {
-        UndoReceipt(recordID: recordID, restoredCount: undoRestoredCount, failures: [], state: .fullyUndone)
+        await undoGate?.wait()
+        let state: UndoState = switch (undoRestoredCount, undoFailures.isEmpty) {
+        case (_, true): .fullyUndone
+        case (0, false): .notUndone
+        default: .partiallyUndone
+        }
+        return UndoReceipt(
+            recordID: recordID,
+            restoredCount: undoRestoredCount,
+            failures: undoFailures,
+            state: state
+        )
     }
 
     func canSuggestCategories() async -> Bool { !suggestionsFound.isEmpty || stall == .suggesting }
@@ -1965,6 +2398,56 @@ private final class WindowRender {
         first(in: root) { Self.names(of: $0).contains(label) }
     }
 
+
+    /// The element of `role` — "AXHeading", "AXButton" — named exactly
+    /// `label`: where a checkbox and a button share a folder's name, say.
+    func find(_ label: String, role: String) -> NSObject? {
+        first(in: nil) {
+            Self.names(of: $0).contains(label) && Self.ask($0, "accessibilityRole") as? String == role
+        }
+    }
+
+    /// What the element named `label` says its state is, to VoiceOver.
+    func value(of label: String) -> String? {
+        find(label).flatMap { Self.ask($0, "accessibilityValue") as? String }
+    }
+
+    /// How much of the window the widest element of `role` has on screen, in
+    /// points: a table pushed out of the window has little or none. The
+    /// widest, because a sidebar is a list too — and a SwiftUI table is heard
+    /// as an outline, as a sidebar's list is.
+    func visibleHeight(ofWidest role: String) -> CGFloat {
+        var widest: NSRect?
+        var queue: [Any] = [host]
+        var index = 0
+        while index < queue.count {
+            defer { index += 1 }
+            guard let element = queue[index] as? NSObject else { continue }
+            let isRole = Self.ask(element, "accessibilityRole") as? String == role
+            if isRole, let frame = element.value(forKey: "accessibilityFrame") as? NSRect,
+               frame.width > widest?.width ?? 0 {
+                widest = frame
+            }
+            // Not into the rows: what is wanted is the list, not its contents.
+            if !isRole {
+                queue += (Self.ask(element, "accessibilityChildren") as? [Any]) ?? []
+            }
+        }
+        return widest.map { $0.intersection(window.frame).height } ?? 0
+    }
+
+    /// Whether VoiceOver hears `element` as selected.
+    func isSelected(_ element: NSObject) -> Bool {
+        let selector = NSSelectorFromString("isAccessibilitySelected")
+        guard element.responds(to: selector) else { return false }
+        return element.value(forKey: "accessibilitySelected") as? Bool ?? false
+    }
+
+    /// Presses `element` the way VoiceOver would.
+    @discardableResult
+    func press(element: NSObject) -> Bool {
+        press(element)
+    }
 
     /// The first label or title that starts with `prefix`.
     func firstLabel(startingWith prefix: String) -> String? {

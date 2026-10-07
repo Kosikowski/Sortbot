@@ -4,17 +4,13 @@
    expressed for languages that have more than two forms. */
 
 "%@ and %@" = "%@ i %@";
-"%@ is back to how it was." = "%@ wrócił do poprzedniego stanu.";
-"%@ is tidy" = "%@ jest uporządkowany";
-"%@ ready in %@" = "%@ gotowych w %@";
-"%@ sorted into %@ in %@s" = "%@ posortowano do %@ w %@ s";
+"%@ is tidy" = "Folder „%@” jest uporządkowany";
 "%@ · %@" = "%@ · %@";
 "%@ · %@ · partly undone" = "%@ · %@ · częściowo cofnięte";
 "%@ · %@ · undone" = "%@ · %@ · cofnięte";
 "%@ · interrupted, set out to move %@" = "%@ · przerwane, miało przenieść %@";
 "%@ — move to %@/ instead?" = "%@ — przenieść zamiast tego do %@/?";
 "%@, renaming them %@" = "%@, zmieniając ich nazwy %@";
-"%lld ready, %lld still settling" = "%lld gotowych, %lld jeszcze się ustala";
 " and " = " i ";
 "A folder name can't step outside the folder being tidied." = "Nazwa folderu nie może wyjść poza porządkowany folder.";
 "A reminder only offers — nothing is moved until you approve the plan." = "Przypomnienie tylko proponuje — nic nie zostanie przeniesione, dopóki nie zatwierdzisz planu.";
@@ -58,7 +54,6 @@
 "created" = "utworzone";
 "date first, tidied up" = "najpierw data, uporządkowana";
 "days" = "dni";
-"Delete" = "Usuń";
 "Describe it" = "Opisz ją";
 "Destination: inside “%@”" = "Miejsce docelowe: wewnątrz „%@”";
 "Dismisses this message" = "Zamyka ten komunikat";
@@ -66,7 +61,6 @@
 "Download, then move" = "Pobierz, potem przenieś";
 "Drop a folder to tidy" = "Upuść folder, aby go uporządkować";
 "e.g. put invoices older than a month in Finance" = "np. faktury starsze niż miesiąc wrzuć do Finanse";
-"Edit" = "Edytuj";
 "Edit this rule" = "Edytuj tę regułę";
 "Every %@" = "Każdy %@";
 "Every %@ at %@" = "W każdy %@ o %@";
@@ -90,7 +84,6 @@
 "whose name ends with “%@”" = "o nazwie kończącej się na „%@”";
 "with extension %@" = "z rozszerzeniem %@";
 "Files with this Finder tag are never moved." = "Pliki z tą etykietą Findera nigdy nie są przenoszone.";
-"Files you moved back (%lld)" = "Pliki, które przeniesiono z powrotem (%lld)";
 "Fill In" = "Wypełnij";
 "Fills in the conditions below for you to check and change. Nothing leaves your Mac." = "Wypełnia poniższe warunki, abyś mógł je sprawdzić i zmienić. Nic nie opuszcza Twojego Maca.";
 "Finder tag, e.g. Pinned" = "Etykieta Findera, np. Przypięte";
@@ -145,7 +138,6 @@
 "No tidies yet" = "Brak porządkowań";
 "not downloaded" = "niepobrany";
 "Not Now" = "Nie teraz";
-"Nothing could be restored — the files are no longer where they were left." = "Nie udało się nic przywrócić — plików nie ma już tam, gdzie je zostawiono.";
 "Nothing selected to move." = "Nie wybrano nic do przeniesienia.";
 "Nothing waiting" = "Nic nie czeka";
 "Nothing yet. Right-click a file in the preview and choose “Never Move This”, or drop one here." = "Na razie nic. Kliknij plik w podglądzie prawym przyciskiem i wybierz „Nigdy nie przenoś tego” albo upuść go tutaj.";
@@ -171,9 +163,6 @@
 "Replace" = "Zastąp";
 "replace" = "zastąp";
 "Replace it" = "Zastąp go";
-"Restored %@." = "Przywrócono %@.";
-"Restored %@; %lld could not be put back and stayed where they are." = "Przywrócono %@; %lld nie udało się odłożyć i pozostały na miejscu.";
-"Restored %lld files" = "Przywrócono %lld plików";
 "Rules" = "Reguły";
 "Rules…" = "Reguły…";
 "Save Changes" = "Zapisz zmiany";
@@ -184,7 +173,6 @@
 "skip" = "pomiń";
 "Skip the file" = "Pomiń plik";
 "Skipped" = "Pominięte";
-"Skipped: %lld files" = "Pominięto: %lld plików";
 "smaller than" = "mniejsze niż";
 "Sort loose folders too, not only files" = "Sortuj też luźne foldery, nie tylko pliki";
 "Starting up" = "Uruchamianie";
@@ -196,6 +184,11 @@
 "That change could not be saved: %@" = "Nie udało się zapisać tej zmiany: %@";
 "That day" = "Tego dnia";
 "That didn't come through. Try naming what to move and where." = "Nie udało się tego odczytać. Spróbuj nazwać, co przenieść i dokąd.";
+"That's more than Apple Intelligence can read at once. Try a shorter description." = "To więcej, niż Apple Intelligence przeczyta naraz. Spróbuj krótszego opisu.";
+"Apple Intelligence's safety checks stopped it answering that. Try naming only what to move and where." = "Zabezpieczenia Apple Intelligence nie pozwoliły na odpowiedź. Spróbuj nazwać tylko, co przenieść i dokąd.";
+"Apple Intelligence can't read that language yet. Try another, or write the rule by hand below." = "Apple Intelligence nie czyta jeszcze w tym języku. Spróbuj w innym albo napisz regułę ręcznie poniżej.";
+"Apple Intelligence has too much to do just now. Try again in a moment." = "Apple Intelligence ma teraz zbyt wiele do zrobienia. Spróbuj ponownie za chwilę.";
+"You changed the rule while it was being filled in, so your changes were kept. Click Fill In to try the description again." = "Reguła zmieniła się w trakcie wypełniania, więc zachowano Twoje zmiany. Kliknij „Wypełnij”, aby ponownie użyć opisu.";
 "That file could not be added to the ignore list: %@" = "Nie udało się dodać tego pliku do listy pomijanych: %@";
 "That file will be left alone. Re-open the folder to see the change." = "Ten plik zostanie pominięty. Otwórz folder ponownie, aby zobaczyć zmianę.";
 "That folder can no longer be opened. Open it in Sortbot once to restore access." = "Tego folderu nie można już otworzyć. Otwórz go raz w Sortbot, aby przywrócić dostęp.";
@@ -218,7 +211,6 @@
 "This folder can no longer be opened" = "Tego folderu nie można już otworzyć";
 "This folder has nothing to tidy." = "W tym folderze nie ma czego porządkować.";
 "This folder holds “%@”. Moving its files may stop it working." = "Ten folder zawiera „%@”. Przeniesienie jego plików może to zepsuć.";
-"This rule can't be edited here" = "Tej reguły nie można tu edytować";
 "This rule does more than the sentence builder can show, so it can't be edited here. Delete it and write a new one to change it." = "Ta reguła robi więcej, niż kreator zdań potrafi pokazać, więc nie można jej tu edytować. Usuń ją i napisz nową, aby ją zmienić.";
 "Tidy" = "Uporządkuj";
 "Sortbot can no longer open this folder" = "Sortbot nie może już otworzyć tego folderu";
@@ -237,7 +229,6 @@
 "Tidying %@…" = "Porządkowanie %@…";
 "Undo" = "Cofnij";
 "Undone" = "Cofnięte";
-"Unsorted — %lld files won't move" = "Nieposortowane — %lld plików nie zostanie przeniesionych";
 "value" = "wartość";
 "video" = "film";
 "videos" = "filmy";
@@ -288,7 +279,6 @@
 "Reversible any time from History." = "Możesz to cofnąć w dowolnej chwili w Historii.";
 "Show All %lld" = "Pokaż wszystkie (%lld)";
 "Show Fewer" = "Pokaż mniej";
-"Skipped: %@" = "Pominięto: %@";
 "Stays put" = "Zostaje na miejscu";
 "Tidy Again" = "Uporządkuj ponownie";
 "Tidying “%@”…" = "Porządkowanie folderu „%@”…";
@@ -348,7 +338,6 @@
 "Tidying…" = "Porządkowanie…";
 "To" = "Dokąd";
 "Where Sortbot made a choice for you" = "Tu Sortbot zdecydował za Ciebie";
-"Where they went" = "Dokąd trafiły";
 "Will move" = "Do przeniesienia";
 "Won’t move" = "Zostaje na miejscu";
 
@@ -394,7 +383,7 @@
 "Into a folder for each month" = "Do osobnego folderu na każdy miesiąc";
 "Into a folder for each year" = "Do osobnego folderu na każdy rok";
 "Using the date" = "Według daty";
-"The folder is made inside the folder you tidy if it isn't there yet." = "Jeśli folderu jeszcze nie ma, powstanie wewnątrz porządkowanego folderu.";
+"If the folder isn't there yet, it's made inside the folder you tidy, or inside the other folder you chose to file into." = "Jeśli folderu jeszcze nie ma, powstanie wewnątrz porządkowanego folderu albo wewnątrz innego folderu, który wybrano do odkładania plików.";
 "Restore Default Rules…" = "Przywróć domyślne reguły…";
 "Restore Default Rules" = "Przywróć domyślne reguły";
 "Restore the rules Sortbot came with?" = "Przywrócić reguły, z którymi dostarczono Sortbot?";
@@ -474,7 +463,6 @@
 "you moved it back" = "przeniesiony z powrotem";
 "Still settling" = "Jeszcze się ustala";
 "You moved it back" = "Przeniesiony z powrotem";
-"You moved this back after a tidy, so it stays where you put it. Forget it in Settings › Folders to have it tidied again." = "Przeniesiono go z powrotem po porządkowaniu, więc zostaje tam, gdzie go odłożono. Zapomnij go w Ustawieniach › Foldery, aby znów był porządkowany.";
 "This folder is watched, and when this file arrived is not known, so it is left where it is for as long as the folder is watched." = "Ten folder jest obserwowany, a nie wiadomo, kiedy ten plik się w nim pojawił, więc zostaje na miejscu, dopóki folder jest obserwowany.";
 "Waiting for its disk to be connected" = "Czeka na podłączenie dysku";
 "This folder is in the Trash" = "Ten folder jest w Koszu";
@@ -484,5 +472,60 @@
 /* Watching: a destination that cannot be used */
 "Sortbot can't reach the folder it files into" = "Sortbot nie może dotrzeć do folderu, do którego odkłada pliki";
 "The folder this one files into is in the Trash. Put it back, or choose another in Settings." = "Folder, do którego ten odkłada pliki, jest w Koszu. Odłóż go albo wybierz inny w Ustawieniach.";
-"Sortbot can't file into the folder chosen for this one. Choose another in Settings." = "Sortbot nie może odkładać plików do folderu wybranego dla tego folderu. Wybierz inny w Ustawieniach.";
 "New here, and this folder is watched, so it is left alone for now. It will be offered from %@. Change how long new files are left alone in Settings › Folders." = "Nowy, a ten folder jest obserwowany, więc na razie zostaje w spokoju. Zostanie zaproponowany od %@. Czas zostawiania nowych plików w spokoju zmienisz w Ustawieniach › Foldery.";
+
+/* Undo: what an undo put back, and what it could not */
+"Nothing could be restored" = "Nie udało się nic przywrócić";
+"%@: %@" = "%1$@: %2$@";
+"The files were put back, but the history could not be updated, so it may still offer to undo this tidy." = "Pliki wróciły na miejsce, ale nie udało się zaktualizować historii, więc może ona nadal proponować cofnięcie tego porządkowania.";
+"Sortbot is still moving files, so it didn’t open “%@”. Open it again once this has finished." = "Sortbot wciąż przenosi pliki, więc nie otworzył „%@”. Otwórz go ponownie, gdy skończy.";
+
+/* Settings writes, records and destinations, said as they are */
+"Sortbot can't file into your home folder — choose a folder inside it, like Documents." = "Sortbot nie może odkładać plików do Twojego folderu domowego — wybierz folder w nim, na przykład Dokumenty.";
+"Sortbot can't file into the root of a disk — choose a folder on it instead." = "Sortbot nie może odkładać plików do głównego katalogu dysku — wybierz folder na tym dysku.";
+"Sortbot can't file into system folders, which macOS needs to stay as they are." = "Sortbot nie może odkładać plików do folderów systemowych, które macOS musi zachować bez zmian.";
+"That item is an app or a library bundle, not a folder to file into." = "Ten element to aplikacja lub pakiet biblioteki, a nie folder, do którego można odkładać pliki.";
+"Sortbot couldn't read its own settings or history just now. Nothing was changed; try again in a moment." = "Sortbot nie mógł teraz odczytać własnych ustawień ani historii. Nic nie zostało zmienione; spróbuj ponownie za chwilę.";
+"That rule is no longer in the list — it was deleted in another window — so the change went nowhere." = "Tej reguły nie ma już na liście — usunięto ją w innym oknie — więc zmiana nie została zapisana.";
+"Sortbot no longer remembers that folder, so the change went nowhere." = "Sortbot nie pamięta już tego folderu, więc zmiana nie została zapisana.";
+
+"“%@” is a file, not a folder. Drop a folder to tidy what is in it." = "„%@” to plik, a nie folder. Upuść folder, aby uporządkować jego zawartość.";
+
+/* Settings, History, the menu bar and the unlock */
+"Forget “%@”?" = "Zapomnieć folder „%@”?";
+"Forget Folder" = "Zapomnij folder";
+"Sortbot stops watching it, reminding you about it and filing into it, and forgets everything set for it, including which rules it uses, where its files go and the files you moved back. Rules given only to it stay in the list, for no folder. Nothing in it is moved, and its past tidies can still be undone. To tidy it again, open it again." = "Sortbot przestanie obserwować ten folder, przypominać o nim i odkładać do niego pliki, a także zapomni wszystkie jego ustawienia, w tym to, których reguł używa, dokąd trafiają jego pliki i które pliki przeniesiono z powrotem. Reguły przypisane tylko do niego zostaną na liście, bez żadnego folderu. Nic w nim nie zostanie przeniesione, a jego wcześniejsze porządkowania nadal będzie można cofnąć. Aby znów go uporządkować, otwórz go ponownie.";
+"Files you moved back" = "Pliki przeniesione z powrotem";
+"You moved this back after a tidy, so it stays where you put it. To have it tidied again, click Rules… beside this folder in Settings › Folders, open “Files you moved back” and click Forget beside it." = "Przeniesiono go z powrotem po porządkowaniu, więc zostaje tam, gdzie go odłożono. Aby znów był porządkowany, kliknij Reguły… przy tym folderze w Ustawieniach › Foldery, otwórz „Pliki przeniesione z powrotem” i kliknij Zapomnij przy tym pliku.";
+"Delete the rule “%@”" = "Usuń regułę „%@”";
+"Edit the rule “%@”" = "Edytuj regułę „%@”";
+"The rule “%@” can't be edited here" = "Reguły „%@” nie można tu edytować";
+"Rules for “%@”…" = "Reguły folderu „%@”…";
+"Forget “%@”" = "Zapomnij „%@”";
+"Remove “%@” from this list" = "Usuń „%@” z tej listy";
+"Show “%@” in Finder" = "Pokaż folder „%@” w Finderze";
+"Undo the tidy of “%@” (%@)" = "Cofnij porządkowanie folderu „%@” (%@)";
+
+/* Layouts: the plan, the receipt and the undo, as every layout of the main window says them */
+"Ticked, so it will move" = "Zaznaczony, więc zostanie przeniesiony";
+"Nothing could be moved" = "Nie udało się nic przenieść";
+"None of the files moved, so “%@” is as it was." = "Żaden plik nie został przeniesiony, więc folder „%@” jest taki jak wcześniej.";
+"This tidy was undone from History" = "To porządkowanie cofnięto w Historii";
+"History shows this tidy as partly undone." = "Historia pokazuje to porządkowanie jako częściowo cofnięte.";
+"Partly undone" = "Częściowo cofnięte";
+"Not undone" = "Niecofnięte";
+"%lld in the folder" = "%lld w folderze";
+"%lld couldn’t be put back" = "%lld nie dało się odłożyć";
+"%lld still here" = "%lld wciąż tutaj";
+"Folders still holding a file that couldn’t be put back were kept; the rest were removed, unless something else is in them." = "Foldery, w których został plik, którego nie udało się odłożyć, zostały; pozostałe usunięto, chyba że jest w nich coś innego.";
+"Nothing came back, so the folders this tidy made are still there." = "Nic nie wróciło, więc foldery utworzone przez to porządkowanie wciąż istnieją.";
+"Expanded" = "Rozwinięte";
+"Collapsed" = "Zwinięte";
+"Shows which files on the left go here" = "Pokazuje, które pliki po lewej trafią tutaj";
+"Show All %lld in %@" = "Pokaż wszystkie (%lld) w folderze %@";
+"Show Fewer in %@" = "Pokaż mniej w folderze %@";
+"Nothing more to put back" = "Nie ma już czego przywrócić";
+"Discard your changes to this plan?" = "Odrzucić zmiany w tym planie?";
+"Discard Changes" = "Odrzuć zmiany";
+"Keep Plan" = "Zachowaj plan";
+"The files you unticked, the name clashes you settled and the suggestions you took up will be lost. Nothing has been moved." = "Odznaczone pliki, rozstrzygnięte konflikty nazw i przyjęte sugestie zostaną utracone. Nic nie zostało przeniesione.";

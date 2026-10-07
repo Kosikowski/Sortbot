@@ -87,6 +87,7 @@ struct WorkbenchRecentsSidebar: View {
 struct WorkbenchDropCard<Content: View>: View {
     let isTargeted: Bool
     @ViewBuilder var content: Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         content
@@ -110,7 +111,8 @@ struct WorkbenchDropCard<Content: View>: View {
             .padding(.horizontal, 16)
             .padding(.top, 12)
             .padding(.bottom, 16)
-            .animation(.spring(duration: 0.25), value: isTargeted)
+            // A fade rather than a spring when motion is reduced.
+            .animation(.change(.spring(duration: 0.25), reduceMotion: reduceMotion), value: isTargeted)
     }
 }
 

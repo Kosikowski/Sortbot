@@ -9,6 +9,9 @@ internal import SwiftUI
 /// plan, the plan becomes the receipt.
 struct BeforeAfterWindowContent: View {
     @Bindable var viewModel: MainViewModel
+    /// What the plan has lit up and unfolded, from the window, which outlives
+    /// this layout.
+    var memory = BeforeAfterMemory()
 
     var body: some View {
         Group {
@@ -20,21 +23,26 @@ struct BeforeAfterWindowContent: View {
                 BeforeAfterDropView(viewModel: viewModel, failure: message)
 
             case let .scanning(folderName):
-                BeforeAfterScanningView(folderName: folderName)
+                BeforeAfterScanningView(folderName: folderName) { viewModel.startOver() }
 
             case .preview:
-                BeforeAfterPreviewView(viewModel: viewModel)
+                BeforeAfterPreviewView(viewModel: viewModel, memory: memory)
 
             case let .tidying(folderName):
-                BeforeAfterTidyingView(folderName: folderName, plan: viewModel.tidiedPlan)
+                BeforeAfterTidyingView(
+                    folderName: folderName,
+                    plan: viewModel.tidiedPlan,
+                    notice: viewModel.notice,
+                    dismissNotice: { viewModel.dismissNotice() }
+                )
 
             case let .done(folder, receipt):
                 BeforeAfterDoneView(folder: folder, receipt: receipt, viewModel: viewModel)
 
-            case let .undone(folder, restoredCount):
+            case let .undone(folder, receipt):
                 BeforeAfterUndoneView(
                     folder: folder,
-                    restoredCount: restoredCount,
+                    receipt: receipt,
                     viewModel: viewModel
                 )
             }

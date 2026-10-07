@@ -23,14 +23,28 @@ private final class ProfileStoreSpy: SettingsStoring, @unchecked Sendable {
     var loginItemAfterWrite: LoginItemState?
     private(set) var launchAtLoginWrites: [Bool] = []
 
+    /// The folders as stored, each with the watch and reminder written for
+    /// it since — what the app's store reads back.
     func snapshot() async -> SettingsSnapshot {
-        SettingsSnapshot(
-            options: .standard,
-            exclusions: .standard,
-            customRules: lock.withLock { customRules },
-            folders: lock.withLock { folders },
-            loginItem: lock.withLock { loginItem }
-        )
+        lock.withLock {
+            SettingsSnapshot(
+                options: .standard,
+                exclusions: .standard,
+                customRules: customRules,
+                folders: folders.map { folder in
+                    FolderSummary(
+                        id: folder.id,
+                        displayName: folder.displayName,
+                        path: folder.path,
+                        hasLostAccess: folder.hasLostAccess,
+                        watchPolicy: watchPolicies[folder.id] ?? folder.watchPolicy,
+                        schedule: schedules[folder.id] ?? folder.schedule,
+                        archivesInsteadOfSorting: folder.archivesInsteadOfSorting
+                    )
+                },
+                loginItem: loginItem
+            )
+        }
     }
 
     var watchPolicies: [FolderID: WatchPolicy] = [:]
@@ -58,7 +72,7 @@ private final class ProfileStoreSpy: SettingsStoring, @unchecked Sendable {
         firstWatchWriteGate.continuation.finish()
     }
 
-    func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {
+    func updateWatchPolicy(for id: FolderID, _ edit: @escaping @Sendable (inout WatchPolicy) -> Void) async throws {
         if failsWrites { throw Failure.scripted }
         let isFirst = lock.withLock {
             watchWriteCount += 1
@@ -68,9 +82,13 @@ private final class ProfileStoreSpy: SettingsStoring, @unchecked Sendable {
             firstWatchWriteEntered.continuation.yield(())
             for await _ in firstWatchWriteGate.stream {}
         }
-        lock.withLock { watchPolicies[id] = policy }
+        lock.withLock {
+            var policy = watchPolicies[id] ?? folders.first { $0.id == id }?.watchPolicy ?? .disabled
+            edit(&policy)
+            watchPolicies[id] = policy
+        }
     }
-    func setOptions(_ options: TidyOptions) async throws {}
+    func updateOptions(_ edit: @escaping @Sendable (inout TidyOptions) -> Void) async throws {}
     /// When set, a scope write waits for `releaseScopeWrite()`, standing in
     /// for a store that has not answered yet.
     var holdsScopeWrite = false
@@ -110,7 +128,7 @@ private final class ProfileStoreSpy: SettingsStoring, @unchecked Sendable {
         }
     }
 
-    func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
+    func updateExclusions(_ edit: @escaping @Sendable (inout ExclusionPolicy) -> Void) async throws {}
     func addCustomRule(_ rule: TidyRule, at placement: RulePlacement) async throws {
         if failsWrites { throw Failure.scripted }
         lock.withLock { customRules.place(rule, placement) }
@@ -213,6 +231,52 @@ struct FolderProfileViewModelTests {
         let viewModel = FolderProfileViewModel(folder: summary(id), store: store)
         await viewModel.load()
         return (viewModel, store, id)
+    }
+
+    // MARK: The watch, as the store holds it
+
+    @Test("Files the watch learnt while the sheet was open are kept when it changes something")
+    func learntWhileOpenSurvives() async {
+        let (viewModel, store, id) = await model()
+        await viewModel.setWatching(true)
+        // The watch, by itself, while the sheet is open.
+        store.watchPolicies[id]?.learnException("rescued.pdf")
+
+        await viewModel.setGracePeriod(seconds: 6 * 3_600)
+
+        #expect(store.watchPolicies[id]?.learnedExceptions == ["rescued.pdf"])
+        #expect(store.watchPolicies[id]?.gracePeriodSeconds == 6 * 3_600)
+        // And shown, once the sheet reads the store again.
+        await viewModel.load()
+        #expect(viewModel.watchPolicy.learnedExceptions == ["rescued.pdf"])
+    }
+
+    @Test("A reminder set elsewhere is what the sheet shows after it reads again")
+    func scheduleRefreshed() async {
+        let (viewModel, store, id) = await model()
+        store.schedules[id] = TidySchedule(isEnabled: true, cadence: .daily, hour: 7, minute: 15)
+
+        await viewModel.load()
+
+        #expect(viewModel.schedule.isEnabled)
+        #expect(viewModel.schedule.hour == 7)
+    }
+
+    @Test("Forgetting a file moved back is stamped with the sheet's clock, so it sticks")
+    func forgetIsStamped() async {
+        let id = FolderID()
+        let store = ProfileStoreSpy()
+        store.folders = [summary(id)]
+        store.watchPolicies[id] = WatchPolicy(isEnabled: true, learnedExceptions: ["x.pdf"])
+        let moment = Date(timeIntervalSince1970: 1_800_000_000)
+        let viewModel = FolderProfileViewModel(folder: summary(id), store: store, now: { moment })
+        await viewModel.load()
+
+        await viewModel.forgetException("x.pdf")
+
+        #expect(store.watchPolicies[id]?.learnedExceptions.isEmpty == true)
+        #expect(store.watchPolicies[id]?.forgottenReturns["x.pdf"] == moment)
+        #expect(viewModel.watchPolicy.learnedExceptions.isEmpty)
     }
 
     @Test("A folder that every rule applies to says it uses every rule")

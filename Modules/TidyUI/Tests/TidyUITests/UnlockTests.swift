@@ -28,10 +28,18 @@ struct TidyAccessTests {
 
 @Suite("UnlockWording — every outcome said, or deliberately not")
 struct UnlockWordingTests {
-    @Test("A cancellation says nothing; waiting for approval says so")
+    /// Waiting for approval is said from the store, for as long as it is true;
+    /// a notice said it a second time, and kept saying it after the approval.
+    @Test("A cancellation says nothing, and nor does a purchase waiting for approval")
     func completions() {
         #expect(UnlockWording.notice(for: .cancelled) == nil)
-        #expect(UnlockWording.notice(for: .pending) != nil)
+        #expect(UnlockWording.notice(for: .pending) == nil)
+    }
+
+    @Test("Nothing is awaiting approval without a store to say so")
+    @MainActor
+    func noStoreAwaitsNothing() {
+        #expect(!UnlockWording.isAwaitingApproval(nil))
     }
 
     /// The person may have been charged, so this must never read as a

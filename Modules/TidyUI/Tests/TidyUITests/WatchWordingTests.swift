@@ -96,6 +96,34 @@ struct WatchWordingTests {
         #expect(SkipWording.explanation(for: skipped).contains("Settings › Folders"))
     }
 
+    /// The first Forget in Settings › Folders forgets the whole folder, and
+    /// "Forget it in Settings › Folders" sent people to it. The one meant is
+    /// in the folder's Rules… sheet, beside the file, under the files moved
+    /// back: each step is named as the screen labels it, in both languages,
+    /// so a label renamed is a hint that fails here rather than one that
+    /// quietly points nowhere.
+    @Test("A file moved back names each step to its Forget as the screen labels it", arguments: ["en", "pl"])
+    func movedBackNamesTheWay(language: String) throws {
+        let bundle = try #require(
+            Bundle.module.url(forResource: language, withExtension: "lproj").flatMap(Bundle.init(url:))
+        )
+        func label(_ key: String) -> String {
+            bundle.localizedString(forKey: key, value: nil, table: nil)
+        }
+        // The English is the key.
+        let key = SkipWording.explanation(for: SkippedEntry(candidate: candidate, reason: .movedBack))
+        let hint = label(key)
+
+        #expect(hint != key || language == "en", "no \(language) translation")
+        for step in ["Folders", "Rules…", "Files you moved back", "Forget"] {
+            #expect(hint.contains(label(step)), "\(language) hint does not name \(label(step))")
+        }
+        // Rules… comes before the Forget it leads to.
+        let rules = try #require(hint.range(of: label("Rules…")))
+        let forget = try #require(hint.range(of: label("Forget"), options: .backwards))
+        #expect(rules.upperBound <= forget.lowerBound)
+    }
+
     @Test("Every reason has a phrase, a title and an explanation longer than either", arguments: SkipReason.allCases)
     func everyReasonIsWorded(reason: SkipReason) {
         let skipped = SkippedEntry(candidate: candidate, reason: reason, settlesAt: Date(timeIntervalSince1970: 0))
@@ -113,13 +141,17 @@ struct WatchWordingTests {
 
     /// The folder being tidied is fine; it is the one filed into that needs
     /// seeing to, and the message must not read as though it were the other.
+    /// Every reason, and each its own: the home folder chosen as the
+    /// destination in Settings used to read "can't tidy your home folder",
+    /// which answered a question nobody had asked.
     @Test("A refused destination is said as the folder filed into", arguments: [
-        ProtectedLocationReason.inTrash, .libraryFolder, .homeRoot
+        ProtectedLocationReason.inTrash, .libraryFolder, .homeRoot, .volumeRoot, .systemLocation, .insideAPackage
     ])
     func destinationRefusalNamesTheDestination(reason: ProtectedLocationReason) {
         let message = FailureMessage.text(for: TidyError.destinationRefused(reason))
 
-        #expect(message.contains("files into") || message.contains("chosen for this one"), "\(message)")
+        #expect(message.contains("file into") || message.contains("files into"), "\(message)")
+        #expect(!message.contains("tidy your") && !message.contains("can't tidy"), "\(message)")
         #expect(message != FailureMessage.text(for: TidyError.folderRefused(reason)))
     }
 }

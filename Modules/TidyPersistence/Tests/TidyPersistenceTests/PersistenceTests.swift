@@ -764,7 +764,7 @@ struct JSONDocumentStoreTests {
             url: directory.url.appending(path: "missing.json")
         )
 
-        #expect(try store.load() == nil)
+        #expect(try store.load(newestSchema: 1) == nil)
     }
 
     @Test("Saved documents round-trip")
@@ -775,7 +775,7 @@ struct JSONDocumentStoreTests {
 
         try store.save(document)
 
-        #expect(try store.load() == document)
+        #expect(try store.load(newestSchema: 1) == document)
     }
 
     @Test("Saving creates any missing intermediate directories")
@@ -787,7 +787,7 @@ struct JSONDocumentStoreTests {
 
         try store.save(Sample(name: "a", count: 1))
 
-        #expect(try store.load() != nil)
+        #expect(try store.load(newestSchema: 1) != nil)
     }
 
     @Test("An empty file reads as nil instead of a decoding failure")
@@ -796,7 +796,7 @@ struct JSONDocumentStoreTests {
         let url = directory.url.appending(path: "empty.json")
         try Data().write(to: url)
 
-        #expect(try JSONDocumentStore<Sample>(url: url).load() == nil)
+        #expect(try JSONDocumentStore<Sample>(url: url).load(newestSchema: 1) == nil)
     }
 
 }
@@ -1286,7 +1286,7 @@ struct PreserveDamagedFileTests {
         let store = JSONDocumentStore<Document>(url: file.appending(path: "state.json"))
 
         #expect(throws: (any Error).self) {
-            _ = try store.load()
+            _ = try store.load(newestSchema: 1)
         }
     }
 }

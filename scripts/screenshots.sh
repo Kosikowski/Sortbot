@@ -9,7 +9,9 @@
 #   scripts/screenshots.sh                      shoot everything, then compose
 #   scripts/screenshots.sh --build-only         compile the configuration and its
 #                                               tests; launches nothing
-#   scripts/screenshots.sh --compose-only       compose again from kept captures
+#   scripts/screenshots.sh --compose-only       compose again from kept captures;
+#                                               fails, keeping the last panels, when
+#                                               a panel has no capture
 #   scripts/screenshots.sh --only=testReceipt --locales=en --appearances=light
 #
 # The run takes over the mouse and keyboard for a few minutes. Turn on Do Not
@@ -52,19 +54,29 @@ done
 
 cd "$REPO_ROOT"
 
+# Composes into a folder of its own, and puts it in place of the panels only
+# when every panel was made. A capture that is missing fails the composer; the
+# whole folder used to be replaced regardless, so a panel with no capture
+# simply dropped out of the set with the run exiting 0. Now the last complete
+# set stays where it is.
 compose() {
     echo "==> composing panels"
     local fresh="$OUT/panels.new"
     rm -rf "$fresh"
-    xcrun swift "$SPEC/compose.swift" "$SPEC/panels.json" "$CAPTURES" "$fresh"
+    if ! xcrun swift "$SPEC/compose.swift" "$SPEC/panels.json" "$CAPTURES" "$fresh"; then
+        rm -rf "$fresh"
+        echo "FAIL: panels not replaced; $PANELS keeps the last complete set" >&2
+        return 1
+    fi
     rm -rf "$PANELS"
-    mv "$fresh" "$PANELS"
+    # Explicit: errexit is off inside a function called before ||.
+    mv "$fresh" "$PANELS" || return 1
     echo "    $PANELS"
 }
 
 if [[ "$MODE" == compose ]]; then
     compose
-    exit 0
+    exit $?
 fi
 
 if [[ "$MODE" == all ]]; then
@@ -133,9 +145,11 @@ print(f"    {count} captures in {captures}")
 PY
 rm -rf "$exported"
 
-compose
+composed=0
+compose || composed=$?
 
 if [[ "$status" -ne 0 ]]; then
-    echo "Some scenes failed; the panels use whatever captures were kept." >&2
+    echo "Some scenes failed; their panels use whatever captures earlier runs kept." >&2
     exit 1
 fi
+exit "$composed"

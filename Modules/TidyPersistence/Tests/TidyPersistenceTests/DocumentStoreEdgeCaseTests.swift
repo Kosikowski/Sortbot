@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import TidyApplication
 @testable import TidyPersistence
 
 /// A real directory, removed when the test finishes — permissions put back
@@ -60,7 +61,7 @@ struct DocumentStoreFailedWriteTests {
             try store.save(DocumentSample(name: "after"))
         }
 
-        #expect(try store.load() == DocumentSample(name: "before"))
+        #expect(try store.load(newestSchema: 1) == DocumentSample(name: "before"))
     }
 
     @Test("A save replaces the file whole rather than rewriting it in place")
@@ -79,7 +80,7 @@ struct DocumentStoreFailedWriteTests {
         // document went in beside it and was swapped in, so there was never a
         // moment when the only copy was half written.
         #expect(try Data(contentsOf: witness) == before)
-        #expect(try store.load() == DocumentSample(name: "after"))
+        #expect(try store.load(newestSchema: 1) == DocumentSample(name: "after"))
     }
 
     @Test("Saves racing each other leave one whole document, never a mixture")
@@ -95,7 +96,7 @@ struct DocumentStoreFailedWriteTests {
             try await group.waitForAll()
         }
 
-        let survivor = try #require(try JSONDocumentStore<DocumentSample>(url: url).load())
+        let survivor = try #require(try JSONDocumentStore<DocumentSample>(url: url).load(newestSchema: 1))
         #expect(names.contains(survivor.name))
     }
 }
@@ -112,7 +113,7 @@ struct DocumentStoreFormatTests {
         try store.save(DocumentSample(name: "dated", when: when))
 
         #expect(try String(contentsOf: url, encoding: .utf8).contains("\"2027-01-15T08:00:00Z\""))
-        #expect(try store.load()?.when == when)
+        #expect(try store.load(newestSchema: 1)?.when == when)
     }
 
     @Test("A time is kept to the whole second")
@@ -122,7 +123,7 @@ struct DocumentStoreFormatTests {
 
         try store.save(DocumentSample(name: "dated", when: Date(timeIntervalSince1970: 1_800_000_000.75)))
 
-        #expect(try store.load()?.when == Date(timeIntervalSince1970: 1_800_000_000))
+        #expect(try store.load(newestSchema: 1)?.when == Date(timeIntervalSince1970: 1_800_000_000))
     }
 
     @Test("Keys are written in a stable order, one per line")
@@ -146,7 +147,7 @@ struct DocumentStoreFormatTests {
         let url = directory.url.appending(path: "doc.json")
         try Data("{\"name\": \"tidy\", \"value\": 3, \"addedLater\": [1, 2]}".utf8).write(to: url)
 
-        #expect(try JSONDocumentStore<DocumentSample>(url: url).load() == DocumentSample(name: "tidy", value: 3))
+        #expect(try JSONDocumentStore<DocumentSample>(url: url).load(newestSchema: 1) == DocumentSample(name: "tidy", value: 3))
     }
 
     @Test("A document missing a key it needs is an error, not an empty document")
@@ -156,7 +157,7 @@ struct DocumentStoreFormatTests {
         try Data("{\"value\": 3}".utf8).write(to: url)
 
         #expect(throws: DecodingError.self) {
-            _ = try JSONDocumentStore<DocumentSample>(url: url).load()
+            _ = try JSONDocumentStore<DocumentSample>(url: url).load(newestSchema: 1)
         }
     }
 
@@ -168,7 +169,7 @@ struct DocumentStoreFormatTests {
 
         try store.save(DocumentSample(name: "żółw"))
 
-        #expect(try store.load() == DocumentSample(name: "żółw"))
+        #expect(try store.load(newestSchema: 1) == DocumentSample(name: "żółw"))
         #expect(store.fileURL == url)
     }
 }
@@ -234,3 +235,40 @@ struct ApplicationSupportLocationTests {
         #expect(!directory.lastPathComponent.isEmpty)
     }
 }
+
+@Suite("JSONDocumentStore — a read that fails")
+struct DocumentStoreFailedReadTests {
+    private func cocoa(posix code: Int32) -> any Error {
+        CocoaError(.fileReadUnknown, userInfo: [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: Int(code))])
+    }
+
+    @Test("A disk that did not answer, or a read that timed out, is a moment's trouble", arguments: [EIO, ETIMEDOUT, EAGAIN, ENXIO, EBUSY])
+    func passingErrors(code: Int32) {
+        #expect(JSONDocumentStore<DocumentSample>.isPassing(cocoa(posix: code)))
+        #expect(JSONDocumentStore<DocumentSample>.isPassing(NSError(domain: NSPOSIXErrorDomain, code: Int(code))))
+    }
+
+    @Test("No permission, or a folder where the file should be, is not", arguments: [EACCES, EPERM, EISDIR])
+    func lastingErrors(code: Int32) {
+        #expect(!JSONDocumentStore<DocumentSample>.isPassing(cocoa(posix: code)))
+    }
+
+    @Test("An error that is not the file system's is not taken for a passing one")
+    func foreignError() {
+        struct Other: Error {}
+        #expect(!JSONDocumentStore<DocumentSample>.isPassing(Other()))
+        #expect(!JSONDocumentStore<DocumentSample>.isPassing(CocoaError(.fileReadCorruptFile)))
+    }
+
+    @Test("A document stamped newer than this version reads is refused before it is decoded")
+    func newerDocumentRefused() throws {
+        let directory = try DocumentTempDirectory()
+        let url = directory.url.appending(path: "doc.json")
+        try Data(#"{"schemaVersion": 9, "name": 42}"#.utf8).write(to: url)
+
+        #expect(throws: RecordStoreError.unsupportedSchema(found: 9, supported: 1)) {
+            _ = try JSONDocumentStore<DocumentSample>(url: url).load(newestSchema: 1)
+        }
+    }
+}
+

@@ -14,14 +14,18 @@ public enum GlobPattern {
         var matchIndex = 0
 
         while nameIndex < name.count {
-            if patternIndex < pattern.count,
-               pattern[patternIndex] == "?" || pattern[patternIndex] == name[nameIndex] {
-                patternIndex += 1
-                nameIndex += 1
-            } else if patternIndex < pattern.count, pattern[patternIndex] == "*" {
+            // The star first. Tested after literal equality, a `*` in the
+            // pattern meeting a `*` in the name — legal in a macOS file name —
+            // would be taken for an ordinary character and never recorded to
+            // backtrack to, and "*.png" would not match "*foo.png".
+            if patternIndex < pattern.count, pattern[patternIndex] == "*" {
                 starIndex = patternIndex
                 matchIndex = nameIndex
                 patternIndex += 1
+            } else if patternIndex < pattern.count,
+                      pattern[patternIndex] == "?" || pattern[patternIndex] == name[nameIndex] {
+                patternIndex += 1
+                nameIndex += 1
             } else if let star = starIndex {
                 // Backtrack: let the last `*` swallow one more character.
                 patternIndex = star + 1

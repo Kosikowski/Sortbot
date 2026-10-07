@@ -19,6 +19,15 @@ struct FileCandidateTests {
         #expect(file.pathExtension == "pdf")
     }
 
+    @Test("A name with a dot in it but no extension has no extension for a rule to match")
+    func dotWithoutAnExtension() {
+        let file = Fixture.file("Drafts/v1.2 Notes")
+
+        #expect(file.pathExtension == "")
+        #expect(file.baseName == "v1.2 Notes")
+        #expect(!FileCondition.pathExtensionIn(["2 notes"]).evaluate(file, now: Fixture.now))
+    }
+
     @Test("A hidden file's leading dot is not an extension")
     func dotfileParts() {
         let file = Fixture.file(".gitignore", isHidden: true)

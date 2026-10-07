@@ -9,6 +9,8 @@
 #
 #   scripts/ui-tests.sh
 #   scripts/ui-tests.sh --only=testTickingARuleForOneFolderLeavesTheOthersAlone
+#   scripts/ui-tests.sh --only=PlanKeyboardUITests
+#   scripts/ui-tests.sh --only=PlanKeyboardUITests/testEscapeLeavesAnUntouchedPlanAndAsksAboutOneWithChoices
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -16,8 +18,11 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 ONLY=()
 for arg in "$@"; do
     case "$arg" in
-        # A test name, or Class/test for one outside RuleScopeUITests.
+        # Class/test, a whole class, or a test of RuleScopeUITests by name. A
+        # class named alone used to be read as a RuleScopeUITests test that
+        # does not exist, and the run passed having run nothing.
         --only=*/*) ONLY+=("-only-testing:SortbotUITests/${arg#*=}") ;;
+        --only=*UITests) ONLY+=("-only-testing:SortbotUITests/${arg#*=}") ;;
         --only=*) ONLY+=("-only-testing:SortbotUITests/RuleScopeUITests/${arg#*=}") ;;
         *) echo "unknown flag: $arg" >&2; exit 64 ;;
     esac

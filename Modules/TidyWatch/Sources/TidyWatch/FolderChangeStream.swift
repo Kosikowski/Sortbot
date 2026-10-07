@@ -160,7 +160,16 @@ public struct FSEventsFolderObserver: FolderChangeObserving {
                 label: "com.mateuszkosikowski.Sortbot.watch.\(Self.nextStreamNumber())"
             )
             FSEventStreamSetDispatchQueue(stream, queue)
-            FSEventStreamStart(stream)
+            // A stream that will not start — the system's limit on streams
+            // reached, say — would otherwise sit open and never yield, which
+            // looks exactly like a quiet folder. Finished instead, so the
+            // watch hears it ended and can say so or try again.
+            guard FSEventStreamStart(stream) else {
+                FSEventStreamInvalidate(stream)
+                FSEventStreamRelease(stream)
+                continuation.finish()
+                return
+            }
 
             // FSEventStreamRef is an opaque pointer with no Sendable annotation,
             // though tearing a stream down from another thread is exactly what

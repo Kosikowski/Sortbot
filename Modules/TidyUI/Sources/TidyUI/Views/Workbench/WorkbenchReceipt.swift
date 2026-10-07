@@ -9,30 +9,36 @@ struct WorkbenchReceiptSidebar: View {
     @Bindable var viewModel: MainViewModel
     let folderName: String
     let receipt: TidyReceipt
-    /// Where the tidy filed into, when the window knows.
-    let target: WorkbenchTidyTarget?
 
     var body: some View {
+        // Read once: every read walks the plan that ran.
+        let folders = viewModel.tidiedFolders
         List {
             let files = localised("\(receipt.movedCount) files")
             WorkbenchFolderHeader(name: folderName, detail: localised("\(files) moved"))
-            Section {
-                ForEach(viewModel.tidiedFolders) { folder in
-                    WorkbenchSidebarRow(title: folder.title, symbol: symbol(for: folder)) {
-                        HStack(spacing: 4) {
-                            Text(folder.count.formatted())
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(Theme.mintMark)
-                                .accessibilityLabel(Text(module: "Done"))
+            // Left out when nothing moved: a heading over no folders would
+            // say the files are somewhere they are not.
+            if !folders.isEmpty {
+                Section {
+                    ForEach(folders) { folder in
+                        WorkbenchSidebarRow(title: folder.title, symbol: symbol(for: folder)) {
+                            HStack(spacing: 4) {
+                                Text(folder.count.formatted())
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundStyle(Theme.mintMark)
+                                    .accessibilityLabel(Text(module: "Done"))
+                            }
+                            .font(.callout)
                         }
-                        .font(.callout)
+                        .help(Text(verbatim: folder.directory))
                     }
-                    .help(Text(verbatim: folder.directory))
+                } header: {
+                    // The folder the files are in now: the one filed into,
+                    // when that was not the one tidied.
+                    Text(verbatim: ReceiptWording.destination(viewModel.destinationFolderName ?? folderName))
                 }
-            } header: {
-                sectionTitle
             }
             if receipt.hasFailures {
                 Section {
@@ -53,21 +59,8 @@ struct WorkbenchReceiptSidebar: View {
         .listStyle(.sidebar)
     }
 
-    @ViewBuilder
-    private var sectionTitle: some View {
-        switch target {
-        case let .some(target):
-            let folder = target.destination ?? folderName
-            Text(module: "Now in “\(folder)”")
-        case .none:
-            Text(module: "Where they went")
-        }
-    }
-
     private func symbol(for folder: TidiedFolder) -> String {
-        viewModel.tidiedPlan?.groups
-            .first { $0.title == folder.title }
-            .map(WorkbenchSymbol.symbol(for:)) ?? "folder"
+        GroupSymbol.symbol(for: folder, in: viewModel.tidiedPlan)
     }
 }
 
@@ -77,11 +70,16 @@ struct WorkbenchReceiptDetail: View {
     @Bindable var viewModel: MainViewModel
     let folderName: String
     let receipt: TidyReceipt
-    let target: WorkbenchTidyTarget?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             headline
+            if let notice = viewModel.notice {
+                // A folder handed over while the files moved, and why it was
+                // not opened: the receipt is where it is still read.
+                WorkbenchNoticeBar(text: notice) { viewModel.dismissNotice() }
+                    .padding(.horizontal, 16)
+            }
             if receipt.hasFailures {
                 failures
             }
@@ -113,17 +111,28 @@ struct WorkbenchReceiptDetail: View {
         .padding(.top, 14)
     }
 
+    /// The check and "is tidy" — or, when every move failed, a caution and
+    /// what that means for the folder, with the reasons right below.
     private var headline: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Image(systemName: "checkmark.circle.fill")
+        let movedNothing = ReceiptWording.movedNothing(receipt)
+        return HStack(alignment: .center, spacing: 12) {
+            Image(systemName: movedNothing ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                 .font(.system(size: 34))
-                .foregroundStyle(Theme.mintMark)
+                .foregroundStyle(movedNothing ? Theme.caution : Theme.mintMark)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(module: "“\(folderName)” is tidy")
-                    .font(.title2.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                Text(summary)
+                Group {
+                    if movedNothing {
+                        Text(verbatim: ReceiptWording.nothingMoved)
+                    } else {
+                        Text(module: "“\(folderName)” is tidy")
+                    }
+                }
+                .font(.title2.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+                Text(verbatim: movedNothing
+                    ? ReceiptWording.nothingMovedDetail(folderName: folderName)
+                    : ReceiptWording.summary(receipt))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
@@ -132,35 +141,36 @@ struct WorkbenchReceiptDetail: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var summary: String {
-        let fileText = localised("\(receipt.movedCount) files")
-        let folderText = localised("\(receipt.folderCount) folders")
-        let seconds = receipt.duration.formatted(.number.precision(.fractionLength(1)))
-        return localised("\(fileText) sorted into \(folderText) in \(seconds)s")
-    }
-
     /// Every file that did not move, by name, with the reason it gives.
     private var failures: some View {
         VStack(alignment: .leading, spacing: 6) {
-            let files = localised("\(receipt.failures.count) files")
             Label {
-                Text(module: "Skipped: \(files)")
+                // One counted sentence, so the noun agrees with the number
+                // in every language.
+                Text(module: "Skipped: \(receipt.failures.count) files")
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(Theme.caution)
             }
             .font(.callout.weight(.semibold))
-            ForEach(receipt.failures, id: \.operation.sourceRelativePath) { failure in
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(verbatim: failure.operation.sourceRelativePath)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Text(verbatim: failure.reason)
-                        .foregroundStyle(.secondary)
+            // Bounded, so a long list scrolls within the box rather than
+            // pushing the table of moves out of the window.
+            BoundedScroll(maxHeight: 132) {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(receipt.failures, id: \.operation.sourceRelativePath) { failure in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(verbatim: failure.operation.sourceRelativePath)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Text(verbatim: failure.reason)
+                                .foregroundStyle(.secondary)
+                        }
+                        .font(.callout)
+                        .padding(.leading, 26)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .combine)
+                    }
                 }
-                .font(.callout)
-                .padding(.leading, 26)
-                .accessibilityElement(children: .combine)
             }
         }
         .padding(12)
@@ -177,42 +187,42 @@ struct WorkbenchReceiptDetail: View {
         return WorkbenchMove.moves(
             in: plan,
             failures: receipt.failures,
-            destination: target?.destination
+            destination: viewModel.destinationFolderName
         )
     }
 }
 
-/// After an undo: the files are back, said plainly, with the count.
+/// After an undo: what came back, said plainly, with the count, and what did
+/// not.
 struct WorkbenchUndoneDetail: View {
     let folderName: String
-    let restoredCount: Int
+    let receipt: UndoReceipt
+    var notice: String?
+    var dismissNotice: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: "arrow.uturn.backward.circle.fill")
-                .font(.system(size: 40))
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            let files = localised("\(restoredCount) files")
-            Text(module: "Restored \(files)")
-                .font(.title.weight(.semibold))
-                .monospacedDigit()
-            Text(module: "“\(folderName)” is back to how it was.")
-                .foregroundStyle(.secondary)
+            VStack(spacing: 12) {
+                Image(systemName: "arrow.uturn.backward.circle.fill")
+                    .font(.system(size: 40))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                Text(verbatim: UndoWording.headline(receipt))
+                    .font(.title.weight(.semibold))
+                    .monospacedDigit()
+                Text(verbatim: UndoWording.detail(folderName: folderName, receipt))
+                    .foregroundStyle(.secondary)
+                UndoAccount(receipt: receipt)
+            }
+            .multilineTextAlignment(.center)
+            .accessibilityElement(children: .combine)
+            // Apart from the account, so it stays a button to clear it by.
+            if let notice {
+                WorkbenchNoticeBar(text: notice, dismiss: dismissNotice)
+                    .frame(maxWidth: 480)
+            }
         }
-        .multilineTextAlignment(.center)
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .combine)
     }
-}
-
-/// Where a tidy filed into, noted when the user approved it.
-///
-/// The view model lets go of the destination the moment a tidy starts, and the
-/// receipt it keeps carries only counts, so without this the receipt could
-/// only give paths relative to a folder it could not name.
-struct WorkbenchTidyTarget: Equatable {
-    /// The folder filed into when it was not the tidied one.
-    let destination: String?
 }

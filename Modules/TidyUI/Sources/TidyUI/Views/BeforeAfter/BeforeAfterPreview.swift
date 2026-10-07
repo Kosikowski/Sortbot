@@ -9,23 +9,12 @@ internal import TidyDomain
 /// the right lights up its files on the left.
 struct BeforeAfterPreviewView: View {
     @Bindable var viewModel: MainViewModel
-    @State private var selection = BeforeAfterSelection()
-    @State private var folding: BeforeAfterFolding
+    /// What is lit up and unfolded, kept by the window so a switch of layout
+    /// does not lose it.
+    @Bindable var memory: BeforeAfterMemory
 
-    /// - Parameters:
-    ///   - chosen: a folder to light up from the start, for previews.
-    ///   - folding: what starts unfolded, for previews.
-    init(
-        viewModel: MainViewModel,
-        chosen: BeforeAfterHighlight? = nil,
-        folding: BeforeAfterFolding = BeforeAfterFolding()
-    ) {
-        self.viewModel = viewModel
-        let selection = BeforeAfterSelection()
-        selection.selected = chosen
-        _selection = State(initialValue: selection)
-        _folding = State(initialValue: folding)
-    }
+    private var selection: BeforeAfterSelection { memory.selection }
+    private var finderOrder: BeforeAfterFinderOrder { memory.finderOrder }
 
     var body: some View {
         if case let .preview(folder, _, _, _) = viewModel.state,
@@ -43,7 +32,7 @@ struct BeforeAfterPreviewView: View {
     // MARK: Now
 
     private func nowPane(folder: FolderReference, digest: PlanDigest) -> some View {
-        let field = BeforeAfterTileField.preview(digest)
+        let field = BeforeAfterTileField.preview(digest, byName: finderOrder.candidates(of: digest.plan))
         let legend: [(swatch: BeforeAfterLegend.Swatch, text: String)] = [
             (.filled, localised("\(field.filledCount) will move")),
             (.outlined, localised("\(field.outlinedCount) stay"))
@@ -85,7 +74,7 @@ struct BeforeAfterPreviewView: View {
                 digest: digest,
                 folderName: folder.displayName,
                 selection: selection,
-                folding: $folding
+                folding: $memory.folding
             )
         }
     }
@@ -120,34 +109,7 @@ struct BeforeAfterPreviewView: View {
             .foregroundStyle(.secondary)
         }
         if let notice = viewModel.notice {
-            // A real button, so a person using VoiceOver can reach it and
-            // clear it.
-            Button { viewModel.dismissNotice() } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: "info.circle")
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                    Text(notice)
-                        .foregroundStyle(.primary)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 4)
-                    Image(systemName: "xmark")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                        .accessibilityHidden(true)
-                }
-                .font(.callout)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(.quaternary.opacity(0.5))
-                }
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint(Text(module: "Dismisses this message"))
+            BeforeAfterNoticeBar(text: notice) { viewModel.dismissNotice() }
         }
     }
 
@@ -155,7 +117,9 @@ struct BeforeAfterPreviewView: View {
 
     private var actionBar: some View {
         BeforeAfterActionBar {
-            Button(module: "Cancel") { viewModel.startOver() }
+            // Esc too, which asks first when the plan holds the person's
+            // choices: see `MainViewModel.cancelPlan()`.
+            Button(module: "Cancel") { viewModel.cancelPlan() }
                 .tidyButtonStyle(.secondary)
                 .keyboardShortcut(.cancelAction)
             Button {
@@ -168,6 +132,61 @@ struct BeforeAfterPreviewView: View {
             .disabled(!viewModel.canTidy)
             .keyboardShortcut(.return, modifiers: .command)
         }
+    }
+}
+
+/// What Before & After has lit up and unfolded for the plan on screen.
+///
+/// Kept by the window rather than in the layout's own state, which went with
+/// the layout: switching to another layout and back lost the folder lit up
+/// and every Show All. Not a decision about the plan, so not the view
+/// model's; forgotten when the plan goes, as the Workbench's selection is.
+@MainActor
+@Observable
+final class BeforeAfterMemory {
+    let selection = BeforeAfterSelection()
+    var folding = BeforeAfterFolding()
+    @ObservationIgnored let finderOrder = BeforeAfterFinderOrder()
+
+    /// - Parameters:
+    ///   - chosen: a folder to light up from the start, for previews.
+    ///   - folding: what starts unfolded, for previews.
+    init(chosen: BeforeAfterHighlight? = nil, folding: BeforeAfterFolding = BeforeAfterFolding()) {
+        selection.selected = chosen
+        self.folding = folding
+    }
+
+    /// Lets go of everything, for the next plan to start afresh.
+    func forget() {
+        selection.selected = nil
+        selection.hovered = nil
+        folding = BeforeAfterFolding()
+    }
+}
+
+/// The plan's files in the order the Finder lists them, worked out once for a
+/// set of files and kept while the plan is ticked and re-planned around them.
+///
+/// Sorting by name the Finder's way is the dear part of drawing the tile
+/// field, and it ran on every tick: a tick changes what each tile looks like,
+/// never which files there are or what they are called. A class rather than a
+/// value, so keeping it from inside `body` changes nothing SwiftUI watches.
+@MainActor
+final class BeforeAfterFinderOrder {
+    /// The files' paths, in the plan's order, that `order` was worked out for.
+    private var paths: [String] = []
+    private var order: [Int] = []
+
+    func candidates(of plan: TidyPlan) -> [FileCandidate] {
+        let candidates = plan.allCandidates
+        let paths = candidates.map(\.id)
+        if paths != self.paths {
+            self.paths = paths
+            order = PlanDigest.finderOrder(of: candidates)
+        }
+        // Laid over the files as this plan has them, so a file whose details
+        // changed in a re-plan is drawn as it is now.
+        return order.map { candidates[$0] }
     }
 }
 
@@ -217,7 +236,7 @@ struct BeforeAfterPlanTree: View {
                 folding.periods[period.directory] = !period.isExpanded
             }
         case let .file(file):
-            BeforeAfterFileRow(file: file, viewModel: viewModel)
+            BeforeAfterFileRow(file: file, viewModel: viewModel) { folding.touched.insert($0) }
         case let .more(fold, hidden, total, depth):
             BeforeAfterMoreRow(hidden: hidden, total: total, depth: depth) {
                 folding.showsAll.insert(fold)

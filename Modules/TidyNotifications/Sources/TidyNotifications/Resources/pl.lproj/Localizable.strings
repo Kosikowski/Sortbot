@@ -1,7 +1,8 @@
-"%@ could use a tidy" = "%@ przydałoby się uporządkować";
+"%@ could use a tidy" = "Warto uporządkować: %@";
 "macOS will ask permission to notify you the first time you set a reminder." = "Przy pierwszym przypomnieniu macOS poprosi o zgodę na powiadomienia.";
 "macOS would not accept this reminder. Turning it off and on again asks for it afresh." = "macOS nie przyjął tego przypomnienia. Wyłączenie i ponowne włączenie prosi o nie od nowa.";
 "Open Sortbot to see what would move. Nothing has been moved." = "Otwórz Sortbot, aby zobaczyć, co zostałoby przeniesione. Nic nie zostało przeniesione.";
 "Preview" = "Podgląd";
 "Too many folders have reminders. The ones due soonest are set; the rest are not." = "Zbyt wiele folderów ma przypomnienia. Ustawione są te najbliższe; pozostałe nie.";
 "Turn on notifications for Sortbot in System Settings › Notifications to be reminded." = "Włącz powiadomienia dla Sortbot w Ustawieniach systemowych › Powiadomienia, aby otrzymywać przypomnienia.";
+"macOS couldn't be asked whether Sortbot may notify you, so no reminder is set. Turning a reminder off and on again asks again." = "Nie udało się zapytać macOS, czy Sortbot może wysyłać Ci powiadomienia, więc żadne przypomnienie nie jest ustawione. Wyłączenie i ponowne włączenie przypomnienia zapyta jeszcze raz.";

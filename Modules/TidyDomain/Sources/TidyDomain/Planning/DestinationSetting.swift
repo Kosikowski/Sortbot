@@ -44,9 +44,10 @@ public enum DestinationSetting: Hashable, Sendable, Codable {
     /// The wrapper directory this setting puts above every category folder, or
     /// "" for none.
     ///
-    /// Written the way `RenameStyle` writes its stamps — fixed digits, never a
-    /// localised date. Folder names on disk stay English so that changing the
-    /// app's language cannot scatter a user's files across two sets of folders.
+    /// Written the way `RenameStyle` writes its stamps — fixed digits on the
+    /// Gregorian calendar, in the given calendar's time zone, never a localised
+    /// date. Folder names on disk stay English so that changing the app's
+    /// language cannot scatter a user's files across two sets of folders.
     public func wrapperDirectory(on date: Date, calendar: Calendar = .current) -> String {
         guard isDated else { return "" }
         return Self.datedWrapperDirectory(on: date, calendar: calendar)
@@ -62,7 +63,10 @@ public enum DestinationSetting: Hashable, Sendable, Codable {
         on date: Date,
         calendar: Calendar = .current
     ) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        // The day in the given calendar's zone, counted on the Gregorian
+        // calendar whichever one the user's region uses — the same stamp
+        // `RenameStyle` writes, for the same reasons.
+        let parts = calendar.gregorianInSameTimeZone.dateComponents([.year, .month, .day], from: date)
         guard let year = parts.year, let month = parts.month, let day = parts.day else { return "" }
         return String(format: "Tidied %04d-%02d-%02d", year, month, day)
     }

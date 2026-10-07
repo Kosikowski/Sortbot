@@ -11,11 +11,11 @@ internal import TidyDomain
 /// contents while previewing, the receipt's afterwards.
 struct WorkbenchWindowContent: View {
     @Bindable var viewModel: MainViewModel
-    /// View state: which part of the plan the detail shows. Nil until the user
-    /// picks, so each newly opened plan starts where its outline says to.
+    /// View state: which part of the plan the detail shows. Nil while no plan
+    /// is on screen, so each newly opened plan starts where its outline says
+    /// to; from then on, whatever the detail is showing.
     @State private var selection: WorkbenchSelection?
     @State private var isChoosingFolder = false
-    @State private var tidyTarget: WorkbenchTidyTarget?
     @State private var couldNotReveal = false
 
     init(viewModel: MainViewModel, selection: WorkbenchSelection? = nil) {
@@ -24,10 +24,15 @@ struct WorkbenchWindowContent: View {
     }
 
     var body: some View {
+        // Read once a drawing: each read builds the digest again, and the
+        // sidebar, the detail and the pin below all need the same one.
+        let digest = viewModel.planDigest
+        let outline = digest.map(WorkbenchOutline.init)
+        let shown = outline?.resolve(selection)
         WorkbenchSplit {
-            sidebar
+            sidebar(digest: digest, outline: outline, shown: shown)
         } detail: {
-            detail
+            detail(digest: digest, shown: shown)
                 .overlay { dropOverlay }
         } bar: {
             bar
@@ -38,40 +43,53 @@ struct WorkbenchWindowContent: View {
             guard case let .success(url) = result else { return }
             Task { await viewModel.open(url: url, origin: .fileImporter) }
         }
-        .onChange(of: previewedFolderID) { _, folder in
+        .onChange(of: viewModel.isOnAPlan) { _, isOnAPlan in
             // Forgotten when the plan goes, so the next one starts on its own
             // default rather than on whatever the last folder had selected. A
-            // re-plan keeps the folder, and with it the selection.
-            if folder == nil { selection = nil }
+            // re-plan keeps the plan on screen, and with it the selection, as
+            // does a tidy the gate turns back to it.
+            if !isOnAPlan { selection = nil }
         }
         .onChange(of: isShowingReceipt) {
             couldNotReveal = false
+        }
+        .onChange(of: shown, initial: true) { _, shown in
+            // What is on screen is kept as the selection. A fallback worked
+            // out afresh on every drawing moved with the plan: a folder that
+            // vanished left the selection naming it, and the detail jumped
+            // from the first folder to the queue the moment one file came to
+            // need a look — under the reader's eyes.
+            if let shown, shown != selection { selection = shown }
         }
     }
 
     // MARK: Sidebar
 
     @ViewBuilder
-    private var sidebar: some View {
+    private func sidebar(
+        digest: PlanDigest?,
+        outline: WorkbenchOutline?,
+        shown: WorkbenchSelection?
+    ) -> some View {
         switch viewModel.state {
         case .drop, .failure:
             WorkbenchRecentsSidebar(viewModel: viewModel)
-        case let .undone(folder, _):
+        case let .undone(folder, receipt):
             WorkbenchRecentsSidebar(
                 viewModel: viewModel,
                 current: folder,
-                currentStatus: localised("Undone")
+                currentStatus: UndoStatus.word(for: receipt)
             )
         case let .scanning(folderName):
             WorkbenchScanningSidebar(folderName: folderName)
         case let .preview(folder, _, _, _):
-            if let digest = viewModel.planDigest {
+            if let digest, let outline, let shown {
                 WorkbenchPlanSidebar(
                     viewModel: viewModel,
                     folderName: folder.displayName,
                     digest: digest,
-                    outline: WorkbenchOutline(digest: digest),
-                    selection: resolvedSelection(in: digest)
+                    outline: outline,
+                    selection: Binding(get: { shown }, set: { selection = $0 })
                 )
             }
         case let .tidying(folderName):
@@ -80,8 +98,7 @@ struct WorkbenchWindowContent: View {
             WorkbenchReceiptSidebar(
                 viewModel: viewModel,
                 folderName: folder.displayName,
-                receipt: receipt,
-                target: tidyTarget
+                receipt: receipt
             )
         }
     }
@@ -89,7 +106,7 @@ struct WorkbenchWindowContent: View {
     // MARK: Detail
 
     @ViewBuilder
-    private var detail: some View {
+    private func detail(digest: PlanDigest?, shown: WorkbenchSelection?) -> some View {
         switch viewModel.state {
         case .drop:
             WorkbenchDropCard(isTargeted: viewModel.isDropTargeted) {
@@ -106,28 +123,30 @@ struct WorkbenchWindowContent: View {
         case let .scanning(folderName):
             WorkbenchScanningDetail(folderName: folderName)
         case .preview:
-            if let digest = viewModel.planDigest {
-                WorkbenchPlanDetail(
-                    viewModel: viewModel,
-                    digest: digest,
-                    selection: WorkbenchOutline(digest: digest).resolve(selection)
-                )
+            if let digest, let shown {
+                WorkbenchPlanDetail(viewModel: viewModel, digest: digest, selection: shown)
             }
         case let .tidying(folderName):
             WorkbenchTidyingDetail(
                 folderName: folderName,
                 plan: viewModel.tidiedPlan,
-                destination: tidyTarget?.destination
+                destination: viewModel.destinationFolderName,
+                notice: viewModel.notice,
+                dismissNotice: { viewModel.dismissNotice() }
             )
         case let .done(folder, receipt):
             WorkbenchReceiptDetail(
                 viewModel: viewModel,
                 folderName: folder.displayName,
-                receipt: receipt,
-                target: tidyTarget
+                receipt: receipt
             )
-        case let .undone(folder, restoredCount):
-            WorkbenchUndoneDetail(folderName: folder.displayName, restoredCount: restoredCount)
+        case let .undone(folder, receipt):
+            WorkbenchUndoneDetail(
+                folderName: folder.displayName,
+                receipt: receipt,
+                notice: viewModel.notice,
+                dismissNotice: { viewModel.dismissNotice() }
+            )
         }
     }
 
@@ -180,6 +199,11 @@ struct WorkbenchWindowContent: View {
             WorkbenchActionBar {
                 Text(module: "Nothing moves until you approve it.")
             } actions: {
+                // Esc too: nothing has been decided yet, so there is nothing
+                // to lose by it.
+                Button(module: "Cancel") { viewModel.startOver() }
+                    .tidyButtonStyle(.secondary)
+                    .keyboardShortcut(.cancelAction)
                 WorkbenchBusyButton(title: localised("Tidy"))
             }
         case .preview:
@@ -193,11 +217,22 @@ struct WorkbenchWindowContent: View {
             } actions: {
                 WorkbenchBusyButton(title: localised("Tidying…"))
             }
-        case .done:
-            receiptBar
-        case .undone:
+        case let .done(_, receipt):
+            receiptBar(receipt)
+        case let .undone(_, receipt):
             WorkbenchActionBar {
-                Text(module: "History shows this tidy as undone.")
+                // What History will say about this tidy now: said only when
+                // it is on record, and as much of it as came back.
+                if receipt.isRecorded {
+                    switch receipt.state {
+                    case .fullyUndone:
+                        Text(module: "History shows this tidy as undone.")
+                    case .partiallyUndone:
+                        Text(module: "History shows this tidy as partly undone.")
+                    case .notUndone:
+                        EmptyView()
+                    }
+                }
             } actions: {
                 Button {
                     Task { await viewModel.tidyAgain() }
@@ -205,6 +240,7 @@ struct WorkbenchWindowContent: View {
                     Label(module: "Tidy Again", systemImage: "arrow.clockwise")
                 }
                 .tidyButtonStyle(.secondary)
+                .disabled(viewModel.isUndoing)
                 newTidyButton
             }
         }
@@ -217,13 +253,12 @@ struct WorkbenchWindowContent: View {
                     .monospacedDigit()
             }
         } actions: {
-            Button(module: "Cancel") { viewModel.startOver() }
+            // Esc too, which asks first when the plan holds the person's
+            // choices: see `MainViewModel.cancelPlan()`.
+            Button(module: "Cancel") { viewModel.cancelPlan() }
                 .tidyButtonStyle(.secondary)
                 .keyboardShortcut(.cancelAction)
             Button {
-                // Noted before the tidy starts: the view model forgets where
-                // the plan was filing the moment it does.
-                tidyTarget = WorkbenchTidyTarget(destination: viewModel.destinationFolderName)
                 Task { await viewModel.tidy() }
             } label: {
                 Label(viewModel.primaryActionTitle, systemImage: "wand.and.sparkles")
@@ -236,21 +271,27 @@ struct WorkbenchWindowContent: View {
         }
     }
 
-    private var receiptBar: some View {
-        WorkbenchActionBar {
+    private func receiptBar(_ receipt: TidyReceipt) -> some View {
+        let offersUndo = ReceiptWording.offersUndo(receipt, canUndoLastTidy: viewModel.canUndoLastTidy)
+        return WorkbenchActionBar {
             if couldNotReveal {
                 Label(
                     module: "This folder can no longer be opened",
                     systemImage: "exclamationmark.triangle"
                 )
-            } else if viewModel.canUndoLastTidy {
+            } else if viewModel.lastTidyWasUndoneElsewhere {
+                // Why the Undo has gone: History put this tidy back while
+                // its receipt was on screen.
+                Label(module: "This tidy was undone from History", systemImage: "clock.arrow.circlepath")
+            } else if offersUndo {
                 Text(module: "Reversible any time from History.")
             }
         } actions: {
-            // Offered only when there is something on record to undo from. A
-            // tidy whose journal write failed has nothing saying where the
-            // files came from, so a button here could only fail.
-            if viewModel.canUndoLastTidy {
+            // Offered only when there is something on record to undo from, and
+            // something moved to undo. A tidy whose journal write failed has
+            // nothing saying where the files came from, so a button here
+            // could only fail.
+            if offersUndo {
                 Button {
                     Task { await viewModel.undo() }
                 } label: {
@@ -275,23 +316,12 @@ struct WorkbenchWindowContent: View {
             Label(module: "New Tidy", systemImage: "wand.and.sparkles")
         }
         .tidyButtonStyle(.primary)
+        // The window cannot leave while an undo is moving files, so the
+        // button does not pretend it can.
+        .disabled(viewModel.isUndoing)
     }
 
     // MARK: State
-
-    private func resolvedSelection(in digest: PlanDigest) -> Binding<WorkbenchSelection> {
-        Binding(
-            get: { WorkbenchOutline(digest: digest).resolve(selection) },
-            set: { selection = $0 }
-        )
-    }
-
-    /// The folder being previewed, or nil in any other state. Changes when a
-    /// new plan arrives and not when this one is re-planned.
-    private var previewedFolderID: FolderID? {
-        guard case let .preview(folder, _, _, _) = viewModel.state else { return nil }
-        return folder.id
-    }
 
     private var isShowingReceipt: Bool {
         if case .done = viewModel.state { return true }

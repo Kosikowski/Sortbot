@@ -78,7 +78,7 @@ final class CompositionHarness {
 
     /// The settings as they stand on disk, read the way the next launch would.
     func savedState() throws -> AppState {
-        try #require(try JSONDocumentStore<AppState>(url: stateFileURL).load())
+        try #require(try JSONDocumentStore<AppState>(url: stateFileURL).load(newestSchema: AppState.currentSchemaVersion))
     }
 
     private func adapters(scenario: String) -> AppAdapters {
@@ -152,9 +152,27 @@ final class CompositionHarness {
     final class Files: FolderScanning, Sendable {
         private let byFolder = Mutex<[String: [FileCandidate]]>([:])
         private let scans = Mutex(0)
+        /// Folders whose reads wait to be let go, and the reads waiting.
+        private let held = Mutex<(paths: Set<String>, waiting: [String: [CheckedContinuation<Void, Never>]])>(([], [:]))
 
         /// How many times any folder has been read.
         var scanCount: Int { scans.withLock { $0 } }
+
+        /// Holds every read of the folder at `path` until it is let go, so a
+        /// test can open something else while it is under way.
+        func holdScans(of path: String) {
+            held.withLock { _ = $0.paths.insert(path) }
+        }
+
+        func releaseScans(of path: String) {
+            let waiting = held.withLock {
+                $0.paths.remove(path)
+                return $0.waiting.removeValue(forKey: path) ?? []
+            }
+            for read in waiting { read.resume() }
+        }
+
+        var isHoldingAScan: Bool { held.withLock { !$0.waiting.isEmpty } }
 
         func put(_ names: [String], in path: String) {
             let candidates = names.map {
@@ -165,7 +183,16 @@ final class CompositionHarness {
 
         func scan(_ request: ScanRequest) async throws -> ScanResult {
             scans.withLock { $0 += 1 }
-            return ScanResult(candidates: byFolder.withLock { $0[request.sourceRoot.path] ?? [] })
+            let path = request.sourceRoot.path
+            await withCheckedContinuation { read in
+                let waits = held.withLock {
+                    guard $0.paths.contains(path) else { return false }
+                    $0.waiting[path, default: []].append(read)
+                    return true
+                }
+                if !waits { read.resume() }
+            }
+            return ScanResult(candidates: byFolder.withLock { $0[path] ?? [] })
         }
 
         func inventory(at root: URL, directories: [String]) async -> InventoryResult {
@@ -226,6 +253,7 @@ final class CompositionHarness {
         }
 
         func identity(of url: URL, origin: FolderOrigin) -> String? { nil }
+        func isFolder(_ url: URL, origin: FolderOrigin) -> Bool { true }
     }
 
     /// Records every path a watch is pointed at, and holds each stream open

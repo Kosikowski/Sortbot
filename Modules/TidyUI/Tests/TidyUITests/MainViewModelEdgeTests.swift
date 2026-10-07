@@ -336,11 +336,11 @@ struct MainViewModelEdgeTests {
         await viewModel.undo()
 
         #expect(workflow.undone == 1)
-        guard case let .undone(_, restored) = viewModel.state else {
+        guard case let .undone(_, receipt) = viewModel.state else {
             Issue.record("Expected the undone state, got \(viewModel.state)")
             return
         }
-        #expect(restored == 2)
+        #expect(receipt.restoredCount == 2)
     }
 
     @Test("A second tidy from the receipt does nothing: the plan it ran is spent")
@@ -691,6 +691,19 @@ struct MainViewModelUnknownIDTests {
         #expect(CreateRuleMenuItem(viewModel: viewModel, path: "Downloads-0.png").targets == ["Downloads-0.png", "Downloads-1.png"])
         #expect(CreateRuleMenuItem(viewModel: viewModel, path: "other.png").targets == ["other.png"])
         #expect(CreateRuleMenuItem(viewModel: viewModel, targets: ["Downloads-1.png"]).targets == ["Downloads-1.png"])
+    }
+
+    @Test("A row's Create Rule built before a pick says the pick when it is shown")
+    func createRuleMenuFollowsLaterPicks() async {
+        let viewModel = MainViewModel(workflow: EdgeWorkflow())
+        await viewModel.open(url: downloads, origin: .drop)
+        let item = CreateRuleMenuItem(viewModel: viewModel, path: "Downloads-0.png")
+        #expect(item.targets == ["Downloads-0.png"])
+
+        viewModel.pick("Downloads-0.png", .alone)
+        viewModel.pick("Downloads-1.png", .toggle)
+
+        #expect(item.targets == ["Downloads-0.png", "Downloads-1.png"])
     }
 
     @Test("A remark taken up with no plan on screen asks for no re-plan")

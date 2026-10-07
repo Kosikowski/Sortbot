@@ -89,7 +89,7 @@ struct AppSettingsStoreTests {
 
         var options = TidyOptions.standard
         options.removesEmptiedFolders.toggle()
-        try await store.setOptions(options)
+        try await store.updateOptions { [options] in $0 = options }
 
         // Back already, with the re-read still in flight.
         await notifier.waitUntilStarted()
@@ -110,7 +110,7 @@ struct AppSettingsStoreTests {
         let notifier = WatchNotifierSpy()
         let (store, _) = try await makeStore(directory: directory.url, notifier: notifier)
 
-        try await store.setExclusions(ExclusionPolicy(skipsHiddenFiles: false))
+        try await store.updateExclusions { $0.skipsHiddenFiles = false }
         await notifier.waitUntilStarted()
         await notifier.release()
 
@@ -220,7 +220,10 @@ struct RestoreDefaultRulesTests {
         #expect(restored.folders.first?.archivesInsteadOfSorting == true)
     }
 
-    @Test("An order is stored, and a rule it did not know of keeps its place at the end")
+    /// In a first-match list a rule's place is what it does. A rule the
+    /// window had not seen used to go to the end, where it claims only what no
+    /// other rule wants; it now stays beside the rule it followed.
+    @Test("An order is stored, and a rule it did not know of keeps its place beside the rule it followed")
     func orderIsStored() async throws {
         let directory = try TemporaryDirectory()
         let state = try AppStateStore(directory: directory.url)
@@ -240,7 +243,22 @@ struct RestoreDefaultRulesTests {
         try await store.setCustomRuleOrder([RuleID("b"), RuleID("a")])
 
         let arranged = await state.currentState().customRules
-        #expect(arranged.map(\.id.rawValue) == ["b", "a", "added-since"])
+        #expect(arranged.map(\.id.rawValue) == ["b", "added-since", "a"])
+    }
+
+    /// The case that made it matter: a rule made from the plan is put first,
+    /// so it beats the kinds; a Rules tab that had not seen it reordered the
+    /// rest, and the new rule went to the bottom and stopped claiming files.
+    @Test("A rule put first since the order was read is still first after it")
+    func newFirstRuleStaysFirst() async throws {
+        func rule(_ id: String) -> TidyRule {
+            TidyRule(id: RuleID(id), name: id, destinationSubpath: id, condition: .nameContains(id))
+        }
+        let ordered = AppSettingsStore.ordered(
+            [rule("from-the-plan"), rule("images"), rule("documents"), rule("archives")],
+            by: [RuleID("documents"), RuleID("images"), RuleID("archives")]
+        )
+        #expect(ordered.map(\.id.rawValue) == ["from-the-plan", "documents", "images", "archives"])
     }
 }
 
@@ -366,14 +384,21 @@ struct RuleScopeStoreTests {
         #expect(await scope(of: "a", in: fixture.state) == .folders([fixture.desktop]))
     }
 
-    @Test("A rule or folder that is not there is left alone, and nothing is written")
+    @Test("A rule or folder that is not there is said to be gone, and nothing is written")
     func unknownRuleOrFolder() async throws {
         let directory = try TemporaryDirectory()
         let fixture = try await makeFixture(directory.url)
         try await fixture.state.update { $0.customRules = [self.rule("a", scope: .folders([]))] }
+        let store = fixture.store
+        let downloads = fixture.downloads
+        let stranger = FolderID()
 
-        try await fixture.store.setRule(RuleID("gone"), appliesTo: fixture.downloads, true)
-        try await fixture.store.setRule(RuleID("a"), appliesTo: FolderID(), true)
+        await #expect(throws: SettingsWriteError.ruleNoLongerExists(RuleID("gone"))) {
+            try await store.setRule(RuleID("gone"), appliesTo: downloads, true)
+        }
+        await #expect(throws: SettingsWriteError.folderNoLongerRemembered(stranger)) {
+            try await store.setRule(RuleID("a"), appliesTo: stranger, true)
+        }
 
         #expect(await fixture.state.currentState().customRules.map(\.scope) == [.folders([])])
     }
@@ -464,6 +489,7 @@ private struct OneDirectoryBookmarks: BookmarkMaking {
     func makeBookmark(for url: URL, origin: FolderOrigin) async throws -> Data { Data(url.path.utf8) }
     func setAside(_ url: URL, origin: FolderOrigin) {}
     func identity(of url: URL, origin: FolderOrigin) -> String? { identity }
+    func isFolder(_ url: URL, origin: FolderOrigin) -> Bool { true }
 }
 
 @Suite("AppSettingsStore — a destination picked in settings")

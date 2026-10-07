@@ -38,6 +38,30 @@ struct KindRulesTests {
         #expect(classify(file) == "builtin.spreadsheets")
     }
 
+    /// macOS 26 reports `.ts` as an MPEG-2 transport stream, which is a movie.
+    @Test("A .ts is Code, not Videos — TypeScript shares its extension with a movie format")
+    func typeScriptBeatsVideos() {
+        let transportStream = FileTypeDescriptor(
+            identifier: "public.mpeg-2-transport-stream",
+            conformsTo: ["public.movie", "public.audiovisual-content", "public.data", "public.item"]
+        )
+
+        #expect(classify(Fixture.file("index.ts", type: transportStream)) == "builtin.code")
+        #expect(classify(Fixture.file("Component.TS", type: transportStream)) == "builtin.code")
+        #expect(classify(Fixture.file("index.ts", type: nil)) == "builtin.code")
+    }
+
+    @Test("A camera's .mts and an ordinary film are still Videos")
+    func otherTransportStreamsStayVideos() {
+        let avchd = FileTypeDescriptor(
+            identifier: "public.avchd-mpeg-2-transport-stream",
+            conformsTo: ["public.mpeg-2-transport-stream", "public.movie", "public.data", "public.item"]
+        )
+
+        #expect(classify(Fixture.file("00012.MTS", type: avchd)) == "builtin.videos")
+        #expect(classify(Fixture.file("clip.mp4", type: Fixture.UTI.movie)) == "builtin.videos")
+    }
+
     @Test("An .epub is Ebooks, not Archives — EPUB containers conform to public.archive")
     func epubBeatsArchives() {
         let file = Fixture.file("novel.epub", type: Fixture.UTI.epub)
@@ -190,6 +214,8 @@ struct KindRulesTests {
         #expect(index("builtin.design") < index("builtin.images"))
         #expect(index("builtin.design") < index("builtin.pdfs"))
         #expect(index("builtin.code") < index("builtin.documents"))
+        // The `.ts` case: see `typeScriptBeatsVideos`.
+        #expect(index("builtin.code") < index("builtin.videos"))
         #expect(index("builtin.spreadsheets") < index("builtin.documents"))
         #expect(index("builtin.presentations") < index("builtin.documents"))
         #expect(index("builtin.ebooks") < index("builtin.archives"))

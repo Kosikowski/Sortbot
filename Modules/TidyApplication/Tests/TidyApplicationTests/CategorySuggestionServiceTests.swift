@@ -37,11 +37,17 @@ private final class SuggestionExtractorSpy: DocumentTextExtracting, @unchecked S
     var textByName: [String: String] = [:]
     /// Set to observe whether reads happen while a grant is open.
     var access: SuggestionAccessSpy?
+    /// The preview closing while this file is read: the task reading it is
+    /// cancelled from inside the read.
+    var closesWhileReading: String?
 
     func extractText(from url: URL, limit: Int) async -> String? {
         lock.withLock {
             readPaths.append(url.lastPathComponent)
             if access?.wasOpen == false { readOutsideScope = true }
+        }
+        if url.lastPathComponent == closesWhileReading {
+            withUnsafeCurrentTask { $0?.cancel() }
         }
         guard let text = textByName[url.lastPathComponent] else { return nil }
         return String(text.prefix(limit))
@@ -54,9 +60,12 @@ private struct SuggestionCategoriserStub: FileCategorising {
     var categoryByName: [String: DocumentCategory] = [:]
     /// Records what it was given, so a test can check the text arrived.
     let seen: SuggestionBox<[FileSummary]> = SuggestionBox([])
+    /// How many times it was asked at all — an empty list included.
+    let asked: SuggestionBox<Int> = SuggestionBox(0)
 
     func suggestCategories(for files: [FileSummary]) async -> [CategorySuggestion] {
         seen.value = files
+        asked.value += 1
         return files.compactMap { file in
             guard let category = categoryByName[file.fileName] else { return nil }
             return CategorySuggestion(relativePath: file.relativePath, category: category)
@@ -328,6 +337,49 @@ struct CategorySuggestionEdgeTests {
         // The preview goes on without remarks rather than failing over them.
         #expect(suggestions.isEmpty)
         #expect(extractor.readPaths.isEmpty)
+    }
+
+    /// The model costs seconds a file, and the files already read belong to
+    /// a preview nobody is looking at any more.
+    @Test("A preview closed while its files are read does not go on to ask the model")
+    func closedWhileReadingAsksNothing() async {
+        let extractor = SuggestionExtractorSpy()
+        extractor.closesWhileReading = "f1.pdf"
+        let categoriser = SuggestionCategoriserStub(categoryByName: ["f0.pdf": .invoice, "f1.pdf": .invoice])
+        let service = CategorySuggestionService(
+            access: SuggestionAccessSpy(),
+            extractor: extractor,
+            categoriser: categoriser
+        )
+        let candidates = (0 ..< 5).map { FileCandidate(relativePath: "f\($0).pdf", byteSize: 10) }
+
+        let suggestions = await Task {
+            await service.suggestions(for: plan(unsorted: candidates), rules: rules, folder: folder)
+        }.value
+
+        #expect(suggestions.isEmpty)
+        #expect(extractor.readPaths == ["f0.pdf", "f1.pdf"])
+        #expect(categoriser.asked.value == 0)
+    }
+
+    @Test("A grant given up because the preview closed is no failure, and suggests nothing")
+    func cancelledGrantSuggestsNothing() async {
+        let access = ScriptedAccess()
+        access.failure = CancellationError()
+        let categoriser = SuggestionCategoriserStub(categoryByName: ["a.pdf": .invoice])
+        let service = CategorySuggestionService(
+            access: access,
+            extractor: SuggestionExtractorSpy(),
+            categoriser: categoriser
+        )
+
+        let suggestions = await service.suggestions(
+            for: plan(unsorted: [FileCandidate(relativePath: "a.pdf", byteSize: 10)]),
+            rules: rules,
+            folder: folder
+        )
+
+        #expect(suggestions.isEmpty)
     }
 
     @Test("Reading stops once nobody is waiting for the answer")

@@ -102,3 +102,112 @@ struct PlanGroupDestinationTests {
         #expect(group.destinationDirectories == ["Screenshots/2026-07", "Screenshots/2026-09"])
     }
 }
+
+/// The directories are worked out once, when the entries are set, rather than
+/// on every read. What has to hold is that they never fall out of step with
+/// the entries: through another rule's files joining the group, through every
+/// change the plan makes in place, and through a round trip to disk.
+@Suite("PlanGroup — its directories stay in step with its files")
+struct PlanGroupDirectoriesTests {
+    private func entry(_ name: String, in directory: String, rule: RuleID = RuleID("custom.a")) -> PlanEntry {
+        PlanEntry(
+            candidate: Fixture.file(name),
+            ruleID: rule,
+            destinationDirectory: directory,
+            intendedName: name,
+            numberedName: "2 \(name)",
+            conflict: .existingFile
+        )
+    }
+
+    @Test("Another rule's files add their folders after the group's own, once each")
+    func absorbAddsNewDirectoriesInOrder() {
+        var group = PlanGroup(ruleID: RuleID("custom.a"), title: "A", entries: [
+            entry("a.png", in: "Shots/2026-09"),
+            entry("b.png", in: "Shots/2026-08")
+        ])
+        group.absorb(ruleID: RuleID("custom.b"), name: "B", entries: [
+            entry("c.png", in: "Shots/2026-08", rule: RuleID("custom.b")),
+            entry("d.png", in: "Shots/2026-07", rule: RuleID("custom.b"))
+        ])
+
+        #expect(group.destinationDirectories == ["Shots/2026-09", "Shots/2026-08", "Shots/2026-07"])
+        #expect(group.destinationDirectory == nil)
+    }
+
+    @Test("Files joining a one-folder group into the same folder keep its one folder")
+    func absorbIntoTheSameFolder() {
+        var group = PlanGroup(ruleID: RuleID("custom.a"), title: "A", entries: [entry("a.pdf", in: "PDFs")])
+        group.absorb(ruleID: RuleID("custom.b"), name: "B", entries: [
+            entry("b.pdf", in: "PDFs", rule: RuleID("custom.b"))
+        ])
+
+        #expect(group.destinationDirectory == "PDFs")
+    }
+
+    @Test("A group made empty of files names no folder, and one with files names theirs")
+    func emptyAndThenFilled() {
+        var group = PlanGroup(ruleID: RuleID("custom.a"), title: "A", entries: [])
+        #expect(group.destinationDirectory == nil)
+
+        group.absorb(ruleID: RuleID("custom.b"), name: "B", entries: [entry("a.pdf", in: "PDFs")])
+        #expect(group.destinationDirectory == "PDFs")
+    }
+
+    /// Ticking a file and settling its clash are the only changes the plan
+    /// makes to a group after it is made, and neither moves a file's folder.
+    @Test("Unticking, ticking a whole group and settling clashes leave the folders as they were")
+    func planChangesLeaveTheDirectories() throws {
+        var plan = TidyPlan(groups: [PlanGroup(ruleID: RuleID("custom.a"), title: "A", entries: [
+            entry("a.png", in: "Shots/2026-09"),
+            entry("b.png", in: "Shots/2026-08")
+        ])])
+        let before = try #require(plan.groups.first?.destinationDirectories)
+
+        plan.setSelected(false, entryID: "a.png")
+        plan.setSelected(false, groupID: RuleID("custom.a"))
+        plan.setResolution(.replace, entryID: "b.png")
+        plan.setResolution(.skip, entryID: "a.png")
+
+        #expect(plan.groups.first?.destinationDirectories == before)
+        #expect(plan.groups.first?.destinationDirectories == ["Shots/2026-09", "Shots/2026-08"])
+    }
+
+    @Test("A group read back from disk works its folders out again, and its form gains no key")
+    func codedFormIsUnchanged() throws {
+        var group = PlanGroup(ruleID: RuleID("custom.a"), title: "A", entries: [entry("a.png", in: "Images")])
+        group.absorb(ruleID: RuleID("custom.b"), name: "B", entries: [
+            entry("b.png", in: "Photos", rule: RuleID("custom.b"))
+        ])
+
+        let data = try JSONEncoder().encode(group)
+        let decoded = try JSONDecoder().decode(PlanGroup.self, from: data)
+        let keys = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any]).keys
+
+        #expect(decoded == group)
+        #expect(decoded.destinationDirectories == ["Images", "Photos"])
+        #expect(Set(keys) == ["ruleID", "ruleIDs", "title", "entries", "ruleNames", "namesByRule"])
+    }
+
+    /// Every row of a group asks for its folder. When that walked the group, a
+    /// group of 5,000 files took 25 million steps to draw once; read from what
+    /// was worked out when the group was made, it is one step a row.
+    @Test("Asking a large group for its folder once per file takes no time")
+    func largeGroupAnswersAtOnce() {
+        let entries = (0 ..< 5_000).map { entry("IMG_\($0).HEIC", in: "Images") }
+        let group = PlanGroup(ruleID: RuleID("custom.a"), title: "A", entries: entries)
+
+        let clock = ContinuousClock()
+        var named = 0
+        let elapsed = clock.measure {
+            for _ in group.entries where group.destinationDirectory != nil {
+                named += 1
+            }
+        }
+
+        #expect(named == 5_000)
+        // Generous, for a debug build on a busy machine: walking the group per
+        // file took seconds here.
+        #expect(elapsed < .milliseconds(500), "took \(elapsed)")
+    }
+}

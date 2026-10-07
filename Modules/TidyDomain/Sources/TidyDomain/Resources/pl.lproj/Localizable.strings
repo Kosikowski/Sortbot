@@ -27,6 +27,11 @@
 "example.dated-screenshots.name" = "Zrzuty ekranu według miesiąca";
 "example.drafts.name" = "Szkice";
 "example.drafts.word" = "-szkic";
+"example.finals.name" = "Ostateczne wersje PDF";
+/* The same as the English on purpose: Polish offices write "Umowa-final.pdf"
+   too, and a Polish word would have to agree in gender with whatever the
+   file happens to be ("ostateczna" umowa, "ostateczny" raport). */
+"example.finals.word" = "-final";
 "example.invoices.name" = "Faktury";
 "example.invoices.word" = "faktur";
 "example.large-files.name" = "Duże pliki";

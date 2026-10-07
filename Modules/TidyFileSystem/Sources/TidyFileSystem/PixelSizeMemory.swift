@@ -73,6 +73,11 @@ final class PixelSizeMemory: Sendable {
     private struct State {
         var entries: [FileStatus.Identity: Entry] = [:]
         var generation = 0
+        /// The scan in which making room found nothing to give up. Asked once
+        /// per scan, not once per file: with the memory full of this scan's
+        /// own entries, every further image re-ran the same filter over all
+        /// fifty thousand and gave up again — quadratic in what was left.
+        var fullDuring: Int?
     }
 
     /// Fifty thousand files: about 16 MB when full, measured with the
@@ -133,9 +138,14 @@ final class PixelSizeMemory: Sendable {
         state.withLock { state in
             if state.entries.count >= capacity, state.entries[status.identity] == nil {
                 // Room is made from files this scan has not seen, never from
-                // its own; with none to give up, this one is not remembered.
+                // its own; with none to give up, this one is not remembered —
+                // nor is any other this scan reads, so it stops asking.
+                guard state.fullDuring != generation else { return }
                 state.entries = state.entries.filter { $0.value.generation >= generation }
-                guard state.entries.count < capacity else { return }
+                guard state.entries.count < capacity else {
+                    state.fullDuring = generation
+                    return
+                }
             }
             state.entries[status.identity] = Entry(
                 modifiedSeconds: status.modifiedSeconds,

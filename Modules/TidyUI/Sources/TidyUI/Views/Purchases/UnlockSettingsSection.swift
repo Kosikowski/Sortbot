@@ -30,6 +30,13 @@ struct UnlockSettingsSection: View {
                 purchaseRow
             }
 
+            // From the store rather than from the purchase's answer, as the
+            // unlock sheet says it, so it goes when the approval comes.
+            if UnlockWording.isAwaitingApproval(purchases) {
+                Text(module: "Waiting for approval.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             if let notice {
                 Text(notice)
                     .font(.caption)

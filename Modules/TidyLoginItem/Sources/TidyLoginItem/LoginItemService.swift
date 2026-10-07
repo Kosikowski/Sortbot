@@ -48,13 +48,28 @@ private let log = Logger(
     category: "LoginItemService"
 )
 
+/// What one request to change the login item came to.
+public struct LoginItemChange: Hashable, Sendable {
+    /// The status the system was left in, which is not always the one asked
+    /// for: macOS may want the item approved first.
+    public let status: LoginItemStatus
+    /// Why the system refused, in the app's own words; `nil` when the change
+    /// went through, or the item ended up as asked anyway.
+    public let failure: String?
+
+    public init(status: LoginItemStatus, failure: String? = nil) {
+        self.status = status
+        self.failure = failure
+    }
+}
+
 @MainActor
 @Observable
 public final class LoginItemService {
+    /// What launchd last said. A refusal is not kept beside it: it is said
+    /// once, as part of what `setEnabled(_:)` returns, while the person is
+    /// looking, and the window that shows it decides when it no longer stands.
     public private(set) var status: LoginItemStatus
-    /// Set instead of throwing: a toggle has nowhere useful to throw to, and a
-    /// switch that silently springs back teaches the user nothing.
-    public private(set) var lastError: String?
 
     private let backend: any LoginItemBackend
 
@@ -88,14 +103,18 @@ public final class LoginItemService {
     }
 
     /// Applies the request and reports what that particular request achieved —
-    /// which is not always what was asked, since macOS may require approval.
+    /// which is not always what was asked, since macOS may require approval —
+    /// and, when the system refused it, why, in words fit to show.
     ///
     /// Asynchronous for the same reason `refreshOffMain()` is: every call it
     /// makes is a synchronous round-trip to launchd, and a toggle that spends
     /// two or three of them on the main actor freezes the window it lives in.
     @discardableResult
-    public func setEnabled(_ isEnabled: Bool) async -> LoginItemStatus {
-        await enqueue { Self.write(isEnabled, using: $0) }.status
+    public func setEnabled(_ isEnabled: Bool) async -> LoginItemChange {
+        switch await enqueue({ Self.write(isEnabled, using: $0) }) {
+        case let .read(status): LoginItemChange(status: status)
+        case let .write(status, refusal): LoginItemChange(status: status, failure: refusal?.message)
+        }
     }
 
     /// The last operation queued, so the next one can wait for it.
@@ -138,11 +157,9 @@ public final class LoginItemService {
 
     private func settle(_ outcome: Outcome) {
         unsettledOperations -= 1
-        status = outcome.status
-        // A read has nothing to say about the last write's error, so it leaves
-        // it standing.
-        if case let .write(_, failure) = outcome {
-            lastError = failure
+        switch outcome {
+        case let .read(status), let .write(status, _):
+            self.status = status
         }
     }
 
@@ -150,14 +167,37 @@ public final class LoginItemService {
     /// write, whatever the write had to say for itself.
     private enum Outcome: Sendable {
         case read(LoginItemStatus)
-        /// `failure` is `nil` when the write went through; it is carried rather
-        /// than thrown, for `lastError` to show.
-        case write(status: LoginItemStatus, failure: String?)
+        /// `refusal` is `nil` when the write went through; it is carried
+        /// rather than thrown, for the caller to say once.
+        case write(status: LoginItemStatus, refusal: Refusal?)
+    }
 
-        var status: LoginItemStatus {
+    /// A request the system refused, known by what it asked for.
+    enum Refusal: Sendable {
+        case enabling
+        case disabling
+
+        /// The status the request was for.
+        var wanted: LoginItemStatus {
             switch self {
-            case let .read(status): status
-            case let .write(status, _): status
+            case .enabling: .enabled
+            case .disabling: .notRegistered
+            }
+        }
+
+        /// The app's own words, never the error's: ServiceManagement's
+        /// sentence names an operation and a code, and nothing the person can
+        /// do about either.
+        var message: String {
+            switch self {
+            case .enabling:
+                localised(
+                    "macOS didn't add Sortbot to your login items. Try again, or add it in System Settings › General › Login Items."
+                )
+            case .disabling:
+                localised(
+                    "macOS didn't remove Sortbot from your login items. You can remove it in System Settings › General › Login Items."
+                )
             }
         }
     }
@@ -176,7 +216,7 @@ public final class LoginItemService {
         // Registering an already-enabled service throws, and so does removing an
         // item that is not there; both are already what was asked for.
         guard isEnabled ? current != .enabled : current != .notRegistered else {
-            return .write(status: current, failure: nil)
+            return .write(status: current, refusal: nil)
         }
 
         do {
@@ -185,14 +225,19 @@ public final class LoginItemService {
             } else {
                 try backend.unregister()
             }
-            return .write(status: backend.currentStatus, failure: nil)
+            return .write(status: backend.currentStatus, refusal: nil)
         } catch {
             let failure = error as NSError
             let action = isEnabled ? "register" : "unregister"
             log.error(
                 "Login item \(action, privacy: .public) failed: \(failure.domain, privacy: .public) \(failure.code)"
             )
-            return .write(status: backend.currentStatus, failure: error.localizedDescription)
+            let refusal: Refusal = isEnabled ? .enabling : .disabling
+            let achieved = backend.currentStatus
+            // Refused, and yet as asked all the same: switched in System
+            // Settings between the read and the request. Nothing failed that
+            // the person needs to hear about.
+            return .write(status: achieved, refusal: achieved == refusal.wanted ? nil : refusal)
         }
     }
 }

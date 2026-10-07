@@ -12,10 +12,13 @@ private let log = Logger(
 
 /// The real notification centre.
 ///
-/// A calendar trigger rather than a timer the app owns: the system delivers it
-/// whether or not Sortbot is running, and delivering a reminder is the only
-/// thing that needs to happen while the app is asleep — the tidy itself always
-/// waits for the person.
+/// A calendar trigger rather than a timer the app owns: the system keeps the
+/// time and delivers the reminder, so the app has no timer to keep alive for
+/// it, and the tidy itself always waits for the person. Only while Sortbot is
+/// running, though, and on purpose: Quit withdraws the reminders still to come
+/// (`ReminderScheduler.withdrawPending()`, spec 03 §4.8), since someone who
+/// quit to make the app stop meant all of it, and the next launch files them
+/// again.
 public struct UserNotificationBackend: ReminderBackend {
     /// Lets the notification carry the folder, so tapping it opens the right one.
     public static let folderIdentifierKey = "folderID"
@@ -70,14 +73,14 @@ public struct UserNotificationBackend: ReminderBackend {
                 .requestAuthorization(options: [.alert, .sound])
             return granted ? .allowed : .denied
         } catch {
-            // Treated as a refusal because the app is equally unable to remind
-            // anyone either way, but a thrown error is not something the user
-            // did: the log is the only place that difference survives.
+            // Not a refusal. Reported as one, it came with advice to turn
+            // notifications on in System Settings, where nothing had been
+            // turned off; asking again is the one thing that may help.
             let failure = error as NSError
             log.error(
                 "Asking for permission to remind failed: \(failure.domain, privacy: .public) \(failure.code)"
             )
-            return .denied
+            return .requestFailed
         }
     }
 

@@ -220,4 +220,61 @@ struct ProtectedLocationPolicyTests {
     func volumeRootOutranksTrash() {
         #expect(policy.rejectionReason(forPath: "/Volumes/.Trashes") == .volumeRoot)
     }
+    // MARK: The home a sandboxed app is told about
+
+    /// A sandboxed app asking `homeDirectoryForCurrentUser` is given its
+    /// container. A policy built from that refused nothing a person could pick:
+    /// the real home and its Library were never inside the container.
+    @Test("A policy built on the sandbox container misses the real home — which is why it is built on the real one")
+    func containerHomeMissesEverything() {
+        let fooled = ProtectedLocationPolicy(
+            homeDirectoryPath: "/Users/tester/Library/Containers/com.example.app/Data"
+        )
+        #expect(fooled.rejectionReason(forPath: "/Users/tester") == nil)
+        #expect(fooled.rejectionReason(forPath: "/Users/tester/Library/Preferences") == nil)
+
+        #expect(policy.rejectionReason(forPath: "/Users/tester") == .homeRoot)
+        #expect(policy.rejectionReason(forPath: "/Users/tester/Library/Preferences") == .libraryFolder)
+        #expect(policy.rejectionReason(forPath: "/Users/tester/Applications/Tool") == .systemLocation)
+    }
+
+    // MARK: The user's own folders that live inside Library
+
+    @Test(
+        "iCloud Drive, an app's iCloud documents and cloud providers' folders are the user's to tidy",
+        arguments: [
+            "/Users/tester/Library/Mobile Documents/com~apple~CloudDocs",
+            "/Users/tester/Library/Mobile Documents/com~apple~CloudDocs/Receipts",
+            "/Users/tester/Library/Mobile Documents/com~apple~Pages/Documents",
+            "/Users/tester/Library/Mobile Documents/iCloud~com~example~notes/Documents/Drafts",
+            "/Users/tester/Library/CloudStorage/Dropbox",
+            "/Users/tester/Library/CloudStorage/GoogleDrive-me@example.com/My Drive",
+            "/users/TESTER/library/cloudstorage/OneDrive-Personal/"
+        ]
+    )
+    func cloudFoldersAllowed(path: String) {
+        #expect(policy.rejectionReason(forPath: path) == nil, "\(path)")
+    }
+
+    @Test(
+        "The folders that hold them, and an app's container outside its Documents, stay Library's",
+        arguments: [
+            "/Users/tester/Library/Mobile Documents",
+            "/Users/tester/Library/CloudStorage",
+            "/Users/tester/Library/Mobile Documents/com~apple~Pages",
+            "/Users/tester/Library/Mobile Documents/com~apple~Pages/Data",
+            "/Users/tester/Library/Application Support/CloudStorage/Dropbox"
+        ]
+    )
+    func cloudContainersRefused(path: String) {
+        #expect(policy.rejectionReason(forPath: path) == .libraryFolder, "\(path)")
+    }
+
+    @Test("A Trash inside iCloud Drive is still a Trash")
+    func iCloudTrashRefused() {
+        #expect(
+            policy.rejectionReason(forPath: "/Users/tester/Library/Mobile Documents/com~apple~CloudDocs/.Trash/Old")
+                == .inTrash
+        )
+    }
 }

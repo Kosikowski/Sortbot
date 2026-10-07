@@ -13,6 +13,12 @@ public struct MainWindowView: View {
     @State private var viewModel: MainViewModel
     @State private var historyViewModel: HistoryViewModel
     @State private var isShowingHistory = false
+    /// Counts the times the History sheet has closed, for the task that
+    /// catches the window up with what was done there.
+    @State private var historyCloses = 0
+    /// What Before & After has lit up and unfolded, held here so it outlives
+    /// a switch to another layout and back.
+    @State private var beforeAfterMemory = BeforeAfterMemory()
     @AppStorage(MainWindowLayout.storageKey) private var layout = MainWindowLayout.default
     @Environment(\.purchaseState) private var purchases
     private let onLayoutChosen: LayoutChoice
@@ -74,16 +80,56 @@ public struct MainWindowView: View {
             )) { editor in
                 RuleEditorView(viewModel: editor) { viewModel.ruleEditor = nil }
             }
-            .sheet(isPresented: $isShowingHistory) {
+            // An undo made there can have put back the very tidy whose
+            // receipt is under the sheet, and given a free tidy back, so the
+            // window catches up once it closes, however it was closed.
+            .sheet(isPresented: $isShowingHistory, onDismiss: { historyCloses += 1 }) {
                 HistoryView(viewModel: historyViewModel) { isShowingHistory = false }
+            }
+            // A task of the window's own rather than one started from the
+            // dismissal: it ends with the window, and a second close cancels
+            // the first's and starts again. One that finishes late anyway is
+            // harmless — the view model checks the screen before it changes it.
+            .task(id: historyCloses) {
+                guard historyCloses > 0 else { return }
+                await viewModel.historyDidChange()
             }
             .sheet(isPresented: isShowingUnlock) {
                 UnlockView(viewModel: viewModel)
+            }
+            // Asked here, once for every layout: Cancel and Esc on a plan the
+            // person has made choices in. Esc in the question keeps the plan,
+            // so a key pressed twice out of habit still throws nothing away.
+            .confirmationDialog(
+                localised("Discard your changes to this plan?"),
+                isPresented: Binding(
+                    get: { viewModel.isConfirmingCancel },
+                    set: { if !$0 { viewModel.keepPlan() } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button(role: .destructive) {
+                    viewModel.discardPlan()
+                } label: {
+                    Text(module: "Discard Changes")
+                }
+                Button(role: .cancel) {
+                    viewModel.keepPlan()
+                } label: {
+                    Text(module: "Keep Plan")
+                }
+            } message: {
+                Text(module: "The files you unticked, the name clashes you settled and the suggestions you took up will be lost. Nothing has been moved.")
             }
             .onChange(of: purchases?.standing) {
                 Task { await viewModel.storeDidChange() }
             }
             .onChange(of: layout) { _, chosen in onLayoutChosen(chosen) }
+            // Forgotten when the plan goes, whichever layout is showing, so
+            // the next folder's plan does not open on this one's choices.
+            .onChange(of: viewModel.isOnAPlan) { _, isOnAPlan in
+                if !isOnAPlan { beforeAfterMemory.forget() }
+            }
     }
 
     @ViewBuilder
@@ -91,7 +137,7 @@ public struct MainWindowView: View {
         switch layout {
         case .ledger: LedgerWindowContent(viewModel: viewModel)
         case .workbench: WorkbenchWindowContent(viewModel: viewModel)
-        case .beforeAfter: BeforeAfterWindowContent(viewModel: viewModel)
+        case .beforeAfter: BeforeAfterWindowContent(viewModel: viewModel, memory: beforeAfterMemory)
         case .classic: ClassicWindowContent(viewModel: viewModel)
         }
     }
@@ -136,6 +182,21 @@ public struct MainWindowView: View {
     private var subtitle: String {
         guard case let .preview(_, plan, _, _) = viewModel.state else { return "" }
         return localised("\(plan.candidateCount) items")
+    }
+}
+
+extension MainViewModel {
+    /// True while a plan is on screen or being carried out.
+    ///
+    /// What a layout remembers about the plan — what it unfolded, lit up or
+    /// selected — is about the plan in hand until it has gone. Not while a
+    /// tidy runs: one the gate turns back returns to the same plan, which
+    /// came back with all of that forgotten.
+    var isOnAPlan: Bool {
+        switch state {
+        case .preview, .tidying: true
+        default: false
+        }
     }
 }
 

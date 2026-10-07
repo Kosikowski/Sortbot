@@ -1,4 +1,5 @@
 public import Foundation
+internal import TidyApplication
 
 /// Reads and writes one JSON document atomically.
 ///
@@ -7,14 +8,42 @@ public import Foundation
 /// state in a text editor when diagnosing a report.
 public struct JSONDocumentStore<Document: Codable & Sendable>: Sendable {
     private let url: URL
+    private let isPrettyPrinted: Bool
 
-    public init(url: URL) {
+    /// - Parameter isPrettyPrinted: laid out for a person to read. The state is,
+    ///   because it is small and read when diagnosing a report; the journal is
+    ///   not, because it holds a line for every file ever moved and is written
+    ///   whole on every tidy and undo, and indentation roughly doubled that.
+    public init(url: URL, isPrettyPrinted: Bool = true) {
         self.url = url
+        self.isPrettyPrinted = isPrettyPrinted
     }
 
     public var fileURL: URL { url }
 
-    public func load() throws -> Document? {
+    /// The number a document is stamped with, read on its own before the rest.
+    private struct Header: Decodable {
+        let schemaVersion: Int?
+    }
+
+    /// Reads the document, refusing one written by a newer version.
+    ///
+    /// Throws:
+    /// - `RecordStoreError.unsupportedSchema` for a document stamped with a
+    ///   number above `newestSchema`, judged from the number alone. A newer
+    ///   document that this version cannot decode used to fail the decode
+    ///   first, and a failed decode is how damage is recognised — so going back
+    ///   to an older build set the newer build's settings and history aside as
+    ///   damaged and started again from nothing.
+    /// - `RecordStoreError.unreadable` when reading the file failed in a way
+    ///   that passes — the disk did not answer, the read timed out. Nothing
+    ///   about the contents is known, so it is no reason to set the file
+    ///   aside, and the next read may well work.
+    /// - Anything else for a document that will not read as it stands — not
+    ///   JSON this version can make sense of, no permission to read it, a
+    ///   folder where the file should be: damage, which the caller sets aside
+    ///   so the app can start at all.
+    public func load(newestSchema: Int) throws -> Document? {
         let data: Data
         do {
             data = try Data(contentsOf: url)
@@ -23,8 +52,14 @@ public struct JSONDocumentStore<Document: Codable & Sendable>: Sendable {
             // the same question twice and still race with anything that removed
             // the file in between; a read that says "not there" is the answer.
             return nil
+        } catch where Self.isPassing(error) {
+            throw RecordStoreError.unreadable(url)
         }
         guard !data.isEmpty else { return nil }
+        if let version = (try? Self.decoder.decode(Header.self, from: data))?.schemaVersion,
+           version > newestSchema {
+            throw RecordStoreError.unsupportedSchema(found: version, supported: newestSchema)
+        }
         return try Self.decoder.decode(Document.self, from: data)
     }
 
@@ -36,7 +71,7 @@ public struct JSONDocumentStore<Document: Codable & Sendable>: Sendable {
             at: url.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        let data = try Self.encoder.encode(document)
+        let data = try encoder.encode(document)
         try data.write(to: url, options: .atomic)
     }
 
@@ -68,9 +103,20 @@ public struct JSONDocumentStore<Document: Codable & Sendable>: Sendable {
         return backup
     }
 
-    private static var encoder: JSONEncoder {
+    /// The errors that say the disk let the read down this time rather than
+    /// that the file is wrong: an I/O error, a timeout, a busy or vanished
+    /// device. Set aside on one of those, a whole history would be lost to a
+    /// moment's trouble.
+    static func isPassing(_ error: any Error) -> Bool {
+        let underlying = ((error as NSError).userInfo[NSUnderlyingErrorKey] as? NSError) ?? (error as NSError)
+        guard underlying.domain == NSPOSIXErrorDomain else { return false }
+        let passing: Set<Int32> = [EIO, EAGAIN, EINTR, EBUSY, ETIMEDOUT, ENXIO, ENETDOWN, ENETUNREACH, EHOSTDOWN, EHOSTUNREACH]
+        return passing.contains(Int32(underlying.code))
+    }
+
+    private var encoder: JSONEncoder {
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.outputFormatting = isPrettyPrinted ? [.prettyPrinted, .sortedKeys] : [.sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
         return encoder
     }

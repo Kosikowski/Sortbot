@@ -1,6 +1,7 @@
 name: Nightly
 
-# The slow checks: every package under Thread and UB sanitizers, and the
+# The slow checks: every package and the app's tests under Thread Sanitizer
+# (UBSan is on too, but it checks only C code, and there is none), and the
 # cold-launch smoke test in English and Polish.
 
 on:
@@ -20,8 +21,11 @@ jobs:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
       - run: xcodegen generate
-      # TidyIntelligence needs what a hosted runner lacks; see ci.yml.
-      - run: scripts/test-sanitised.sh --allow-failure=TidyIntelligence
+      # The tests that need Apple Intelligence or Vision's text recognition,
+      # which a hosted runner lacks, skip; everything else runs. See ci.yml.
+      - run: scripts/test-sanitised.sh
+        env:
+          SORTBOT_SKIP_ON_DEVICE_AI: "1"
 
   smoke:
     name: Cold-launch smoke test

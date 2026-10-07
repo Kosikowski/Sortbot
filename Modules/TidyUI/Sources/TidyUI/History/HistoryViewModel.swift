@@ -51,6 +51,13 @@ public struct HistoryEntry: Identifiable, Sendable, Hashable {
 public final class HistoryViewModel {
     public private(set) var entries: [HistoryEntry] = []
     public private(set) var isLoading = false
+    /// Whether the list has been read at least once.
+    ///
+    /// Until it has, nothing about it is known — not even that it is empty.
+    /// Without this the sheet opened on "No tidies yet" for a frame before the
+    /// first read began, and every reload swapped a long list for a spinner,
+    /// which threw away the reader's place in it.
+    public private(set) var hasLoaded = false
     public private(set) var message: String?
     /// The tidy currently being undone, so its row can show progress while the
     /// rest of the list stays usable.
@@ -70,7 +77,7 @@ public final class HistoryViewModel {
     }
 
     public var isEmpty: Bool {
-        !isLoading && entries.isEmpty
+        hasLoaded && entries.isEmpty
     }
 
     /// Reloads the list. Deliberately leaves `message` alone on success: the
@@ -78,7 +85,10 @@ public final class HistoryViewModel {
     /// needs to read.
     public func load() async {
         isLoading = true
-        defer { isLoading = false }
+        defer {
+            isLoading = false
+            hasLoaded = true
+        }
 
         historyWasLost = await workflow.historyWasLost()
 
@@ -184,21 +194,6 @@ public final class HistoryViewModel {
     }
 
     private static func describe(_ receipt: UndoReceipt) -> String {
-        let files = localised("\(receipt.restoredCount) files")
-
-        switch receipt.state {
-        case .fullyUndone:
-            return localised("Restored \(files).")
-        case .partiallyUndone:
-            // Say plainly what did not come back rather than claiming success.
-            let failed = receipt.failures.count
-            return localised(
-                "Restored \(files); \(failed) could not be put back and stayed where they are."
-            )
-        case .notUndone:
-            return localised(
-                "Nothing could be restored — the files are no longer where they were left."
-            )
-        }
+        UndoWording.message(receipt)
     }
 }

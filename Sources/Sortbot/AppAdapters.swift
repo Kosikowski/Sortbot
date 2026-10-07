@@ -53,7 +53,8 @@ struct AppAdapters {
 
         return AppAdapters(
             stateDirectory: directory,
-            homeDirectoryPath: FileManager.default.homeDirectoryForCurrentUser.path,
+            // The real home, not the sandbox container's: see `UserHome`.
+            homeDirectoryPath: UserHome.path,
             scanner: FileSystemScanner(),
             mover: FileSystemMover(),
             materializer: CloudFileMaterializer(),

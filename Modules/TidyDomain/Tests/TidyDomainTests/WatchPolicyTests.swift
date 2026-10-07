@@ -67,7 +67,7 @@ struct WatchPolicyTests {
         var policy = WatchPolicy(isEnabled: true, gracePeriodSeconds: hour)
         policy.learnException("rescued.png")
 
-        policy.forgetException("rescued.png")
+        policy.forgetException("rescued.png", at: Date(timeIntervalSince1970: 0))
 
         #expect(hold(policy, file("rescued.png", addedHoursAgo: 5)) == nil)
     }
@@ -130,7 +130,7 @@ struct WatchPolicyTests {
         policy.learnException("a.png")
         #expect(policy == once)
 
-        policy.forgetException("never-learnt.png")
+        policy.forgetException("never-learnt.png", at: Date(timeIntervalSince1970: 0))
         #expect(policy == once)
     }
 

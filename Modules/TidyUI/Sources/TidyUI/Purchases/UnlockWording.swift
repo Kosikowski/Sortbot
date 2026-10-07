@@ -7,16 +7,27 @@ internal import PurchaseCore
 /// needs saying.
 enum UnlockWording {
     /// Nil when there is nothing to say.
+    ///
+    /// A purchase waiting for approval says nothing here. The store keeps it
+    /// among its pending approvals for exactly as long as that is true, and
+    /// the views say "Waiting for approval." from there (`isAwaitingApproval`):
+    /// said here as well, the unlock sheet showed it twice, and went on
+    /// showing this copy after the approval came.
     static func notice(for completion: PurchaseCompletion) -> String? {
         switch completion {
-        case .pending:
-            localised("Waiting for approval.")
         case .notCounted:
             localised("This purchase doesn’t unlock Sortbot for this Apple Account.")
-        case .cancelled, .owned, .trialRunning, .trialUsed, .subscribed, .offerNotApplied,
+        case .pending, .cancelled, .owned, .trialRunning, .trialUsed, .subscribed, .offerNotApplied,
              .planChangeScheduled, .nonRenewing:
             nil
         }
+    }
+
+    /// Whether the unlock has been asked for and is waiting on someone's
+    /// approval (Ask to Buy), as the store knows it now.
+    @MainActor
+    static func isAwaitingApproval(_ purchases: (any PurchaseStateProviding)?) -> Bool {
+        purchases?.pendingApprovals.contains(TidyProducts.unlock) == true
     }
 
     static func sentence(for error: PurchaseError) -> String {

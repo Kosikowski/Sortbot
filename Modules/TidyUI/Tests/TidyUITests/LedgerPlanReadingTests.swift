@@ -170,14 +170,14 @@ struct LedgerPlanWordingTests {
             entries: []
         )
 
-        #expect(LedgerGroupSymbol.symbol(for: pdfs) == "doc.richtext")
-        #expect(LedgerGroupSymbol.symbol(for: screenshots) == "camera.viewfinder")
+        #expect(GroupSymbol.symbol(for: pdfs) == "doc.richtext")
+        #expect(GroupSymbol.symbol(for: screenshots) == "camera.viewfinder")
     }
 
     @Test("A rule of the user's is drawn as the kind its files share, or as a folder")
     func customRuleGlyphs() {
         let plain = group("custom.notes", [("a", "Notes"), ("b", "Notes")])
-        #expect(LedgerGroupSymbol.symbol(for: plain) == "doc")
+        #expect(GroupSymbol.symbol(for: plain) == "doc")
 
         let mixed = PlanGroup(
             ruleID: RuleID("custom.mixed"),
@@ -197,7 +197,7 @@ struct LedgerPlanWordingTests {
                 )
             ]
         )
-        #expect(LedgerGroupSymbol.symbol(for: mixed) == "folder")
+        #expect(GroupSymbol.symbol(for: mixed) == "folder")
     }
 
     @Test("A heading names the one folder, or the dated folders' parent and how many")
@@ -351,5 +351,41 @@ struct LedgerPluralTests {
             try format("“%@” is back to how it was.", "pl", "Biurko" as NSString)
                 == "Folder „Biurko” wrócił do poprzedniego stanu."
         )
+    }
+}
+
+@Suite("Ledger — every row of the plan is known apart")
+struct LedgerRowIdentityTests {
+    /// Built as strings, an unsorted file named "more" was "unsorted.more",
+    /// which is also what the line folding the unsorted files was.
+    @Test("A file named like a row of the plan's own is still a row of its own", arguments: [false, true])
+    func namesCannotCollide(showingAll: Bool) {
+        let names = ["more", "unsorted", "skipped", "staying", "group.builtin.images", "a", "b", "c"]
+        let plan = TidyPlan(
+            groups: [PlanGroup(ruleID: RuleID("builtin.images"), title: "Images", entries: [
+                PlanEntry(
+                    candidate: FileCandidate(relativePath: "more"),
+                    ruleID: RuleID("builtin.images"),
+                    destinationDirectory: "Images",
+                    intendedName: "more"
+                )
+            ])],
+            unsorted: names.map { FileCandidate(relativePath: "loose/\($0)") } + [FileCandidate(relativePath: "more")],
+            skipped: names.map { SkippedEntry(candidate: FileCandidate(relativePath: "skipped/\($0)"), reason: .excluded) },
+            cautions: [.couldNotReadEverything(names: ["more"])]
+        )
+
+        let rows = LedgerPreviewView.rows(
+            PlanDigest(plan: plan),
+            isExpanded: { _ in true },
+            hasSuggestion: { $0.relativePath == "more" },
+            showingAll: [],
+            touched: [],
+            showsAllUnsorted: showingAll
+        )
+
+        #expect(rows.contains { if case .unsortedMore = $0 { true } else { false } })
+        #expect(rows.contains { if case let .unsorted(file) = $0 { file.relativePath == "more" } else { false } })
+        #expect(Set(rows.map(\.id)).count == rows.count)
     }
 }

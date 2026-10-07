@@ -9,6 +9,8 @@ internal import TidyDomain
 /// like them.
 struct LedgerScanningView: View {
     let folderName: String
+    /// Stops the read and goes back to the drop target.
+    let cancel: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -40,7 +42,7 @@ struct LedgerScanningView: View {
             .padding(.horizontal, 14)
             .accessibilityHidden(true)
             .tidyBar(edge: .bottom) {
-                LedgerWaitingActionBar()
+                LedgerWaitingActionBar(cancel: cancel)
             }
         }
         .padding(.top, 14)
@@ -74,20 +76,30 @@ struct LedgerScanningView: View {
 }
 
 /// The action bar before there is anything to act on: the button in its
-/// place, working, not yet a promise.
+/// place, working, not yet a promise — and the way out of a read that is
+/// taking too long, or was of the wrong folder.
 private struct LedgerWaitingActionBar: View {
+    let cancel: () -> Void
+
     var body: some View {
-        GlassEffectContainer {
-            Button {} label: {
-                HStack(spacing: 6) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text(module: "Tidy")
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                // Esc too: nothing has been decided yet, so there is nothing
+                // to lose by it.
+                Button(module: "Cancel", action: cancel)
+                    .tidyButtonStyle(.secondary)
+                    .keyboardShortcut(.cancelAction)
+                Button {} label: {
+                    HStack(spacing: 6) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text(module: "Tidy")
+                    }
                 }
+                .tidyButtonStyle(.primary)
+                .disabled(true)
             }
-            .tidyButtonStyle(.primary)
             .controlSize(.large)
-            .disabled(true)
         }
         .padding(.bottom, 14)
     }
@@ -102,9 +114,17 @@ private struct LedgerWaitingActionBar: View {
 struct LedgerTidyingView: View {
     let folderName: String
     let plan: TidyPlan?
+    /// Said while the files move — a folder dropped meanwhile was not opened,
+    /// and why — and dismissed with the banner's own button.
+    var notice: String?
+    var dismissNotice: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if let notice {
+                LedgerNoticeBanner(text: notice, dismiss: dismissNotice)
+                    .padding(.horizontal, 20)
+            }
             VStack(alignment: .leading, spacing: 8) {
                 if let plan {
                     LedgerCountText(
@@ -168,7 +188,7 @@ struct LedgerTidyingView: View {
 
     private func row(_ group: PlanGroup) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: LedgerGroupSymbol.symbol(for: group))
+            Image(systemName: GroupSymbol.symbol(for: group))
                 .foregroundStyle(.secondary)
                 .frame(width: 20)
                 .accessibilityHidden(true)

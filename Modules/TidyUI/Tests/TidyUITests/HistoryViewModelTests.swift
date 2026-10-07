@@ -349,8 +349,11 @@ struct HistoryViewModelTests {
 
         await viewModel.undo(id: record.id)
 
-        #expect(viewModel.message?.contains("Restored 2 files") == true)
-        #expect(viewModel.message?.contains("1 could not be put back") == true)
+        // Said as the receipt says it, file by file: the count that came
+        // back, out of how many, and the one that stayed, with its reason.
+        #expect(viewModel.message?.contains("Restored 2 of 3 files") == true)
+        #expect(viewModel.message?.contains("1 file stayed where it is.") == true)
+        #expect(viewModel.message?.contains("file0.png: missing") == true)
     }
 
     @Test("An undo that restores nothing does not claim success")

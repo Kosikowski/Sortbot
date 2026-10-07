@@ -60,10 +60,16 @@ struct MoverNameFoldingTests {
         let directory = try TempDirectory()
         let trash = try TestTrash()
         try directory.makeFile("Report.pdf", contents: "incoming")
-        try directory.makeFile("Documents/report.pdf", contents: "already there")
+        let existing = try directory.makeFile("Documents/report.pdf", contents: "already there")
+        let seen = try #require(FileFingerprint(of: existing))
 
         let outcome = try await performMoves(
-            [moveOperation("Report.pdf", "Documents/Report.pdf", resolution: .replace)],
+            [FileOperation(
+                sourceRelativePath: "Report.pdf",
+                destinationRelativePath: "Documents/Report.pdf",
+                resolution: .replace,
+                expectedAtDestination: seen
+            )],
             in: directory,
             mover: FileSystemMover(trash: trash.trash)
         )
@@ -260,8 +266,53 @@ struct MoverUnusualNameTests {
         if fits {
             #expect(try directory.contents(of: "Sorted/\(name)") == "contents")
         } else {
-            #expect(outcome.failures.first?.reason.isEmpty == false)
+            // Said as too long, not as Foundation's "invalid file name".
+            #expect(outcome.failures.first?.reason == MoveError.nameTooLong(
+                directory.url.appending(path: "short.txt", directoryHint: .notDirectory)
+            ).description)
         }
+    }
+
+    @Test("Folders too deep for the disk fail that file alone, said as too long, and it stays put")
+    func pathTooLong() async throws {
+        let directory = try TempDirectory()
+        try directory.makeFile("photo.png", contents: "image")
+        try directory.makeFile("other.png", contents: "other")
+        // Six folders of 200 characters are past the 1,024 bytes a path may
+        // be, though every name in it is well inside the 255 one may be.
+        let deep = (1 ... 6).map { String(repeating: "\($0)", count: 200) }.joined(separator: "/")
+
+        let outcome = try await performMoves(
+            [moveOperation("photo.png", "\(deep)/photo.png"), moveOperation("other.png", "Images/other.png")],
+            in: directory
+        )
+
+        #expect(outcome.completed.map(\.operation.sourceRelativePath) == ["other.png"])
+        #expect(outcome.failures.map(\.operation.sourceRelativePath) == ["photo.png"])
+        #expect(outcome.failures.first?.reason == MoveError.nameTooLong(
+            directory.url.appending(path: "photo.png", directoryHint: .notDirectory)
+        ).description)
+        #expect(try directory.contents(of: "photo.png") == "image")
+        #expect(try directory.contents(of: "Images/other.png") == "other")
+    }
+
+    @Test("Too long is found however deep in the error the system says it")
+    func nameTooLongIsFoundUnderneath() {
+        let posix = NSError(domain: NSPOSIXErrorDomain, code: Int(ENAMETOOLONG))
+        let wrapped = NSError(
+            domain: NSCocoaErrorDomain,
+            code: CocoaError.fileWriteInvalidFileName.rawValue,
+            userInfo: [NSUnderlyingErrorKey: posix]
+        )
+        let twice = NSError(domain: NSCocoaErrorDomain, code: 512, userInfo: [NSUnderlyingErrorKey: wrapped])
+
+        #expect(FileSystemMover.isNameTooLong(posix))
+        #expect(FileSystemMover.isNameTooLong(wrapped))
+        #expect(FileSystemMover.isNameTooLong(twice))
+        #expect(FileSystemMover.isNameTooLong(POSIXError(.ENAMETOOLONG)))
+        // An invalid name for any other reason is not called too long.
+        #expect(!FileSystemMover.isNameTooLong(NSError(domain: NSCocoaErrorDomain, code: CocoaError.fileWriteInvalidFileName.rawValue)))
+        #expect(!FileSystemMover.isNameTooLong(NSError(domain: NSPOSIXErrorDomain, code: Int(EACCES))))
     }
 }
 
@@ -442,22 +493,32 @@ struct MoverReplaceRecoveryTests {
     func displacedFileThatCannotComeBack() async throws {
         let directory = try TempDirectory()
         let trash = try TestTrash()
-        try directory.makeFile("Images/photo.png", contents: "old")
+        let source = try directory.makeFile("photo.png", contents: "new")
+        let existing = try directory.makeFile("Images/photo.png", contents: "old")
+        let seen = try #require(FileFingerprint(of: existing))
         let trashRoot = trash.directory.url
         // A Trash that keeps what it is given: a file locked on its way in
-        // cannot be moved back out.
+        // cannot be moved back out. And the source goes in the moment between
+        // being checked and being moved — the one way left for the move after
+        // the displacement to fail, now that a missing or locked source is
+        // found before anything goes to the Trash.
         let keepingTrash: FileSystemMover.Trash = { url in
             let trashed = trashRoot.appending(path: url.lastPathComponent, directoryHint: .notDirectory)
             try FileManager().moveItem(at: url, to: trashed)
             try FileManager().setAttributes([.immutable: true], ofItemAtPath: trashed.path)
+            try FileManager().removeItem(at: source)
             return trashed
         }
         let trashed = trashRoot.appending(path: "photo.png")
         defer { setLocked(false, trashed) }
 
-        // No source, so the move after the displacement fails.
         let outcome = try await performMoves(
-            [moveOperation("photo.png", "Images/photo.png", resolution: .replace)],
+            [FileOperation(
+                sourceRelativePath: "photo.png",
+                destinationRelativePath: "Images/photo.png",
+                resolution: .replace,
+                expectedAtDestination: seen
+            )],
             in: directory,
             mover: FileSystemMover(trash: keepingTrash)
         )

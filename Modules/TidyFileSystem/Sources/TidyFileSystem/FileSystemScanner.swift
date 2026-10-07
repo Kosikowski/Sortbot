@@ -78,6 +78,8 @@ public struct FileSystemScanner: FolderScanning {
             let candidates = try Self.enumerateCandidates(
                 root: request.sourceRoot,
                 recursive: request.options.includesSubfolders,
+                exclusions: exclusions,
+                skipping: request.skippedSubtrees,
                 sizeOf: sizeOf,
                 fileManager: fileManager,
                 unreadable: unreadable,
@@ -130,6 +132,8 @@ public struct FileSystemScanner: FolderScanning {
     private static func enumerateCandidates(
         root: URL,
         recursive: Bool,
+        exclusions: ExclusionPolicy,
+        skipping skippedSubtrees: Set<String>,
         sizeOf: ((FileCandidate, URL) -> PixelSize?)?,
         fileManager: FileManager,
         unreadable: UnreadableEntryLog,
@@ -189,9 +193,21 @@ public struct FileSystemScanner: FolderScanning {
                 unreadable.record(url, reason: "Not inside the folder being scanned.")
                 continue
             }
+            if skippedSubtrees.contains(relativePath) {
+                enumerator.skipDescendants()
+                continue
+            }
             do {
                 if let candidate = try makeCandidate(url: url, relativePath: relativePath) {
                     candidates.append(sizeOf.map { candidate.withPixelSize($0(candidate, url)) } ?? candidate)
+                    // A folder the plan leaves alone is listed, so the plan can
+                    // say it is leaving it alone, and not entered: everything in
+                    // a `.git` or a `node_modules` is left with it, and reading
+                    // thousands of entries only for each to be skipped was the
+                    // cost of every preview of a Downloads with a project in it.
+                    if candidate.isDirectory, exclusions.excludes(candidate) {
+                        enumerator.skipDescendants()
+                    }
                 }
             } catch {
                 unreadable.record(url, error)

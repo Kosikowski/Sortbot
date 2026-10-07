@@ -150,6 +150,73 @@ struct WriteAheadJournalTests {
 
         #expect(!receipt.isRecorded)
         #expect(try await coordinator.unfinishedTidies().count == 1)
+        // Tried twice, not once and not for ever.
+        #expect(journal.appendAttempts == 2)
+    }
+
+    @Test("A record the journal refuses once is written on the second try")
+    func recordRetriedOnce() async throws {
+        let journal = JournalSpy()
+        let coordinator = makeCoordinator(
+            scanner: ScannerStub(candidates: onePNG),
+            journal: journal
+        )
+        let folder = TestFixture.folder()
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+
+        journal.appendFailuresLeft = 1
+        let started = ContinuousClock.now
+        let receipt = try await coordinator.execute(plan: plan, folder: folder)
+
+        #expect(receipt.isRecorded)
+        // Not at once: what got in the way is given a moment to pass.
+        #expect(ContinuousClock.now - started >= .milliseconds(100))
+        #expect(journal.appendAttempts == 2)
+        #expect(try await journal.allRecords().map(\.id) == [receipt.recordID])
+        #expect(try await coordinator.unfinishedTidies().isEmpty)
+    }
+}
+
+@Suite("TidyCoordinator — an undo the journal cannot write down")
+struct UndoJournalFailureTests {
+    @Test("Files put back are reported as put back, even when the journal will not take it")
+    func undoUnrecorded() async throws {
+        let journal = JournalSpy()
+        let coordinator = makeCoordinator(
+            scanner: ScannerStub(candidates: onePNG),
+            journal: journal
+        )
+        let folder = TestFixture.folder()
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        let receipt = try await coordinator.execute(plan: plan, folder: folder)
+
+        journal.failsReplace = true
+        let undo = try await coordinator.undo(recordID: receipt.recordID, folder: folder)
+
+        #expect(undo.restoredCount == 1)
+        #expect(undo.state == .fullyUndone)
+        #expect(!undo.isRecorded)
+        #expect(journal.replaceAttempts == 2)
+    }
+
+    @Test("An undo the journal refuses once is written on the second try")
+    func undoRetriedOnce() async throws {
+        let journal = JournalSpy()
+        let coordinator = makeCoordinator(
+            scanner: ScannerStub(candidates: onePNG),
+            journal: journal
+        )
+        let folder = TestFixture.folder()
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+        let receipt = try await coordinator.execute(plan: plan, folder: folder)
+
+        journal.replaceFailuresLeft = 1
+        let undo = try await coordinator.undo(recordID: receipt.recordID, folder: folder)
+
+        #expect(undo.isRecorded)
+        let record = try #require(try await journal.allRecords().first)
+        #expect(record.undoState == .fullyUndone)
+        #expect(!record.isUndoable)
     }
 }
 
@@ -177,6 +244,32 @@ struct WorkInFlightTests {
         #expect(await coordinator.isWorkInFlight == false)
         let receipt = try await running.value
         #expect(receipt.isRecorded)
+    }
+
+    @Test("A tidy that starts while the journal is being read for unfinished ones is not one of them")
+    func tidyStartedDuringTheReadIsRunning() async throws {
+        let journal = JournalSpy()
+        let reading = TestHold()
+        journal.intentsReadHold = reading
+        let moving = TestHold()
+        let coordinator = makeCoordinator(
+            scanner: ScannerStub(candidates: onePNG),
+            mover: MoverSpy(script: .init(hold: moving)),
+            journal: journal
+        )
+        let folder = TestFixture.folder()
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+
+        let asking = Task { try await coordinator.unfinishedTidies() }
+        await reading.untilReached()
+        let tidying = Task { try await coordinator.execute(plan: plan, folder: folder) }
+        await moving.untilReached()
+        reading.release()
+
+        // Its intent is in what the read found, and it is running, not stopped.
+        #expect(try await asking.value.isEmpty)
+        moving.release()
+        _ = try await tidying.value
     }
 
     @Test("A preview is not work worth holding the process open for")

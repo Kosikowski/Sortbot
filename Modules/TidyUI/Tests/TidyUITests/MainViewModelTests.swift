@@ -610,11 +610,11 @@ struct MainViewModelTests {
 
         await viewModel.undo()
 
-        guard case let .undone(_, restoredCount) = viewModel.state else {
+        guard case let .undone(_, receipt) = viewModel.state else {
             Issue.record("Expected the undone state")
             return
         }
-        #expect(restoredCount == 3)
+        #expect(receipt.restoredCount == 3)
         #expect(stub.undoneRecords.count == 1)
     }
 
@@ -630,11 +630,11 @@ struct MainViewModelTests {
         _ = await (first, second)
 
         #expect(stub.undoneRecords.count == 1)
-        guard case let .undone(_, restoredCount) = viewModel.state else {
+        guard case let .undone(_, receipt) = viewModel.state else {
             Issue.record("Expected the undone state")
             return
         }
-        #expect(restoredCount == 3)
+        #expect(receipt.restoredCount == 3)
         #expect(!viewModel.isUndoing)
     }
 

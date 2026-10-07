@@ -8,15 +8,26 @@ struct FlowLayout: Layout {
     var alignment: HorizontalAlignment = .leading
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let rows = arrange(subviews, width: proposal.width ?? .infinity)
+        size(fitting: subviews.map { $0.sizeThatFits(.unspecified) }, proposedWidth: proposal.width)
+    }
+
+    /// How big children of these sizes make the flow, offered this width.
+    ///
+    /// The width offered when there is one to fill, and the widest row
+    /// otherwise — including when the offer is "as wide as you like", which
+    /// reported an infinite width back to whatever held the flow.
+    func size(fitting sizes: [CGSize], proposedWidth: CGFloat?) -> CGSize {
+        let rows = arrange(sizes, width: proposedWidth ?? .infinity)
         let height = rows.map(\.height).reduce(0, +) + CGFloat(max(0, rows.count - 1)) * lineSpacing
         let width = rows.map(\.width).max() ?? 0
-        return CGSize(width: proposal.width ?? width, height: height)
+        let proposed = proposedWidth.flatMap { $0.isFinite ? $0 : nil }
+        return CGSize(width: proposed ?? width, height: height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
         var y = bounds.minY
-        for row in arrange(subviews, width: bounds.width) {
+        for row in arrange(sizes, width: bounds.width) {
             var x: CGFloat
             switch alignment {
             case .center: x = bounds.minX + (bounds.width - row.width) / 2
@@ -24,7 +35,7 @@ struct FlowLayout: Layout {
             default: x = bounds.minX
             }
             for index in row.indices {
-                let size = subviews[index].sizeThatFits(.unspecified)
+                let size = sizes[index]
                 subviews[index].place(
                     at: CGPoint(x: x, y: y + (row.height - size.height) / 2),
                     proposal: ProposedViewSize(size)
@@ -41,11 +52,10 @@ struct FlowLayout: Layout {
         var height: CGFloat = 0
     }
 
-    private func arrange(_ subviews: Subviews, width: CGFloat) -> [Row] {
+    private func arrange(_ sizes: [CGSize], width: CGFloat) -> [Row] {
         var rows: [Row] = []
         var current = Row()
-        for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
+        for (index, size) in sizes.enumerated() {
             let needed = current.indices.isEmpty ? size.width : current.width + spacing + size.width
             if needed > width, !current.indices.isEmpty {
                 rows.append(current)

@@ -40,7 +40,7 @@ struct WorkbenchOutline {
             Destination(
                 id: group.id,
                 title: group.title,
-                symbol: WorkbenchSymbol.symbol(for: group),
+                symbol: GroupSymbol.symbol(for: group),
                 moving: group.movingEntries.count,
                 total: group.entries.count
             )
@@ -67,6 +67,10 @@ struct WorkbenchOutline {
     /// A re-plan can take a folder away — accepting a suggestion for the only
     /// file in it, say — and a detail left pointing at nothing would be a blank
     /// pane with no way to tell why.
+    ///
+    /// The fallback depends on the plan, so it moves as the plan does; the
+    /// window keeps whatever this answers as its selection, which is what
+    /// holds the detail still once it has fallen back.
     func resolve(_ selection: WorkbenchSelection?) -> WorkbenchSelection {
         switch selection {
         case .needsALook:
@@ -84,47 +88,6 @@ struct WorkbenchOutline {
 
     static func countText(moving: Int, total: Int) -> String {
         moving == total ? total.formatted() : localised("\(moving) of \(total)")
-    }
-}
-
-/// The symbol a destination folder is drawn with in the sidebar.
-enum WorkbenchSymbol {
-    /// By rule, for the rules whose files are known in advance. The rest are
-    /// drawn as whatever most of their files are, which is what the user
-    /// recognises them by.
-    private static let symbolsByRule: [String: String] = [
-        "builtin.screenshots": "camera.viewfinder",
-        "example.dated-screenshots": "camera.viewfinder",
-        "builtin.design": "paintbrush",
-        "builtin.images": "photo",
-        "builtin.videos": "film",
-        "builtin.audio": "waveform",
-        "builtin.pdfs": "doc.richtext",
-        "builtin.ebooks": "book",
-        "builtin.fonts": "textformat",
-        "builtin.models3d": "cube",
-        "builtin.installers": "shippingbox",
-        "builtin.applications": "app",
-        "builtin.spreadsheets": "tablecells",
-        "builtin.presentations": "rectangle.on.rectangle",
-        "builtin.code": "chevron.left.forwardslash.chevron.right",
-        "builtin.documents": "doc.text",
-        "builtin.archives": "archivebox",
-        "builtin.desktoparchive": "calendar"
-    ]
-
-    static func symbol(for group: PlanGroup) -> String {
-        if let known = symbolsByRule[group.ruleID.rawValue] { return known }
-        var counts: [String: Int] = [:]
-        var order: [String] = []
-        for entry in group.entries {
-            let symbol = FileIcon.symbol(for: entry.candidate)
-            if counts[symbol] == nil { order.append(symbol) }
-            counts[symbol, default: 0] += 1
-        }
-        // Ties go to the first seen, so the symbol does not change between two
-        // renders of the same plan.
-        return order.max { counts[$0, default: 0] < counts[$1, default: 0] } ?? "folder"
     }
 }
 
@@ -190,14 +153,39 @@ enum WorkbenchNote {
     /// heading names the folder its period folders share, so the column
     /// starts from there — "2026-09/2026-09-22 Screenshot.png" rather than the
     /// whole path, which a column that narrow would cut in half.
-    static func landing(for entry: PlanEntry, in group: PlanGroup) -> String? {
-        guard let destination = PreviewView.destinationToShow(for: entry, in: group) else {
+    static func landing(for entry: PlanEntry, under heading: WorkbenchHeading) -> String? {
+        guard let destination = PreviewView.destinationToShow(
+            for: entry,
+            headingNames: heading.directory
+        ) else {
             return nil
         }
-        guard group.destinationDirectory == nil, let parent = sharedParent(of: group),
+        guard heading.directory == nil, let parent = heading.sharedParent,
               destination.hasPrefix(parent + "/")
         else { return destination }
         return String(destination.dropFirst(parent.count + 1))
+    }
+
+    static func landing(for entry: PlanEntry, in group: PlanGroup) -> String? {
+        landing(for: entry, under: WorkbenchHeading(group))
+    }
+}
+
+/// What a folder's heading says about where its files go, read once for the
+/// whole table.
+///
+/// Every row's "Lands as" cell needs it, and a dated group's shared parent is
+/// found by walking every folder the group fills: asked by each row, that was
+/// the group's size times its folders on every redraw.
+struct WorkbenchHeading: Equatable {
+    /// The one folder every file lands in, or nil when there is none.
+    let directory: String?
+    /// The folder a dated rule's period folders sit in, when they share one.
+    let sharedParent: String?
+
+    init(_ group: PlanGroup) {
+        directory = group.destinationDirectory
+        sharedParent = directory == nil ? WorkbenchNote.sharedParent(of: group) : nil
     }
 }
 
@@ -208,8 +196,15 @@ struct WorkbenchQueueSection: Identifiable {
 
     var id: PlanDigest.Attention { attention }
 
-    static func sections(of digest: PlanDigest) -> [WorkbenchQueueSection] {
-        digest.entriesNeedingALook.map {
+    /// - Parameter touched: files the user changed from the queue, by the
+    ///   reason they were listed under. They stay under it once they no
+    ///   longer need a look: ticking an unticked file made its row vanish
+    ///   from under the click, with nothing left to untick it again by.
+    static func sections(
+        of digest: PlanDigest,
+        keeping touched: [PlanEntry.ID: PlanDigest.Attention] = [:]
+    ) -> [WorkbenchQueueSection] {
+        digest.entriesNeedingALook(keeping: touched).map {
             WorkbenchQueueSection(attention: $0.attention, entries: $0.entries)
         }
     }

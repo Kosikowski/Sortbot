@@ -29,12 +29,21 @@ struct BeforeAfterDoneView: View {
             : [])
 
         VStack(alignment: .leading, spacing: 12) {
-            BeforeAfterOutcomeHeader(
-                symbol: "checkmark.circle.fill",
-                tint: AnyShapeStyle(Theme.mintMark),
-                title: localised("\(folder.displayName) is tidy now"),
-                detail: summary
-            )
+            header
+            if let notice = viewModel.notice {
+                // A folder handed over while the files moved, and why it was
+                // not opened: the receipt is where it is still read.
+                BeforeAfterNoticeBar(text: notice) { viewModel.dismissNotice() }
+                    .padding(.horizontal, 16)
+            }
+            if viewModel.lastTidyWasUndoneElsewhere {
+                // Why the Undo has gone: History put this tidy back while its
+                // receipt was on screen.
+                Label(module: "This tidy was undone from History", systemImage: "clock.arrow.circlepath")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 20)
+            }
             if couldNotReveal {
                 BeforeAfterCautionBanner(
                     text: localised("That folder can no longer be opened. Open it in Sortbot once to restore access.")
@@ -58,7 +67,10 @@ struct BeforeAfterDoneView: View {
             } after: {
                 VStack(alignment: .leading, spacing: 8) {
                     BeforeAfterPaneHeader(
-                        title: localised("Where everything went"),
+                        // The folder the tree below is in, when the tidy
+                        // filed into one other than the folder it read.
+                        title: viewModel.destinationFolderName.map(ReceiptWording.destination)
+                            ?? localised("Where everything went"),
                         detail: localised("\(filedCount) files in \(folderCount) folders")
                     )
                     // Said plainly, beside the receipt rather than instead of
@@ -79,11 +91,25 @@ struct BeforeAfterDoneView: View {
         .tidyBar(edge: .bottom) { actionBar }
     }
 
-    private var summary: String {
-        let fileText = localised("\(receipt.movedCount) files")
-        let folderText = localised("\(receipt.folderCount) folders")
-        let seconds = receipt.duration.formatted(.number.precision(.fractionLength(1)))
-        return localised("\(fileText) sorted into \(folderText) in \(seconds)s")
+    /// The check and "is tidy now" — or, when every move failed, a caution
+    /// and what that means for the folder, with the reasons in the tree.
+    @ViewBuilder
+    private var header: some View {
+        if ReceiptWording.movedNothing(receipt) {
+            BeforeAfterOutcomeHeader(
+                symbol: "exclamationmark.triangle.fill",
+                tint: AnyShapeStyle(Theme.caution),
+                title: ReceiptWording.nothingMoved,
+                detail: ReceiptWording.nothingMovedDetail(folderName: folder.displayName)
+            )
+        } else {
+            BeforeAfterOutcomeHeader(
+                symbol: "checkmark.circle.fill",
+                tint: AnyShapeStyle(Theme.mintMark),
+                title: localised("\(folder.displayName) is tidy now"),
+                detail: ReceiptWording.summary(receipt)
+            )
+        }
     }
 
     /// Folders that received files, counting each dated folder as one — the
@@ -125,8 +151,9 @@ struct BeforeAfterDoneView: View {
 
     private var actionBar: some View {
         BeforeAfterActionBar {
-            // Offered only when there is something on record to undo from.
-            if viewModel.canUndoLastTidy {
+            // Offered only when there is something on record to undo from,
+            // and something moved to undo.
+            if ReceiptWording.offersUndo(receipt, canUndoLastTidy: viewModel.canUndoLastTidy) {
                 Button {
                     Task { await viewModel.undo() }
                 } label: {
@@ -146,51 +173,83 @@ struct BeforeAfterDoneView: View {
                 Label(module: "New Tidy", systemImage: "wand.and.sparkles")
             }
             .tidyButtonStyle(.primary)
+            // The window cannot leave the receipt while the undo is moving
+            // files, so the button does not pretend it can.
+            .disabled(viewModel.isUndoing)
         }
     }
 }
 
-/// Before & After — undone. The picture reversed: every file back on the left,
+/// Before & After — undone. The picture reversed: the files back on the left,
 /// and on the right the folders the tidy made, gone again, drawn as the same
 /// faint ghost the empty window shows.
+///
+/// Only as far as the undo went. A file it could not put back leaves its
+/// place on the left empty and flagged, and the folder still holding it is
+/// drawn as a folder, with how many files stayed in it.
 struct BeforeAfterUndoneView: View {
     let folder: FolderReference
-    let restoredCount: Int
+    let receipt: UndoReceipt
     @Bindable var viewModel: MainViewModel
 
     var body: some View {
         let plan = viewModel.tidiedPlan ?? TidyPlan()
-        let field = BeforeAfterTileField.undone(plan: plan)
+        let field = BeforeAfterTileField.undone(plan: plan, receipt: receipt)
+        let here = field.tiles.filter { $0.look == .filled }
+        let legend: [(swatch: BeforeAfterLegend.Swatch, text: String)] = field.flaggedCount == 0
+            ? []
+            : [
+                (.filled, localised("\(here.count) in the folder")),
+                (.flag, localised("\(field.flaggedCount) couldn’t be put back"))
+            ]
 
         VStack(alignment: .leading, spacing: 12) {
             BeforeAfterOutcomeHeader(
                 symbol: "arrow.uturn.backward.circle.fill",
                 tint: AnyShapeStyle(.secondary),
-                title: localised("\(restoredCount) files restored"),
-                detail: localised("\(folder.displayName) is as it was before the tidy")
+                title: UndoWording.headline(receipt),
+                detail: UndoWording.isComplete(receipt)
+                    ? localised("\(folder.displayName) is as it was before the tidy")
+                    : UndoWording.detail(folderName: folder.displayName, receipt)
             )
+            UndoAccount(receipt: receipt, alignment: .leading)
+                .padding(.horizontal, 16)
+            if let notice = viewModel.notice {
+                BeforeAfterNoticeBar(text: notice) { viewModel.dismissNotice() }
+                    .padding(.horizontal, 16)
+            }
             BeforeAfterPanes {
                 VStack(alignment: .leading, spacing: 10) {
                     BeforeAfterPaneHeader(
                         title: localised("\(folder.displayName) now"),
-                        detail: localised("\(field.tiles.count) items")
+                        // What is in the folder now, not every file it had:
+                        // a file the undo left behind is not.
+                        detail: localised("\(here.count) items")
                     )
                     if !field.tiles.isEmpty {
                         BeforeAfterTileFieldView(
                             field: field,
-                            summary: localised("\(field.tiles.count) items")
+                            summary: legend.isEmpty
+                                ? localised("\(here.count) items")
+                                : legend.map(\.text).joined(separator: ", ")
                         )
+                        if !legend.isEmpty {
+                            BeforeAfterLegend(items: legend)
+                        }
                     }
                 }
             } after: {
                 VStack(alignment: .leading, spacing: 10) {
                     BeforeAfterPaneHeader(
-                        title: localised("After"),
-                        detail: localised("Undone")
+                        // Where the tidy made its folders, when it was not
+                        // the folder it read.
+                        title: viewModel.destinationFolderName.map(ReceiptWording.inside)
+                            ?? localised("After"),
+                        detail: UndoStatus.word(for: receipt)
                     )
                     BeforeAfterGhostTree(
-                        folders: Self.ghosts(of: plan),
-                        note: localised("The folders this tidy made were removed, unless something else is in them.")
+                        folders: BeforeAfterGhostTree.folders(filedBy: plan, leftBehind: receipt.failures),
+                        note: Self.note(for: receipt)
                     )
                 }
             }
@@ -211,18 +270,21 @@ struct BeforeAfterUndoneView: View {
                 }
                 .tidyButtonStyle(.primary)
             }
+            // Neither may leave while an undo is still moving files.
+            .disabled(viewModel.isUndoing)
         }
     }
 
-    /// The folders the undone tidy filed into, by the names they had on disk.
-    static func ghosts(of plan: TidyPlan) -> [BeforeAfterGhostTree.Folder] {
-        TidiedFolder.list(plan: plan, failures: []).flatMap { folder in
-            [BeforeAfterGhostTree.Folder(
-                id: folder.id,
-                name: BeforeAfterTree.folderName(of: folder)
-            )] + folder.subfolders.map {
-                BeforeAfterGhostTree.Folder(id: $0.id, name: $0.title, depth: 1)
-            }
+    /// What became of the folders the tidy made: removed, unless something
+    /// is still in them — said only as far as it is true.
+    static func note(for receipt: UndoReceipt) -> String {
+        switch receipt.state {
+        case .fullyUndone:
+            localised("The folders this tidy made were removed, unless something else is in them.")
+        case .partiallyUndone:
+            localised("Folders still holding a file that couldn’t be put back were kept; the rest were removed, unless something else is in them.")
+        case .notUndone:
+            localised("Nothing came back, so the folders this tidy made are still there.")
         }
     }
 }
@@ -239,5 +301,9 @@ struct BeforeAfterUndoneView: View {
 
 #Preview("Before & After — Undone", traits: .fixedLayout(width: 840, height: 560)) {
     MainWindowPreview(.undone, layout: .beforeAfter)
+}
+
+#Preview("Before & After — Partly undone", traits: .fixedLayout(width: 840, height: 560)) {
+    MainWindowPreview(.partlyUndone, layout: .beforeAfter)
 }
 #endif

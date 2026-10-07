@@ -96,7 +96,8 @@ public struct ProtectedLocationPolicy: Sendable {
             return prefix == "/Library" ? .libraryFolder : .systemLocation
         }
 
-        if RelativePath.isDescendant(path, of: homeChild("Library")) {
+        if RelativePath.isDescendant(path, of: homeChild("Library")),
+           !isUsersOwnCloudFolder(path) {
             return .libraryFolder
         }
         // Not a library: "~/Applications" holds applications, exactly as
@@ -122,6 +123,35 @@ public struct ProtectedLocationPolicy: Sendable {
 
     public func allows(path: String) -> Bool {
         rejectionReason(forPath: path) == nil
+    }
+
+    /// Whether a path under `~/Library` is one of the folders macOS keeps the
+    /// user's own files in there, and shows in the Finder's sidebar as theirs.
+    ///
+    /// Two, and only from one level down: iCloud Drive
+    /// (`Mobile Documents/com~apple~CloudDocs`) and an app's iCloud documents
+    /// (`Mobile Documents/<container>/Documents`), and each cloud provider's
+    /// folder in `CloudStorage` — Dropbox, Google Drive, OneDrive. The
+    /// folders holding them are Library's own and stay refused, as does an
+    /// app's container outside its Documents.
+    ///
+    /// These were only ever tidyable because the home the policy was built
+    /// with was the sandbox container's, which made the whole `~/Library`
+    /// refusal miss; with the real home, they have to be let through on
+    /// purpose.
+    private func isUsersOwnCloudFolder(_ path: String) -> Bool {
+        let library = homeChild("Library")
+        let inside = RelativePath.components(of: String(path.dropFirst(library.count)))
+        guard inside.count >= 2 else { return false }
+        switch inside[0] {
+        case Self.comparable("CloudStorage"):
+            return true
+        case Self.comparable("Mobile Documents"):
+            return inside[1] == Self.comparable("com~apple~CloudDocs")
+                || (inside.count >= 3 && inside[2] == Self.comparable("Documents"))
+        default:
+            return false
+        }
     }
 
     private func homeChild(_ name: String) -> String {

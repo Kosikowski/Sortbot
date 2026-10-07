@@ -25,6 +25,12 @@ private final class LoginItems: LoginItemBackend, Sendable {
 
     var currentStatus: LoginItemStatus { state.withLock { $0.status } }
 
+    /// The person changing the item in System Settings, which tells the app
+    /// nothing.
+    func setStatus(_ status: LoginItemStatus) {
+        state.withLock { $0.status = status }
+    }
+
     func register() throws {
         try state.withLock {
             if $0.refuses { throw Refusal() }
@@ -40,11 +46,21 @@ private final class LoginItems: LoginItemBackend, Sendable {
     }
 }
 
-private struct Notifications: ReminderBackend {
-    let authorization: ReminderAuthorization
+private final class Notifications: ReminderBackend, Sendable {
+    private let state: Mutex<ReminderAuthorization>
 
-    func currentAuthorization() async -> ReminderAuthorization { authorization }
-    func requestAuthorization() async -> ReminderAuthorization { authorization }
+    init(authorization: ReminderAuthorization) {
+        state = Mutex(authorization)
+    }
+
+    /// The person changing their mind in System Settings, which tells the app
+    /// nothing.
+    func setAuthorization(_ authorization: ReminderAuthorization) {
+        state.withLock { $0 = authorization }
+    }
+
+    func currentAuthorization() async -> ReminderAuthorization { state.withLock { $0 } }
+    func requestAuthorization() async -> ReminderAuthorization { state.withLock { $0 } }
     func replaceScheduled(_ reminders: [Reminder]) async -> ReminderSchedulingOutcome {
         ReminderSchedulingOutcome(scheduled: reminders)
     }
@@ -66,6 +82,7 @@ private final class Mints: BookmarkMaking, Sendable {
 
     func setAside(_ url: URL, origin: FolderOrigin) {}
     func identity(of url: URL, origin: FolderOrigin) -> String? { nil }
+    func isFolder(_ url: URL, origin: FolderOrigin) -> Bool { true }
 }
 
 /// Counts what the settings store told the rest of the app.
@@ -93,6 +110,8 @@ private struct Fixture: ~Copyable {
     let store: AppSettingsStore
     let mints = Mints()
     let told = Told()
+    let notifications: Notifications
+    let reminders: ReminderScheduler
 
     @MainActor
     init(
@@ -111,10 +130,12 @@ private struct Fixture: ~Copyable {
         }
         state = try AppStateStore(directory: directory)
         let told = told
+        notifications = Notifications(authorization: reminders)
+        self.reminders = ReminderScheduler(backend: notifications)
         store = AppSettingsStore(
             state: state,
             loginItem: LoginItemService(backend: loginItems),
-            reminders: ReminderScheduler(backend: Notifications(authorization: reminders)),
+            reminders: self.reminders,
             protectedLocations: ProtectedLocationPolicy(homeDirectoryPath: "/Users/tester"),
             accessGate: AccessGateSpy(access),
             bookmarks: mints,
@@ -247,15 +268,15 @@ struct AppSettingsPersistenceTests {
         let watch = WatchPolicy(isEnabled: true, gracePeriodSeconds: 3_600)
         let schedule = TidySchedule(isEnabled: true, cadence: .weekly(weekday: 2), hour: 8, minute: 30)
 
-        try await store.setOptions(options)
-        try await store.setExclusions(exclusions)
+        try await store.updateOptions { [options] in $0 = options }
+        try await store.updateExclusions { [exclusions] in $0 = exclusions }
         try await store.addCustomRule(rule("c"), at: .first)
         try await store.setCustomRuleOrder([RuleID("b"), RuleID("c"), RuleID("a")])
         try await store.setCustomRuleEnabled(false, id: RuleID("a"))
         try await store.updateCustomRule(rule("b", into: "Bee"))
         try await store.setDestinationFolder(at: URL(fileURLWithPath: archivePath))
         try await store.setDestinationIsDated(true)
-        try await store.setWatchPolicy(watch, for: downloads.id)
+        try await store.updateWatchPolicy(for: downloads.id) { [watch] in $0 = watch }
         try await store.setSchedule(schedule, for: downloads.id)
         try await store.setFolderDestination(.inPlace, for: downloads.id)
         try await store.setRule(RuleID("a"), appliesTo: downloads.id, false)
@@ -311,7 +332,7 @@ struct AppSettingsPersistenceTests {
         options.movesFolders.toggle()
         let store = fixture.store
         await #expect(throws: (any Error).self) {
-            try await store.setOptions(options)
+            try await store.updateOptions { [options] in $0 = options }
         }
 
         #expect(await fixture.state.currentState().options == before)
@@ -338,8 +359,12 @@ struct AppSettingsRuleListTests {
     func editOfDeletedRule() async throws {
         let fixture = try await Fixture(AppState(customRules: [rule("a")]))
         try await fixture.store.deleteCustomRule(id: RuleID("a"))
+        let store = fixture.store
 
-        try await fixture.store.updateCustomRule(rule("a", into: "Back"))
+        // Said, so the editor does not close as though it had saved.
+        await #expect(throws: SettingsWriteError.ruleNoLongerExists(RuleID("a"))) {
+            try await store.updateCustomRule(rule("a", into: "Back"))
+        }
 
         #expect(await fixture.state.currentState().customRules.isEmpty)
     }
@@ -388,16 +413,18 @@ struct AppSettingsRuleListTests {
 
         try await fixture.store.setCustomRuleOrder([RuleID("b"), RuleID("a"), RuleID("b"), RuleID("gone")])
 
-        #expect(await fixture.state.currentState().customRules.map(\.id.rawValue) == ["b", "a", "c"])
+        // "c" followed "b", which the order names, and stays beside it.
+        #expect(await fixture.state.currentState().customRules.map(\.id.rawValue) == ["b", "c", "a"])
     }
 
-    @Test("Rules added since the order was read keep their own order, after it")
+    @Test("Rules the order does not name keep their own order, each beside the rule it followed")
     func rulesAddedSinceKeepTheirOrder() async throws {
-        let fixture = try await Fixture(AppState(customRules: [rule("a"), rule("b"), rule("c"), rule("d")]))
+        let fixture = try await Fixture(AppState(customRules: [rule("a"), rule("b"), rule("c"), rule("d"), rule("e")]))
 
-        try await fixture.store.setCustomRuleOrder([RuleID("d")])
+        try await fixture.store.setCustomRuleOrder([RuleID("d"), RuleID("b")])
 
-        #expect(await fixture.state.currentState().customRules.map(\.id.rawValue) == ["d", "a", "b", "c"])
+        // "a" led the list and still does; "c" followed "b", "e" followed "d".
+        #expect(await fixture.state.currentState().customRules.map(\.id.rawValue) == ["a", "d", "e", "b", "c"])
     }
 
     @Test("An empty order leaves the list as it was")
@@ -477,10 +504,11 @@ struct AppSettingsDestinationTests {
         let url = URL(fileURLWithPath: path)
         let store = fixture.store
 
-        await #expect(throws: TidyError.folderRefused(reason)) {
+        // Refused as a destination, so the message is about filing there.
+        await #expect(throws: TidyError.destinationRefused(reason)) {
             try await store.setDestinationFolder(at: url)
         }
-        await #expect(throws: TidyError.folderRefused(reason)) {
+        await #expect(throws: TidyError.destinationRefused(reason)) {
             try await store.setFolderDestinationFolder(at: url, for: downloads.id)
         }
 
@@ -593,8 +621,12 @@ struct AppSettingsFolderProfileTests {
         let store = fixture.store
 
         try await store.deleteCustomRule(id: RuleID("a"))
-        try await store.updateCustomRule(rule("a", into: "Late", scope: .folders([downloads.id])))
-        try await store.setRule(RuleID("a"), appliesTo: downloads.id, true)
+        await #expect(throws: SettingsWriteError.ruleNoLongerExists(RuleID("a"))) {
+            try await store.updateCustomRule(rule("a", into: "Late", scope: .folders([downloads.id])))
+        }
+        await #expect(throws: SettingsWriteError.ruleNoLongerExists(RuleID("a"))) {
+            try await store.setRule(RuleID("a"), appliesTo: downloads.id, true)
+        }
 
         #expect(await fixture.state.currentState().customRules.isEmpty)
     }
@@ -624,7 +656,7 @@ struct AppSettingsFolderProfileTests {
         let watch = WatchPolicy(isEnabled: true, gracePeriodSeconds: 6 * 3_600)
         let schedule = TidySchedule(isEnabled: true, cadence: .daily, hour: 7)
 
-        try await fixture.store.setWatchPolicy(watch, for: downloads.id)
+        try await fixture.store.updateWatchPolicy(for: downloads.id) { [watch] in $0 = watch }
         try await fixture.store.setSchedule(schedule, for: downloads.id)
 
         let profile = await fixture.state.profile(for: downloads.id)
@@ -655,14 +687,37 @@ struct AppSettingsSystemTests {
         #expect(state.remediation == LoginItemStatus.requiresApproval.remediation)
     }
 
-    @Test("A login item macOS refuses reports off, and the next look says why")
+    /// The refusal used to be the system's own sentence, kept and shown under
+    /// the switch on every later look — beside a switch that was on, once the
+    /// person had enabled the item in System Settings — while the first look,
+    /// the one that mattered, said only that macOS had not applied it.
+    @Test("A login item macOS refuses says why once, in the app's words, and the next look does not repeat it")
     func loginItemRefused() async throws {
-        let fixture = try await Fixture(loginItems: LoginItems(refuses: true))
+        let loginItems = LoginItems(refuses: true)
+        let fixture = try await Fixture(loginItems: loginItems)
 
         let state = try await fixture.store.setLaunchAtLogin(true)
         #expect(!state.isOn)
+        #expect(state.remediation?.hasPrefix("macOS didn't add Sortbot to your login items.") == true)
+        #expect(state.remediation?.contains("The login item was refused") == false)
 
-        #expect(await fixture.store.snapshot().loginItem.remediation == "The login item was refused")
+        #expect(await fixture.store.snapshot().loginItem == LoginItemState(isOn: false))
+
+        // Enabled in System Settings afterwards: on, and nothing to say.
+        loginItems.setStatus(.enabled)
+        #expect(await fixture.store.snapshot().loginItem == LoginItemState(isOn: true))
+    }
+
+    @Test("A refusal waiting on approval gives the approval's advice, which is the more specific")
+    func loginItemRefusedAwaitingApproval() async throws {
+        let loginItems = LoginItems(refuses: true)
+        loginItems.setStatus(.requiresApproval)
+        let fixture = try await Fixture(loginItems: loginItems)
+
+        let state = try await fixture.store.setLaunchAtLogin(true)
+
+        #expect(!state.isOn)
+        #expect(state.remediation == LoginItemStatus.requiresApproval.remediation)
     }
 
     @Test("The reminder hint says what stands in the way of a reminder, and nothing when nothing does", arguments: [
@@ -675,4 +730,112 @@ struct AppSettingsSystemTests {
 
         #expect(await fixture.store.reminderHint() == hint)
     }
+
+    @Test("Notifications allowed in System Settings set the waiting reminders up, and the hint goes")
+    func reminderHintAfterPermissionGiven() async throws {
+        let fixture = try await Fixture(reminders: .denied)
+        let reminder = Reminder(folderID: FolderID(), folderName: "Downloads", schedule: TidySchedule(isEnabled: true))
+        await fixture.reminders.apply([reminder])
+        #expect(await fixture.store.reminderHint() == ReminderAuthorization.denied.remediation)
+        #expect(fixture.told.schedules == 0)
+
+        fixture.notifications.setAuthorization(.allowed)
+
+        // Said "not permitted" beside a setting that now allowed it, and left
+        // the reminders unset until the next edit to some schedule.
+        #expect(await fixture.store.reminderHint() == nil)
+        #expect(fixture.told.schedules == 1)
+    }
+
+    @Test("Asking for the hint again with nothing changed sets nothing up again")
+    func reminderHintIsQuietWhenSettled() async throws {
+        let fixture = try await Fixture(reminders: .allowed)
+        let reminder = Reminder(folderID: FolderID(), folderName: "Downloads", schedule: TidySchedule(isEnabled: true))
+        await fixture.reminders.apply([reminder])
+
+        #expect(await fixture.store.reminderHint() == nil)
+        #expect(await fixture.store.reminderHint() == nil)
+        #expect(fixture.told.schedules == 0)
+    }
 }
+
+@Suite("AppSettingsStore — edits applied to what is stored now")
+struct AppSettingsStoreEditTests {
+    @Test("A file put on the ignore list elsewhere stays on it when Settings changes the list")
+    func neverMoveSurvives() async throws {
+        let fixture = try await Fixture(AppState())
+        // The preview's "Never Move This", written straight to the state.
+        try await fixture.state.update { $0.exclusions.ignoredRelativePaths.insert("taxes.pdf") }
+
+        try await fixture.store.updateExclusions { $0.skipsHiddenFiles = false }
+
+        let exclusions = await fixture.state.currentState().exclusions
+        #expect(exclusions.ignoredRelativePaths == ["taxes.pdf"])
+        #expect(!exclusions.skipsHiddenFiles)
+    }
+
+    @Test("A file the watch learnt stays learnt when the folder's watch is changed in Settings")
+    func learntExceptionSurvives() async throws {
+        let downloads = folder(downloadsPath)
+        let fixture = try await Fixture(AppState(folders: [downloads]))
+        try await fixture.state.updateProfile(for: downloads.id) {
+            $0.watchPolicy = WatchPolicy(isEnabled: true, learnedExceptions: ["rescued.pdf"])
+        }
+
+        try await fixture.store.updateWatchPolicy(for: downloads.id) { $0.gracePeriodSeconds = 3_600 }
+
+        let watch = await fixture.state.profile(for: downloads.id).watchPolicy
+        #expect(watch.learnedExceptions == ["rescued.pdf"])
+        #expect(watch.gracePeriodSeconds == 3_600)
+    }
+
+    @Test("A change to a folder forgotten since is said, and nothing is written")
+    func forgottenFolderSaid() async throws {
+        let downloads = folder(downloadsPath)
+        let fixture = try await Fixture(AppState(folders: [downloads]))
+        try await fixture.store.forgetFolder(id: downloads.id)
+        let store = fixture.store
+
+        await #expect(throws: SettingsWriteError.folderNoLongerRemembered(downloads.id)) {
+            try await store.updateWatchPolicy(for: downloads.id) { $0.isEnabled = true }
+        }
+        await #expect(throws: SettingsWriteError.folderNoLongerRemembered(downloads.id)) {
+            try await store.setSchedule(TidySchedule(isEnabled: true, cadence: .daily, hour: 9), for: downloads.id)
+        }
+    }
+
+    @Test("Settings hears of every change written, whoever wrote it")
+    func changesAreHeard() async throws {
+        let fixture = try await Fixture(AppState())
+        var changes = fixture.store.changes().makeAsyncIterator()
+
+        try await fixture.state.update { $0.exclusions.ignoredRelativePaths.insert("from-the-preview.pdf") }
+
+        #expect(await changes.next() != nil)
+    }
+}
+
+@Suite("The user's home folder")
+struct UserHomeTests {
+    @Test("The home is the user's, never a sandbox container's")
+    func realHome() {
+        #expect(!UserHome.path.contains("/Library/Containers/"))
+        #expect(UserHome.path.hasPrefix("/"))
+    }
+
+    @Test("A container path gives the home it sits in")
+    func outsideContainer() {
+        #expect(UserHome.outsideContainer("/Users/me/Library/Containers/com.example/Data") == "/Users/me")
+        #expect(UserHome.outsideContainer("/Users/me") == "/Users/me")
+    }
+
+    @Test("The policy the app is built with refuses the real home")
+    @MainActor
+    func livePolicyRefusesHome() {
+        let policy = ProtectedLocationPolicy(homeDirectoryPath: UserHome.path)
+        #expect(policy.rejectionReason(forPath: UserHome.path) == .homeRoot)
+        #expect(policy.rejectionReason(forPath: UserHome.path + "/Library/Preferences") == .libraryFolder)
+        #expect(policy.allows(path: UserHome.path + "/Downloads"))
+    }
+}
+

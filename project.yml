@@ -15,14 +15,19 @@
 #     resource. Keep stray plists out of Sources/.
 #
 # Sortbot.xcodeproj is a build artifact — never edit it by hand, never commit it.
-# The Sources/, Resources/, Config/, and Tests/ directories must exist before the
-# first generation. Resources/ must contain:
+# So is Config/: XcodeGen writes the Info.plists and entitlements there from the
+# info: and entitlements: keys below, and git ignores it. The Sources/,
+# Resources/ and Tests/ directories must exist before the first generation.
+# Resources/ must contain:
 #   * AppIcon.icon        — the Icon Composer icon, whose basename MUST match
 #                           ASSETCATALOG_COMPILER_APPICON_NAME (a mismatch silently
 #                           produces no icon: actool exits 0)
 #   * Assets.xcassets     — with the AccentColor colorset ("Tidy Mint")
 #   * Localizable.xcstrings — en + pl (localized regions derive from resources;
 #                           there is no knownRegions key in XcodeGen)
+#   * AppShortcuts.xcstrings — en + pl, the App Shortcut phrases. App Intents
+#                           reads them from this table and no other, keyed as
+#                           "Tidy ${folder} with ${applicationName}".
 #   * PrivacyInfo.xcprivacy — the reasons for the required-reason APIs the app
 #                           and its packages call (UserDefaults, file timestamps).
 #                           Nothing is collected and nothing tracks.
@@ -54,10 +59,13 @@ packages:
     url: https://github.com/Kosikowski/swift-bookmarks.git
     exactVersion: 0.2.1
   # The unlock: StoreKit 2 behind a store that reports facts and holds no
-  # opinion about what a purchase unlocks. Up to the next minor until 1.0.
+  # opinion about what a purchase unlocks. Pinned to one release, and to the
+  # same one Modules/TidyUI/Package.swift names: Package.resolved is not
+  # committed, so a range would ship whichever 0.3 release exists on the day
+  # of the archive, tested or not.
   swift-storekit:
     url: https://github.com/Kosikowski/swift-storekit.git
-    minorVersion: 0.3.0
+    exactVersion: 0.3.0
   # Design mocks, listed so their SwiftUI previews open from this project.
   # Linked by no target: nothing in it can reach the app.
   MainWindowMocks:
@@ -166,10 +174,14 @@ targets:
         LSUIElement: true
         ITSAppUsesNonExemptEncryption: false
         # Finder "Open With" folder handler (docs/03 §4.8) — required to appear in
-        # the Open With menu at all:
+        # the Open With menu at all. The role decides the grant: Launch Services
+        # hands a sandboxed app a read-only extension for a document it views,
+        # and a tidy has to move files, so Sortbot is an Editor of folders.
+        # Alternate keeps it from ever becoming the default for one — a folder
+        # opened by double-click must still open in the Finder.
         CFBundleDocumentTypes:
           - CFBundleTypeName: Folder
-            CFBundleTypeRole: Viewer
+            CFBundleTypeRole: Editor
             LSHandlerRank: Alternate
             LSItemContentTypes:
               - public.folder

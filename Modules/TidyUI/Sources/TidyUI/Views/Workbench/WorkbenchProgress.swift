@@ -63,7 +63,7 @@ struct WorkbenchTidyingSidebar: View {
                     ForEach(plan.groups.filter { !$0.movingEntries.isEmpty }) { group in
                         WorkbenchSidebarRow(
                             title: group.title,
-                            symbol: WorkbenchSymbol.symbol(for: group)
+                            symbol: GroupSymbol.symbol(for: group)
                         ) {
                             WorkbenchSidebarCount(text: group.movingEntries.count.formatted())
                         }
@@ -86,6 +86,10 @@ struct WorkbenchTidyingDetail: View {
     let folderName: String
     let plan: TidyPlan?
     let destination: String?
+    /// Said while the files move — a folder dropped meanwhile was not opened,
+    /// and why — and cleared by pressing it.
+    var notice: String?
+    var dismissNotice: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -98,6 +102,11 @@ struct WorkbenchTidyingDetail: View {
                     .tint(Theme.mint)
                     .padding(.top, 4)
                     .accessibilityLabel(Text(module: "Tidying"))
+            }
+            if let notice {
+                WorkbenchNoticeBar(text: notice, dismiss: dismissNotice)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
             }
             Table(moves) {
                 TableColumn(localised("Moving")) { move in

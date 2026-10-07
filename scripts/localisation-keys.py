@@ -54,12 +54,29 @@ INTEGER, TEXT = True, False
 CLASSIFIED: dict[tuple[str, str], bool] = {
     ("AppDelegate.swift", "file.lastPathComponent"): TEXT,
     ("FileSystemMover.swift", "url.lastPathComponent"): TEXT,
+    ("FileSystemMover.swift", "blocker"): TEXT,
+    ("FileSystemMover.swift", "because"): TEXT,
+    ("FileSystemMover.swift", "original.lastPathComponent"): TEXT,
+    ("FileSystemMover.swift", "copy.deletingLastPathComponent().lastPathComponent"): TEXT,
+    ("FileSystemMover.swift", "original.deletingLastPathComponent().lastPathComponent"): TEXT,
+    ("UndoWording.swift", "receipt.restoredCount"): INTEGER,
+    ("UndoWording.swift", "receipt.attemptedCount"): INTEGER,
+    ("UndoWording.swift", "files"): TEXT,
+    ("UndoWording.swift", "folderName"): TEXT,
+    ("UndoWording.swift", "name"): TEXT,
+    ("UndoWording.swift", "failure.reason"): TEXT,
+    ("UndoWording.swift", "more"): INTEGER,
+    ("SettingsView.swift", "folder.displayName"): TEXT,
+    ("SettingsView.swift", "path"): TEXT,
+    ("SettingsView.swift", "pattern"): TEXT,
+    ("HistoryView.swift", "entry.folderName"): TEXT,
     ("FileSystemScanner.swift", "Self.listing(entries)"): TEXT,
     ("FileSystemScanner.swift", "url.lastPathComponent"): TEXT,
     ("RuleSuggesting.swift", "Self.languageName(languageCode)"): TEXT,
     ("LoginItemService.swift", "rawValue"): INTEGER,
     ("ReminderScheduler.swift", "folderName"): TEXT,
     ("FailureMessage.swift", "url.lastPathComponent"): TEXT,
+    ("FailureMessage.swift", "name"): TEXT,
     ("MainViewModel.swift", "first.lastPathComponent"): TEXT,
     ("ClassicWindowContent.swift", "folderName"): TEXT,
     ("UnlockSettingsSection.swift", "remaining"): INTEGER,
@@ -99,9 +116,6 @@ CLASSIFIED: dict[tuple[str, str], bool] = {
     ("RuleEditorViewModel.swift", "shown"): TEXT,
     ("RuleEditorViewModel.swift", "more"): INTEGER,
     ("RuleEditorViewModel.swift", "describe(destinationStyle)"): TEXT,
-    ("HistoryViewModel.swift", "failed"): INTEGER,
-    ("HistoryViewModel.swift", "files"): TEXT,
-    ("HistoryViewModel.swift", "receipt.restoredCount"): INTEGER,
     ("MainViewModel.swift", "folder.displayName"): TEXT,
     ("MainViewModel.swift", "name"): TEXT,
     ("MainViewModel.swift", "applied"): INTEGER,
@@ -121,6 +135,7 @@ CLASSIFIED: dict[tuple[str, str], bool] = {
     ("MenuBarViewModel.swift", "files"): TEXT,
     ("MenuBarViewModel.swift", "ready"): INTEGER,
     ("MenuBarViewModel.swift", "ready[0].displayName"): TEXT,
+    ("MenuBarContentView.swift", "folder.displayName"): TEXT,
     ("MenuBarViewModel.swift", "total"): INTEGER,
     ("MenuBarViewModel.swift", "waiting"): INTEGER,
     ("FolderProfileViewModel.swift", "FailureMessage.text(for: error)"): TEXT,
@@ -385,12 +400,12 @@ def keys_in(
     return found, problems
 
 
-def catalog_keys(resources: pathlib.Path, language: str) -> set[str]:
+def catalog_keys(resources: pathlib.Path, language: str, table: str = "Localizable") -> set[str]:
     keys: set[str] = set()
     # A String Catalog, which is what the app target carries. A key counts only
     # where it has that language: an entry listing "en" alone is exactly the
     # gap this gate exists to find.
-    catalog = resources / "Localizable.xcstrings"
+    catalog = resources / f"{table}.xcstrings"
     if catalog.exists():
         strings_json = json.loads(catalog.read_text(encoding="utf-8"))
         keys |= {
@@ -398,10 +413,10 @@ def catalog_keys(resources: pathlib.Path, language: str) -> set[str]:
             for key, entry in strings_json.get("strings", {}).items()
             if language in (entry.get("localizations") or {})
         }
-    strings = resources / f"{language}.lproj" / "Localizable.strings"
+    strings = resources / f"{language}.lproj" / f"{table}.strings"
     if strings.exists():
         keys |= set(re.findall(r'^"((?:[^"\\]|\\.)*)"\s*=', strings.read_text(encoding="utf-8"), re.M))
-    plural = resources / f"{language}.lproj" / "Localizable.stringsdict"
+    plural = resources / f"{language}.lproj" / f"{table}.stringsdict"
     if plural.exists():
         keys |= set(plistlib.loads(plural.read_bytes()).keys())
     return keys
@@ -413,8 +428,8 @@ def catalog_keys(resources: pathlib.Path, language: str) -> set[str]:
 COMPOSED_PREFIXES = {"TidyDomain": ("category.", "example.")}
 
 # Strings declared to App Intents rather than said by code: intent and entity
-# titles, the description, the parameter, the spoken phrases, the error the
-# intent throws. They are typed literals — `LocalizedStringResource` in property
+# titles, the description, the parameter, the error the intent throws, and the
+# spoken phrases (which have a table of their own; see PHRASE_TABLE). They are typed literals — `LocalizedStringResource` in property
 # declarations, enum cases and initialiser arguments — which the call-site
 # extractor above cannot see. So in a file that imports AppIntents every string
 # literal is taken to be one, and the few that are not text anyone reads are
@@ -426,6 +441,43 @@ NOT_DECLARED_TEXT = {
     "wand.and.sparkles",
     "SortbotShowMainWindow",
 }
+
+# App Shortcut phrases are looked up somewhere else again. App Intents writes
+# each one as a template, its interpolations spelled `${applicationName}` and
+# `${parameter}` ("Tidy ${folder} with ${applicationName}", as the built app's
+# Metadata.appintents/extract.actionsdata shows), and reads its translation
+# from the AppShortcuts table. A phrase translated in Localizable, under the
+# "%@" key the rest of an intent's text would have, is never read: the Polish
+# phrases sat there unused while Shortcuts showed the English ones.
+#
+# Every phrase has to name the app — the build refuses one that does not — and
+# nothing else an intent says does, which is how a phrase is told apart.
+PHRASE_TABLE = "AppShortcuts"
+APPLICATION_NAME = ".applicationName"
+PHRASE_PARAMETER = re.compile(r"\\\.\$(\w+)")
+
+
+def phrase_key(parts: list[tuple[str, str]]) -> tuple[str | None, list[str]]:
+    """The AppShortcuts key for a literal that is a phrase, or None for one that is not.
+
+    Returns (key, problems). An interpolation that is neither the app's name
+    nor a parameter (`\\.$folder`) is reported: there is no telling how App
+    Intents would spell it.
+    """
+    if ("interpolation", APPLICATION_NAME) not in parts:
+        return None, []
+    out: list[str] = []
+    problems: list[str] = []
+    for kind, value in parts:
+        if kind == "text":
+            out.append(value)
+        elif value == APPLICATION_NAME:
+            out.append("${applicationName}")
+        elif parameter := PHRASE_PARAMETER.fullmatch(value):
+            out.append("${" + parameter.group(1) + "}")
+        else:
+            problems.append(f"phrase interpolation {value!r} is neither the app's name nor a parameter")
+    return "".join(out), problems
 
 
 def swift_literals(text: str) -> tuple[list[list[tuple[str, str]]], list[str]]:
@@ -470,9 +522,13 @@ def multiline_text(body: str) -> str:
     return "\n".join(content).replace("\\\n", "")
 
 
-def declared_keys(sources: pathlib.Path) -> tuple[set[str], list[str]]:
-    """The keys App Intents declare in the app target."""
+def declared_keys(sources: pathlib.Path) -> tuple[set[str], set[str], list[str]]:
+    """The keys App Intents declare in the app target.
+
+    Returns (Localizable keys, AppShortcuts phrase keys, problems).
+    """
     found: set[str] = set()
+    phrases: set[str] = set()
     problems: list[str] = []
     for path in sorted(sources.rglob("*.swift")):
         text = path.read_text(encoding="utf-8")
@@ -481,11 +537,17 @@ def declared_keys(sources: pathlib.Path) -> tuple[set[str], list[str]]:
         literals, literal_problems = swift_literals(text)
         problems.extend(f"{path.name}: {problem}" for problem in literal_problems)
         for parts in literals:
+            phrase, phrase_problems = phrase_key(parts)
+            if phrase is not None:
+                problems.extend(f"{path.name}: {problem}" for problem in phrase_problems)
+                if not phrase_problems:
+                    phrases.add(phrase)
+                continue
             # An intent interpolates text, never a number to be formatted.
             key = "".join(value if kind == "text" else "%@" for kind, value in parts)
             if key.replace("%@", "").strip() and key not in NOT_DECLARED_TEXT:
                 found.add(key)
-    return found, problems
+    return found, phrases, problems
 
 
 def module_paths(module: str) -> tuple[pathlib.Path, pathlib.Path]:
@@ -506,8 +568,9 @@ def main() -> int:
     for module in modules:
         sources, resources = module_paths(module)
         used, problems = keys_in(sources, calls=call_sites_for(module))
+        phrases: set[str] = set()
         if module == "Sortbot":
-            declared, declaration_problems = declared_keys(sources)
+            declared, phrases, declaration_problems = declared_keys(sources)
             used |= declared
             problems += declaration_problems
 
@@ -518,6 +581,8 @@ def main() -> int:
         if command == "list":
             for key in sorted(used):
                 print(key)
+            for key in sorted(phrases):
+                print(f"{PHRASE_TABLE}: {key}")
             continue
 
         # An incomplete extraction makes the comparison below meaningless —
@@ -525,21 +590,23 @@ def main() -> int:
         if problems:
             continue
 
-        for language in ("en", "pl"):
-            missing = used - catalog_keys(resources, language)
-            for key in sorted(missing):
-                print(f"{module} [{language}] missing: {key}", file=sys.stderr)
-                failures += 1
+        for table, wanted in (("Localizable", used), (PHRASE_TABLE, phrases)):
+            where = "" if table == "Localizable" else f" from {table}"
+            for language in ("en", "pl"):
+                missing = wanted - catalog_keys(resources, language, table)
+                for key in sorted(missing):
+                    print(f"{module} [{language}] missing{where}: {key}", file=sys.stderr)
+                    failures += 1
 
-        composed = COMPOSED_PREFIXES.get(module, ())
-        unused = {
-            key
-            for key in catalog_keys(resources, "en") - used
-            if not key.startswith(composed)
-        }
-        for key in sorted(unused):
-            print(f"{module} [en] unused: {key}", file=sys.stderr)
-            failures += 1
+            composed = COMPOSED_PREFIXES.get(module, ()) if table == "Localizable" else ()
+            unused = {
+                key
+                for key in catalog_keys(resources, "en", table) - wanted
+                if not key.startswith(composed)
+            }
+            for key in sorted(unused):
+                print(f"{module} [en] unused{where}: {key}", file=sys.stderr)
+                failures += 1
 
     if command == "check":
         print("localisation catalogs match the code" if failures == 0 else f"{failures} problems")

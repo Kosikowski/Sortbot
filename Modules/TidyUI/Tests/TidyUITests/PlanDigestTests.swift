@@ -36,9 +36,65 @@ struct PlanDigestTests {
     @Test("A file needs a look for each reason it has, most pressing first")
     func attentionReasons() throws {
         let clash = entry("a.png", conflict: .existingFile, cloud: .dataless, selected: false)
-        let digest = PlanDigest(plan: plan([clash]))
+        // A ticked file beside it, so the group is not switched off whole.
+        let digest = PlanDigest(plan: plan([clash, entry("b.png")]))
 
         #expect(digest.attention(for: clash) == [.nameClash, .download, .unticked])
+    }
+
+    /// Unticking a group is one decision, shown by its own checkbox. Counted
+    /// file by file it put a 2,000-file group into the Workbench's queue and
+    /// unfolded every one of its files in Before & After.
+    @Test("A group switched off as a whole is one decision, not a file per row")
+    func switchedOffGroupIsOneDecision() {
+        let off = (1 ... 2_000).map { entry("IMG_\($0).HEIC", selected: false) }
+        let digest = PlanDigest(plan: plan(off))
+
+        #expect(PlanDigest.isSwitchedOff(digest.plan.groups[0]))
+        #expect(digest.needsALookCount == 0)
+        #expect(digest.entriesNeedingALook.isEmpty)
+        #expect(digest.entriesNeedingALook(in: digest.plan.groups[0]).isEmpty)
+        #expect(digest.attention(for: off[0]).isEmpty)
+        #expect(digest.fate(of: off[0]) == .stays)
+    }
+
+    @Test("A clash or a download in a switched-off group still needs a look")
+    func switchedOffGroupKeepsItsOtherReasons() {
+        let clash = entry("logo.png", conflict: .existingFile, selected: false)
+        let cloud = entry("cloud.heic", cloud: .dataless, selected: false)
+        let digest = PlanDigest(plan: plan([clash, cloud, entry("plain.png", selected: false)]))
+
+        #expect(digest.attention(for: clash) == [.nameClash])
+        #expect(digest.attention(for: cloud) == [.download])
+        #expect(digest.needsALookCount == 2)
+    }
+
+    @Test("Ticking one file of a switched-off group makes the rest unticked files again")
+    func oneTickedFileTurnsTheGroupBackOn() {
+        var plan = plan((1 ... 5).map { entry("doc\($0).pdf", selected: false) })
+        plan.setSelected(true, entryID: "doc3.pdf")
+        let digest = PlanDigest(plan: plan)
+
+        #expect(!PlanDigest.isSwitchedOff(digest.plan.groups[0]))
+        #expect(digest.needsALookCount == 4)
+        #expect(digest.entriesNeedingALook.map(\.attention) == [.unticked])
+    }
+
+    @Test("An empty group is not switched off: there is nothing in it to switch")
+    func emptyGroupIsNotSwitchedOff() {
+        #expect(!PlanDigest.isSwitchedOff(PlanGroup(ruleID: RuleID("x"), title: "X", entries: [])))
+    }
+
+    @Test("A file changed from the queue stays under the reason it was listed for")
+    func keptFilesStayUnderTheirReason() {
+        let ticked = entry("was-unticked.png")
+        let digest = PlanDigest(plan: plan([ticked, entry("clash.png", conflict: .existingFile)]))
+
+        let sections = digest.entriesNeedingALook(keeping: [ticked.id: .unticked])
+
+        #expect(sections.map(\.attention) == [.nameClash, .unticked])
+        #expect(sections.last?.entries.map(\.id) == ["was-unticked.png"])
+        #expect(digest.needsALookCount == 1)
     }
 
     @Test("A plain file does not need a look, and folds away")
@@ -82,9 +138,9 @@ struct PlanDigestTests {
         let unticked = entry("unticked.png", selected: false)
         let digest = PlanDigest(plan: plan([moving, unticked], unsorted: ["mystery.xyz"]))
 
-        #expect(digest.fate(of: moving.candidate) == .moves)
-        #expect(digest.fate(of: unticked.candidate) == .needsALook)
-        #expect(digest.fate(of: FileCandidate(relativePath: "mystery.xyz")) == .stays)
+        #expect(digest.fate(of: moving) == .moves)
+        #expect(digest.fate(of: unticked) == .needsALook)
+        #expect(digest.fate(of: nil) == .stays)
         #expect(digest.movingCount + digest.stayingCount == 3)
         #expect(
             digest.candidatesByName.map(\.name) == ["moving.png", "mystery.xyz", "unticked.png"]
@@ -137,7 +193,7 @@ struct TidiedFolderTests {
 
         let folders = TidiedFolder.list(plan: plan, failures: [failure("b.png"), failure("c.pdf")])
 
-        #expect(folders == [TidiedFolder(title: "Images", directory: "Images", count: 1)])
+        #expect(folders == [TidiedFolder(groupID: RuleID("images"), title: "Images", directory: "Images", count: 1)])
     }
 
     @Test("A dated rule's files are listed under their parent, a folder per period")

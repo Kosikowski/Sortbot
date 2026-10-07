@@ -178,7 +178,10 @@ public struct AppState: Codable, Sendable {
     /// the list; 3 marks rules about an image's size, which a build before
     /// them cannot decode — refused by number, its settings file is left as it
     /// is, where a failed decode would have set it aside as damaged and started
-    /// fresh. With nothing released, no migration goes with either.
+    /// fresh. The number is read on its own before the rest of the file
+    /// (`JSONDocumentStore.load(newestSchema:)`), which is what lets a file
+    /// this build cannot decode be refused rather than taken for damage. With
+    /// nothing released, no migration goes with either.
     public static let currentSchemaVersion = 3
 
     /// The state a machine that has never run this app starts from.
@@ -359,6 +362,8 @@ public actor AppStateStore: BookmarkStoring {
 
     private let store: JSONDocumentStore<AppState>
     private var state: AppState
+    /// Tells listeners each time a change has been written.
+    private nonisolated let announcer = ChangeAnnouncer()
 
     /// Where the unreadable state file was put, when there was one.
     ///
@@ -378,7 +383,12 @@ public actor AppStateStore: BookmarkStoring {
             // the example rules are seeded. The damaged path below deliberately
             // does not seed them — a user whose rules were destroyed should not
             // also find examples they may have deleted long ago put back.
-            state = try store.load() ?? AppState.firstRun
+            state = try store.load(newestSchema: AppState.currentSchemaVersion) ?? AppState.firstRun
+        } catch let refusal as RecordStoreError {
+            // Written by a newer build, or not readable just now. Neither is
+            // damage: the file is left exactly as it is, with every grant, rule
+            // and folder in it, and the app does not open over it.
+            throw refusal
         } catch {
             // Starting fresh is the only way forward, but the previous file is
             // kept: it holds every folder grant and rule, and overwriting it
@@ -430,11 +440,24 @@ public actor AppStateStore: BookmarkStoring {
     /// Memory is committed after the save, never before: a state that has moved
     /// on from the file would be written out by the next save that *does* work,
     /// making a divergence nobody was told about permanent.
-    public func update(_ transform: @Sendable (inout AppState) -> Void) throws {
+    ///
+    /// The transform may throw — a write that finds nothing to write to says
+    /// so — and then nothing is saved.
+    public func update(_ transform: @Sendable (inout AppState) throws -> Void) throws {
         var updated = state
-        transform(&updated)
+        try transform(&updated)
         try store.save(updated)
         state = updated
+        announcer.announce()
+    }
+
+    /// A signal for every change written, whichever part of the app wrote it.
+    ///
+    /// For a window showing settings: the preview's "Never Move This", the
+    /// watch learning a file was moved back, a folder dropped on the window —
+    /// all change what Settings shows, and none of them goes through it.
+    public nonisolated func changes() -> AsyncStream<Void> {
+        announcer.stream()
     }
 
     // MARK: Folders

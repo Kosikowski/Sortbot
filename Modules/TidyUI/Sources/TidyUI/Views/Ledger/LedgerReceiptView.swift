@@ -14,29 +14,26 @@ struct LedgerReceiptView: View {
     /// Said when Show in Finder could not reach the folder, rather than leaving
     /// a button that did nothing.
     @State private var revealFailed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        // Worked out once a drawing: every grid row read these, and each read
+        // walked the whole plan that ran.
+        let lines = LedgerReceiptLine.lines(for: viewModel.tidiedFolders, plan: viewModel.tidiedPlan)
+        let offersUndo = ReceiptWording.offersUndo(receipt, canUndoLastTidy: viewModel.canUndoLastTidy)
         LedgerCentredScroll {
             VStack(spacing: 14) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 40))
-                    .foregroundStyle(Theme.mintMark)
-                    .transition(.symbolEffect(.drawOn))
-                    .accessibilityHidden(true)
-
-                VStack(spacing: 4) {
-                    Text(module: "“\(folderName)” is tidy")
-                        .font(.title.weight(.semibold))
-                        .multilineTextAlignment(.center)
-                    Text(summary)
-                        .font(.body)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
+                if let notice = viewModel.notice {
+                    // A folder handed over while the files moved, and why it
+                    // was not opened: the receipt is where it is still read.
+                    LedgerNoticeBanner(text: notice) { viewModel.dismissNotice() }
+                        .frame(maxWidth: 500)
                 }
-                .accessibilityElement(children: .combine)
+
+                headline
 
                 if !lines.isEmpty || receipt.hasFailures {
-                    receiptCard
+                    receiptCard(lines)
                         .frame(maxWidth: 500)
                 }
 
@@ -44,7 +41,7 @@ struct LedgerReceiptView: View {
                     unrecordedNotice
                 }
 
-                actions
+                actions(offersUndo: offersUndo)
 
                 if revealFailed {
                     Text(module: "That folder can no longer be opened. Open it in Sortbot once to restore access.")
@@ -52,7 +49,13 @@ struct LedgerReceiptView: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: 420)
-                } else if viewModel.canUndoLastTidy {
+                } else if viewModel.lastTidyWasUndoneElsewhere {
+                    // Why the Undo has gone: History put this tidy back while
+                    // its receipt was on screen.
+                    Label(module: "This tidy was undone from History", systemImage: "clock.arrow.circlepath")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                } else if offersUndo {
                     Text(module: "Reversible any time from History.")
                         .font(.caption)
                         .foregroundStyle(.tertiary)
@@ -63,24 +66,59 @@ struct LedgerReceiptView: View {
         }
     }
 
-    private var summary: String {
-        let seconds = receipt.duration.formatted(.number.precision(.fractionLength(1)))
-        return localised(
-            "\(receipt.movedCount) files sorted into \(receipt.folderCount) folders in \(seconds) s"
-        )
+    /// The check and "is tidy" — or, when every move failed, a caution and
+    /// what that means for the folder, with the reasons in the card below.
+    @ViewBuilder
+    private var headline: some View {
+        let movedNothing = ReceiptWording.movedNothing(receipt)
+        Group {
+            if movedNothing {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Theme.caution)
+            } else {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(Theme.mintMark)
+                    .transition(.symbolEffect(.drawOn))
+            }
+        }
+        .font(.system(size: 40))
+        .accessibilityHidden(true)
+
+        VStack(spacing: 4) {
+            if movedNothing {
+                Text(verbatim: ReceiptWording.nothingMoved)
+                    .font(.title.weight(.semibold))
+                Text(verbatim: ReceiptWording.nothingMovedDetail(folderName: folderName))
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(module: "“\(folderName)” is tidy")
+                    .font(.title.weight(.semibold))
+                Text(verbatim: ReceiptWording.summary(receipt))
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+        }
+        .multilineTextAlignment(.center)
+        .accessibilityElement(children: .combine)
     }
 
-    private var lines: [LedgerReceiptLine] {
-        LedgerReceiptLine.lines(for: viewModel.tidiedFolders, plan: viewModel.tidiedPlan)
-    }
-
-    private var receiptCard: some View {
+    private func receiptCard(_ lines: [LedgerReceiptLine]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             if !lines.isEmpty {
-                Text(module: "Where everything went")
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .accessibilityAddTraits(.isHeader)
+                // The folder the paths below are in, when it is not the one
+                // the headline names.
+                Group {
+                    if let elsewhere = viewModel.destinationFolderName {
+                        Text(verbatim: ReceiptWording.destination(elsewhere))
+                    } else {
+                        Text(module: "Where everything went")
+                    }
+                }
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
 
                 Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 6) {
                     ForEach(Array(stride(from: 0, to: lines.count, by: 2)), id: \.self) { index in
@@ -115,7 +153,7 @@ struct LedgerReceiptView: View {
     private var failures: some View {
         VStack(alignment: .leading, spacing: 5) {
             Button {
-                withAnimation(.snappy(duration: 0.2)) { showsFailures.toggle() }
+                withAnimation(.fold(reduceMotion: reduceMotion)) { showsFailures.toggle() }
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -131,6 +169,8 @@ struct LedgerReceiptView: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            // The chevron says it to the eye; this says it to VoiceOver.
+            .accessibilityValue(showsFailures ? Text(module: "Expanded") : Text(module: "Collapsed"))
 
             if showsFailures {
                 ForEach(receipt.failures, id: \.operation.sourceRelativePath) { failure in
@@ -165,13 +205,14 @@ struct LedgerReceiptView: View {
         .frame(maxWidth: 420, alignment: .leading)
     }
 
-    private var actions: some View {
+    private func actions(offersUndo: Bool) -> some View {
         GlassEffectContainer(spacing: 8) {
             HStack(spacing: 8) {
-                // Offered only when there is something on record to undo from.
-                // A tidy whose journal write failed moved the files with
-                // nothing saying where from, so a button here could only fail.
-                if viewModel.canUndoLastTidy {
+                // Offered only when there is something on record to undo from,
+                // and something moved to undo. A tidy whose journal write
+                // failed moved the files with nothing saying where from, so a
+                // button here could only fail.
+                if offersUndo {
                     Button {
                         Task { await viewModel.undo() }
                     } label: {
@@ -191,14 +232,18 @@ struct LedgerReceiptView: View {
                     Label(module: "New Tidy", systemImage: "wand.and.sparkles")
                 }
                 .tidyButtonStyle(.primary)
+                // The window cannot leave the receipt while the undo is
+                // moving files, so the button does not pretend it can.
+                .disabled(viewModel.isUndoing)
             }
             .controlSize(.large)
         }
     }
 
+    /// One counted sentence, so the noun agrees with the number in every
+    /// language — as the classic receipt's and the Workbench's do.
     private var failureCount: String {
-        let files = localised("\(receipt.failures.count) files")
-        return localised("Skipped: \(files)")
+        localised("Skipped: \(receipt.failures.count) files")
     }
 }
 
@@ -248,7 +293,7 @@ private struct LedgerDottedLeader: View {
 /// back, and the two ways on.
 struct LedgerUndoneView: View {
     let folderName: String
-    let restoredCount: Int
+    let receipt: UndoReceipt
     @Bindable var viewModel: MainViewModel
 
     var body: some View {
@@ -259,15 +304,21 @@ struct LedgerUndoneView: View {
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 VStack(spacing: 6) {
-                    Text(restored)
+                    Text(verbatim: UndoWording.headline(receipt))
                         .font(.title.weight(.semibold))
                         .monospacedDigit()
-                    Text(module: "“\(folderName)” is back to how it was.")
+                    Text(verbatim: UndoWording.detail(folderName: folderName, receipt))
                         .font(.body)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
                 .accessibilityElement(children: .combine)
+                UndoAccount(receipt: receipt)
+
+                if let notice = viewModel.notice {
+                    LedgerNoticeBanner(text: notice) { viewModel.dismissNotice() }
+                        .frame(maxWidth: 500)
+                }
 
                 GlassEffectContainer(spacing: 8) {
                     HStack(spacing: 8) {
@@ -288,16 +339,13 @@ struct LedgerUndoneView: View {
                         .tidyButtonStyle(.primary)
                     }
                     .controlSize(.large)
+                    // Neither may leave while an undo is still moving files.
+                    .disabled(viewModel.isUndoing)
                 }
                 .padding(.top, 6)
             }
             .padding(20)
         }
-    }
-
-    private var restored: String {
-        let files = localised("\(restoredCount) files")
-        return localised("Restored \(files)")
     }
 }
 
@@ -331,5 +379,9 @@ private struct LedgerCentredScroll<Content: View>: View {
 
 #Preview("Ledger — Undone", traits: .fixedLayout(width: 780, height: 560)) {
     MainWindowPreview(.undone, layout: .ledger)
+}
+
+#Preview("Ledger — Partly undone", traits: .fixedLayout(width: 780, height: 560)) {
+    MainWindowPreview(.partlyUndone, layout: .ledger)
 }
 #endif

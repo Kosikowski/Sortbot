@@ -16,6 +16,10 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
     private(set) var savedOptions: [TidyOptions] = []
     private(set) var forgottenFolders: [FolderID] = []
 
+    /// The store's own word that something changed, which a test says.
+    let changeSignal = AsyncStream<Void>.makeStream()
+    func changes() -> AsyncStream<Void> { changeSignal.stream }
+
     init(snapshot: SettingsSnapshot) {
         self.stored = snapshot
     }
@@ -29,7 +33,7 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
     /// order they land in is the order they happen to finish in.
     private(set) var maximumConcurrentWrites = 0
 
-    func setOptions(_ options: TidyOptions) async throws {
+    func updateOptions(_ edit: @escaping @Sendable (inout TidyOptions) -> Void) async throws {
         if failsWrites { throw Failure.scripted }
         lock.withLock {
             writesInFlight += 1
@@ -37,8 +41,8 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
         }
         if writeDelay > .zero { try? await Task.sleep(for: writeDelay) }
         lock.withLock {
-            savedOptions.append(options)
-            stored.options = options
+            edit(&stored.options)
+            savedOptions.append(stored.options)
             writesInFlight -= 1
         }
     }
@@ -47,11 +51,11 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
 
     func setRule(_ ruleID: RuleID, appliesTo folder: FolderID, _ applies: Bool) async throws {}
     func setArchiveSweep(_ isEnabled: Bool, for id: FolderID) async throws {}
-    func setExclusions(_ exclusions: ExclusionPolicy) async throws {
+    func updateExclusions(_ edit: @escaping @Sendable (inout ExclusionPolicy) -> Void) async throws {
         if failsWrites { throw Failure.scripted }
         lock.withLock {
-            savedExclusions.append(exclusions)
-            stored.exclusions = exclusions
+            edit(&stored.exclusions)
+            savedExclusions.append(stored.exclusions)
         }
     }
 
@@ -114,9 +118,13 @@ private final class SettingsStoreSpy: SettingsStoring, @unchecked Sendable {
     /// sharing one name compiles, and then reads as a recursive call.
     var scriptedReminderHint: String?
 
-    func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {
+    func updateWatchPolicy(for id: FolderID, _ edit: @escaping @Sendable (inout WatchPolicy) -> Void) async throws {
         if failsWrites { throw Failure.scripted }
-        lock.withLock { watchPolicies[id] = policy }
+        lock.withLock {
+            var policy = watchPolicies[id] ?? stored.folders.first { $0.id == id }?.watchPolicy ?? .disabled
+            edit(&policy)
+            watchPolicies[id] = policy
+        }
     }
 
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState {
@@ -211,6 +219,55 @@ struct SettingsViewModelTests {
         return (SettingsViewModel(store: store, snapshot: snapshot), store)
     }
 
+    // MARK: Writes from a window that had not caught up
+
+    @Test("A file put on the ignore list elsewhere survives a change made here")
+    func neverMoveSurvivesAStaleWindow() async {
+        let (viewModel, store) = makeViewModel()
+        // The preview's "Never Move This", while Settings sat open.
+        store.stored.exclusions.ignoredRelativePaths.insert("taxes.pdf")
+
+        await viewModel.setSkipsHiddenFiles(false)
+
+        #expect(store.stored.exclusions.ignoredRelativePaths.contains("taxes.pdf"))
+        #expect(!store.stored.exclusions.skipsHiddenFiles)
+    }
+
+    @Test("An option changed elsewhere survives a different option changed here")
+    func optionsAreEditedNotReplaced() async {
+        let (viewModel, store) = makeViewModel()
+        store.stored.options.includesSubfolders = true
+
+        await viewModel.setMovesFolders(true)
+
+        #expect(store.stored.options.includesSubfolders)
+        #expect(store.stored.options.movesFolders)
+    }
+
+    @Test("A pattern another window already added is not added twice")
+    func patternAddedOnce() async {
+        let (viewModel, store) = makeViewModel()
+        store.stored.exclusions.ignoredNameGlobs.append("*.tmp")
+
+        await viewModel.addIgnoredPattern("*.tmp")
+
+        #expect(store.stored.exclusions.ignoredNameGlobs.filter { $0 == "*.tmp" }.count == 1)
+    }
+
+    @Test("The window reads the settings again when the store says they changed")
+    func followsTheStore() async {
+        let (viewModel, store) = makeViewModel()
+        await viewModel.reload()
+        store.stored.exclusions.ignoredRelativePaths.insert("from-the-preview.pdf")
+
+        store.changeSignal.continuation.yield()
+        for _ in 0 ..< 1_000 where !viewModel.ignoredPaths.contains("from-the-preview.pdf") {
+            await Task.yield()
+        }
+
+        #expect(viewModel.ignoredPaths.contains("from-the-preview.pdf"))
+    }
+
     // MARK: General options
 
     @Test("Sorting loose folders is a setting, not only a field on a struct")
@@ -293,6 +350,48 @@ struct SettingsViewModelTests {
 
         #expect(!viewModel.snapshot.loginItem.isOn)
         #expect(viewModel.warning != nil)
+    }
+
+    /// What the store says when macOS refused, in the login item's own
+    /// words, is what the person reads — not the generic complaint, which
+    /// is for a refusal nobody explained.
+    @Test("A refusal the store explains is shown as it explains it")
+    func launchAtLoginRefusalIsExplained() async {
+        let (viewModel, store) = makeViewModel()
+        let refusal = "macOS didn't add Sortbot to your login items. Try again, or add it in System Settings › General › Login Items."
+        store.launchAtLoginResult = LoginItemState(isOn: false, remediation: refusal)
+
+        await viewModel.setLaunchAtLogin(true)
+
+        #expect(viewModel.warning == refusal)
+        #expect(viewModel.snapshot.loginItem.remediation == refusal)
+    }
+
+    @Test("Turning the item off raises no warning, whatever the system still says about approving it")
+    func launchAtLoginOffNeedsNoAdvice() async {
+        let (viewModel, store) = makeViewModel()
+        store.launchAtLoginResult = LoginItemState(
+            isOn: false,
+            remediation: "Approve Sortbot in System Settings › General › Login Items."
+        )
+
+        await viewModel.setLaunchAtLogin(false)
+
+        #expect(!viewModel.snapshot.loginItem.isOn)
+        #expect(viewModel.warning == nil)
+    }
+
+    @Test("A switch that ends up where it was put clears the warning left by an earlier refusal")
+    func launchAtLoginSuccessClearsTheWarning() async {
+        let (viewModel, store) = makeViewModel()
+        store.launchAtLoginResult = LoginItemState(isOn: false, remediation: "refused")
+        await viewModel.setLaunchAtLogin(true)
+        #expect(viewModel.warning == "refused")
+
+        store.launchAtLoginResult = LoginItemState(isOn: true)
+        await viewModel.setLaunchAtLogin(true)
+
+        #expect(viewModel.warning == nil)
     }
 
     @Test("A thrown login-item error never leaves the switch lying")

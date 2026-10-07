@@ -123,6 +123,17 @@ private final class CoordinatorSpy: TidyCoordinating, @unchecked Sendable {
     var lostHistory = false
     func historyWasLost() async -> Bool { lock.withLock { lostHistory } }
     func clearHistory() async throws { lock.withLock { records.removeAll() } }
+
+    /// How deep the caller is in work a quit waits for, as each thing it does
+    /// happens — so a test can ask what was done inside it.
+    private var _held = 0
+    var held: Int { lock.withLock { _held } }
+
+    func holdingQuit<T: Sendable>(_ work: @Sendable () async throws -> T) async rethrows -> T {
+        lock.withLock { _held += 1 }
+        defer { lock.withLock { _held -= 1 } }
+        return try await work()
+    }
 }
 
 /// In-memory state, with the two writes the workflow makes observable.
@@ -273,6 +284,13 @@ private final class BookmarkSpy: BookmarkMaking, @unchecked Sendable {
     func identity(of url: URL, origin: FolderOrigin) -> String? {
         lock.withLock { identities[url] }
     }
+
+    /// What is a file rather than a folder, by URL.
+    var files: Set<URL> = []
+
+    func isFolder(_ url: URL, origin: FolderOrigin) -> Bool {
+        lock.withLock { !files.contains(url) }
+    }
 }
 
 private enum Sample {
@@ -368,6 +386,23 @@ struct AppTidyWorkflowGrantTests {
         #expect(stateStore.remembered.first?.bookmark == Data("bookmark:\(Sample.url.path)".utf8))
         // Injected, so the remembered moment is the test's and not the clock's.
         #expect(stateStore.remembered.first?.now == Sample.now)
+    }
+
+    @Test("A file dropped instead of a folder is let go and said to be a file; nothing is granted or remembered")
+    func fileDroppedIsRefused() async throws {
+        let store = StateStoreSpy()
+        let bookmarks = BookmarkSpy()
+        let file = URL(fileURLWithPath: "/Users/tester/Downloads/report.pdf")
+        bookmarks.files = [file]
+        let workflow = Sample.makeWorkflow(stateStore: store, bookmarks: bookmarks)
+
+        await #expect(throws: TidyError.notAFolder(name: "report.pdf")) {
+            _ = try await workflow.openFolder(at: file, origin: .drop)
+        }
+
+        #expect(bookmarks.minted.isEmpty)
+        #expect(bookmarks.setAside == [.init(url: file, origin: .drop)])
+        #expect(store.remembered.isEmpty)
     }
 
     @Test("A folder is remembered with its identity, read before the grant is given back")
@@ -1341,6 +1376,9 @@ final class AccessGateSpy: TidyAccessGating, @unchecked Sendable {
     private var _used: [UUID] = []
     private var _returned: [UUID] = []
     private let answer: TidyAccess
+    /// Asked, at each count, whether a quit would wait for it.
+    var isHeld: @Sendable () -> Bool = { false }
+    private var _countedWhileHeld: [Bool] = []
 
     init(_ answer: TidyAccess = .unlocked) {
         self.answer = answer
@@ -1348,14 +1386,65 @@ final class AccessGateSpy: TidyAccessGating, @unchecked Sendable {
 
     var used: [UUID] { lock.withLock { _used } }
     var returned: [UUID] { lock.withLock { _returned } }
+    var countedWhileHeld: [Bool] { lock.withLock { _countedWhileHeld } }
 
     func access() async -> TidyAccess { answer }
-    func useFreeTidy(_ recordID: UUID) async { lock.withLock { _used.append(recordID) } }
-    func returnFreeTidy(_ recordID: UUID) async { lock.withLock { _returned.append(recordID) } }
+    func useFreeTidy(_ recordID: UUID) async {
+        let held = isHeld()
+        lock.withLock {
+            _used.append(recordID)
+            _countedWhileHeld.append(held)
+        }
+    }
+    func returnFreeTidy(_ recordID: UUID) async {
+        let held = isHeld()
+        lock.withLock {
+            _returned.append(recordID)
+            _countedWhileHeld.append(held)
+        }
+    }
 }
 
 @Suite("AppTidyWorkflow — the free tidies")
 struct AppTidyWorkflowFreeTidyTests {
+    /// Counted after the tidy, a Quit landing in between let the app exit with
+    /// a free tidy used and never written down.
+    @Test("A free tidy is counted, and given back, inside the work a quit waits for")
+    func countedWhileHeld() async throws {
+        let coordinator = CoordinatorSpy()
+        coordinator.movedCount = 3
+        let gate = AccessGateSpy(.free(remaining: 3))
+        gate.isHeld = { coordinator.held > 0 }
+        let workflow = Sample.makeWorkflow(coordinator: coordinator, stateStore: StateStoreSpy(), accessGate: gate)
+
+        let receipt = try await workflow.execute(
+            plan: TidyPlan(), folder: FolderReference(id: FolderID(), url: Sample.url),
+            filing: PreviewedFiling(destination: nil, options: .standard)
+        )
+        #expect(gate.used == [receipt.recordID])
+
+        coordinator.records = [TidyRecord(
+            id: receipt.recordID, performedAt: Sample.now, sourceFolderID: FolderID(),
+            destinationFolderID: FolderID(), sourceFolderName: "Downloads", entries: [], appVersion: "1.0"
+        )]
+        _ = try? await workflow.undo(recordID: receipt.recordID)
+
+        #expect(gate.countedWhileHeld.allSatisfy { $0 })
+        #expect(!gate.countedWhileHeld.isEmpty)
+    }
+
+    @Test("Clearing History while a tidy runs keeps every forgotten folder's grant")
+    func clearHistoryDuringATidy() async throws {
+        let coordinator = CoordinatorSpy()
+        coordinator.workInFlight = true
+        let store = StateStoreSpy()
+        let workflow = Sample.makeWorkflow(coordinator: coordinator, stateStore: store)
+
+        try await workflow.clearHistory()
+
+        #expect(store.pruned.isEmpty)
+    }
+
     private func previewedFiling() -> PreviewedFiling {
         PreviewedFiling(destination: nil, options: .standard)
     }

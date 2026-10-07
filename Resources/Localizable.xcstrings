@@ -52,6 +52,23 @@
         }
       }
     },
+    "Preview “%@”…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview “%@”…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podgląd folderu „%@”…"
+          }
+        }
+      }
+    },
     "Preview…": {
       "extractionState": "manual",
       "localizations": {
@@ -103,23 +120,6 @@
         }
       }
     },
-    "Tidy %@ with %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tidy %1$@ with %2$@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uporządkuj %1$@ w %2$@"
-          }
-        }
-      }
-    },
     "Tidy Folder": {
       "extractionState": "manual",
       "localizations": {
@@ -154,23 +154,6 @@
         }
       }
     },
-    "Tidy a folder with %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tidy a folder with %@"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uporządkuj folder w %@"
-          }
-        }
-      }
-    },
     "Sortbot can't start": {
       "extractionState": "manual",
       "localizations": {
@@ -201,6 +184,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sortbot nie mógł odczytać Twoich ustawień"
+          }
+        }
+      }
+    },
+    "Sortbot couldn’t open “%@”: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot couldn’t open “%1$@”: %2$@"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot nie mógł otworzyć „%1$@”: %2$@"
           }
         }
       }

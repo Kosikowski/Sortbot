@@ -17,16 +17,16 @@ private final class RefusingStore: SettingsStoring, @unchecked Sendable {
     }
 
     func snapshot() async -> SettingsSnapshot { lock.withLock { kept } }
-    func setOptions(_ options: TidyOptions) async throws { throw error }
+    func updateOptions(_ edit: @escaping @Sendable (inout TidyOptions) -> Void) async throws { throw error }
     func setRule(_ ruleID: RuleID, appliesTo folder: FolderID, _ applies: Bool) async throws { throw error }
     func setArchiveSweep(_ isEnabled: Bool, for id: FolderID) async throws { throw error }
-    func setExclusions(_ exclusions: ExclusionPolicy) async throws { throw error }
+    func updateExclusions(_ edit: @escaping @Sendable (inout ExclusionPolicy) -> Void) async throws { throw error }
     func addCustomRule(_ rule: TidyRule, at placement: RulePlacement) async throws { throw error }
     func setCustomRuleOrder(_ ids: [RuleID]) async throws { throw error }
     func deleteCustomRule(id: RuleID) async throws { throw error }
     func updateCustomRule(_ rule: TidyRule) async throws { throw error }
     func forgetFolder(id: FolderID) async throws { throw error }
-    func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws { throw error }
+    func updateWatchPolicy(for id: FolderID, _ edit: @escaping @Sendable (inout WatchPolicy) -> Void) async throws { throw error }
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws { throw error }
     func reminderHint() async -> String? { nil }
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState { throw error }
@@ -399,16 +399,16 @@ private final class PermissiveStore: SettingsStoring, @unchecked Sendable {
     }
 
     func snapshot() async -> SettingsSnapshot { Sample.snapshot }
-    func setOptions(_ options: TidyOptions) async throws {}
+    func updateOptions(_ edit: @escaping @Sendable (inout TidyOptions) -> Void) async throws {}
     func setRule(_ ruleID: RuleID, appliesTo folder: FolderID, _ applies: Bool) async throws {}
     func setArchiveSweep(_ isEnabled: Bool, for id: FolderID) async throws {}
-    func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
+    func updateExclusions(_ edit: @escaping @Sendable (inout ExclusionPolicy) -> Void) async throws {}
     func addCustomRule(_ rule: TidyRule, at placement: RulePlacement) async throws {}
     func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
     func deleteCustomRule(id: RuleID) async throws {}
     func updateCustomRule(_ rule: TidyRule) async throws {}
     func forgetFolder(id: FolderID) async throws {}
-    func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {}
+    func updateWatchPolicy(for id: FolderID, _ edit: @escaping @Sendable (inout WatchPolicy) -> Void) async throws {}
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {}
     func reminderHint() async -> String? { nil }
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState { achieved }

@@ -1,50 +1,184 @@
 {
-  "comment": "Filename patterns macOS and popular capture tools give screenshots, by the language of the system that made them. Every list is used at once, whatever the reader's language: a screenshot named in Polish is still a screenshot on an English Mac, and someone who is sent one should not have to care.",
-  "patternsByLanguage": {
-    "en": [
-      "screenshot*",
-      "screen shot*",
-      "screen recording*",
-      "simulator screenshot*"
-    ],
-    "pl": [
-      "zrzut ekranu*",
-      "nagranie ekranu*"
-    ],
-    "de": [
-      "bildschirmfoto*",
-      "bildschirmaufnahme*"
-    ],
-    "fr": [
-      "capture d’écran*",
-      "capture d'écran*",
-      "enregistrement de l’écran*"
-    ],
-    "es": [
-      "captura de pantalla*",
-      "grabación de pantalla*"
-    ],
-    "it": [
-      "istantanea schermo*",
-      "registrazione schermo*"
-    ],
-    "nl": [
-      "schermafbeelding*",
-      "schermopname*"
-    ],
-    "pt": [
-      "captura de tela*",
-      "gravação de tela*"
-    ],
-    "sv": [
-      "skärmavbild*",
-      "skärminspelning*"
-    ],
-    "tools": [
-      "cleanshot*",
-      "shottr*",
-      "monosnap*",
-      "xnip*"
-    ]
+  "comment": "Filename patterns macOS and popular capture tools give screenshots and screen recordings, by the language of the system that made them. Every list is used at once, whatever the reader's language: a screenshot named in Polish is still a screenshot on an English Mac, and someone who is sent one should not have to care. The macOS names are the ones in screencaptureui's own string table on macOS 26, written as macOS writes them: French with a typographic apostrophe, Dutch with a soft hyphen, Arabic opening with a right-to-left mark. Each is also listed in the form people type, and names older releases used (Screen Shot, Istantanea schermo, 屏幕快照) are kept, since the files outlive the release. Never put a comma in a pattern: the rule editor lists them comma-separated, and would split it. Connectors are the words macOS writes around a capture's date and time — 'at' in 'Screenshot 2026-09-02 at 10.15.44', 'o' in Polish, 'um' in German, 'le' before the date in Canadian French — A rename that moves the date to the front takes them with it, wherever they touch the date and time, so a name is not left saying 'Zrzut ekranu o'. Day periods are the morning and afternoon words a twelve-hour clock writes beside the time, listed on the side each language's own time format puts them: before it ('오후 2.23.12', '下午2.23.12') or after it ('2.23.12 PM', '2.23.12 a. m.', '2.23.12 μμ'). A rename takes them with the time, and only on their own side, so a word that happens to be spelt like one is left alone everywhere else.",
+  "languages": {
+    "ar": {
+      "patterns": ["\u200fلقطة الشاشة*", "\u200fتسجيل الشاشة*", "لقطة الشاشة*", "تسجيل الشاشة*"],
+      "connectors": ["في"],
+      "dayPeriods": {"after": ["ص", "م"]}
+    },
+    "ca": {
+      "patterns": ["captura de pantalla*", "gravació de pantalla*"],
+      "connectors": ["a les"],
+      "dayPeriods": {"after": ["a. m.", "p. m.", "a.m.", "p.m."]}
+    },
+    "cs": {
+      "patterns": ["snímek obrazovky*", "záznam obrazovky*"],
+      "connectors": ["v"],
+      "dayPeriods": {"after": ["dop.", "odp."]}
+    },
+    "da": {
+      "patterns": ["skærmbillede*", "skærmoptagelse*"],
+      "connectors": ["kl."],
+      "dayPeriods": {}
+    },
+    "de": {
+      "patterns": ["bildschirmfoto*", "bildschirmaufnahme*"],
+      "connectors": ["um"],
+      "dayPeriods": {}
+    },
+    "el": {
+      "patterns": ["στιγμιότυπο οθόνης*", "εγγραφή οθόνης*"],
+      "connectors": [],
+      "dayPeriods": {"after": ["πμ", "μμ", "π.μ.", "μ.μ."]}
+    },
+    "en": {
+      "patterns": ["screenshot*", "screen shot*", "screen recording*", "simulator screenshot*"],
+      "connectors": ["at"],
+      "dayPeriods": {"after": ["AM", "PM", "a.m.", "p.m."]}
+    },
+    "es": {
+      "patterns": ["captura de pantalla*", "grabación de pantalla*"],
+      "connectors": ["a las", "a la(s)"],
+      "dayPeriods": {"after": ["a. m.", "p. m.", "a.m.", "p.m."]}
+    },
+    "fi": {
+      "patterns": ["näyttökuva*", "näyttötallennus*"],
+      "connectors": ["kello"],
+      "dayPeriods": {"after": ["ap.", "ip."]}
+    },
+    "fr": {
+      "patterns": [
+        "capture d’écran*", "capture d'écran*",
+        "enregistrement de l’écran*", "enregistrement de l'écran*",
+        "enregistrement d’écran*", "enregistrement d'écran*"
+      ],
+      "connectors": ["à", "le"],
+      "dayPeriods": {"after": ["a.m.", "p.m."]}
+    },
+    "he": {
+      "patterns": ["צילום מסך*", "הקלטת מסך*"],
+      "connectors": ["ב-"],
+      "dayPeriods": {"after": ["לפ׳", "אח׳", "לפנה״צ", "אחה״צ"]}
+    },
+    "hi": {
+      "patterns": ["स्क्रीनशॉट*", "स्क्रीन रिकॉर्डिंग*"],
+      "connectors": ["पर"],
+      "dayPeriods": {"before": ["पू", "अ"]}
+    },
+    "hr": {
+      "patterns": ["slika zaslona*", "snimka zaslona*"],
+      "connectors": ["u"],
+      "dayPeriods": {}
+    },
+    "hu": {
+      "patterns": ["képernyőfotó*", "képernyőfelvétel*"],
+      "connectors": ["-"],
+      "dayPeriods": {"before": ["de.", "du."]}
+    },
+    "id": {
+      "patterns": ["tangkapan layar*", "perekaman layar*"],
+      "connectors": ["pukul"],
+      "dayPeriods": {}
+    },
+    "it": {
+      "patterns": ["screenshot*", "istantanea schermo*", "registrazione schermo*"],
+      "connectors": ["alle"],
+      "dayPeriods": {}
+    },
+    "ja": {
+      "patterns": ["スクリーンショット*", "画面収録*"],
+      "connectors": [],
+      "dayPeriods": {"before": ["午前", "午後"]}
+    },
+    "ko": {
+      "patterns": ["스크린샷*", "화면 기록*"],
+      "connectors": [],
+      "dayPeriods": {"before": ["오전", "오후"]}
+    },
+    "ms": {
+      "patterns": ["tangkapan skrin*", "rakaman skrin*"],
+      "connectors": ["pada"],
+      "dayPeriods": {"after": ["PG", "PTG"]}
+    },
+    "nl": {
+      "patterns": ["scherm\u00adafbeelding*", "schermafbeelding*", "schermopname*"],
+      "connectors": ["om"],
+      "dayPeriods": {}
+    },
+    "no": {
+      "patterns": ["skjermbilde*", "skjermopptak*"],
+      "connectors": ["kl."],
+      "dayPeriods": {"after": ["a.m.", "p.m."]}
+    },
+    "pl": {
+      "patterns": ["zrzut ekranu*", "nagranie z ekranu*", "nagranie ekranu*"],
+      "connectors": ["o"],
+      "dayPeriods": {}
+    },
+    "pt": {
+      "patterns": ["captura de tela*", "gravação de tela*", "captura de ecrã*", "gravação do ecrã*"],
+      "connectors": ["às"],
+      "dayPeriods": {}
+    },
+    "ro": {
+      "patterns": ["captură de ecran*", "înregistrare ecran*"],
+      "connectors": ["din", "la"],
+      "dayPeriods": {"after": ["a.m.", "p.m."]}
+    },
+    "ru": {
+      "patterns": ["снимок экрана*", "запись экрана*"],
+      "connectors": ["—", "в"],
+      "dayPeriods": {}
+    },
+    "sk": {
+      "patterns": ["snímka obrazovky*", "záznam obrazovky*"],
+      "connectors": ["o"],
+      "dayPeriods": {}
+    },
+    "sl": {
+      "patterns": ["posnetek zaslona*", "snemanje zaslona*"],
+      "connectors": ["ob"],
+      "dayPeriods": {"after": ["dop.", "pop."]}
+    },
+    "sv": {
+      "patterns": ["skärmavbild*", "skärminspelning*"],
+      "connectors": ["kl."],
+      "dayPeriods": {"after": ["fm", "em", "f.m.", "e.m."]}
+    },
+    "th": {
+      "patterns": ["ภาพถ่ายหน้าจอ*", "การบันทึกหน้าจอ*"],
+      "connectors": ["เวลา"],
+      "dayPeriods": {}
+    },
+    "tr": {
+      "patterns": ["ekran resmi*", "ekran kaydı*"],
+      "connectors": [],
+      "dayPeriods": {"before": ["ÖÖ", "ÖS"]}
+    },
+    "uk": {
+      "patterns": ["знімок екрана*", "запис екрана*"],
+      "connectors": ["о"],
+      "dayPeriods": {"after": ["дп", "пп"]}
+    },
+    "vi": {
+      "patterns": ["ảnh màn hình*", "ghi màn hình*"],
+      "connectors": ["lúc"],
+      "dayPeriods": {"after": ["SA", "CH"]}
+    },
+    "zh-Hans": {
+      "patterns": ["截屏*", "录屏*", "屏幕快照*"],
+      "connectors": [],
+      "dayPeriods": {"before": ["上午", "下午", "中午", "凌晨", "早上", "晚上"]}
+    },
+    "zh-Hant": {
+      "patterns": ["螢幕截圖*", "螢幕錄製*", "截圖*", "螢幕錄影*", "螢幕快照*"],
+      "connectors": [],
+      "dayPeriods": {"before": ["上午", "下午", "中午", "凌晨", "清晨", "早上", "晚上"]}
+    },
+    "tools": {
+      "patterns": ["cleanshot*", "shottr*", "monosnap*", "xnip*"],
+      "connectors": [],
+      "dayPeriods": {}
+    }
   }
 }

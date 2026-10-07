@@ -468,6 +468,47 @@ struct AppCompositionOpeningTests {
         #expect(main.previewedFolderID == folder.id)
     }
 
+    /// A second shortcut, or a chip clicked, while the first folder is still
+    /// being read: the first read is dropped for the second, and the first
+    /// shortcut used to fail saying its folder had lost its access.
+    @Test("A folder whose read something opened since overtook is not said to have failed")
+    func overtakenOpenIsNoFailure() async throws {
+        let first = CompositionHarness.folder(downloads)
+        let second = CompositionHarness.folder(archive)
+        let harness = try CompositionHarness(state: AppState(customRules: [report], folders: [first, second]))
+        let main = harness.composition.mainViewModel
+        harness.files.holdScans(of: downloads)
+
+        let opening = Task { await harness.composition.openRecentFolder(id: first.id) }
+        await harness.until { harness.files.isHoldingAScan }
+        let overtaking = await harness.composition.openRecentFolder(id: second.id)
+        harness.files.releaseScans(of: downloads)
+
+        #expect(overtaking == nil)
+        #expect(await opening.value == nil)
+        #expect(main.previewedFolderID == second.id)
+    }
+
+    @Test("A folder opened while a tidy is moving files says so, in the window's words")
+    func openWhileTidying() async throws {
+        let shown = CompositionHarness.folder(downloads)
+        let other = CompositionHarness.folder(archive)
+        let harness = try CompositionHarness(state: AppState(customRules: [report], folders: [shown, other]))
+        harness.files.put(["report-1.txt"], in: downloads)
+        let main = harness.composition.mainViewModel
+        await harness.composition.openRecentFolder(id: shown.id)
+        await harness.mover.hold()
+        let tidying = Task { await main.tidy() }
+        await harness.until { await harness.mover.isHoldingAMove }
+
+        let reason = await harness.composition.openRecentFolder(id: other.id)
+
+        #expect(reason != nil)
+        #expect(reason == main.notice)
+        await harness.mover.release()
+        await tidying.value
+    }
+
     @Test("Folders from the Finder are granted as the Finder's, and the first of them is previewed")
     func finderOpen() async throws {
         let harness = try CompositionHarness()

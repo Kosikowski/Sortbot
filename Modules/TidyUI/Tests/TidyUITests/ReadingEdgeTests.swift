@@ -69,12 +69,12 @@ struct PlanDigestEdgeTests {
         clash.setResolution(.skip)
         let digest = PlanDigest(plan: TidyPlan(groups: [group("Images", [clash])]))
 
-        #expect(digest.fate(of: clash.candidate) == .needsALook)
+        #expect(digest.fate(of: clash) == .needsALook)
         #expect(digest.movingCount == 0)
         #expect(digest.stayingCount == 1)
     }
 
-    @Test("A file the scan left out, and one the plan never saw, both stay")
+    @Test("A file no group took stays")
     func filesWithNoEntryStay() {
         let skipped = FileCandidate(relativePath: "~$Budget.xlsx")
         let digest = PlanDigest(plan: TidyPlan(
@@ -82,8 +82,7 @@ struct PlanDigestEdgeTests {
             skipped: [SkippedEntry(candidate: skipped, reason: .excluded)]
         ))
 
-        #expect(digest.fate(of: skipped) == .stays)
-        #expect(digest.fate(of: FileCandidate(relativePath: "never-seen.txt")) == .stays)
+        #expect(digest.fate(of: nil) == .stays)
         #expect(digest.stayingCount == 1)
     }
 
@@ -137,7 +136,12 @@ struct PlanDigestEdgeTests {
     func everyReasonAtOnce() throws {
         let busy = entry("busy.png", conflict: .existingFile, cloud: .dataless, selected: false)
         let remark = try #require(CategorySuggestion(relativePath: "busy.png", category: .receipt))
-        let digest = PlanDigest(plan: TidyPlan(groups: [group("Images", [busy])]), suggestions: [remark])
+        // A ticked file beside it: alone, unticking it would switch its group
+        // off, which is one decision and not a reason of the file's own.
+        let digest = PlanDigest(
+            plan: TidyPlan(groups: [group("Images", [busy, entry("ticked.png")])]),
+            suggestions: [remark]
+        )
 
         #expect(digest.attention(for: busy) == PlanDigest.Attention.allCases)
         #expect(digest.entriesNeedingALook.map(\.attention) == [.nameClash])
@@ -152,10 +156,25 @@ struct TidiedFolderEdgeTests {
         #expect(TidiedFolder.list(plan: TidyPlan(), failures: []).isEmpty)
     }
 
-    @Test("A folder is known by where it is")
+    /// Known by directory, a dated rule's "Screenshots" and a plain rule's
+    /// "Screenshots" were one folder, and two dated rules filing at the top
+    /// of the folder were both "" — two rows with one identity in a ForEach.
+    @Test("Every folder on a receipt is known apart, whatever its directory")
     func identity() {
-        let folder = TidiedFolder(title: "Images", directory: "Media/Images", count: 3)
-        #expect(folder.id == "Media/Images")
+        let plan = TidyPlan(groups: [
+            group("Dated shots", [entry("a.png", to: "Screenshots/2026-09"), entry("b.png", to: "Screenshots/2026-08")], rule: "custom.dated"),
+            group("Screenshots", [entry("c.png", to: "Screenshots")], rule: "builtin.screenshots"),
+            group("Sweep", [entry("d.txt", to: "2026-01"), entry("e.txt", to: "2026-03")], rule: "custom.sweep"),
+            group("Other sweep", [entry("f.txt", to: "2025-01"), entry("g.txt", to: "2025-03")], rule: "custom.other")
+        ])
+
+        let folders = TidiedFolder.list(plan: plan, failures: [])
+        let every = folders + folders.flatMap(\.subfolders)
+
+        #expect(folders.map(\.directory) == ["Screenshots", "Screenshots", "", ""])
+        #expect(Set(every.map(\.id)).count == every.count)
+        #expect(folders.map(\.groupID.rawValue) == ["custom.dated", "builtin.screenshots", "custom.sweep", "custom.other"])
+        #expect(folders[0].subfolders.map(\.groupID) == [RuleID("custom.dated"), RuleID("custom.dated")])
     }
 
     @Test("A folder every file failed to reach is left off")
@@ -167,7 +186,7 @@ struct TidiedFolderEdgeTests {
 
         let folders = TidiedFolder.list(plan: plan, failures: [failure("a.png"), failure("b.png")])
 
-        #expect(folders == [TidiedFolder(title: "PDFs", directory: "PDFs", count: 1)])
+        #expect(folders == [TidiedFolder(groupID: RuleID("builtin.pdfs"), title: "PDFs", directory: "PDFs", count: 1)])
     }
 
     @Test("A dated rule left with one period after failures reads as that one folder")
@@ -178,7 +197,7 @@ struct TidiedFolderEdgeTests {
 
         let folders = TidiedFolder.list(plan: plan, failures: [failure("b.png")])
 
-        #expect(folders == [TidiedFolder(title: "Shots", directory: "Shots/2026-09", count: 1)])
+        #expect(folders == [TidiedFolder(groupID: RuleID("custom.shots"), title: "Shots", directory: "Shots/2026-09", count: 1)])
     }
 
     @Test("Dated folders with no parent in common are listed by their whole paths")
@@ -196,19 +215,17 @@ struct TidiedFolderEdgeTests {
 
     @Test("The receipt's lines name such a rule's folders by their paths, with a folder glyph when the plan is gone")
     func receiptLinesWithoutAPlan() {
-        let folders = [
-            TidiedFolder(title: "Mixed", directory: "", count: 2, subfolders: [
-                TidiedFolder(title: "A/2026", directory: "A/2026", count: 1),
-                TidiedFolder(title: "B/2026", directory: "B/2026", count: 1)
-            ]),
-            TidiedFolder(title: "Loose", directory: "", count: 4)
-        ]
+        let plan = TidyPlan(groups: [
+            group("Mixed", [entry("a.png", to: "A/2026"), entry("b.png", to: "B/2026")], rule: "custom.mixed"),
+            group("Loose", [entry("c.txt", to: ""), entry("d.txt", to: "")], rule: "custom.loose")
+        ])
+        let folders = TidiedFolder.list(plan: plan, failures: [])
 
         let lines = LedgerReceiptLine.lines(for: folders, plan: nil)
 
         #expect(lines.map(\.folder) == ["A/2026", "B/2026", "Loose"])
         #expect(lines.map(\.symbol) == ["folder", "folder", "folder"])
-        #expect(lines.map(\.id) == [0, 1, 2])
+        #expect(Set(lines.map(\.id)).count == 3)
     }
 
     @Test("A group filed at the top of the folder is headed by its title")
@@ -264,13 +281,13 @@ struct LayoutPiecesEdgeTests {
         let pdf = { (name: String) in self.typed(name, "com.adobe.pdf", conformingTo: ["public.data"]) }
 
         let mostlyPictures = group("Mixed", [pdf("a.pdf"), png("b.png"), png("c.png")], rule: "custom.mixed")
-        #expect(WorkbenchSymbol.symbol(for: mostlyPictures) == "photo")
+        #expect(GroupSymbol.symbol(for: mostlyPictures) == "photo")
 
         let tiedPDFFirst = group("Mixed", [pdf("a.pdf"), png("b.png")], rule: "custom.mixed")
-        #expect(WorkbenchSymbol.symbol(for: tiedPDFFirst) == "doc.richtext")
+        #expect(GroupSymbol.symbol(for: tiedPDFFirst) == "doc.richtext")
 
         let tiedPictureFirst = group("Mixed", [png("b.png"), pdf("a.pdf")], rule: "custom.mixed")
-        #expect(WorkbenchSymbol.symbol(for: tiedPictureFirst) == "photo")
+        #expect(GroupSymbol.symbol(for: tiedPictureFirst) == "photo")
     }
 
     @Test("A field still being read is blank tiles, counted as none of the kinds")
@@ -443,12 +460,14 @@ struct UnlockWordingEdgeTests {
     )
     private static let span = (Date(timeIntervalSince1970: 1_800_000_000), Date(timeIntervalSince1970: 1_800_086_400))
 
-    @Test("Only a purchase waiting on approval, or one that does not count, is said")
+    /// A purchase waiting for approval is said from the store's pending
+    /// approvals, for as long as it waits, not from its answer as well.
+    @Test("Only a purchase that does not count is said")
     func completions() {
-        #expect(UnlockWording.notice(for: .pending) == "Waiting for approval.")
         #expect(UnlockWording.notice(for: .notCounted(Self.bought))?.contains("doesn’t unlock") == true)
 
         let silent: [PurchaseCompletion] = [
+            .pending,
             .cancelled,
             .owned(Self.bought),
             .trialRunning(TrialPeriod(startedAt: Self.span.0, endsAt: Self.span.1)),

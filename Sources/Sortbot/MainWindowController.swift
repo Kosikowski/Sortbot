@@ -36,6 +36,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         window.onDrop = { [weak viewModel] urls in
             Task { await viewModel?.open(urls: urls, origin: .drop) }
         }
+        window.acceptsDrops = { [weak viewModel] in
+            viewModel?.isBusy == false
+        }
         window.onRefused = { mask in
             AppLog.drops.notice("Refused a drag of files allowing only operations \(mask.rawValue, privacy: .public)")
         }
@@ -92,6 +95,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         NSApp.setActivationPolicy(.regular)
         installFrameAutosaveIfNeeded()
         showWindow(nil)
+        // A preview opened from the menu bar or a reminder loaded into a window
+        // that stayed in the Dock, minimised, and looked as though nothing had
+        // happened.
+        if window?.isMiniaturized == true {
+            window?.deminiaturize(nil)
+        }
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate()
         #if SCREENSHOTS

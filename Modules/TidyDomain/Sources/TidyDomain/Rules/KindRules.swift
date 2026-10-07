@@ -11,6 +11,15 @@ internal import Foundation
 ///     extension allow-list rather than a plain-text conformance test.
 ///   * `.epub`, `.usdz` and friends are zip containers, so they must outrank
 ///     Archives.
+///   * `.ts` is TypeScript to a developer and an MPEG-2 transport stream to
+///     macOS, which calls it a movie — so Code must outrank Videos, or its own
+///     "ts" is never reached. On a Mac this app tidies, a `.ts` is far more
+///     often source than a raw broadcast capture, and a capture filed with the
+///     code is a smaller surprise than a project's sources filed with the films.
+///     Nothing else Code claims is a movie, and no movie is source code, so the
+///     move costs nothing but that. `.mts` stays out of Code's list: it is
+///     TypeScript's module extension too, but cameras write AVCHD video under
+///     it by the thousand.
 /// Changing this order changes where files land; the ordering tests guard it.
 /// The user can reorder the copies in their list — the caption under it says
 /// what that costs — but what ships is this.
@@ -44,6 +53,7 @@ public enum KindRules {
         screenshots,
         design,
         images,
+        code,
         videos,
         audio,
         pdfs,
@@ -54,7 +64,6 @@ public enum KindRules {
         applications,
         spreadsheets,
         presentations,
-        code,
         documents,
         archives
     ]
@@ -63,11 +72,35 @@ public enum KindRules {
         "screenshots",
         name: localisedName("screenshots"),
         destination: "Screenshots",
-        condition: .all([
-            .conformsToType("public.image"),
+        condition: screenCapture
+    )
+
+    /// A screenshot or a screen recording: named as macOS or a capture tool
+    /// names them, in a format they are written in.
+    ///
+    /// By extension rather than by type. A screenshot is an image and a
+    /// recording a movie, and "an image or a movie" — or each language's
+    /// recording patterns paired with `public.movie` — needs an `.any` nested
+    /// inside the `.all`, which the rule editor cannot show; these kinds are
+    /// rules the user edits. Required to be `public.image`, as it once was,
+    /// the recording patterns could never match at all. A name alone is not
+    /// enough either: "Screenshot checklist.txt" is a document.
+    static var screenCapture: FileCondition {
+        .all([
+            .pathExtensionIn(screenCaptureExtensions),
             .any(ScreenshotPatterns.all.map { .nameMatchesGlob($0) })
         ])
-    )
+    }
+
+    /// What screenshots and recordings are written as. macOS writes PNG and
+    /// QuickTime unless told otherwise, and can be told JPEG, HEIC, TIFF, GIF
+    /// or BMP; capture tools add WebP and MPEG-4. Not PDF, which macOS can also
+    /// be told: a PDF named "Screenshot…" is far more often a document about
+    /// screenshots, and it was never filed here.
+    static let screenCaptureExtensions: Set<String> = [
+        "png", "jpg", "jpeg", "heic", "heif", "tif", "tiff", "gif", "bmp", "webp",
+        "mov", "mp4", "m4v"
+    ]
 
     public static let design = rule(
         "design",
@@ -167,6 +200,10 @@ public enum KindRules {
         "code",
         name: localisedName("code"),
         destination: "Code",
+        // Checked ahead of Videos for the sake of "ts": see the note above.
+        // An extension of its own rather than an exception carved out of
+        // Videos, because "a movie but not .ts" needs a `.not`, which the
+        // rule editor cannot show — and these kinds are rules the user edits.
         condition: .any([
             .conformsToType("public.source-code"),
             .conformsToType("public.shell-script"),

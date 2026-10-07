@@ -276,6 +276,59 @@ struct ReminderSchedulerTests {
         #expect(await scheduler.currentHint() == nil)
     }
 
+    @Test("Permission given in System Settings takes down the complaint about it")
+    func permissionGivenClearsItsComplaint() async {
+        let backend = BackendSpy(authorization: .denied)
+        let scheduler = ReminderScheduler(backend: backend)
+        await scheduler.apply([reminder("Downloads")])
+        #expect(await !scheduler.awaitsPermissionNowGiven)
+
+        await backend.setAuthorization(.allowed)
+        await scheduler.refreshAuthorization()
+
+        // Still said "not permitted" beside a switch that now allowed it.
+        #expect(await scheduler.currentHint() == nil)
+        // And the reminders it left out are worth setting up now.
+        #expect(await scheduler.awaitsPermissionNowGiven)
+
+        await scheduler.apply([reminder("Downloads")])
+        #expect(await !scheduler.awaitsPermissionNowGiven)
+        #expect(await backend.scheduled.last?.map(\.folderName) == ["Downloads"])
+    }
+
+    @Test("Permission given clears only its own complaint, not a refusal beside it")
+    func permissionGivenKeepsOtherComplaints() async {
+        let backend = BackendSpy(authorization: .allowed)
+        await backend.setRefusedFolders(["Downloads"])
+        let scheduler = ReminderScheduler(backend: backend)
+        await scheduler.apply([reminder("Downloads")])
+
+        await scheduler.refreshAuthorization()
+
+        // A refusal is not about permission, so permission does not excuse it.
+        #expect(await scheduler.currentHint() != nil)
+        #expect(await !scheduler.awaitsPermissionNowGiven)
+    }
+
+    @Test("Permission still withheld keeps saying so, and asks for nothing to be redone")
+    func permissionStillWithheld() async {
+        let backend = BackendSpy(authorization: .denied)
+        let scheduler = ReminderScheduler(backend: backend)
+        await scheduler.apply([reminder("Downloads")])
+
+        await scheduler.refreshAuthorization()
+
+        #expect(await scheduler.currentHint() == ReminderAuthorization.denied.remediation)
+        #expect(await !scheduler.awaitsPermissionNowGiven)
+    }
+
+    @Test("Only a reminder left out for want of permission counts as one")
+    func onlyPermissionIsPermission() {
+        #expect(UnscheduledReminder.Reason.notPermitted(.denied).isPermission)
+        #expect(!UnscheduledReminder.Reason.overBudget.isPermission)
+        #expect(!UnscheduledReminder.Reason.refused(CentreRefusal.refused).isPermission)
+    }
+
     @Test("Every reason a reminder is not registered has something to say")
     func everyReasonExplainsItself() {
         let reminder = reminder("Downloads")

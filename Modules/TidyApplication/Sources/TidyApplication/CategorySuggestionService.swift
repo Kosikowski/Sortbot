@@ -46,6 +46,10 @@ public actor CategorySuggestionService {
         guard !candidates.isEmpty else { return [] }
 
         let summaries = await summarise(Array(candidates), in: folder)
+        // The preview was closed while its files were read. What was read so
+        // far is a part of the folder nobody is looking at, and the model
+        // costs seconds a file.
+        guard !Task.isCancelled else { return [] }
 
         // Deliberately outside the grant. Asking what a file is needs only the
         // words already read, and holding a security scope open across a long
@@ -65,25 +69,36 @@ public actor CategorySuggestionService {
         let extractor = extractor
         let limit = categoriser.usefulTextLength
 
-        let summaries = try? await access.withAccess(to: [folder]) { urls in
-            guard let root = urls[folder.id] else { return [FileSummary]() }
+        do {
+            return try await access.withAccess(to: [folder]) { urls in
+                guard let root = urls[folder.id] else { return [FileSummary]() }
 
-            var summaries: [FileSummary] = []
-            for candidate in candidates {
-                if Task.isCancelled { break }
-                let url = root.appending(path: candidate.relativePath)
-                summaries.append(
-                    FileSummary(
-                        relativePath: candidate.relativePath,
-                        fileName: candidate.name,
-                        pathExtension: candidate.pathExtension,
-                        extractedText: await extractor.extractText(from: url, limit: limit)
+                var summaries: [FileSummary] = []
+                for candidate in candidates {
+                    if Task.isCancelled { break }
+                    let url = root.appending(path: candidate.relativePath)
+                    summaries.append(
+                        FileSummary(
+                            relativePath: candidate.relativePath,
+                            fileName: candidate.name,
+                            pathExtension: candidate.pathExtension,
+                            extractedText: await extractor.extractText(from: url, limit: limit)
+                        )
                     )
-                )
+                }
+                return summaries
             }
-            return summaries
+        } catch is CancellationError {
+            return []
+        } catch {
+            // The preview goes on without remarks, which is all it can do,
+            // but a folder whose grant has gone looks from there exactly like
+            // one with nothing worth remarking on.
+            let failure = error as NSError
+            ApplicationLog.suggestions.error(
+                "Opening the folder to read its files failed: \(failure.domain, privacy: .public) \(failure.code)"
+            )
+            return []
         }
-
-        return summaries ?? []
     }
 }

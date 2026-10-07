@@ -176,7 +176,7 @@ struct SuggestionGroundingTests {
         #expect(grounded.fileKind == nil)
     }
 
-    @Test("Leaves numbers alone: a size is stated, not spelled")
+    @Test("Keeps an age and a size the request gives, in words or in figures")
     func keepsNumbers() {
         let grounded = RuleSuggestion(
             olderThanDays: 30,

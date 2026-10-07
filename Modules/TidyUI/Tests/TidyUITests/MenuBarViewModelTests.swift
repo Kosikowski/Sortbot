@@ -113,6 +113,7 @@ struct MenuBarViewModelTests {
             (0, 5, "5 files still settling"),
             (1, 0, "1 file ready"),
             (3, 0, "3 files ready"),
+            (1, 1, "1 ready, 1 still settling"),
             (2, 7, "2 ready, 7 still settling")
         ]
     )

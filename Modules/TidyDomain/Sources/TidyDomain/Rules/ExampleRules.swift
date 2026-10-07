@@ -35,7 +35,7 @@ public enum ExampleRules {
     /// user's own rules the instant they are written down — renaming them
     /// afterwards is the user's business, not the app's.
     public static var all: [TidyRule] {
-        [invoices, receipts, contracts, scans, drafts, cameraImports,
+        [invoices, receipts, contracts, scans, drafts, finals, cameraImports,
          taggedForReview, smallImages, miniatures, wallpapers, recentDownloads,
          oldInstallers, datedScreenshots, largeFiles]
     }
@@ -78,13 +78,27 @@ public enum ExampleRules {
         )
     }
 
-    /// The other end of the name: a suffix people add by hand, and the one
-    /// clause that reads a file's tail.
+    /// The other end of the name: a suffix people add by hand, before the
+    /// extension. A pattern rather than "ends with", because "ends with" reads
+    /// the whole name, extension included — "Report-draft.docx" ends with
+    /// ".docx" — so "-draft" alone would only ever have matched a file with no
+    /// extension at all.
     public static var drafts: TidyRule {
         rule(
             "drafts",
             destination: "Drafts",
-            condition: .nameEndsWith(localisedWord("drafts"))
+            condition: .nameMatchesGlob("*\(localisedWord("drafts")).*")
+        )
+    }
+
+    /// The clause that reads a name's tail, used for what it is good at: the
+    /// tail includes the extension, so "ends with -final.pdf" takes the PDF
+    /// that was signed off and leaves the "-final.docx" it was made from.
+    public static var finals: TidyRule {
+        rule(
+            "finals",
+            destination: "Final",
+            condition: .nameEndsWith("\(localisedWord("finals")).pdf")
         )
     }
 
@@ -188,15 +202,14 @@ public enum ExampleRules {
     }
 
     /// The one example that shows a rule doing more than choosing a folder: it
-    /// also files by month and rewrites the name to sort.
+    /// also files by month and rewrites the name to sort. It takes exactly what
+    /// the Screenshots kind takes, recordings included, so switching it on
+    /// changes how captures are filed and never which files count as one.
     public static var datedScreenshots: TidyRule {
         rule(
             "dated-screenshots",
             destination: "Screenshots",
-            condition: .all([
-                .conformsToType("public.image"),
-                .any(ScreenshotPatterns.all.map { .nameMatchesGlob($0) })
-            ]),
+            condition: KindRules.screenCapture,
             renameStyle: .sortableDate(field: .created),
             destinationStyle: .dated(field: .created, granularity: .month)
         )

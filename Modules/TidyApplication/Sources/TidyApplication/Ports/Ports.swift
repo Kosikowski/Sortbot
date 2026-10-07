@@ -29,17 +29,25 @@ public struct ScanRequest: Sendable {
     /// open those files to measure them. No default either: a default here
     /// would quietly leave unmeasured the hidden files a person chose to tidy.
     public let exclusions: ExclusionPolicy
+    /// Folders, relative to the root, that are not part of what is being
+    /// tidied and are not to be listed at all — neither they nor anything in
+    /// them. The folder a tidy files into, when it sits inside the one being
+    /// tidied, is the one there is: read as part of the source, its own filed
+    /// files were planned again on every tidy, numbered against themselves.
+    public let skippedSubtrees: Set<String>
 
     public init(
         sourceRoot: URL,
         options: TidyOptions,
         readsPixelSizes: Bool,
-        exclusions: ExclusionPolicy
+        exclusions: ExclusionPolicy,
+        skippedSubtrees: Set<String> = []
     ) {
         self.sourceRoot = sourceRoot
         self.options = options
         self.readsPixelSizes = readsPixelSizes
         self.exclusions = exclusions
+        self.skippedSubtrees = skippedSubtrees
     }
 }
 
@@ -102,21 +110,34 @@ public struct CompletedMove: Hashable, Sendable {
     public let strategy: MoveStrategy
     /// Where the file this move replaced was sent, when it replaced one.
     public let replacedItem: URL?
+    /// The file as it landed, for the journal: an undo checks it is still the
+    /// one there before moving it back.
+    public let filed: FiledFile?
 
-    public init(operation: FileOperation, strategy: MoveStrategy, replacedItem: URL? = nil) {
+    public init(
+        operation: FileOperation,
+        strategy: MoveStrategy,
+        replacedItem: URL? = nil,
+        filed: FiledFile? = nil
+    ) {
         self.operation = operation
         self.strategy = strategy
         self.replacedItem = replacedItem
+        self.filed = filed
     }
 }
 
 public struct MoveFailure: Hashable, Sendable {
     public let operation: FileOperation
     public let reason: String
+    /// True when trying again cannot help: the file is not where the request
+    /// said, or is not the file it named. An undo stops offering to move it.
+    public let isFinal: Bool
 
-    public init(operation: FileOperation, reason: String) {
+    public init(operation: FileOperation, reason: String, isFinal: Bool = false) {
         self.operation = operation
         self.reason = reason
+        self.isFinal = isFinal
     }
 }
 
@@ -140,17 +161,29 @@ public struct MoveRequest: Sendable {
     public let operations: [FileOperation]
     public let sourceRoot: URL
     public let destinationRoot: URL
+    /// True when the moves put a tidy's files back, which is what a failure
+    /// is said in terms of: a file is gone from where the tidy put it, not
+    /// from where the preview found it.
+    public let isUndo: Bool
 
-    public init(operations: [FileOperation], sourceRoot: URL, destinationRoot: URL) {
+    public init(operations: [FileOperation], sourceRoot: URL, destinationRoot: URL, isUndo: Bool = false) {
         self.operations = operations
         self.sourceRoot = sourceRoot
         self.destinationRoot = destinationRoot
+        self.isUndo = isUndo
     }
 }
 
 /// Performs the plan. A failure on one file must never abort the rest: the file
 /// stays put and is reported.
 public protocol FileMoving: Sendable {
+    /// Moves what the request names and reports each file's outcome.
+    ///
+    /// Throws only before the first file has moved — the request itself
+    /// refused, the work never started. Once anything has moved, every outcome
+    /// comes back in the `MoveOutcome`, because the caller writes down what
+    /// moved, and a throw part-way would leave moved files with no record of
+    /// where they went.
     func perform(_ request: MoveRequest) async throws -> MoveOutcome
     /// Removes directories that this app created, and only while they are empty.
     func removeEmptyDirectories(_ relativePaths: [String], under root: URL) async
@@ -158,7 +191,19 @@ public protocol FileMoving: Sendable {
     ///
     /// Throws when it cannot — the file has left the Trash, or the place it
     /// came from is taken — with a `localizedDescription` the user can act on.
+    /// A `ReplacedItemRestoreError` says which of the two it was.
     func restoreReplaced(trashedPath: String, to relativePath: String, under root: URL) async throws
+}
+
+/// Why a replaced file could not be put back: gone from the Trash for good,
+/// or still there and blocked this time.
+///
+/// Told apart because only one of them is worth trying again. A file the Trash
+/// no longer holds kept its tidy "partly undone" and offering Undo for ever.
+public protocol ReplacedItemRestoreError: Error {
+    /// True when the file is no longer in the Trash, so nothing will ever bring
+    /// it back from there.
+    var isGone: Bool { get }
 }
 
 /// Brings cloud placeholders down before they are moved.
@@ -360,6 +405,11 @@ public enum RecordStoreError: Error, Equatable, Sendable {
     /// left exactly where it is. Starting fresh over the top of it would destroy
     /// the only copy of whatever it still holds.
     case damagedFileNotPreserved(URL)
+    /// The file is there and could not be read just now — the disk did not
+    /// answer, or the read timed out. That says nothing about what it holds,
+    /// so it is left exactly as it is rather than set aside as damaged and
+    /// replaced.
+    case unreadable(URL)
 }
 
 /// How access to a folder can fail.
@@ -444,6 +494,26 @@ public protocol FolderAccessing: Sendable {
         to folders: [FolderReference],
         perform: sending ([FolderID: URL]) async throws -> T
     ) async throws -> T
+    /// The same, except that a folder on a volume that is not mounted is not
+    /// mounted to reach it: it fails as unreachable instead.
+    ///
+    /// For the watch that has just seen its folder's volume go. Allowed to
+    /// mount, finding the folder again brought a network share the user had
+    /// just ejected straight back.
+    func withAccessIfMounted<T: Sendable>(
+        to folders: [FolderReference],
+        perform: sending ([FolderID: URL]) async throws -> T
+    ) async throws -> T
+}
+
+extension FolderAccessing {
+    /// For an implementation that never mounts anything anyway.
+    public func withAccessIfMounted<T: Sendable>(
+        to folders: [FolderReference],
+        perform: sending ([FolderID: URL]) async throws -> T
+    ) async throws -> T {
+        try await withAccess(to: folders, perform: perform)
+    }
 }
 
 /// Reports work that must not be interrupted, so the app can hold off quitting

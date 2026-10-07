@@ -97,6 +97,26 @@ struct PluralLocalisationTests {
         }
     }
 
+    /// Counted in a .strings file, these read "Skipped: 1 files" in English
+    /// too: a .strings value has no forms to choose between.
+    @Test("English takes the singular at one, wherever a count stands", arguments: [
+        ("Skipped: %lld files", [1], "Skipped: 1 file"),
+        ("Skipped: %lld files", [3], "Skipped: 3 files"),
+        ("Unsorted — %lld files won't move", [1], "Unsorted — 1 file won't move"),
+        ("Unsorted — %lld files won't move", [4], "Unsorted — 4 files won't move"),
+        ("%lld of %lld files will move into %lld folders", [1, 1, 1], "1 of 1 file will move into 1 folder"),
+        ("%lld files ready in %@", [1], "1 file ready in %@"),
+    ])
+    func englishSingular(key: String, counts: [Int], expected: String) throws {
+        let bundle = try #require(
+            Bundle.module.url(forResource: "en", withExtension: "lproj").flatMap(Bundle.init(url:))
+        )
+        let template = bundle.localizedString(forKey: key, value: nil, table: nil)
+        var arguments: [any CVarArg] = counts.map { $0 as any CVarArg }
+        if key.contains("%@") { arguments.append("%@" as NSString) }
+        #expect(String(format: template, locale: Locale(identifier: "en"), arguments: arguments) == expected)
+    }
+
     @Test("The across-folders summary binds both counts", arguments: ["en", "pl"])
     func acrossFoldersBinds(language: String) throws {
         let sentence = try format("%lld files ready across %lld folders", language, 7, 2)
@@ -121,6 +141,66 @@ struct PluralLocalisationTests {
                 }
             }
         }
+    }
+
+    /// A plain string cannot inflect: "%lld files" there reads "1 files", and
+    /// in Polish is wrong for 1 and for 2 to 4, whichever form was written.
+    /// A count followed by a counted noun belongs in the stringsdict, where
+    /// each number takes its own form — and this is what finds one that was
+    /// put in the wrong file.
+    @Test("No plain string puts a counted noun after a count", arguments: ["en", "pl"])
+    func noCountedNounInPlainStrings(language: String) throws {
+        let strings = try TidyUICatalogueTests.strings(language)
+        let offenders = strings
+            .filter { _, value in Self.countsANoun(value) }
+            .map(\.key)
+            .sorted()
+
+        #expect(offenders.isEmpty, "\(language): counted nouns in Localizable.strings: \(offenders)")
+    }
+
+    @Test("The check finds a counted noun, and only one", arguments: [
+        ("Skipped: %lld files", true), ("Pominięto: %lld plików", true), ("%1$lld folders", true),
+        ("Show All %lld", false), ("larger than %lld MB", false), ("%lld of %lld", false),
+        ("%lld couldn’t move", false), ("Files you moved back (%lld)", false)
+    ])
+    func countedNounCheck(value: String, counts: Bool) {
+        #expect(Self.countsANoun(value) == counts)
+    }
+
+    /// The nouns a count is put before in this module, in each form.
+    private static let countedNouns: Set<String> = [
+        "file", "files", "folder", "folders", "item", "items", "day", "days", "hour", "hours",
+        "tidy", "tidies", "rule", "rules",
+        "plik", "pliki", "plików", "pliku", "foldery", "folderów", "folderu",
+        "element", "elementy", "elementów", "elementu", "dzień", "dni", "godzina", "godziny", "godzin",
+        "reguła", "reguły", "reguł", "porządkowanie", "porządkowania", "porządkowań"
+    ]
+
+    static func countsANoun(_ value: String) -> Bool {
+        value.matches(of: /%(?:\d+\$)?lld\s+(\p{L}+)/).contains {
+            countedNouns.contains(String($0.output.1).lowercased())
+        }
+    }
+
+    @Test(
+        "A receipt's skipped files and the plan's unsorted ones are counted in both languages",
+        arguments: [
+            ("Skipped: %lld files", "en", 1, "Skipped: 1 file"),
+            ("Skipped: %lld files", "en", 4, "Skipped: 4 files"),
+            ("Skipped: %lld files", "pl", 1, "Pominięto: 1 plik"),
+            ("Skipped: %lld files", "pl", 3, "Pominięto: 3 pliki"),
+            ("Skipped: %lld files", "pl", 12, "Pominięto: 12 plików"),
+            ("Skipped: %lld files", "pl", 22, "Pominięto: 22 pliki"),
+            ("Unsorted — %lld files won't move", "en", 1, "Unsorted — 1 file won't move"),
+            ("Unsorted — %lld files won't move", "en", 2, "Unsorted — 2 files won't move"),
+            ("Unsorted — %lld files won't move", "pl", 1, "Nieposortowane — 1 plik nie zostanie przeniesiony"),
+            ("Unsorted — %lld files won't move", "pl", 4, "Nieposortowane — 4 pliki nie zostaną przeniesione"),
+            ("Unsorted — %lld files won't move", "pl", 5, "Nieposortowane — 5 plików nie zostanie przeniesionych")
+        ]
+    )
+    func receiptAndUnsortedCounts(key: String, language: String, count: Int, expected: String) throws {
+        #expect(try format(key, language, count) == expected)
     }
 
     static func stringsdict(_ language: String) throws -> [String: [String: Any]] {

@@ -11,11 +11,12 @@ let package = Package(
     dependencies: [
         .package(path: "../TidyDomain"),
         .package(path: "../TidyApplication"),
-        // The paywall's buttons and the store's standing. Up to the next minor
-        // until 1.0, where the package's API may still move.
+        // The paywall's buttons and the store's standing. Pinned to one
+        // release, the one project.yml names: its API may still move before
+        // 1.0, and only the release the app was tested with should ship.
         .package(
             url: "https://github.com/Kosikowski/swift-storekit.git",
-            .upToNextMinor(from: "0.3.0")
+            exact: "0.3.0"
         ),
     ],
     targets: [

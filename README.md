@@ -4,7 +4,7 @@ A simple, modern macOS app that tidies messy folders — files sorted into clean
 
 > Folder Tidy's simplicity and one-time price, a genuine preview-first trust model, and modern macOS 26 design — no subscription, no cloud, no account.
 
-**Status:** Every feature in spec 03 §4 and §5 is built and tested, and four full code reviews are closed — 2,323 tests, both gate scripts clean, no race reported in any package under the Thread Sanitizer, and a clean cold launch and quit in English and Polish. Nothing is left that is code. What remains before 1.0 needs a person: signing, the in-app purchase in App Store Connect, the accent colour, and a read-through of the Polish UI. [docs/TODO.md](docs/TODO.md) is the feature-by-feature ledger.
+**Status:** Every feature in spec 03 §4 and §5 is built and tested, and five full code reviews are closed — 2,865 tests, both gate scripts clean, no race reported in any package under the Thread Sanitizer, and a clean cold launch and quit in English and Polish. Nothing is left that is code. What remains before 1.0 needs a person: signing, the in-app purchase in App Store Connect, the accent colour, and a read-through of the Polish UI. [docs/TODO.md](docs/TODO.md) is the feature-by-feature ledger.
 
 ## Build
 
@@ -15,7 +15,7 @@ xcrun swift test --package-path Modules/TidyDomain  # …and each other module
 scripts/test-modules.sh                            # every package, each against a time limit
 scripts/check-layering.sh                          # module dependencies point inward only
 scripts/check-localisation.sh                      # every string a module says, it has
-scripts/test-sanitised.sh                          # every package under Thread + UB sanitizers
+scripts/test-sanitised.sh                          # every package and the app's tests under Thread Sanitizer
 scripts/smoke-test.sh                              # cold-launch gate
 scripts/ui-tests.sh                                # UI tests on the invented Mac; takes over the desktop
 scripts/screenshots.sh --build-only                # the screenshot configuration still compiles
@@ -28,7 +28,7 @@ Bookmarks and security-scoped access come from [swift-bookmarks](https://github.
 
 ### Payments
 
-Five free tidies, then a one-time £9.99 unlock (spec 03 §6). The store comes from [swift-storekit](https://github.com/Kosikowski/swift-storekit), held to `0.3.x` because its API may still move before 1.0. `Package.resolved` is gitignored, so a fresh clone resolves the newest 0.3 release.
+Five free tidies, then a one-time £9.99 unlock (spec 03 §6). The store comes from [swift-storekit](https://github.com/Kosikowski/swift-storekit), pinned to `0.3.0` in both `project.yml` and `Modules/TidyUI/Package.swift`, because its API may still move before 1.0 and `Package.resolved` is gitignored: a range would ship whichever release was newest on the day of the archive. Change the two together.
 
 - **Running from Xcode** uses `StoreKit/Sortbot.storekit`, so purchases are local and free. The scheme sets it; nothing else needs setting up.
 - **Settings › StoreKit**, in a debug build only, uses up or gives back the free tidies, shows what the store says, opens the store package's purchase panel, and picks the store the next launch runs on: the StoreKit file, or a simulated store that is empty, already unlocked, unlocked by Family Sharing, or never answers. On a simulated store the panel refunds, approves Ask to Buy and scripts the next purchase, and the main window's subtitle says *Simulated store*.

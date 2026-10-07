@@ -5,6 +5,7 @@ internal import TidyDomain
 /// The differentiator: the plan, in full, before anything moves.
 struct PreviewView: View {
     @Bindable var viewModel: MainViewModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -37,18 +38,7 @@ struct PreviewView: View {
             }
 
             if let notice = viewModel.notice {
-                // A real button, like the other message bars: the one thing a
-                // person reading this with VoiceOver needs is to be able to
-                // reach it and clear it.
-                Button { viewModel.dismissNotice() } label: {
-                    Text(notice)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint(Text(module: "Dismisses this message"))
+                NoticeLine(text: notice) { viewModel.dismissNotice() }
             }
             ForEach(viewModel.plan?.cautions ?? [], id: \.self) { caution in
                 // A caution, not a refusal: this folder is the user's to tidy,
@@ -100,8 +90,9 @@ struct PreviewView: View {
                 ForEach(plan.groups) { group in
                     Section {
                         if viewModel.isExpanded(groupID: group.id) {
+                            let heading = group.destinationDirectory
                             ForEach(group.entries) { entry in
-                                entryRow(entry, in: group)
+                                entryRow(entry, in: group, headingNames: heading)
                             }
                         }
                     } header: {
@@ -228,7 +219,7 @@ struct PreviewView: View {
     private func disclosureChevron(_ group: PlanGroup) -> some View {
         let isExpanded = viewModel.isExpanded(groupID: group.id)
         return Button {
-            withAnimation(.snappy(duration: 0.2)) {
+            withAnimation(.fold(reduceMotion: reduceMotion)) {
                 viewModel.setExpanded(!isExpanded, groupID: group.id)
             }
         } label: {
@@ -245,12 +236,17 @@ struct PreviewView: View {
                 ? Text(module: "Hide the files in \(group.title)")
                 : Text(module: "Show the files in \(group.title)")
         )
+        .accessibilityValue(isExpanded ? Text(module: "Expanded") : Text(module: "Collapsed"))
     }
 
-    private func entryRow(_ entry: PlanEntry, in group: PlanGroup) -> some View {
+    private func entryRow(
+        _ entry: PlanEntry,
+        in group: PlanGroup,
+        headingNames directory: String?
+    ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             PreviewFileLine(entry: entry, viewModel: viewModel)
-            if let destination = Self.destinationToShow(for: entry, in: group) {
+            if let destination = Self.destinationToShow(for: entry, headingNames: directory) {
                 destinationLine(destination)
             }
             if let suggestion = viewModel.suggestion(forEntry: entry) {
@@ -281,11 +277,21 @@ struct PreviewView: View {
         for entry: PlanEntry,
         in group: PlanGroup
     ) -> String? {
+        destinationToShow(for: entry, headingNames: group.destinationDirectory)
+    }
+
+    /// The same answer, given the folder the group's heading names — or nil
+    /// when it names none — so a caller drawing many rows of one group reads
+    /// the heading once rather than once a row.
+    nonisolated static func destinationToShow(
+        for entry: PlanEntry,
+        headingNames directory: String?
+    ) -> String? {
         guard entry.resolution != .skip else { return nil }
 
         // Its own folder as well as its own name: the full path is the only
         // thing that is unambiguous once the heading has stopped naming one.
-        guard group.destinationDirectory != nil else { return entry.destinationRelativePath }
+        guard directory != nil else { return entry.destinationRelativePath }
         return entry.wasRenamed ? entry.resolvedName : nil
     }
 
@@ -364,8 +370,11 @@ struct PreviewView: View {
     private var actionBar: some View {
         GlassEffectContainer(spacing: 8) {
             HStack(spacing: 8) {
-                Button(module: "Cancel") { viewModel.startOver() }
+                // Esc too, which asks first when the plan holds the person's
+                // choices: see `MainViewModel.cancelPlan()`.
+                Button(module: "Cancel") { viewModel.cancelPlan() }
                     .buttonStyle(.glass)
+                    .keyboardShortcut(.cancelAction)
 
                 Button {
                     Task { await viewModel.tidy() }
@@ -381,6 +390,28 @@ struct PreviewView: View {
         }
     }
 
+}
+
+/// The classic window's notice: something worth saying that is not worth
+/// leaving the screen for, cleared by pressing it.
+struct NoticeLine: View {
+    let text: String
+    let dismiss: () -> Void
+
+    var body: some View {
+        // A real button, like the other message bars: the one thing a person
+        // reading this with VoiceOver needs is to be able to reach it and
+        // clear it.
+        Button(action: dismiss) {
+            Text(text)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(Text(module: "Dismisses this message"))
+    }
 }
 
 /// One file in the classic preview: its checkbox, its name, and what the tidy
@@ -431,7 +462,7 @@ struct PreviewFileLine: View {
                     .help(Text(module: "Will be downloaded before it moves"))
             }
 
-            Text(Self.formatBytes(entry.candidate.byteSize))
+            Text(FileSizeText.string(entry.candidate.byteSize))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
@@ -462,6 +493,17 @@ struct PreviewFileLine: View {
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
+        // "keep both" alone said nothing of why there was a choice to make.
+        .accessibilityLabel(Text(module: "Name taken: \(name)"))
+    }
+
+    /// The resolution's name as the other layouts' menus give it.
+    private var name: String {
+        switch entry.resolution {
+        case .keepBoth: localised("Keep Both")
+        case .skip: localised("Skip")
+        case .replace: localised("Replace")
+        }
     }
 
     private static func describe(_ resolution: ConflictResolution) -> String {
@@ -470,10 +512,6 @@ struct PreviewFileLine: View {
         case .skip: localised("skip")
         case .replace: localised("replace")
         }
-    }
-
-    private static func formatBytes(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 }
 

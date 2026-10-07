@@ -120,11 +120,18 @@ struct FileSystemMoverTests {
         let directory = try TempDirectory()
         let trash = try TestTrash()
         try directory.makeFile("photo.png", contents: "new")
-        try directory.makeFile("Images/photo.png", contents: "old")
+        let existing = try directory.makeFile("Images/photo.png", contents: "old")
+        // The plan always carries what the preview saw in the way.
+        let seen = try #require(FileFingerprint(of: existing))
 
         let outcome = try await FileSystemMover(trash: trash.trash).perform(
             MoveRequest(
-                operations: [operation("photo.png", "Images/photo.png", resolution: .replace)],
+                operations: [FileOperation(
+                    sourceRelativePath: "photo.png",
+                    destinationRelativePath: "Images/photo.png",
+                    resolution: .replace,
+                    expectedAtDestination: seen
+                )],
                 sourceRoot: directory.url,
                 destinationRoot: directory.url
             )

@@ -24,6 +24,11 @@ public struct TidyPlanner: Sendable {
         /// and treating the file as already where it belongs would leave it
         /// behind while the rest of its category moved.
         destinationIsSourceFolder: Bool = true,
+        /// Where another folder being filed into sits inside the one being
+        /// tidied, relative to it — nil when it is outside it, or is it. A
+        /// folder holding it cannot move into it, any more than a folder can
+        /// move into itself.
+        destinationInsideSource: String? = nil,
         /// Anything the scan could not read, by name. Reported as a caution
         /// above the plan rather than silently left out of it.
         unreadableItems: [String] = [],
@@ -48,11 +53,29 @@ public struct TidyPlanner: Sendable {
         var acceptedRules: [RuleID: TidyRule] = [:]
         var unsorted: [FileCandidate] = []
         var skipped: [SkippedEntry] = []
+        let folders = folderSubtrees(
+            candidates: candidates,
+            rules: orderedRules,
+            exclusions: exclusions,
+            options: options,
+            acceptedSuggestions: acceptedSuggestions,
+            destinationIsSourceFolder: destinationIsSourceFolder,
+            destinationInsideSource: destinationInsideSource,
+            now: now,
+            calendar: calendar
+        )
 
         for candidate in candidates {
             guard isEligible(candidate, options: options) else { continue }
 
-            if exclusions.excludes(candidate) {
+            // Inside a folder that is itself moving: it goes with the folder.
+            // Planned on its own as well, one of the two moves always failed —
+            // the folder had gone, or the file had left it first.
+            if folders.isInsideMoving(candidate.relativePath) { continue }
+
+            // Inside a folder left alone — hidden, matched by a name pattern,
+            // tagged, ignored — it is left alone with it.
+            if exclusions.excludes(candidate) || folders.isInsideExcluded(candidate.relativePath) {
                 skipped.append(SkippedEntry(candidate: candidate, reason: .excluded))
                 continue
             }
@@ -81,11 +104,28 @@ public struct TidyPlanner: Sendable {
                 continue
             }
 
-            let directory = rule.destinationDirectory(
+            let directory = Self.directory(
                 for: candidate,
-                prefix: options.destinationPrefix,
+                rule: rule,
+                options: options,
+                destinationIsSourceFolder: destinationIsSourceFolder,
                 calendar: calendar
             )
+
+            // A folder whose rule would file it inside itself — the archive
+            // sweep sweeping its own "Desktop Archive" into a dated folder within
+            // it, or any folder holding the folder filed into — has nowhere to go
+            // that is not where it already is.
+            if Self.filesIntoItself(
+                candidate,
+                directory: directory,
+                destinationIsSourceFolder: destinationIsSourceFolder,
+                destinationInsideSource: destinationInsideSource
+            ) {
+                skipped.append(SkippedEntry(candidate: candidate, reason: .alreadyInPlace))
+                continue
+            }
+
             // Worked out before the skip below, not inside `makeEntry`: whether
             // there is anything to do depends on the name the file would end up
             // with as much as on the folder.
@@ -159,14 +199,28 @@ public struct TidyPlanner: Sendable {
         exclusions: ExclusionPolicy = .standard,
         options: TidyOptions = .standard,
         acceptedSuggestions: [String: String] = [:],
+        destinationIsSourceFolder: Bool = true,
         now: Date,
         calendar: Calendar = .current
     ) -> [String] {
         let orderedRules = rules.resolutionOrder
         var directories: Set<String> = []
+        let folders = folderSubtrees(
+            candidates: candidates,
+            rules: orderedRules,
+            exclusions: exclusions,
+            options: options,
+            acceptedSuggestions: acceptedSuggestions,
+            destinationIsSourceFolder: destinationIsSourceFolder,
+            now: now,
+            calendar: calendar
+        )
 
         for candidate in candidates where isEligible(candidate, options: options) {
-            guard !exclusions.excludes(candidate) else { continue }
+            guard !exclusions.excludes(candidate),
+                  !folders.isInsideExcluded(candidate.relativePath),
+                  !folders.isInsideMoving(candidate.relativePath)
+            else { continue }
             // Suggested destinations are inventoried like any other. Left out,
             // a name already taken in Finance/Receipts would go unnoticed until
             // the move itself failed.
@@ -179,14 +233,139 @@ public struct TidyPlanner: Sendable {
                 continue
             }
             directories.insert(
-                rule.destinationDirectory(
+                Self.directory(
                     for: candidate,
-                    prefix: options.destinationPrefix,
+                    rule: rule,
+                    options: options,
+                    destinationIsSourceFolder: destinationIsSourceFolder,
                     calendar: calendar
                 )
             )
         }
         return directories.sorted()
+    }
+
+    /// Where a rule files one candidate, relative to the destination root.
+    ///
+    /// A rule with no folder of its own renames files where they stand — its
+    /// documented meaning — so in place that is the file's own folder, not the
+    /// top of the one being tidied: with subfolders included, `Sub/a.pdf` was
+    /// renamed *and* lifted out of `Sub`. Filing into another folder there is
+    /// no "where it stands" to keep, and the file goes to the top of it, as
+    /// before.
+    static func directory(
+        for candidate: FileCandidate,
+        rule: TidyRule,
+        options: TidyOptions,
+        destinationIsSourceFolder: Bool,
+        calendar: Calendar
+    ) -> String {
+        let directory = rule.destinationDirectory(
+            for: candidate,
+            prefix: options.destinationPrefix,
+            calendar: calendar
+        )
+        guard directory.isEmpty, destinationIsSourceFolder else { return directory }
+        return RelativePath.parent(of: candidate.relativePath)
+    }
+
+    /// The folders in a scan whose contents are not planned one by one: those
+    /// left alone, and those moving whole.
+    struct FolderSubtrees {
+        var excluded: Set<String> = []
+        var moving: Set<String> = []
+
+        func isInsideExcluded(_ path: String) -> Bool { Self.hasAncestor(path, in: excluded) }
+        func isInsideMoving(_ path: String) -> Bool { Self.hasAncestor(path, in: moving) }
+
+        /// Strictly inside: the folder itself is planned, or skipped, as itself.
+        private static func hasAncestor(_ path: String, in folders: Set<String>) -> Bool {
+            guard !folders.isEmpty else { return false }
+            var ancestor = RelativePath.parent(of: path)
+            while !ancestor.isEmpty {
+                if folders.contains(ancestor) { return true }
+                ancestor = RelativePath.parent(of: ancestor)
+            }
+            return false
+        }
+    }
+
+    /// Worked out before planning, so a file never has to be planned and then
+    /// taken back once its folder turns out to be moving.
+    func folderSubtrees(
+        candidates: [FileCandidate],
+        rules orderedRules: [TidyRule],
+        exclusions: ExclusionPolicy,
+        options: TidyOptions,
+        acceptedSuggestions: [String: String],
+        destinationIsSourceFolder: Bool,
+        destinationInsideSource: String? = nil,
+        now: Date,
+        calendar: Calendar
+    ) -> FolderSubtrees {
+        var folders = FolderSubtrees()
+        // Outermost first, so a folder inside one already decided on is
+        // recognised as such whatever order the scan listed them in.
+        let directories = candidates
+            .filter { $0.isDirectory && !$0.isPackage }
+            .sorted { RelativePath.components(of: $0.relativePath).count < RelativePath.components(of: $1.relativePath).count }
+        for candidate in directories {
+            if exclusions.excludes(candidate) || folders.isInsideExcluded(candidate.relativePath) {
+                folders.excluded.insert(candidate.relativePath)
+                continue
+            }
+            guard options.movesFolders, isEligible(candidate, options: options),
+                  !folders.isInsideMoving(candidate.relativePath)
+            else { continue }
+            let rule = Self.acceptedRule(for: candidate, in: acceptedSuggestions)
+                ?? orderedRules.first { $0.matches(candidate, now: now) }
+            guard let rule else { continue }
+            let directory = Self.directory(
+                for: candidate,
+                rule: rule,
+                options: options,
+                destinationIsSourceFolder: destinationIsSourceFolder,
+                calendar: calendar
+            )
+            // One that would file into itself goes nowhere, so neither do the
+            // files inside it on its account.
+            if Self.filesIntoItself(
+                candidate,
+                directory: directory,
+                destinationIsSourceFolder: destinationIsSourceFolder,
+                destinationInsideSource: destinationInsideSource
+            ) {
+                continue
+            }
+            folders.moving.insert(candidate.relativePath)
+        }
+        return folders
+    }
+
+    /// Whether filing a folder into `directory` of the destination would put
+    /// it inside itself: the destination is this folder, or sits inside it,
+    /// and `directory` there is the folder or somewhere within it.
+    ///
+    /// With the destination nested in the source, the place a folder lands is
+    /// read in the source's terms — "Sorted/Folders" under a destination at
+    /// "Projects/Sorted" is "Projects/Sorted/Folders" — so "Projects", which
+    /// holds the destination, is a folder that would land inside itself.
+    static func filesIntoItself(
+        _ candidate: FileCandidate,
+        directory: String,
+        destinationIsSourceFolder: Bool,
+        destinationInsideSource: String?
+    ) -> Bool {
+        guard candidate.isDirectory else { return false }
+        let landing: String
+        if destinationIsSourceFolder {
+            landing = directory
+        } else if let inside = destinationInsideSource, !inside.isEmpty {
+            landing = directory.isEmpty ? inside : "\(inside)/\(directory)"
+        } else {
+            return false
+        }
+        return RelativePath.isDescendant(landing, of: candidate.relativePath)
     }
 
     private func isEligible(_ candidate: FileCandidate, options: TidyOptions) -> Bool {

@@ -31,19 +31,13 @@ struct LedgerGroupFold {
         isShowingAll: Bool
     ) {
         // A group switched off as a whole is one decision, already shown by
-        // its checkbox. Counting each of its files as unticked would unfold
-        // every one of them into a row saying the same thing.
-        let isGroupOff = !group.entries.contains(where: \.isSelected)
-        var lead = group.entries.filter { entry in
-            let reasons = digest.attention(for: entry).filter { !(isGroupOff && $0 == .unticked) }
-            return !reasons.isEmpty || kept.contains(entry.id)
-        }
+        // its checkbox; the digest does not count its files as unticked, in
+        // this layout or any other.
+        var lead = group.entries.filter { digest.needsALook($0) || kept.contains($0.id) }
         // A group that renames or files by date lands its files somewhere the
         // heading does not say. With nothing else to show, one real example of
         // that keeps the fold from hiding what the rule does.
-        if lead.isEmpty, let example = group.entries.first(where: {
-            PreviewView.destinationToShow(for: $0, in: group) != nil
-        }) {
+        if lead.isEmpty, let example = Self.example(in: group) {
             lead = [example]
         }
         let leadIDs = Set(lead.map(\.id))
@@ -56,6 +50,21 @@ struct LedgerGroupFold {
         } else {
             shown = group.entries
             hidden = []
+        }
+    }
+
+    /// The first file whose row says where it lands — in a dated group, the
+    /// first that is not skipped; in one that renames, the first renamed —
+    /// which is the one worth showing from a group that otherwise folds away
+    /// whole. An ordinary group has none.
+    ///
+    /// The heading is read once and handed to every file, rather than asked
+    /// again by each: when it walked the group on every ask, a 5,000-file
+    /// group with nothing to show took seconds to draw.
+    static func example(in group: PlanGroup) -> PlanEntry? {
+        let directory = group.destinationDirectory
+        return group.entries.first {
+            PreviewView.destinationToShow(for: $0, headingNames: directory) != nil
         }
     }
 
@@ -73,39 +82,10 @@ struct LedgerGroupFold {
     }
 }
 
-/// The glyph a group is drawn with: the category's own, as spec 04 §3.4 lists
-/// them, and for a rule of the user's the kind its files share.
-enum LedgerGroupSymbol {
-    private static let categories: [RuleID: String] = [
-        KindRules.screenshots.id: "camera.viewfinder",
-        KindRules.design.id: "paintpalette",
-        KindRules.images.id: "photo",
-        KindRules.videos.id: "film",
-        KindRules.audio.id: "waveform",
-        KindRules.pdfs.id: "doc.richtext",
-        KindRules.ebooks.id: "book.closed",
-        KindRules.fonts.id: "textformat",
-        KindRules.models3D.id: "cube",
-        KindRules.installers.id: "shippingbox",
-        KindRules.applications.id: "app",
-        KindRules.spreadsheets.id: "tablecells",
-        KindRules.presentations.id: "rectangle.on.rectangle.angled",
-        KindRules.code.id: "chevron.left.forwardslash.chevron.right",
-        KindRules.documents.id: "doc.text",
-        KindRules.archives.id: "archivebox",
-        KindRules.desktopArchive().id: "archivebox"
-    ]
-
-    static func symbol(for group: PlanGroup) -> String {
-        if let symbol = categories[group.ruleID] { return symbol }
-        let kinds = Set(group.entries.map { FileIcon.symbol(for: $0.candidate) })
-        return kinds.count == 1 ? kinds.first ?? "folder" : "folder"
-    }
-}
-
 /// One line of the receipt: a folder that received files, and how many.
 struct LedgerReceiptLine: Identifiable, Hashable {
-    let id: Int
+    /// The tidied folder's own: a dated rule's folders each have one.
+    let id: TidiedFolder.ID
     let folder: String
     let symbol: String
     let count: Int
@@ -113,25 +93,17 @@ struct LedgerReceiptLine: Identifiable, Hashable {
     /// A dated rule's folders are listed one by one, each under its own path,
     /// because that is where a person will go looking for the files.
     static func lines(for folders: [TidiedFolder], plan: TidyPlan?) -> [LedgerReceiptLine] {
-        let entries = folders.flatMap { folder in
-            // Matched by title: the tidied folders carry no rule, only the
-            // group's name, and the glyph is all this is used for.
-            let group = plan?.groups.first { $0.title == folder.title }
-            let symbol = group.map(LedgerGroupSymbol.symbol(for:)) ?? "folder"
+        folders.flatMap { folder in
+            let symbol = GroupSymbol.symbol(for: folder, in: plan)
             let parts = folder.subfolders.isEmpty ? [folder] : folder.subfolders
             return parts.map { part in
-                (folder: part.directory.isEmpty ? folder.title : part.directory,
-                 symbol: symbol,
-                 count: part.count)
+                LedgerReceiptLine(
+                    id: part.id,
+                    folder: part.directory.isEmpty ? folder.title : part.directory,
+                    symbol: symbol,
+                    count: part.count
+                )
             }
-        }
-        return entries.enumerated().map { index, entry in
-            LedgerReceiptLine(
-                id: index,
-                folder: entry.folder,
-                symbol: entry.symbol,
-                count: entry.count
-            )
         }
     }
 }

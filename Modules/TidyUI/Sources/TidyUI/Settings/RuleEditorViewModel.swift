@@ -207,6 +207,27 @@ public struct RuleConditionDraft: Identifiable, Hashable, Sendable {
         }
     }
 
+    /// The whole number typed into a clause's field, or `nil` for text that is
+    /// not one.
+    ///
+    /// Read on every keystroke, so the clause and the sentence above it say
+    /// what the field shows from the first digit. Thousands may be grouped
+    /// with spaces or as the locale groups them — "1,000", or "1 000" in
+    /// Polish — but only in threes: "1,5" and "1.5" are not whole numbers of
+    /// days, and reading either as 15 would be worse than reading nothing.
+    static func number(from text: String, locale: Locale = .current) -> Int? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let plain = Int(trimmed) { return plain }
+
+        let separators = Set(locale.groupingSeparator ?? "").union([" ", "\u{00A0}", "\u{202F}"])
+        let groups = trimmed.split(omittingEmptySubsequences: false, whereSeparator: separators.contains)
+        guard groups.count > 1,
+              (1 ... 3).contains(groups[0].count),
+              groups.dropFirst().allSatisfy({ $0.count == 3 })
+        else { return nil }
+        return Int(groups.joined())
+    }
+
     /// A size in bytes, or `nil` for one that is not positive or does not fit.
     /// The field takes whatever is typed, and this runs on every keystroke: an
     /// unchecked multiply trapped, and took the app down, at thirteen digits.
@@ -637,23 +658,132 @@ public final class RuleEditorViewModel: Identifiable {
     /// A suggestion replaces the draft rather than merging into it, so what the
     /// user reads back is the whole of what was understood — a merge would let
     /// a leftover clause masquerade as something the model proposed.
-    public func suggestFromDescription() async {
+    ///
+    /// The form stays open to edits while the model works, which takes
+    /// seconds, and an answer that lands after the person has changed what it
+    /// would replace is set aside rather than laid over the change. What they
+    /// did since is the newer and the more deliberate of the two. Locking the
+    /// form instead would hold it for as long as the model cares to take, only
+    /// to fill it in with what may by then not be wanted.
+    ///
+    /// Started and owned here, so `cancelSuggestion()` can stop it when the
+    /// sheet closes.
+    public func requestSuggestion() {
         guard let suggester, canSuggest else { return }
 
+        let asked = draftAsked
         isSuggesting = true
         suggestionMessage = nil
-        defer { isSuggesting = false }
-
-        do {
-            let suggestion = try await suggester.suggestRule(describedBy: spokenDescription)
-            apply(suggestion)
-        } catch RuleSuggestionError.unavailable(let availability) {
-            suggestionMessage = availability.explanation
-        } catch {
-            suggestionMessage = localised(
-                "That didn't come through. Try naming what to move and where."
-            )
+        suggesting = Task { [weak self] in
+            let answer: Result<RuleSuggestion, any Error>
+            do {
+                answer = .success(try await suggester.suggestRule(describedBy: asked.spokenDescription))
+            } catch {
+                answer = .failure(error)
+            }
+            self?.receive(answer, askedOf: asked)
         }
+    }
+
+    /// Stops the suggestion being worked on, if there is one.
+    ///
+    /// For the sheet closing: the model need not go on working for an editor
+    /// nobody can see, and whatever it would have said lands on nothing.
+    public func cancelSuggestion() {
+        suggesting?.cancel()
+    }
+
+    /// Asks for a suggestion, or joins the one already asked for, and returns
+    /// once it has landed.
+    public func suggestFromDescription() async {
+        requestSuggestion()
+        await suggestionSettled()
+    }
+
+    /// Returns once the suggestion asked for last has landed, or been set
+    /// aside.
+    func suggestionSettled() async {
+        await suggesting?.value
+    }
+
+    /// The suggestion being worked on, or the last one.
+    @ObservationIgnored private var suggesting: Task<Void, Never>?
+
+    /// What a suggestion would replace, as it stood when the suggestion was
+    /// asked for, and the words it was asked about. Only those: the renaming,
+    /// the dated folders and the folders the rule applies to are left as they
+    /// are by a suggestion, so changing them meanwhile takes nothing away.
+    private struct DraftAsked: Equatable, Sendable {
+        let conditions: [RuleConditionDraft]
+        let matchesAny: Bool
+        let destination: String
+        let name: String
+        let spokenDescription: String
+    }
+
+    private var draftAsked: DraftAsked {
+        DraftAsked(
+            conditions: conditions,
+            matchesAny: matchesAny,
+            destination: destination,
+            name: name,
+            spokenDescription: spokenDescription
+        )
+    }
+
+    private func receive(_ answer: Result<RuleSuggestion, any Error>, askedOf asked: DraftAsked) {
+        isSuggesting = false
+        // The sheet closed while the model worked: there is no one to show an
+        // answer to, and no message either.
+        guard !Task.isCancelled else { return }
+
+        switch answer {
+        case let .success(suggestion):
+            guard draftAsked == asked else {
+                suggestionMessage = localised(
+                    "You changed the rule while it was being filled in, so your changes were kept. Click Fill In to try the description again."
+                )
+                return
+            }
+            apply(suggestion)
+        case let .failure(error):
+            suggestionMessage = Self.message(for: error)
+        }
+    }
+
+    /// What to say under the description when it did not become a draft, or
+    /// `nil` when there is nothing to say.
+    ///
+    /// Each in the app's own words, and each giving the advice that fits:
+    /// telling someone to reword a description that was simply too long, or
+    /// one the model was too busy to read, sends them to fix what was not
+    /// broken.
+    static func message(for error: any Error) -> String? {
+        // Stopped because the sheet closed: nobody is there to read a message.
+        if error is CancellationError { return nil }
+        guard let error = error as? RuleSuggestionError else { return notUnderstood }
+        return switch error {
+        case let .unavailable(availability):
+            availability.explanation
+        case .notUnderstood:
+            notUnderstood
+        case .tooLong:
+            localised("That's more than Apple Intelligence can read at once. Try a shorter description.")
+        case .declined:
+            localised(
+                "Apple Intelligence's safety checks stopped it answering that. Try naming only what to move and where."
+            )
+        case .unsupportedLanguage:
+            localised(
+                "Apple Intelligence can't read that language yet. Try another, or write the rule by hand below."
+            )
+        case .busy:
+            localised("Apple Intelligence has too much to do just now. Try again in a moment.")
+        }
+    }
+
+    private static var notUnderstood: String {
+        localised("That didn't come through. Try naming what to move and where.")
     }
 
     func apply(_ suggestion: RuleSuggestion) {
@@ -662,9 +792,7 @@ public final class RuleEditorViewModel: Identifiable {
         // Picked files already have their clauses; a suggestion that brings
         // only a folder for them is still an answer.
         guard !drafts.isEmpty || (isUntouchedSeed && !suggestion.destination.isEmpty) else {
-            suggestionMessage = localised(
-                "That didn't come through. Try naming what to move and where."
-            )
+            suggestionMessage = Self.notUnderstood
             return
         }
 

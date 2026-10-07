@@ -20,7 +20,7 @@ struct LedgerWindowContent: View {
                 LedgerDropView(viewModel: viewModel)
 
             case let .scanning(folderName):
-                LedgerScanningView(folderName: folderName)
+                LedgerScanningView(folderName: folderName) { viewModel.startOver() }
 
             case .preview:
                 LedgerPreviewView(viewModel: viewModel)
@@ -28,7 +28,12 @@ struct LedgerWindowContent: View {
             case let .tidying(folderName):
                 // The plan that was approved is kept by the model before the
                 // move starts, so the screen can say what is being moved.
-                LedgerTidyingView(folderName: folderName, plan: viewModel.tidiedPlan)
+                LedgerTidyingView(
+                    folderName: folderName,
+                    plan: viewModel.tidiedPlan,
+                    notice: viewModel.notice,
+                    dismissNotice: { viewModel.dismissNotice() }
+                )
 
             case let .done(folder, receipt):
                 LedgerReceiptView(
@@ -37,10 +42,10 @@ struct LedgerWindowContent: View {
                     viewModel: viewModel
                 )
 
-            case let .undone(folder, restoredCount):
+            case let .undone(folder, receipt):
                 LedgerUndoneView(
                     folderName: folder.displayName,
-                    restoredCount: restoredCount,
+                    receipt: receipt,
                     viewModel: viewModel
                 )
             }

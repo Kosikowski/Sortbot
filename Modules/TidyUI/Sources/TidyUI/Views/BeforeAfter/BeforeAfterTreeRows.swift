@@ -27,10 +27,11 @@ struct BeforeAfterChevron: View {
     let isExpanded: Bool
     let label: Text
     let toggle: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button {
-            withAnimation(.snappy(duration: 0.2)) { toggle() }
+            withAnimation(.fold(reduceMotion: reduceMotion)) { toggle() }
         } label: {
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.bold))
@@ -41,6 +42,7 @@ struct BeforeAfterChevron: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+        .accessibilityValue(isExpanded ? Text(module: "Expanded") : Text(module: "Collapsed"))
     }
 }
 
@@ -81,6 +83,10 @@ private struct NeedsALookBadge: View {
 
 /// A folder in the tree that can be chosen to light up its files in the Now
 /// pane, and that lights them up while the pointer is over it.
+///
+/// A click anywhere on the row chooses it. That was the only way, which left
+/// it to the pointer alone; the folder's name is now a button too, so the
+/// keyboard and VoiceOver can choose it — see `BeforeAfterHighlightName`.
 private struct Highlighting: ViewModifier {
     let highlight: BeforeAfterHighlight
     let selection: BeforeAfterSelection
@@ -105,7 +111,25 @@ private struct Highlighting: ViewModifier {
                     selection.hovered = nil
                 }
             }
-            .accessibilityAddTraits(selection.selected == highlight ? .isSelected : [])
+    }
+}
+
+/// A folder's name in the tree, as the button that lights its files up in the
+/// Now pane — the same as a click on its row, for the keyboard and VoiceOver.
+private struct BeforeAfterHighlightName<Label: View>: View {
+    let highlight: BeforeAfterHighlight
+    let selection: BeforeAfterSelection
+    @ViewBuilder var label: Label
+
+    var body: some View {
+        Button {
+            selection.toggle(highlight)
+        } label: {
+            label
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(Text(module: "Shows which files on the left go here"))
+        .accessibilityAddTraits(selection.selected == highlight ? .isSelected : [])
     }
 }
 
@@ -128,11 +152,13 @@ struct BeforeAfterFolderRow: View {
             }
             checkbox
             BeforeAfterFolderGlyph()
-            Text(verbatim: folder.name)
-                .fontWeight(.semibold)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .layoutPriority(1)
+            BeforeAfterHighlightName(highlight: highlight, selection: selection) {
+                Text(verbatim: folder.name)
+                    .fontWeight(.semibold)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .layoutPriority(1)
             FolderCount(moving: folder.moving, total: folder.total)
             if let ruleTitle = folder.ruleTitle {
                 Text(verbatim: ruleTitle)
@@ -145,10 +171,11 @@ struct BeforeAfterFolderRow: View {
                 NeedsALookBadge(count: folder.needsALookCount)
             }
         }
-        .modifier(Highlighting(
-            highlight: BeforeAfterHighlight(groupID: folder.groupID),
-            selection: selection
-        ))
+        .modifier(Highlighting(highlight: highlight, selection: selection))
+    }
+
+    private var highlight: BeforeAfterHighlight {
+        BeforeAfterHighlight(groupID: folder.groupID)
     }
 
     /// Ticked when every file in the folder moves, clear when none does, and
@@ -189,8 +216,10 @@ struct BeforeAfterPeriodRow: View {
                 toggle: toggle
             )
             BeforeAfterFolderGlyph()
-            Text(verbatim: period.name)
-                .lineLimit(1)
+            BeforeAfterHighlightName(highlight: highlight, selection: selection) {
+                Text(verbatim: period.name)
+                    .lineLimit(1)
+            }
             FolderCount(moving: period.moving, total: period.total)
             Spacer(minLength: 6)
             if !period.isExpanded, period.needsALookCount > 0 {
@@ -198,10 +227,11 @@ struct BeforeAfterPeriodRow: View {
             }
         }
         .padding(.leading, Indent.level)
-        .modifier(Highlighting(
-            highlight: BeforeAfterHighlight(groupID: period.groupID, directory: period.directory),
-            selection: selection
-        ))
+        .modifier(Highlighting(highlight: highlight, selection: selection))
+    }
+
+    private var highlight: BeforeAfterHighlight {
+        BeforeAfterHighlight(groupID: period.groupID, directory: period.directory)
     }
 }
 
@@ -210,6 +240,9 @@ struct BeforeAfterPeriodRow: View {
 struct BeforeAfterFileRow: View {
     let file: BeforeAfterTreeRow.File
     @Bindable var viewModel: MainViewModel
+    /// Told when the user ticks or unticks this file, so a folded run keeps
+    /// it in view.
+    var onTouch: (PlanEntry.ID) -> Void = { _ in }
 
     var body: some View {
         let entry = file.entry
@@ -218,7 +251,10 @@ struct BeforeAfterFileRow: View {
                 Toggle(
                     isOn: Binding(
                         get: { entry.isSelected },
-                        set: { viewModel.setSelected($0, entryID: entry.id) }
+                        set: {
+                            onTouch(entry.id)
+                            viewModel.setSelected($0, entryID: entry.id)
+                        }
                     )
                 ) {
                     Text(verbatim: entry.candidate.name)
@@ -328,20 +364,20 @@ struct BeforeAfterConflictMenu: View {
             ) {
                 Text(module: "Keep Both").tag(ConflictResolution.keepBoth)
                 Text(module: "Skip").tag(ConflictResolution.skip)
+                // Replace is a promise about a file that was there before the
+                // tidy; against another file in this plan it would destroy one
+                // of the user's own to make room for the other. One of the
+                // picker's own choices, set apart: as a button beside it,
+                // choosing it left a selection that matched none of its tags.
+                if entry.offersReplace {
+                    Divider()
+                    Text(module: "Replace").tag(ConflictResolution.replace)
+                }
             } label: {
                 Text(module: "When a file of the same name exists")
             }
             .pickerStyle(.inline)
             .labelsHidden()
-            // Replace is a promise about a file that was there before the
-            // tidy; against another file in this plan it would destroy one of
-            // the user's own to make room for the other.
-            if entry.offersReplace {
-                Divider()
-                Button(module: "Replace", role: .destructive) {
-                    viewModel.setResolution(.replace, entryID: entry.id)
-                }
-            }
         } label: {
             label.font(.callout)
         }
@@ -417,13 +453,14 @@ struct BeforeAfterMoreRow: View {
     let total: Int
     let depth: Int
     let showAll: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 6) {
             Text(module: "and \(hidden) more")
                 .foregroundStyle(.secondary)
             Button {
-                withAnimation(.snappy(duration: 0.2)) { showAll() }
+                withAnimation(.fold(reduceMotion: reduceMotion)) { showAll() }
             } label: {
                 Text(module: "Show All \(total)")
             }
@@ -439,10 +476,11 @@ struct BeforeAfterMoreRow: View {
 struct BeforeAfterFewerRow: View {
     let depth: Int
     let showFewer: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button {
-            withAnimation(.snappy(duration: 0.2)) { showFewer() }
+            withAnimation(.fold(reduceMotion: reduceMotion)) { showFewer() }
         } label: {
             Text(module: "Show Fewer")
         }

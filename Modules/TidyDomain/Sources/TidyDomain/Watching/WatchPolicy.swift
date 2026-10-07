@@ -12,10 +12,19 @@ public struct WatchPolicy: Hashable, Sendable, Codable {
     /// Files the user pulled back out of a category folder. Dragging something
     /// back is a clear instruction, so it is remembered rather than re-applied.
     public var learnedExceptions: Set<String>
+    /// Files moved back that the user then told the app to forget, and when.
+    ///
+    /// Forgetting has to outlast the evidence. A file is judged moved back from
+    /// the journal — a tidy took it from here, and the copy it filed is gone —
+    /// and that evidence is still there after a Forget, so the very next read
+    /// learnt the file again and Forget did nothing. Tidies from before the
+    /// moment are no longer evidence for it; one after, that moves it again
+    /// and finds it dragged back again, is new evidence and counts.
+    public var forgottenReturns: [String: Date]
 
     public static let disabled = WatchPolicy()
 
-    /// A day is the longest offered: beyond that a "watched" folder stops
+    /// Three days is the longest offered: beyond that a "watched" folder stops
     /// feeling watched at all.
     public static let offeredGracePeriods: [Int] = [
         60 * 60,
@@ -27,11 +36,29 @@ public struct WatchPolicy: Hashable, Sendable, Codable {
     public init(
         isEnabled: Bool = false,
         gracePeriodSeconds: Int = 24 * 60 * 60,
-        learnedExceptions: Set<String> = []
+        learnedExceptions: Set<String> = [],
+        forgottenReturns: [String: Date] = [:]
     ) {
         self.isEnabled = isEnabled
         self.gracePeriodSeconds = gracePeriodSeconds
         self.learnedExceptions = learnedExceptions
+        self.forgottenReturns = forgottenReturns
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case isEnabled, gracePeriodSeconds, learnedExceptions, forgottenReturns
+    }
+
+    /// Written by hand so a key added later defaults instead of failing the
+    /// decode, and the settings file with it.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let disabled = WatchPolicy.disabled
+        isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? disabled.isEnabled
+        gracePeriodSeconds = try container.decodeIfPresent(Int.self, forKey: .gracePeriodSeconds)
+            ?? disabled.gracePeriodSeconds
+        learnedExceptions = try container.decodeIfPresent(Set<String>.self, forKey: .learnedExceptions) ?? []
+        forgottenReturns = try container.decodeIfPresent([String: Date].self, forKey: .forgottenReturns) ?? [:]
     }
 
     /// Why this folder's watch leaves the file where it is, or `nil` when
@@ -70,8 +97,21 @@ public struct WatchPolicy: Hashable, Sendable, Codable {
         learnedExceptions.insert(relativePath)
     }
 
-    public mutating func forgetException(_ relativePath: String) {
-        learnedExceptions.remove(relativePath)
+    /// Lets the file be tidied again, and stops the tidies before `moment`
+    /// from teaching that it was moved back.
+    ///
+    /// A path that was never learnt changes nothing: there is no evidence to
+    /// set aside, and nothing on screen offered to forget it.
+    public mutating func forgetException(_ relativePath: String, at moment: Date) {
+        guard learnedExceptions.remove(relativePath) != nil else { return }
+        forgottenReturns[relativePath] = max(moment, forgottenReturns[relativePath] ?? moment)
+    }
+
+    /// Whether a tidy performed at `performedAt` still counts as evidence
+    /// that the file at `relativePath` was moved back.
+    public func countsAsEvidence(_ relativePath: String, performedAt: Date) -> Bool {
+        guard let forgotten = forgottenReturns[relativePath] else { return true }
+        return performedAt > forgotten
     }
 }
 

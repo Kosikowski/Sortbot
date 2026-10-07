@@ -71,6 +71,27 @@ extension DrawnWindows {
             #expect(flow.size == size(130, 24))
         }
 
+        @Test("Offered as much width as it likes, it is as wide as its one row, never infinite")
+        func infiniteOffer() {
+            let layout = FlowLayout(spacing: 10)
+
+            let measured = layout.size(fitting: [size(50, 20), size(70, 24)], proposedWidth: .infinity)
+
+            #expect(measured == size(130, 24))
+            #expect(layout.size(fitting: [], proposedWidth: .infinity) == .zero)
+        }
+
+        @Test("Measured without a window, it agrees with the window on width and wrapping")
+        func measuredDirectly() {
+            let layout = FlowLayout(spacing: 10, lineSpacing: 6)
+            let sizes = [size(100, 20), size(100, 20), size(100, 20)]
+
+            #expect(layout.size(fitting: sizes, proposedWidth: 250) == size(250, 46))
+            #expect(layout.size(fitting: sizes, proposedWidth: nil) == size(320, 20))
+            // Narrower than any child: one to a row, at the width offered.
+            #expect(layout.size(fitting: sizes, proposedWidth: 50) == size(50, 72))
+        }
+
         @Test("With nothing in it, it takes no height")
         func empty() {
             let flow = FlowMeasure.lay([], width: 200)

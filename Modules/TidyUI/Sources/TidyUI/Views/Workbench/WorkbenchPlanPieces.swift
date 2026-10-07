@@ -24,7 +24,7 @@ struct WorkbenchFileSize: View {
     let bytes: Int64
 
     var body: some View {
-        Text(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
+        Text(FileSizeText.string(bytes))
             .foregroundStyle(.secondary)
             .monospacedDigit()
             .lineLimit(1)
@@ -52,14 +52,15 @@ struct WorkbenchConflictMenu: View {
             ) {
                 Text(module: "Keep Both").tag(ConflictResolution.keepBoth)
                 Text(module: "Skip").tag(ConflictResolution.skip)
-            }
-            .pickerStyle(.inline)
-            if entry.offersReplace {
-                Divider()
-                Button(module: "Replace", role: .destructive) {
-                    viewModel.setResolution(.replace, entryID: entry.id)
+                // One of the picker's own choices, set apart: as a button
+                // beside it, choosing it left a selection that matched none
+                // of its tags.
+                if entry.offersReplace {
+                    Divider()
+                    Text(module: "Replace").tag(ConflictResolution.replace)
                 }
             }
+            .pickerStyle(.inline)
         } label: {
             Text(label)
         }
@@ -226,14 +227,17 @@ struct WorkbenchNoticeBar: View {
 }
 
 extension View {
-    /// "Never Move This", where the classic preview offers it: on a file the
-    /// plan would move. Deselecting keeps a file out of this tidy; this keeps
-    /// it out of every tidy.
-    func workbenchNeverMove(_ candidate: FileCandidate, viewModel: MainViewModel) -> some View {
+    /// A planned file's menu, as every other layout's row has it: "Never Move
+    /// This" — unticking keeps a file out of this tidy, this keeps it out of
+    /// every tidy — and "Create Rule…", for the file or every file picked.
+    /// The queue offered only the first, though it is where the files the
+    /// rules handled badly are listed.
+    func workbenchFileMenu(_ candidate: FileCandidate, viewModel: MainViewModel) -> some View {
         contextMenu {
             Button(module: "Never Move This") {
                 Task { await viewModel.neverMove(candidate) }
             }
+            CreateRuleMenuItem(viewModel: viewModel, path: candidate.relativePath)
         }
     }
 }

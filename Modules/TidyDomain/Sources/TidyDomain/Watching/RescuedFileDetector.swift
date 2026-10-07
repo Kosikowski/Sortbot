@@ -34,14 +34,21 @@ public enum RescuedFileDetector {
     /// The paths, relative to the folder the records were tidied from, of
     /// files the user has moved back.
     ///
-    /// - Parameter filing: where each recorded move stands now. Asked only
-    ///   about entries a present file could be the return of.
+    /// - Parameters:
+    ///   - filing: where each recorded move stands now. Asked only about
+    ///     entries a present file could be the return of.
+    ///   - counts: whether a record is still evidence about a path — false for
+    ///     one the user told the app to forget (`WatchPolicy.forgottenReturns`).
     public static func rescuedPaths(
         candidates: [FileCandidate],
         records: [TidyRecord],
+        counts: (TidyRecord, String) -> Bool = { _, _ in true },
         filing: (TidyRecord, TidyRecordEntry) -> Filing
     ) -> Set<String> {
-        rescuedPaths(from: possibleReturns(candidates: candidates, records: records), filing: filing)
+        rescuedPaths(
+            from: possibleReturns(candidates: candidates, records: records, counts: counts),
+            filing: filing
+        )
     }
 
     /// The recorded moves a file now present could be the return of — the
@@ -50,7 +57,8 @@ public enum RescuedFileDetector {
     /// answer, and should look nowhere else.
     public static func possibleReturns(
         candidates: [FileCandidate],
-        records: [TidyRecord]
+        records: [TidyRecord],
+        counts: (TidyRecord, String) -> Bool = { _, _ in true }
     ) -> [PossibleReturn] {
         guard !candidates.isEmpty, !records.isEmpty else { return [] }
 
@@ -59,7 +67,9 @@ public enum RescuedFileDetector {
             // Undo would have marked the entry undone, so a file back where an
             // entry says it was taken from did not get there by our hand.
             record.entries.filter { !$0.isUndone }.compactMap { entry in
-                let returned = returnedPaths(of: entry, in: record).filter { presentPaths.contains($0.path) }
+                let returned = returnedPaths(of: entry, in: record).filter {
+                    presentPaths.contains($0.path) && counts(record, $0.path)
+                }
                 return returned.isEmpty ? nil : PossibleReturn(record: record, entry: entry, paths: returned)
             }
         }

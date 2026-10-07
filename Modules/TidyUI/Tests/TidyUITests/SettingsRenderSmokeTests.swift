@@ -91,7 +91,9 @@ private final class SmokeSettingsStore: SettingsStoring, @unchecked Sendable {
     func snapshot() async -> SettingsSnapshot { lock.withLock { stored } }
 
     var destinationIsDated: Bool { lock.withLock { stored.destination.isDated } }
-    func setOptions(_ options: TidyOptions) async throws { try write { stored.options = options } }
+    func updateOptions(_ edit: @escaping @Sendable (inout TidyOptions) -> Void) async throws {
+        try write { edit(&stored.options) }
+    }
     func setRule(_ ruleID: RuleID, appliesTo folder: FolderID, _ applies: Bool) async throws {
         try write {
             guard let index = stored.customRules.firstIndex(where: { $0.id == ruleID }) else { return }
@@ -115,7 +117,9 @@ private final class SmokeSettingsStore: SettingsStoring, @unchecked Sendable {
         }
     }
 
-    func setExclusions(_ exclusions: ExclusionPolicy) async throws { try write { stored.exclusions = exclusions } }
+    func updateExclusions(_ edit: @escaping @Sendable (inout ExclusionPolicy) -> Void) async throws {
+        try write { edit(&stored.exclusions) }
+    }
 
     func addCustomRule(_ rule: TidyRule, at placement: RulePlacement) async throws {
         try write {
@@ -183,8 +187,12 @@ private final class SmokeSettingsStore: SettingsStoring, @unchecked Sendable {
         lock.withLock { destinations[folder]?.setting?.isDated }
     }
 
-    func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {
-        try write { policies[id] = policy }
+    func updateWatchPolicy(for id: FolderID, _ edit: @escaping @Sendable (inout WatchPolicy) -> Void) async throws {
+        try write {
+            var policy = policies[id] ?? stored.folders.first { $0.id == id }?.watchPolicy ?? .disabled
+            edit(&policy)
+            policies[id] = policy
+        }
     }
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws { try write() }
 
@@ -228,9 +236,9 @@ private final class SmokeSettingsStore: SettingsStoring, @unchecked Sendable {
 ///
 /// What it shows is read back through the accessibility tree, which is where
 /// SwiftUI puts the words it draws, and `press` acts through the same tree,
-/// as VoiceOver would.
+/// as VoiceOver would. History and the unlock sheet are drawn on it too.
 @MainActor
-private final class SmokeStage {
+final class SmokeStage {
     let window: NSWindow
 
     init<Content: View>(_ content: Content, size: CGSize, scheme: ColorScheme = .light) {
@@ -335,6 +343,28 @@ private final class SmokeStage {
         let found = nodes.filter(matches)
         guard found.indices.contains(occurrence) else { return false }
         return await press(found[occurrence])
+    }
+
+    /// How many elements in the frontmost window `matches` picks out.
+    func count(where matches: (Node) -> Bool) -> Int {
+        nodes.count(where: matches)
+    }
+
+    /// Where in the frontmost window the first element labelled `label` sits,
+    /// at its centre: where a click on it would land.
+    func centre(of label: String) -> NSPoint? {
+        guard let node = nodes.first(where: { $0.label == label }),
+              let frame = (node.element as AnyObject).accessibilityFrame?()
+        else { return nil }
+        return windows.last?.convertPoint(fromScreen: NSPoint(x: frame.midX, y: frame.midY))
+    }
+
+    /// Every view of type `T` in the frontmost window.
+    func views<T: NSView>(of type: T.Type) -> [T] {
+        func all(_ view: NSView) -> [T] {
+            ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap(all)
+        }
+        return windows.last?.contentView.map(all) ?? []
     }
 
     private func press(_ node: Node) async -> Bool {
@@ -667,6 +697,21 @@ extension DrawnWindows {
     @Suite("Settings, drawn — General", .serialized)
     @MainActor
     struct GeneralSettingsRenderTests {
+        /// Both choices are titled "Then" on screen, under headings that say
+        /// what they answer; VoiceOver read the two of them as "Then" alone.
+        @Test("The two “Then” choices are told apart by the question each answers")
+        func thenChoicesAreToldApart() async {
+            let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot()))
+            defer { stage.close() }
+            await stage.settle(until: { stage.shows("Download, then move") })
+
+            let radioGroup = NSAccessibility.Role.radioGroup.rawValue
+            for question in ["When a file of the same name exists", "Files not downloaded from iCloud"] {
+                #expect(stage.count { $0.role == radioGroup && $0.label == question } == 1, "\(question)")
+            }
+            #expect(stage.count { $0.role == radioGroup && $0.label == "Then" } == 0)
+        }
+
         @Test("Filing into another folder names it, and offers each tidy a dated folder")
         func anotherFolder() async {
             let archive = SmokeSample.archive
@@ -812,9 +857,10 @@ extension DrawnWindows {
             }
             #expect(screen.shows(try #require(RuleEditorViewModel.sentence(for: invoices))))
             #expect(screen.shows("Moves the files it matches to Kept"))
-            #expect(screen.count(of: "Edit") == 1)
+            #expect(screen.count(of: "Edit the rule “\(invoices.name)”") == 1)
             // The shipped kind in its fixed form is the app's own, and locked.
-            #expect(screen.count(of: "This rule can't be edited here") == 2)
+            #expect(screen.count(of: "The rule “\(SmokeSample.unopenable.name)” can't be edited here") == 1)
+            #expect(screen.count(of: "The rule “\(KindRules.images.name)” can't be edited here") == 1)
             #expect(stage.isPainted)
         }
 
@@ -845,7 +891,7 @@ extension DrawnWindows {
             let screen = stage.read()
             #expect(screen.shows(name.trimmingCharacters(in: .whitespaces)))
             #expect(screen.shows("Move files whose name contains “łąka” to Zdjęcia/Łąki"))
-            #expect(screen.count(of: "Edit") == 1)
+            #expect(screen.count(of: "Edit the rule “\(rule.name)”") == 1)
         }
 
         @Test("A rule's checkbox switches it, and Delete removes it")
@@ -861,7 +907,7 @@ extension DrawnWindows {
             await stage.settle(until: { store.switchedRules[second.id] != nil })
             #expect(store.switchedRules[second.id] == false)
 
-            #expect(await stage.press("Delete"))
+            #expect(await stage.press("Delete the rule “First”"))
             await stage.settle(until: { stage.sheetCount == 1 })
             #expect(store.deletedRules.isEmpty, "nothing is deleted before the answer")
             #expect(stage.shows("It is used by every folder you tidy, and goes from all of them."))
@@ -870,6 +916,24 @@ extension DrawnWindows {
             await stage.settle(until: { viewModel.snapshot.customRules.count == 1 })
             #expect(store.deletedRules == [first.id])
             #expect(!stage.shows("First"))
+        }
+
+        /// VoiceOver reads an icon's title, and a list of rules read "Edit,
+        /// Delete, Edit, Delete" with nothing to say which rule each was for.
+        @Test("Each rule's Edit and Delete name the rule they act on")
+        func rowActionsNameTheirRule() async {
+            let rules = [SmokeSample.ownRule("Payslips"), SmokeSample.ownRule("Receipts")]
+            let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot(rules: rules)), tab: .rules)
+            defer { stage.close() }
+            await stage.settle(until: { stage.shows("Receipts") })
+
+            let screen = stage.read()
+            for name in ["Payslips", "Receipts"] {
+                #expect(screen.count(of: "Edit the rule “\(name)”") == 1, "\(name)")
+                #expect(screen.count(of: "Delete the rule “\(name)”") == 1, "\(name)")
+            }
+            #expect(screen.count(of: "Edit") == 0)
+            #expect(screen.count(of: "Delete") == 0)
         }
 
         @Test("Each rule says which folders it applies to")
@@ -907,7 +971,7 @@ extension DrawnWindows {
             defer { stage.close() }
             await stage.settle(until: { stage.shows("Shared") })
 
-            #expect(await stage.press("Delete"))
+            #expect(await stage.press("Delete the rule “Shared”"))
             await stage.settle(until: { stage.sheetCount == 1 })
             #expect(stage.shows("It goes from Downloads and Desktop."))
 
@@ -983,7 +1047,7 @@ extension DrawnWindows {
             defer { stage.close() }
             await stage.settle(until: { stage.shows(rule.name) })
 
-            #expect(await stage.press("Edit"))
+            #expect(await stage.press("Edit the rule “\(rule.name)”"))
             await stage.settle(until: { stage.sheetCount == 1 })
             let screen = stage.read()
             #expect(screen.shows(try #require(RuleEditorViewModel.sentence(for: rule))))
@@ -1086,7 +1150,13 @@ extension DrawnWindows {
             #expect(screen.texts.contains("Swept into dated folders"))
             #expect(screen.texts.contains("Rules used: 1 of 2"))
             #expect(screen.texts.contains("Access lost"))
-            #expect(screen.count(of: "Rules…") == 4)
+            // Every row's buttons say whose they are, read out of the list.
+            for name in ["Desktop", "Inbox", "Scratch", "Old Mac"] {
+                #expect(screen.count(of: "Rules for “\(name)”…") == 1, "\(name)")
+                #expect(screen.count(of: "Forget “\(name)”") == 1, "\(name)")
+            }
+            #expect(screen.count(of: "Rules…") == 0)
+            #expect(screen.count(of: "Forget") == 0)
         }
 
         @Test("Forgetting a folder shows a rule given only to it as on no folder")
@@ -1096,7 +1166,9 @@ extension DrawnWindows {
             let (stage, viewModel, _) = await settingsStage(store, tab: .folders)
             defer { stage.close() }
 
-            #expect(await stage.press("Forget"))
+            #expect(await stage.press("Forget “Downloads”"))
+            await stage.settle(until: { stage.sheetCount == 1 })
+            #expect(await stage.press("Forget Folder"))
             await stage.settle(until: { viewModel.snapshot.folders.isEmpty })
             await stage.selectTab(at: 1)
             await stage.settle(until: { stage.shows("Only Downloads") })
@@ -1105,17 +1177,54 @@ extension DrawnWindows {
             #expect(store.rule(only.id)?.scope == .folders([]))
         }
 
-        @Test("Forget drops the folder from the list and the store")
+        @Test("Forget asks first, then drops the folder from the list and the store")
         func forget() async {
             let store = SmokeSettingsStore(SmokeSample.snapshot())
             let (stage, viewModel, _) = await settingsStage(store, tab: .folders)
             defer { stage.close() }
 
-            #expect(await stage.press("Forget"))
+            #expect(await stage.press("Forget “Downloads”"))
+            await stage.settle(until: { stage.sheetCount == 1 })
+            #expect(store.forgottenFolders.isEmpty, "nothing is forgotten before the answer")
+
+            #expect(await stage.press("Forget Folder"))
             await stage.settle(until: { viewModel.snapshot.folders.isEmpty })
 
             #expect(store.forgottenFolders == [SmokeSample.downloads.id])
             #expect(stage.shows("Folders you tidy appear here"))
+        }
+
+        /// One click used to let go of the folder's rules, watch, the files
+        /// moved back, its reminder, where it files and its grant, where
+        /// deleting a rule, restoring the defaults and clearing History all
+        /// ask first.
+        @Test("Forget names the folder and what goes with it, and Cancel keeps it all")
+        func forgetCanBeCancelled() async {
+            let watched = FolderSummary(
+                id: SmokeSample.downloads.id,
+                displayName: "Downloads",
+                path: SmokeSample.downloads.path,
+                hasLostAccess: false,
+                watchPolicy: WatchPolicy(isEnabled: true, learnedExceptions: ["a.pdf"])
+            )
+            let store = SmokeSettingsStore(SmokeSample.snapshot(folders: [watched]))
+            let (stage, viewModel, _) = await settingsStage(store, tab: .folders)
+            defer { stage.close() }
+
+            #expect(await stage.press("Forget “Downloads”"))
+            await stage.settle(until: { stage.sheetCount == 1 })
+
+            let dialog = stage.read()
+            #expect(dialog.shows("Forget “Downloads”?"))
+            #expect(dialog.shows("stops watching it, reminding you about it and filing into it"))
+            #expect(dialog.shows("the files you moved back"))
+            #expect(dialog.shows("its past tidies can still be undone"))
+
+            #expect(await stage.press("Cancel"))
+            await stage.settle(until: { stage.sheetCount == 0 })
+            #expect(store.forgottenFolders.isEmpty)
+            #expect(viewModel.snapshot.folders.map(\.id) == [watched.id])
+            #expect(stage.shows("Downloads"))
         }
 
         @Test("Rules… opens a folder's own settings, and Done closes them")
@@ -1123,7 +1232,7 @@ extension DrawnWindows {
             let (stage, _, _) = await settingsStage(SmokeSettingsStore(SmokeSample.snapshot()), tab: .folders)
             defer { stage.close() }
 
-            #expect(await stage.press("Rules…"))
+            #expect(await stage.press("Rules for “Downloads”…"))
             await stage.settle(until: { stage.shows("Downloads uses every rule in the list.") })
             #expect(stage.sheetCount == 1)
 
@@ -1220,7 +1329,9 @@ extension DrawnWindows {
             #expect(screen.texts.contains("Choose…"))
             #expect(!screen.shows("Changing it in Settings › General changes it here too."))
             #expect(screen.shows("Leave new files alone for"))
-            #expect(screen.shows("Files you moved back (2)"))
+            // Named as the "moved back" hint names it, with the count beside it.
+            #expect(screen.texts.contains { $0.hasPrefix("Files you moved back") && $0.contains("2") })
+            #expect(!screen.shows("Files you moved back ("))
             #expect(screen.shows("How often"))
             #expect(screen.shows(FolderProfileViewModel.describe(folder.schedule)))
             #expect(screen.shows("Notifications are switched off for Sortbot."))
@@ -1343,7 +1454,7 @@ extension DrawnWindows {
             await stage.scrollToEnd()
             await stage.settle(until: { stage.shows("Shared") })
 
-            #expect(await stage.press("Edit"))
+            #expect(await stage.press("Edit the rule “Shared”"))
             await stage.settle(until: { stage.sheetCount == 2 })
             await stage.scrollToEnd()
             #expect(stage.shows("Changes reach every folder this rule applies to."))
@@ -1424,12 +1535,12 @@ extension DrawnWindows {
             #expect(texts.contains("Keep"))
             #expect(!stage.shows("Nothing yet."))
 
-            #expect(await stage.press("Remove"))
+            #expect(await stage.press("Remove “Item 2.txt” from this list"))
             await stage.settle(until: { viewModel.snapshot.exclusions.ignoredRelativePaths.count == 2 })
             #expect(await store.snapshot().exclusions.ignoredRelativePaths == ["Item 10.txt", "Zebra.txt"])
 
-            // Two files are left, so the third Remove is the first pattern's.
-            #expect(await stage.press(occurrence: 2) { $0.label == "Remove" })
+            // Each Remove names what it takes off, files and patterns alike.
+            #expect(await stage.press("Remove “*.tmp” from this list"))
             await stage.settle(until: { viewModel.snapshot.exclusions.ignoredNameGlobs.count == 1 })
             #expect(await store.snapshot().exclusions.ignoredNameGlobs == ["~$*"])
         }
@@ -1468,6 +1579,51 @@ extension DrawnWindows {
             let stored = await store.snapshot().exclusions
             #expect(stored.skipsHiddenFiles != ExclusionPolicy.standard.skipsHiddenFiles)
             #expect(stored.skipsSymbolicLinks != ExclusionPolicy.standard.skipsSymbolicLinks)
+        }
+
+        /// The list's rows take drops through AppKit, laid over them, so a
+        /// drag is answered with an operation it allows; one let go there
+        /// reaches the list, measured against the folder it is in.
+        @Test("A file dropped on the list joins it, as a path inside the folder it is in")
+        func dropJoinsTheList() async throws {
+            let store = SmokeSettingsStore(SmokeSample.snapshot())
+            let (stage, viewModel, _) = await settingsStage(store, tab: .exclusions)
+            defer { stage.close() }
+            await stage.settle(until: { stage.shows("Nothing yet.") })
+
+            let target = try #require(stage.views(of: IgnoreListDropView.self).first)
+            let drag = StagedDrag(
+                [URL(filePath: "/Users/tester/Downloads/Invoices/march.pdf")],
+                allowing: [.link, .delete]
+            )
+            #expect(target.draggingEntered(drag) == .link)
+            #expect(target.performDragOperation(drag))
+            await stage.settle(until: { !viewModel.ignoredPaths.isEmpty })
+
+            #expect(viewModel.ignoredPaths == ["Invoices/march.pdf"])
+            #expect(await store.snapshot().exclusions.ignoredRelativePaths == ["Invoices/march.pdf"])
+        }
+
+        @Test("The drop target over the rows lets a click through to the row beneath")
+        func clicksReachTheRows() async throws {
+            var exclusions = ExclusionPolicy.standard
+            exclusions.ignoredRelativePaths = ["Zebra.txt"]
+            let store = SmokeSettingsStore(SmokeSample.snapshot(exclusions: exclusions))
+            let (stage, _, _) = await settingsStage(store, tab: .exclusions)
+            defer { stage.close() }
+            await stage.settle(until: { stage.read().texts.contains("Zebra.txt") })
+
+            // Laid over the Remove button…
+            let point = try #require(stage.centre(of: "Remove “Zebra.txt” from this list"))
+            let targets = stage.views(of: IgnoreListDropView.self)
+            #expect(targets.contains { $0.convert($0.bounds, to: nil).contains(point) })
+
+            // …and a click there still reaches the row, which is the one way
+            // the list's rows are found by the mouse: AppKit's hit-testing.
+            let content = try #require(stage.window.contentView)
+            let reached = content.hitTest(content.superview?.convert(point, from: nil) ?? point)
+            #expect(reached != nil)
+            #expect(!(reached is IgnoreListDropView))
         }
     }
 
@@ -1588,6 +1744,30 @@ extension DrawnWindows {
             await stage.settle(until: { stage.shows(outcome.notice) })
 
             #expect(stage.shows(outcome.notice))
+            #expect(stage.read().texts.count(where: { $0.contains(outcome.notice) }) == 1, "said once")
+        }
+
+        /// The sheet said "Waiting for approval." from the store and again
+        /// from the purchase's answer, one under the other.
+        @Test("The unlock sheet says a purchase is waiting for approval once")
+        func sheetSaysWaitingOnce() async throws {
+            let purchases = await purchases(.init(purchase: .pending))
+            let viewModel = MainViewModel(workflow: PreviewWorkflow(access: .exhausted))
+            let stage = SmokeStage(
+                UnlockView(viewModel: viewModel)
+                    .environment(\.purchaseState, purchases)
+                    .environment(\.purchaseCommands, purchases),
+                size: CGSize(width: 460, height: 420)
+            )
+            defer { stage.close() }
+            await stage.settle(until: { stage.read().texts.contains("Restore Purchases") })
+
+            #expect(!stage.shows("Waiting for approval."))
+            #expect(await stage.press { ($0.label ?? "").hasPrefix("Unlock for") && $0.role == NSAccessibility.Role.button.rawValue })
+            await stage.settle(until: { stage.shows("Waiting for approval.") })
+
+            #expect(purchases.pendingApprovals.contains(TidyProducts.unlock))
+            #expect(stage.read().count(of: "Waiting for approval.") == 1)
         }
 
         @Test("A restore that finds the unlock reads the standing again")

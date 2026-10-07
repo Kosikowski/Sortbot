@@ -27,10 +27,10 @@ private final class RoundTripStoreSpy: SettingsStoring, @unchecked Sendable {
     func updateCustomRule(_ rule: TidyRule) async throws { lock.withLock { updated.append(rule) } }
     func addCustomRule(_ rule: TidyRule, at placement: RulePlacement) async throws { lock.withLock { added.place(rule, placement) } }
 
-    func setOptions(_ options: TidyOptions) async throws {}
+    func updateOptions(_ edit: @escaping @Sendable (inout TidyOptions) -> Void) async throws {}
     func setRule(_ ruleID: RuleID, appliesTo folder: FolderID, _ applies: Bool) async throws {}
     func setArchiveSweep(_ isEnabled: Bool, for id: FolderID) async throws {}
-    func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
+    func updateExclusions(_ edit: @escaping @Sendable (inout ExclusionPolicy) -> Void) async throws {}
     func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
     func deleteCustomRule(id: RuleID) async throws {}
     func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws {}
@@ -39,7 +39,7 @@ private final class RoundTripStoreSpy: SettingsStoring, @unchecked Sendable {
     func setDestinationFolder(at url: URL) async throws {}
     func setDestinationIsDated(_ isDated: Bool) async throws {}
     func forgetFolder(id: FolderID) async throws {}
-    func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {}
+    func updateWatchPolicy(for id: FolderID, _ edit: @escaping @Sendable (inout WatchPolicy) -> Void) async throws {}
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {}
     func reminderHint() async -> String? { nil }
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState { .off }

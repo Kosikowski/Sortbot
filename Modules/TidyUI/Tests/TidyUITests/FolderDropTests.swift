@@ -5,8 +5,8 @@ import TidyDomain
 @testable import TidyUI
 
 /// A drag as AppKit hands one to its destination: a pasteboard, and the
-/// operations the source allows.
-private final class StagedDrag: NSObject, NSDraggingInfo {
+/// operations the source allows. The ignore list's drop tests use it too.
+final class StagedDrag: NSObject, NSDraggingInfo {
     let draggingPasteboard: NSPasteboard
     let draggingSourceOperationMask: NSDragOperation
 

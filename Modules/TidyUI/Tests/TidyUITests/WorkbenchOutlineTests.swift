@@ -95,15 +95,15 @@ struct WorkbenchOutlineTests {
 
     @Test("A folder is drawn as its category, or as what most of its files are")
     func symbols() {
-        #expect(WorkbenchSymbol.symbol(for: images([entry("a.png")])) == "photo")
+        #expect(GroupSymbol.symbol(for: images([entry("a.png")])) == "photo")
 
         let custom = PlanGroup(ruleID: RuleID("custom.stuff"), title: "Stuff", entries: [
             entry("a", rule: "custom.stuff"),
             entry("b", rule: "custom.stuff")
         ])
-        #expect(WorkbenchSymbol.symbol(for: custom) == "doc")
+        #expect(GroupSymbol.symbol(for: custom) == "doc")
         #expect(
-            WorkbenchSymbol.symbol(
+            GroupSymbol.symbol(
                 for: PlanGroup(ruleID: RuleID("custom.empty"), title: "Empty", entries: [])
             ) == "folder"
         )
@@ -121,6 +121,38 @@ struct WorkbenchOutlineTests {
 
         #expect(sections.map(\.attention) == [.nameClash, .download])
         #expect(sections.map { $0.entries.map(\.id) } == [["clash.png"], ["cloud.png"]])
+    }
+
+    /// Unticking a 2,000-file folder put a badge of 2,000 on the queue and
+    /// 2,000 rows in it, every one saying what the folder's own box said.
+    @Test("A folder switched off as a whole adds nothing to the queue")
+    func switchedOffFolderIsNotQueued() {
+        let off = (1 ... 2_000).map { entry("IMG_\($0).HEIC", selected: false) }
+        let outline = makeOutline([
+            images(off),
+            PlanGroup(ruleID: RuleID("builtin.pdfs"), title: "PDFs", entries: [
+                entry("a.pdf", in: "PDFs", rule: "builtin.pdfs"),
+                entry("b.pdf", in: "PDFs", rule: "builtin.pdfs", selected: false)
+            ])
+        ])
+
+        #expect(outline.needsALookCount == 1)
+        #expect(outline.destinations.first?.moving == 0)
+    }
+
+    /// The queue's own checkbox is how an unticked file is ticked from it.
+    /// Ticked, the file needs no look, and its row vanished from under the
+    /// click with no box left to untick it again by.
+    @Test("A file ticked from the queue stays in it, under Unticked")
+    func tickedFromTheQueueStays() {
+        var plan = TidyPlan(groups: [images([entry("a.png"), entry("b.png", selected: false)])])
+        plan.setSelected(true, entryID: "b.png")
+        let digest = PlanDigest(plan: plan)
+
+        #expect(WorkbenchQueueSection.sections(of: digest).isEmpty)
+        let kept = WorkbenchQueueSection.sections(of: digest, keeping: ["b.png": .unticked])
+        #expect(kept.map(\.attention) == [.unticked])
+        #expect(kept.first?.entries.map(\.id) == ["b.png"])
     }
 }
 

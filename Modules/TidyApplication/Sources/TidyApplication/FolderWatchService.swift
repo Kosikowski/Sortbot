@@ -430,6 +430,15 @@ public actor FolderWatchService {
         for await event in observer.events(forPath: path) {
             if Task.isCancelled { break }
             sawEvent = true
+            // The folder's volume went. Reading it, or finding it again with
+            // mounting allowed, brought an ejected network share straight back
+            // two seconds after the user ejected it. It is looked for without
+            // mounting; a disk that is away parks the folder as out of reach,
+            // and the mount catch-up watches it again when it returns.
+            if event.disruptions.contains(.volumeUnmounted) {
+                await reestablishWatch(for: id, replacing: generation, attempt: 0, mounting: false)
+                return
+            }
             await refresh(id)
 
             // `eventsDropped` is answered by the re-read that just happened. The
@@ -473,13 +482,13 @@ public actor FolderWatchService {
     /// Returns `nil` once the slot has been handed back: the folder cannot be
     /// watched from here, and a later configuration — the disk mounting, the
     /// grant given again — starts a fresh watch rather than finding this one.
-    private func locate(_ id: FolderID, generation: Int) async -> String? {
+    private func locate(_ id: FolderID, generation: Int, mounting: Bool = true) async -> String? {
         guard let watched = configurations[id] else {
             retireWatch(id, generation: generation)
             return nil
         }
         let observation = beginObservation()
-        let location = await whereabouts(of: watched.folder)
+        let location = await whereabouts(of: watched.folder, mounting: mounting)
 
         // Finding it suspends, and the folder may have been dropped meanwhile —
         // watching switched off, or the service stopped.
@@ -519,9 +528,10 @@ public actor FolderWatchService {
     private func reestablishWatch(
         for id: FolderID,
         replacing generation: Int,
-        attempt: Int
+        attempt: Int,
+        mounting: Bool = true
     ) async {
-        guard let path = await locate(id, generation: generation) else { return }
+        guard let path = await locate(id, generation: generation, mounting: mounting) else { return }
 
         // Replaces this task with its successor rather than cancelling it: the
         // task being replaced is the one running this line.
@@ -546,14 +556,23 @@ public actor FolderWatchService {
     /// A disk that is unplugged is told apart from a grant that is gone. Both
     /// used to read as "cannot be found", so ejecting a disk flagged its
     /// watched folders for a re-grant they did not need.
-    private func whereabouts(of folder: FolderReference) async -> Whereabouts {
+    private func whereabouts(of folder: FolderReference, mounting: Bool = true) async -> Whereabouts {
         do {
-            let url = try await access.withAccess(to: [folder]) { urls in urls[folder.id] }
+            let url = mounting
+                ? try await access.withAccess(to: [folder]) { urls in urls[folder.id] }
+                : try await access.withAccessIfMounted(to: [folder]) { urls in urls[folder.id] }
             return url.map(Whereabouts.found) ?? .lost
         } catch FolderAccessError.unreachable {
             return .outOfReach
-        } catch {
+        } catch FolderAccessError.accessLost, FolderAccessError.notGranted, FolderAccessFailure.unresolved {
             return .lost
+        } catch {
+            // Anything else says nothing about the grant — a cancellation, a
+            // store that could not write something down. Called lost, it was
+            // written to the folder's record and asked the user to re-grant a
+            // folder that was fine; parked as out of reach, the next catch-up
+            // looks again.
+            return .outOfReach
         }
     }
 
@@ -746,9 +765,12 @@ public actor FolderWatchService {
     /// An observation that began after this one already stands and is not
     /// overwritten: a failure that took longer to report than a later success
     /// took to land would otherwise flag a folder that has just been read.
-    private func setCondition(_ condition: WatchStatus.Condition, for watched: WatchedFolder, observation: Int) {
+    /// - Returns: whether it was set — false for an observation a newer one
+    ///   has already overtaken, or a folder no longer watched.
+    @discardableResult
+    private func setCondition(_ condition: WatchStatus.Condition, for watched: WatchedFolder, observation: Int) -> Bool {
         let id = watched.folder.id
-        guard configurations[id] != nil, isNewest(observation, for: id) else { return }
+        guard configurations[id] != nil, isNewest(observation, for: id) else { return false }
         // Nothing will settle in a folder nobody can read; the read that finds
         // it again sets a fresh wake-up.
         cancelSettleTimer(for: id)
@@ -761,6 +783,7 @@ public actor FolderWatchService {
         )
         statuses[id] = previous.with(condition)
         publish()
+        return true
     }
 
     /// The number of an observation about to begin. Every read, and every
@@ -784,7 +807,10 @@ public actor FolderWatchService {
         // Every caller suspended before reaching here; a folder dropped from
         // watching meanwhile has nothing left to report on.
         guard configurations[watched.folder.id] != nil else { return }
-        setCondition(.accessLost, for: watched, observation: observation)
+        // Only an observation that still stands is passed on. A slow failure
+        // landing after a newer read had found the folder fine used to flag
+        // it for re-granting anyway, until the next read cleared it.
+        guard setCondition(.accessLost, for: watched, observation: observation) else { return }
         await onAccessLost(watched.folder.id)
     }
 

@@ -74,6 +74,18 @@ enum PreviewSamples {
         )
     }()
 
+    /// Files an undo could not put back, as the mover says why.
+    static let undoFailures: [MoveFailure] = [
+        ("IMG_0412.jpg", "A file already exists at IMG_0412.jpg"),
+        ("Invoice 2026-031.pdf", "Invoice 2026-031.pdf is no longer where the tidy put it, so it could not be put back"),
+        ("Budget.numbers", "Budget.numbers is locked or read-only, so it was left where it is")
+    ].map { name, reason in
+        MoveFailure(
+            operation: FileOperation(sourceRelativePath: "Sorted/\(name)", destinationRelativePath: name, resolution: .skip),
+            reason: reason
+        )
+    }
+
     static let recentFolders = [
         recent("Downloads", "/Users/preview/Downloads"),
         recent("Desktop", "/Users/preview/Desktop"),
@@ -258,15 +270,20 @@ final class PreviewWorkflow: TidyWorkflowProviding, @unchecked Sendable {
     private let stall: Stall
     private let failure: (any Error)?
     private let access: TidyAccess
+    /// Whether an undo leaves some files behind, so the window can be seen
+    /// saying so.
+    private let undoesPartly: Bool
 
     init(
         stall: Stall = .none,
         failure: (any Error)? = nil,
-        access: TidyAccess = .free(remaining: 3)
+        access: TidyAccess = .free(remaining: 3),
+        undoesPartly: Bool = false
     ) {
         self.stall = stall
         self.failure = failure
         self.access = access
+        self.undoesPartly = undoesPartly
     }
 
     func openFolder(at url: URL, origin: FolderOrigin) async throws -> FolderPreview {
@@ -289,7 +306,16 @@ final class PreviewWorkflow: TidyWorkflowProviding, @unchecked Sendable {
     }
 
     func undo(recordID: UUID) async throws -> UndoReceipt {
-        UndoReceipt(recordID: recordID, restoredCount: 126, failures: [], state: .fullyUndone)
+        guard undoesPartly else {
+            return UndoReceipt(recordID: recordID, restoredCount: 126, failures: [], state: .fullyUndone)
+        }
+        let failures = PreviewSamples.undoFailures
+        return UndoReceipt(
+            recordID: recordID,
+            restoredCount: 126 - failures.count,
+            failures: failures,
+            state: .partiallyUndone
+        )
     }
 
     func canSuggestCategories() async -> Bool { true }
@@ -319,7 +345,7 @@ final class PreviewWorkflow: TidyWorkflowProviding, @unchecked Sendable {
 /// states the way the app walks it there.
 struct MainWindowPreview: View {
     enum Stage: CaseIterable {
-        case drop, dragging, scanning, preview, tidying, done, undone, failure
+        case drop, dragging, scanning, preview, tidying, done, undone, partlyUndone, failure
     }
 
     private let stage: Stage
@@ -339,6 +365,7 @@ struct MainWindowPreview: View {
         case .scanning: PreviewWorkflow(stall: .opening)
         case .tidying: PreviewWorkflow(stall: .tidying)
         case .failure: PreviewWorkflow(failure: TidyError.folderRefused(.systemLocation))
+        case .partlyUndone: PreviewWorkflow(undoesPartly: true)
         default: PreviewWorkflow()
         }
         _viewModel = State(initialValue: MainViewModel(workflow: workflow))
@@ -364,7 +391,7 @@ struct MainWindowPreview: View {
         case .tidying, .done:
             await viewModel.open(url: downloads, origin: .fileImporter)
             await viewModel.tidy()
-        case .undone:
+        case .undone, .partlyUndone:
             await viewModel.open(url: downloads, origin: .fileImporter)
             await viewModel.tidy()
             await viewModel.undo()

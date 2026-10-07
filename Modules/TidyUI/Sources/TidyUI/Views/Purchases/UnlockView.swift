@@ -48,7 +48,7 @@ struct UnlockView: View {
                 )
             }
 
-            if purchases?.pendingApprovals.contains(TidyProducts.unlock) == true {
+            if UnlockWording.isAwaitingApproval(purchases) {
                 Text(module: "Waiting for approval.")
                     .font(.callout)
                     .foregroundStyle(.secondary)

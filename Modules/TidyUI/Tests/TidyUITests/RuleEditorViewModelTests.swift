@@ -37,13 +37,17 @@ private final class RuleStoreSpy: SettingsStoring, @unchecked Sendable {
 
     func reminderHint() async -> String? { nil }
 
-    func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {
-        lock.withLock { watchPolicies[id] = policy }
+    func updateWatchPolicy(for id: FolderID, _ edit: @escaping @Sendable (inout WatchPolicy) -> Void) async throws {
+        lock.withLock {
+            var policy = watchPolicies[id] ?? .disabled
+            edit(&policy)
+            watchPolicies[id] = policy
+        }
     }
-    func setOptions(_ options: TidyOptions) async throws {}
+    func updateOptions(_ edit: @escaping @Sendable (inout TidyOptions) -> Void) async throws {}
     func setRule(_ ruleID: RuleID, appliesTo folder: FolderID, _ applies: Bool) async throws {}
     func setArchiveSweep(_ isEnabled: Bool, for id: FolderID) async throws {}
-    func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
+    func updateExclusions(_ edit: @escaping @Sendable (inout ExclusionPolicy) -> Void) async throws {}
     private(set) var deletedCustomRules: [RuleID] = []
     func deleteCustomRule(id: RuleID) async throws {
         lock.withLock {

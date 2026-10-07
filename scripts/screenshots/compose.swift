@@ -102,6 +102,7 @@ struct Palette {
 
 enum Failure: Error, CustomStringConvertible {
     case usage, unreadable(String), missingCaption(String, String), unwritable(String), untimed(String)
+    case missingCaptures([String])
 
     var description: String {
         switch self {
@@ -110,6 +111,9 @@ enum Failure: Error, CustomStringConvertible {
         case let .missingCaption(locale, key): "captions/\(locale).json has no \"\(key)\""
         case let .unwritable(path): "cannot write \(path)"
         case let .untimed(name): "\(name) does not say when the capture was taken, which the menu bar clock needs: shoot it again"
+        case let .missingCaptures(names):
+            "\(names.count) panel\(names.count == 1 ? " has" : "s have") no capture to compose from: "
+                + names.joined(separator: ", ") + ". Shoot \(names.count == 1 ? "it" : "them") first."
         }
     }
 }
@@ -411,6 +415,11 @@ func run() throws {
     let size = CGSize(width: spec.size[0], height: spec.size[1])
     let captionsDirectory = specURL.deletingLastPathComponent().appending(path: "captions")
 
+    // A panel without its capture is a failure, not a skip: the set is what
+    // goes to App Store Connect, and one quietly short of a panel looked, by
+    // the count printed under it, like a whole one. The rest are still
+    // composed, so a single run names every capture that is missing.
+    var missing: [String] = []
     for locale in spec.locales {
         let captions = try JSONDecoder().decode(
             [String: Caption].self,
@@ -419,11 +428,13 @@ func run() throws {
         let folder = output.appending(path: locale, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
+        var composed = 0
         for panel in spec.panels {
             guard let caption = captions[panel.caption] else { throw Failure.missingCaption(locale, panel.caption) }
             let captureURL = captures.appending(path: "\(panel.capture)__\(locale)__\(panel.appearance).png")
             guard FileManager.default.fileExists(atPath: captureURL.path) else {
-                print("    skipped \(locale)/\(panel.name): no \(captureURL.lastPathComponent)")
+                print("    missing \(locale)/\(panel.name): no \(captureURL.lastPathComponent)")
+                missing.append(captureURL.lastPathComponent)
                 continue
             }
             var clock: String?
@@ -438,14 +449,18 @@ func run() throws {
             let image = compose(panel: panel, caption: caption, capture: try loadImage(captureURL),
                                 size: size, clock: clock)
             try write(image, to: folder.appending(path: "\(panel.name).png"))
+            composed += 1
         }
-        print("    \(locale): \(spec.panels.count) panels")
+        print("    \(locale): \(composed) of \(spec.panels.count) panels")
     }
+    if !missing.isEmpty { throw Failure.missingCaptures(missing) }
 }
 
 do {
     try run()
 } catch {
+    // After what was printed, which is buffered when it goes to a pipe.
+    fflush(stdout)
     FileHandle.standardError.write(Data("\(error)\n".utf8))
     exit(1)
 }

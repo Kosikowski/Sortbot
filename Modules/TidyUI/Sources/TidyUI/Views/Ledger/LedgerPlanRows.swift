@@ -19,12 +19,13 @@ private let glyphColumn: CGFloat = 20
 struct LedgerGroupHeader: View {
     let group: PlanGroup
     @Bindable var viewModel: MainViewModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let isExpanded = viewModel.isExpanded(groupID: group.id)
         HStack(spacing: 8) {
             Button {
-                withAnimation(.snappy(duration: 0.2)) {
+                withAnimation(.fold(reduceMotion: reduceMotion)) {
                     viewModel.setExpanded(!isExpanded, groupID: group.id)
                 }
             } label: {
@@ -37,24 +38,40 @@ struct LedgerGroupHeader: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(foldLabel(isExpanded))
+            // Said as a state too, so it is heard whichever way round the
+            // label puts it.
+            .accessibilityValue(isExpanded ? Text(module: "Expanded") : Text(module: "Collapsed"))
             .help(foldLabel(isExpanded))
 
+            // The box alone, named for VoiceOver by the group, so the name
+            // beside it can be a heading: as the box's label it was part of a
+            // checkbox, and a rotor of headings found none of the groups.
             Toggle(sources: selection, isOn: \.self) {
-                HStack(spacing: 8) {
-                    Image(systemName: LedgerGroupSymbol.symbol(for: group))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 20)
-                        .accessibilityHidden(true)
-                    Text(group.title)
-                        .font(.body.weight(.semibold))
-                        .lineLimit(1)
-                    count
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
+                Text(group.title)
             }
+            .labelsHidden()
             .tidyCheckbox()
+
+            HStack(spacing: 8) {
+                Image(systemName: GroupSymbol.symbol(for: group))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20)
+                    .accessibilityHidden(true)
+                Text(group.title)
+                    .font(.body.weight(.semibold))
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                count
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            .contentShape(.rect)
+            // A click on the name still ticks the group, as it did when the
+            // name was the checkbox's label: on from mixed, as the box does.
+            .onTapGesture {
+                viewModel.setSelected(!group.entries.allSatisfy(\.isSelected), groupID: group.id)
+            }
 
             Spacer(minLength: 8)
 
@@ -160,7 +177,7 @@ struct LedgerFileRow: View {
                 LedgerSize(bytes: entry.candidate.byteSize)
             }
 
-            ForEach(secondLines, id: \.self) { line in
+            ForEach(Self.secondLines(for: entry, headingNames: group.destinationDirectory), id: \.self) { line in
                 LedgerLandingLine(text: line.text, accessibilityText: line.accessibilityText)
             }
 
@@ -197,7 +214,7 @@ struct LedgerFileRow: View {
         )
     }
 
-    private struct SecondLine: Hashable {
+    struct SecondLine: Hashable {
         let text: String
         let accessibilityText: String
     }
@@ -205,9 +222,12 @@ struct LedgerFileRow: View {
     /// Where it lands, when the heading does not already say — the classic
     /// preview's rule — and, for a replace, what the move will do to the file
     /// already there.
-    private var secondLines: [SecondLine] {
+    ///
+    /// Given the folder the heading names rather than the group, so a row
+    /// costs the same in a group of five files as in one of five thousand.
+    nonisolated static func secondLines(for entry: PlanEntry, headingNames directory: String?) -> [SecondLine] {
         var lines: [SecondLine] = []
-        if let destination = PreviewView.destinationToShow(for: entry, in: group) {
+        if let destination = PreviewView.destinationToShow(for: entry, headingNames: directory) {
             lines.append(SecondLine(
                 text: destination,
                 accessibilityText: localised("Will be filed as \(destination)")
@@ -261,7 +281,7 @@ private struct LedgerSize: View {
     let bytes: Int64
 
     var body: some View {
-        Text(bytes.formatted(.byteCount(style: .file)))
+        Text(FileSizeText.string(bytes))
             .font(.callout)
             .foregroundStyle(.tertiary)
             .monospacedDigit()
@@ -281,17 +301,19 @@ struct LedgerConflictMenu: View {
 
     var body: some View {
         Menu {
+            // Replace is one of the picker's own choices, set apart by a
+            // divider, rather than a button beside it: as a button, choosing
+            // it left the picker with a selection that matched none of its
+            // tags. It still turns the label red, and says Replace.
             Picker(module: "Name taken", selection: resolution) {
                 Text(module: "Keep Both").tag(ConflictResolution.keepBoth)
                 Text(module: "Skip").tag(ConflictResolution.skip)
-            }
-            .pickerStyle(.inline)
-            if entry.offersReplace {
-                Divider()
-                Button(module: "Replace", role: .destructive) {
-                    resolution.wrappedValue = .replace
+                if entry.offersReplace {
+                    Divider()
+                    Text(module: "Replace").tag(ConflictResolution.replace)
                 }
             }
+            .pickerStyle(.inline)
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "doc.on.doc")
@@ -360,10 +382,14 @@ struct LedgerSuggestionLine: View {
 /// Everything ordinary in a group, folded into one line that still names a few
 /// of them — so a folded group never reads as a hidden one.
 struct LedgerMoreRow: View {
+    /// The group's name, or "Unsorted": which files the button shows, for a
+    /// person who hears the button without the rows around it.
+    let title: String
     let hiddenNames: [String]
     let total: Int
     let isShowingAll: Bool
     let toggle: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 8) {
@@ -376,11 +402,15 @@ struct LedgerMoreRow: View {
             Spacer(minLength: 8)
             Group {
                 if isShowingAll {
-                    Button(module: "Show Fewer") { withAnimation(.snappy(duration: 0.2), toggle) }
+                    Button(module: "Show Fewer") { withAnimation(.fold(reduceMotion: reduceMotion), toggle) }
+                        .accessibilityLabel(Text(module: "Show Fewer in \(title)"))
                 } else {
                     Button(module: "Show All \(total)") {
-                        withAnimation(.snappy(duration: 0.2), toggle)
+                        withAnimation(.fold(reduceMotion: reduceMotion), toggle)
                     }
+                    // Led by the words on the button, so Voice Control still
+                    // answers to them.
+                    .accessibilityLabel(Text(module: "Show All \(total) in \(title)"))
                 }
             }
             .buttonStyle(.borderless)

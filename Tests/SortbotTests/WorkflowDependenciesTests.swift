@@ -104,6 +104,31 @@ struct SecurityScopedBookmarksTests {
         #expect(bookmarks.identity(of: second, origin: origin) != before)
     }
 
+    @Test("A folder is a folder, and so is a link to one; a file, a link to one and a package are not")
+    func whatCountsAsAFolder() throws {
+        let scratch = try Scratch()
+        let manager = FileManager()
+        let folder = scratch.url.appending(path: "Dropbox", directoryHint: .isDirectory)
+        try manager.createDirectory(at: folder, withIntermediateDirectories: false)
+        let file = scratch.url.appending(path: "notes.txt", directoryHint: .notDirectory)
+        try Data("x".utf8).write(to: file)
+        let package = scratch.url.appending(path: "Thing.app", directoryHint: .isDirectory)
+        try manager.createDirectory(at: package, withIntermediateDirectories: false)
+        let folderLink = scratch.url.appending(path: "Dropbox link", directoryHint: .notDirectory)
+        try manager.createSymbolicLink(at: folderLink, withDestinationURL: folder)
+        let fileLink = scratch.url.appending(path: "notes link", directoryHint: .notDirectory)
+        try manager.createSymbolicLink(at: fileLink, withDestinationURL: file)
+        let bookmarks = SecurityScopedBookmarks()
+
+        #expect(bookmarks.isFolder(folder, origin: .drop))
+        #expect(bookmarks.isFolder(folderLink, origin: .drop))
+        #expect(!bookmarks.isFolder(file, origin: .drop))
+        #expect(!bookmarks.isFolder(fileLink, origin: .drop))
+        #expect(!bookmarks.isFolder(package, origin: .finder))
+        // Nothing could be read: the scan says what is wrong, not this.
+        #expect(bookmarks.isFolder(scratch.url.appending(path: "Gone"), origin: .fileImporter))
+    }
+
     @Test("A folder that is not there has no identity")
     func missingFolderHasNoIdentity() throws {
         let scratch = try Scratch()

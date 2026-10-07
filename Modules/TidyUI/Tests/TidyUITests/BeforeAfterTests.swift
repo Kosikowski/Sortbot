@@ -14,12 +14,12 @@ struct BeforeAfterTileTests {
     func tilesFollowFates() {
         let digest = digest
         let field = BeforeAfterTileField.preview(digest)
-        let candidates = Dictionary(
-            uniqueKeysWithValues: digest.plan.allCandidates.map { ($0.id, $0) }
+        let entries = Dictionary(
+            uniqueKeysWithValues: digest.plan.allEntries.map { ($0.id, $0) }
         )
 
         for tile in field.tiles {
-            let fate = digest.fate(of: candidates[tile.id]!)
+            let fate = digest.fate(of: entries[tile.id])
             #expect(tile.isFlagged == (fate == .needsALook), "\(tile.id)")
             if fate == .moves { #expect(tile.look == .filled, "\(tile.id)") }
             if fate == .stays { #expect(tile.look == .outlined, "\(tile.id)") }
@@ -60,13 +60,114 @@ struct BeforeAfterTileTests {
         }
     }
 
-    @Test("After an undo every file is back and none is singled out")
+    @Test("After a full undo every file is back and none is singled out")
     func undoneField() {
-        let field = BeforeAfterTileField.undone(plan: PreviewSamples.plan)
+        let receipt = UndoReceipt(recordID: UUID(), restoredCount: 126, failures: [], state: .fullyUndone)
+        let field = BeforeAfterTileField.undone(plan: PreviewSamples.plan, receipt: receipt)
 
         #expect(field.filledCount == PreviewSamples.plan.candidateCount)
         #expect(field.flaggedCount == 0)
         #expect(field.tiles.allSatisfy { !$0.isCautionSubject })
+    }
+
+    /// Every tile was drawn back whatever the undo managed, so an undo that
+    /// left files where the tidy put them showed them home.
+    @Test("After a partial undo, a file that stayed leaves its place empty and flagged")
+    func partlyUndoneField() throws {
+        let staying = ["IMG_4401.HEIC", "logo.png"]
+        let failures = staying.map { name in
+            // Run backwards: from where the tidy put it, to where it was.
+            MoveFailure(
+                operation: FileOperation(
+                    sourceRelativePath: "Images/\(name)",
+                    destinationRelativePath: name,
+                    resolution: .keepBoth
+                ),
+                reason: "It is in use by another app"
+            )
+        }
+        // A replaced file that could not come out of the Trash goes nowhere,
+        // and is none of this folder's files, whatever its path.
+        let trashed = MoveFailure(
+            operation: FileOperation(
+                sourceRelativePath: "IMG_4402.HEIC",
+                destinationRelativePath: "IMG_4402.HEIC",
+                resolution: .keepBoth
+            ),
+            reason: "It is no longer in the Trash"
+        )
+        let receipt = UndoReceipt(
+            recordID: UUID(),
+            restoredCount: 120,
+            failures: failures + [trashed],
+            state: .partiallyUndone
+        )
+
+        let field = BeforeAfterTileField.undone(plan: PreviewSamples.plan, receipt: receipt)
+
+        #expect(field.flaggedCount == 2)
+        #expect(field.tiles.first { $0.id == "IMG_4402.HEIC" }?.look == .filled)
+        #expect(field.ghostCount == 2)
+        #expect(field.filledCount == PreviewSamples.plan.candidateCount - 2)
+        for name in staying {
+            let tile = try #require(field.tiles.first { $0.id == name })
+            #expect(tile.look == .ghost, "\(name)")
+            #expect(tile.isFlagged, "\(name)")
+        }
+    }
+
+    @Test("A folder an undo left files in is drawn as still there, with them")
+    func foldersLeftBehind() {
+        let plan = TidyPlan(groups: [
+            PlanGroup(ruleID: RuleID("images"), title: "Images", entries: [
+                entry("a.png", to: "Images"), entry("b.png", to: "Images")
+            ]),
+            PlanGroup(ruleID: RuleID("shots"), title: "Shots", entries: [
+                entry("s1.png", to: "Shots/2026-09"), entry("s2.png", to: "Shots/2026-08")
+            ]),
+            PlanGroup(ruleID: RuleID("pdfs"), title: "PDFs", entries: [entry("c.pdf", to: "PDFs")])
+        ])
+        let failures = [
+            backwards("Images/b.png", to: "b.png"),
+            backwards("Shots/2026-08/s2.png", to: "s2.png"),
+            // A replaced file that could not come out of the Trash: it is in
+            // no folder of this tidy's.
+            backwards("PDFs/report.pdf", to: "PDFs/report.pdf")
+        ]
+
+        let folders = BeforeAfterGhostTree.folders(filedBy: plan, leftBehind: failures)
+
+        #expect(folders.map(\.name) == ["Images", "Shots", "2026-09", "2026-08", "PDFs"])
+        #expect(folders.map(\.stayed) == [["b.png"], ["s2.png"], [], ["s2.png"], []])
+        #expect(Set(folders.map(\.id)).count == folders.count)
+    }
+
+    @Test("What became of the folders is said only as far as the undo went")
+    @MainActor
+    func ghostNote() {
+        let note = { (state: UndoState) in
+            BeforeAfterUndoneView.note(for: UndoReceipt(recordID: UUID(), restoredCount: 1, failures: [], state: state))
+        }
+
+        #expect(note(.fullyUndone) == "The folders this tidy made were removed, unless something else is in them.")
+        #expect(note(.partiallyUndone).hasPrefix("Folders still holding a file"))
+        #expect(note(.notUndone) == "Nothing came back, so the folders this tidy made are still there.")
+    }
+
+    private func entry(_ name: String, to directory: String) -> PlanEntry {
+        PlanEntry(
+            candidate: FileCandidate(relativePath: name),
+            ruleID: RuleID("rule"),
+            destinationDirectory: directory,
+            intendedName: name
+        )
+    }
+
+    private func backwards(_ source: String, to destination: String) -> MoveFailure {
+        MoveFailure(
+            operation: FileOperation(sourceRelativePath: source, destinationRelativePath: destination, resolution: .keepBoth),
+            reason: "It is in use by another app"
+        )
     }
 
     @Test("While the tidy runs nothing is flagged, and nothing is shown as gone")
@@ -269,6 +370,80 @@ struct BeforeAfterTreeTests {
         #expect(!rows.map(\.id).contains("file:b.png"))
     }
 
+    /// Unticking a whole folder is one decision. Before, every one of its
+    /// files counted as needing a look, and the tree unfolded all of them.
+    @Test("A folder switched off as a whole folds like any other, with nothing worth a look")
+    func switchedOffFolderFolds() throws {
+        let group = PlanGroup(
+            ruleID: RuleID("images"),
+            title: "Images",
+            entries: (1 ... 50).map { entry("\($0).png", selected: false) }
+        )
+        let rows = BeforeAfterTree.rows(
+            digest: PlanDigest(plan: TidyPlan(groups: [group])),
+            isExpanded: { _ in true },
+            folding: BeforeAfterFolding()
+        )
+        let folder = try #require(rows.compactMap { row -> BeforeAfterTreeRow.Folder? in
+            if case let .folder(folder) = row { return folder }
+            return nil
+        }.first)
+        let files = rows.filter { if case .file = $0 { true } else { false } }
+
+        #expect(folder.needsALookCount == 0)
+        #expect(files.count == BeforeAfterTree.minimumShown)
+        #expect(rows.map(\.id).contains("more:group:images"))
+    }
+
+    /// A dated folder opens by itself while something in it wants a look.
+    /// Ticking the one file that did folded the whole folder away with it.
+    @Test("A dated folder stays open once the file that opened it is ticked")
+    func touchedPeriodStaysOpen() {
+        let unticked = PlanGroup(ruleID: RuleID("shots"), title: "Screenshots", entries: [
+            entry("a.png", in: "Screenshots/2026-09", selected: false),
+            entry("b.png", in: "Screenshots/2026-09"),
+            entry("c.png", in: "Screenshots/2026-08")
+        ])
+        var ticked = TidyPlan(groups: [unticked])
+        ticked.setSelected(true, entryID: "a.png")
+        let rows = { (plan: TidyPlan, folding: BeforeAfterFolding) in
+            BeforeAfterTree.rows(digest: PlanDigest(plan: plan), isExpanded: { _ in true }, folding: folding).map(\.id)
+        }
+
+        #expect(rows(TidyPlan(groups: [unticked]), BeforeAfterFolding()).contains("file:a.png"))
+        #expect(!rows(ticked, BeforeAfterFolding()).contains("file:a.png"))
+        #expect(rows(ticked, BeforeAfterFolding(touched: ["a.png"])).contains("file:a.png"))
+    }
+
+    /// Ticking an unticked file makes it ordinary, and an ordinary file past
+    /// the first few folds away — out from under the click that ticked it.
+    @Test("A file the user ticked stays in view, though it no longer needs a look")
+    func touchedFileStaysInView() {
+        let entries = (1 ... 20).map { entry("\($0).png") }
+        let group = PlanGroup(ruleID: RuleID("images"), title: "Images", entries: entries)
+        let digest = PlanDigest(plan: TidyPlan(groups: [group]))
+
+        let untouched = BeforeAfterTree.rows(
+            digest: digest,
+            isExpanded: { _ in true },
+            folding: BeforeAfterFolding()
+        )
+        let touched = BeforeAfterTree.rows(
+            digest: digest,
+            isExpanded: { _ in true },
+            folding: BeforeAfterFolding(touched: ["15.png"])
+        )
+
+        #expect(!untouched.map(\.id).contains("file:15.png"))
+        #expect(touched.map(\.id).contains("file:15.png"))
+        // Kept in view, but not counted as wanting a look.
+        let badge = touched.compactMap { row -> Int? in
+            if case let .folder(folder) = row { return folder.needsALookCount }
+            return nil
+        }
+        #expect(badge == [0])
+    }
+
     @Test("A file is shown where it lands and under the name it lands with")
     func filesLandWhereThePlanSays() {
         let digest = sampleDigest
@@ -415,10 +590,10 @@ struct BeforeAfterTreeTests {
     @Test("A tidied folder goes by its name on disk")
     func tidiedFolderName() {
         #expect(BeforeAfterTree.folderName(
-            of: TidiedFolder(title: "Obrazy", directory: "Images", count: 3)
+            of: TidiedFolder(groupID: RuleID("builtin.images"), title: "Obrazy", directory: "Images", count: 3)
         ) == "Images")
         #expect(BeforeAfterTree.folderName(
-            of: TidiedFolder(title: "Sweep", directory: "", count: 3)
+            of: TidiedFolder(groupID: RuleID("builtin.desktoparchive"), title: "Sweep", directory: "", count: 3)
         ) == "Sweep")
     }
 }

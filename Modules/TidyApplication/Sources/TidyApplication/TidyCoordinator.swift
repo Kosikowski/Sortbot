@@ -36,17 +36,30 @@ public struct UndoReceipt: Sendable {
     public let restoredCount: Int
     public let failures: [MoveFailure]
     public let state: UndoState
+    /// False when the files came back but the journal could not be told.
+    ///
+    /// The files are where they started either way, so this is reported
+    /// rather than thrown: an undo that threw after putting everything back
+    /// said it had failed, left History offering the same undo again, and
+    /// that second undo found nothing where the first had already taken it
+    /// from.
+    public let isRecorded: Bool
+
+    /// Every file the undo was asked to put back, whether or not it could.
+    public var attemptedCount: Int { restoredCount + failures.count }
 
     public init(
         recordID: UUID,
         restoredCount: Int,
         failures: [MoveFailure],
-        state: UndoState
+        state: UndoState,
+        isRecorded: Bool = true
     ) {
         self.recordID = recordID
         self.restoredCount = restoredCount
         self.failures = failures
         self.state = state
+        self.isRecorded = isRecorded
     }
 }
 
@@ -89,6 +102,8 @@ public enum TidyError: Error, Equatable, Sendable {
     /// folder is restored by reading *that* folder, and undoing it against the
     /// source root alone would look for every file in the one place it is not.
     case undoFolderUnavailable(FolderID)
+    /// What was handed over to be tidied is a file or a document, not a folder.
+    case notAFolder(name: String)
 }
 
 /// Orchestrates the one flow the app exists for: scan, plan, execute, journal —
@@ -128,6 +143,9 @@ public actor TidyCoordinator {
     /// between a move and the write that records it is what leaves a folder
     /// rearranged with nothing saying how to put it back.
     private var operationsInFlight = 0
+    /// The tidies under way now, by record id: their intents are on disk, and
+    /// they are not interrupted ones.
+    private var tidiesInFlight: Set<UUID> = []
     private var idleWaiters: [CheckedContinuation<Void, Never>] = []
 
     public init(
@@ -383,14 +401,30 @@ public actor TidyCoordinator {
             // Sizes are read only when this folder's rules ask about one —
             // the one place it is decided, so the preview, the tidy and the
             // watch all read them, or all do not.
+            // A destination inside the folder being tidied is not part of it.
+            // Read as part of it, the files already filed there were planned
+            // again on every tidy — numbered against themselves, or, under a
+            // dated destination, moved out of every earlier day's folder into
+            // today's.
+            let nestedDestination = destination.id == folder.id
+                ? nil
+                : Self.relativePath(of: roots.destination, inside: roots.source)
+            let skippedSubtrees = Set([nestedDestination].compactMap(\.self))
             let result = try await scanner.scan(
                 ScanRequest(
                     sourceRoot: roots.source,
                     options: options,
                     readsPixelSizes: rules.readsPixelSizes,
-                    exclusions: exclusions
+                    exclusions: exclusions,
+                    skippedSubtrees: skippedSubtrees
                 )
             )
+            // And left out here too, whatever the scanner made of the request.
+            let candidates = skippedSubtrees.isEmpty
+                ? result.candidates
+                : result.candidates.filter { candidate in
+                    !skippedSubtrees.contains { RelativePath.isDescendant(candidate.relativePath, of: $0) }
+                }
 
             // Classify first, then inventory exactly where the files are headed:
             // a dated rule's folder is only knowable once the files are known.
@@ -398,11 +432,12 @@ public actor TidyCoordinator {
             let planner = self.planner
             let directories = await Self.offActor {
                 planner.destinationDirectories(
-                    candidates: result.candidates,
+                    candidates: candidates,
                     rules: rules,
                     exclusions: exclusions,
                     options: options,
                     acceptedSuggestions: acceptedSuggestions,
+                    destinationIsSourceFolder: destination.id == folder.id,
                     now: moment
                 )
             }
@@ -413,13 +448,14 @@ public actor TidyCoordinator {
 
             let plan = await Self.offActor {
                 planner.makePlan(
-                    candidates: result.candidates,
+                    candidates: candidates,
                     rules: rules,
                     exclusions: exclusions,
                     options: options,
                     inventory: inventoried.inventory,
                     acceptedSuggestions: acceptedSuggestions,
                     destinationIsSourceFolder: destination.id == folder.id,
+                    destinationInsideSource: nestedDestination,
                     // Both halves: what the folder would not give up, and what
                     // the destination would not. A name already sitting in a
                     // directory nobody could list is a clash the plan cannot
@@ -435,6 +471,7 @@ public actor TidyCoordinator {
             let movedBack = await Self.movedBack(
                 in: plan,
                 records: records,
+                watch: watch,
                 folder: folder.id,
                 destination: destination.id,
                 roots: roots,
@@ -442,6 +479,32 @@ public actor TidyCoordinator {
             )
             return WatchReading(plan: plan, movedBack: movedBack)
         }
+    }
+
+    /// Where `inner` sits inside `outer`, as a path relative to it, or nil when
+    /// it is not inside — the same folder is not inside itself.
+    ///
+    /// Compared as the volume compares, with links resolved: a bookmark can
+    /// hand back `/private/var/…` for one folder and `/var/…` for another.
+    /// Case is ignored only where the volume ignores it; on one that tells
+    /// `Docs` from `docs` they are two folders, neither inside the other.
+    ///
+    /// - Parameter caseSensitive: whether the volume tells case apart; nil
+    ///   asks it.
+    static func relativePath(of inner: URL, inside outer: URL, caseSensitive: Bool? = nil) -> String? {
+        let innerPath = inner.resolvingSymlinksInPath().standardizedFileURL.path
+        let outerPath = outer.resolvingSymlinksInPath().standardizedFileURL.path
+        let prefix = outerPath.hasSuffix("/") ? outerPath : outerPath + "/"
+        let tellsCaseApart = caseSensitive
+            ?? (try? outer.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?
+            .volumeSupportsCaseSensitiveNames
+            ?? false
+        let isInside = tellsCaseApart
+            ? innerPath.hasPrefix(prefix)
+            : innerPath.lowercased().hasPrefix(prefix.lowercased())
+        guard isInside else { return nil }
+        let relative = String(innerPath.dropFirst(prefix.count))
+        return relative.isEmpty ? nil : relative
     }
 
     /// Files the user has put back since a tidy filed them away.
@@ -455,12 +518,20 @@ public actor TidyCoordinator {
     private static func movedBack(
         in plan: TidyPlan,
         records: [TidyRecord],
+        watch: WatchPolicy,
         folder: FolderID,
         destination: FolderID,
         roots: ResolvedRoots,
         scanner: any FolderScanning
     ) async -> Set<String> {
-        let possible = RescuedFileDetector.possibleReturns(candidates: plan.allCandidates, records: records)
+        // A file the user told the app to forget is not judged again from the
+        // tidies that came before: the journal still holds them, and without
+        // this every read learnt it again and Forget did nothing.
+        let possible = RescuedFileDetector.possibleReturns(
+            candidates: plan.allCandidates,
+            records: records,
+            counts: { record, path in watch.countsAsEvidence(path, performedAt: record.performedAt) }
+        )
         guard !possible.isEmpty else { return [] }
 
         func root(for id: FolderID) -> URL? {
@@ -557,6 +628,8 @@ public actor TidyCoordinator {
         // Settled before anything moves so the intent written down first and the
         // record written down afterwards are the same tidy seen twice.
         let recordID = UUID()
+        tidiesInFlight.insert(recordID)
+        defer { tidiesInFlight.remove(recordID) }
 
         let mover = self.mover
         let materializer = self.materializer
@@ -657,7 +730,8 @@ public actor TidyCoordinator {
                     sourceRelativePath: $0.operation.sourceRelativePath,
                     destinationRelativePath: $0.operation.destinationRelativePath,
                     strategy: $0.strategy,
-                    replaced: $0.replacedItem.map { ReplacedItem(trashedPath: $0.path) }
+                    replaced: $0.replacedItem.map { ReplacedItem(trashedPath: $0.path) },
+                    filed: $0.filed
                 )
             },
             createdDirectories: outcome.createdDirectories,
@@ -668,11 +742,8 @@ public actor TidyCoordinator {
         // be reported as a failed tidy — it is reported as a tidy that cannot be
         // undone, which is the truth. The intent written before the moves stays
         // unfinalised, which is how the next launch learns this happened.
-        var isRecorded = true
-        do {
+        let isRecorded = await writeDown("A tidy could not be recorded") {
             try await journal.append(record)
-        } catch {
-            isRecorded = false
         }
 
         return TidyReceipt(
@@ -767,8 +838,19 @@ public actor TidyCoordinator {
     /// Each one is a tidy the app was in the middle of when it stopped, so the
     /// files it names may be where they started, where they were headed, or
     /// some of each. Read at launch so the history can say so.
+    ///
+    /// A tidy running now has an intent on disk too, until it finishes; it is
+    /// not one the app stopped in the middle of, and History saying "check
+    /// this folder" about it would be wrong.
     public func unfinishedTidies() async throws -> [TidyIntent] {
-        try await journal.unfinalisedIntents().sorted { $0.startedAt > $1.startedAt }
+        let runningBefore = tidiesInFlight
+        let intents = try await journal.unfinalisedIntents()
+        // And any that started while the journal was being read: its intent
+        // can be in what came back, and it is running too.
+        let running = runningBefore.union(tidiesInFlight)
+        return intents
+            .filter { !running.contains($0.id) }
+            .sorted { $0.startedAt > $1.startedAt }
     }
 
     /// Puts a tidy back.
@@ -824,10 +906,15 @@ public actor TidyCoordinator {
                 MoveRequest(
                     operations: operations,
                     sourceRoot: roots.destination,
-                    destinationRoot: roots.source
+                    destinationRoot: roots.source,
+                    isUndo: true
                 )
             )
             record.markUndone(by: outcome.completed.map(\.operation))
+            // A filed file gone from where the tidy put it, or another in its
+            // place, will be no different next time: settled, so the tidy
+            // stops offering an undo that can only say the same again.
+            record.markLeft(by: outcome.failures.filter(\.isFinal).map(\.operation))
 
             // A file a Replace sent to the Trash can only go back once the file
             // that replaced it has left, which is what the moves above did.
@@ -843,6 +930,12 @@ public actor TidyCoordinator {
                     record.markReplacedItemRestored(trashedPath: item.trashedPath)
                     restoredReplaced += 1
                 } catch {
+                    // Gone from the Trash is gone for good: settled, so the
+                    // tidy stops offering an undo that can never finish. Said
+                    // all the same, so the person knows it is not coming back.
+                    if let failure = error as? any ReplacedItemRestoreError, failure.isGone {
+                        record.markReplacedItemGone(trashedPath: item.trashedPath)
+                    }
                     failures.append(
                         MoveFailure(
                             operation: FileOperation(
@@ -872,14 +965,57 @@ public actor TidyCoordinator {
             )
         }
 
-        try await journal.replace(undone.record)
+        // The files have moved back by now, so a journal that cannot be told
+        // is said, not thrown — the same rule `execute` keeps.
+        let isRecorded = await writeDown("An undo could not be recorded") {
+            try await journal.replace(undone.record)
+        }
 
         return UndoReceipt(
             recordID: undone.record.id,
             restoredCount: undone.restoredCount,
             failures: undone.failures,
-            state: undone.record.undoState
+            state: undone.record.undoState,
+            isRecorded: isRecorded
         )
+    }
+
+    /// Writes to the journal after files have already moved, once more if the
+    /// first try fails, and says whether it got there.
+    ///
+    /// Used only where the move cannot be taken back: throwing then would
+    /// report a tidy or an undo that happened as one that did not. Tried twice
+    /// because the usual cause — a disk briefly full, a write that lost a race
+    /// with Time Machine — is often gone a moment later, and a second write is
+    /// safe: the journal commits nothing to memory unless the file was written,
+    /// and both writes it makes here replace by id. The cause is logged, as an
+    /// error domain and code only, so "cannot be undone" can be traced to why.
+    /// How long `writeDown` waits before trying again.
+    static let writeDownPause: Duration = .milliseconds(100)
+
+    private func writeDown(
+        _ what: String,
+        _ write: () async throws -> Void
+    ) async -> Bool {
+        var lastError: (any Error)?
+        for attempt in 0 ..< 2 {
+            if attempt > 0 {
+                // A moment for what got in the way to pass: retried at once,
+                // a disk that was full a microsecond ago still is.
+                try? await Task.sleep(for: Self.writeDownPause)
+            }
+            do {
+                try await write()
+                return true
+            } catch {
+                lastError = error
+            }
+        }
+        let failure = (lastError ?? CancellationError()) as NSError
+        ApplicationLog.journal.error(
+            "\(what, privacy: .public): \(failure.domain, privacy: .public) \(failure.code)"
+        )
+        return false
     }
 
     /// Matches the live folder references an undo was given to the ones its
@@ -908,6 +1044,19 @@ public actor TidyCoordinator {
 
     public func clearHistory() async throws {
         try await journal.deleteAll()
+    }
+}
+
+extension TidyCoordinator {
+    /// Runs `work` as work a quit waits for.
+    ///
+    /// For what a caller does just after a tidy or an undo that belongs with
+    /// it — the app counts the free tidy it used — and must not be cut off by
+    /// a Quit landing in between.
+    public func holdingQuit<T: Sendable>(_ work: @Sendable () async throws -> T) async rethrows -> T {
+        beginOperation()
+        defer { endOperation() }
+        return try await work()
     }
 }
 

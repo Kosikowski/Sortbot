@@ -48,9 +48,9 @@ struct BeforeAfterHighlight: Hashable, Sendable {
 /// Every tile in the Now pane, and the counts its key reports, worked out once
 /// per plan.
 ///
-/// `PlanDigest.fate(of:)` answers for one file by searching the plan, which is
-/// right for one file and quadratic for a field of a few thousand; the fates
-/// here are the same answers read in one pass.
+/// Each file's entry is found once, through a table made in one pass, and
+/// handed to `PlanDigest.fate(of:)` — the one place a file's fate is decided —
+/// so a field of a few thousand tiles is not a search of the plan per tile.
 struct BeforeAfterTileField: Sendable {
     let tiles: [BeforeAfterTile]
     /// Filled tiles: moving in a preview, moved-in-full after an undo.
@@ -79,7 +79,10 @@ struct BeforeAfterTileField: Sendable {
 
     /// The folder as it is, before anything moves: what moves is filled, what
     /// stays is outlined, and what wants a look is flagged.
-    static func preview(_ digest: PlanDigest) -> Self {
+    ///
+    /// - Parameter byName: the plan's files already in the Finder's order,
+    ///   when the caller keeps that order from one drawing to the next.
+    static func preview(_ digest: PlanDigest, byName: [FileCandidate]? = nil) -> Self {
         let entries = Dictionary(
             digest.plan.allEntries.map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
@@ -91,13 +94,13 @@ struct BeforeAfterTileField: Sendable {
             uniquingKeysWith: { first, _ in first }
         )
         let cautionSubjects = cautionSubjects(of: digest.plan)
-        return Self(tiles: digest.candidatesByName.map { candidate in
+        return Self(tiles: (byName ?? digest.candidatesByName).map { candidate in
             let entry = entries[candidate.id]
-            let fate = fate(of: entry, in: digest)
+            let fate = digest.fate(of: entry)
             return BeforeAfterTile(
                 id: candidate.id,
                 symbol: FileIcon.symbol(for: candidate),
-                look: entry.map(moves) == true ? .filled : .outlined,
+                look: entry.map(PlanDigest.moves) == true ? .filled : .outlined,
                 isFlagged: fate == .needsALook,
                 isCautionSubject: cautionSubjects.contains(candidate.name),
                 groupID: groupOfEntry[candidate.id],
@@ -132,15 +135,31 @@ struct BeforeAfterTileField: Sendable {
         })
     }
 
-    /// The folder after an undo: every file back, none of them singled out.
-    static func undone(plan: TidyPlan) -> Self {
+    /// The folder after an undo: every file that came back is here; one the
+    /// undo could not put back is still in the folder the tidy filed it in,
+    /// so its place here is empty, and flagged.
+    ///
+    /// Every tile used to be drawn back, whatever the undo had managed: an
+    /// undo that left files behind showed them home.
+    static func undone(plan: TidyPlan, receipt: UndoReceipt) -> Self {
+        // An undo runs each move backwards, so a failure's destination is
+        // the file's place in this folder, and its source where it still is.
+        // One going nowhere is a replaced file that could not come out of the
+        // Trash: no file of this folder's, whatever its path happens to be.
+        let stayed = Set(
+            receipt.failures
+                .map(\.operation)
+                .filter { $0.sourceRelativePath != $0.destinationRelativePath }
+                .map(\.destinationRelativePath)
+        )
         let before = preview(PlanDigest(plan: plan))
         return Self(tiles: before.tiles.map { tile in
-            BeforeAfterTile(
+            let isAway = stayed.contains(tile.id)
+            return BeforeAfterTile(
                 id: tile.id,
                 symbol: tile.symbol,
-                look: .filled,
-                isFlagged: false,
+                look: isAway ? .ghost : .filled,
+                isFlagged: isAway,
                 isCautionSubject: false,
                 groupID: nil,
                 directory: nil
@@ -162,21 +181,6 @@ struct BeforeAfterTileField: Sendable {
                 directory: nil
             )
         })
-    }
-
-    // MARK: Fates
-
-    /// The same three answers `PlanDigest.fate(of:)` gives, for an entry
-    /// already found.
-    static func fate(of entry: PlanEntry?, in digest: PlanDigest) -> PlanDigest.Fate {
-        guard let entry else { return .stays }
-        if digest.needsALook(entry) { return .needsALook }
-        return moves(entry) ? .moves : .stays
-    }
-
-    /// The rule `TidyPlan.movingEntries` applies, for one entry.
-    static func moves(_ entry: PlanEntry) -> Bool {
-        entry.isSelected && entry.resolution != .skip
     }
 
     private static func cautionSubjects(of plan: TidyPlan) -> Set<String> {

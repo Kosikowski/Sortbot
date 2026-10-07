@@ -80,11 +80,11 @@ struct RenderWindowTests {
             Task { await viewModel.tidy() }
             while case .preview = viewModel.state { await Task.yield() }
             return viewModel
-        case .done, .undone:
-            let viewModel = MainViewModel(workflow: PreviewWorkflow())
+        case .done, .undone, .partlyUndone:
+            let viewModel = MainViewModel(workflow: PreviewWorkflow(undoesPartly: stage == .partlyUndone))
             await viewModel.open(url: folder, origin: .fileImporter)
             await viewModel.tidy()
-            if stage == .undone { await viewModel.undo() }
+            if stage != .done { await viewModel.undo() }
             return viewModel
         case .failure:
             let workflow = PreviewWorkflow(failure: TidyError.folderRefused(.systemLocation))

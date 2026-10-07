@@ -5,6 +5,7 @@ internal import SwiftUI
 struct DropView: View {
     @Bindable var viewModel: MainViewModel
     @State private var isChoosingFolder = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 20) {
@@ -56,8 +57,10 @@ struct DropView: View {
                 )
         }
         .containerShape(.rect(cornerRadius: 16))
-        .scaleEffect(viewModel.isDropTargeted ? 1.02 : 1)
-        .animation(.spring(duration: 0.25), value: viewModel.isDropTargeted)
+        // Grows to meet the folder, unless the person has asked for less
+        // motion: then only its colours change, and fade rather than spring.
+        .scaleEffect(viewModel.isDropTargeted && !reduceMotion ? 1.02 : 1)
+        .animation(.change(.spring(duration: 0.25), reduceMotion: reduceMotion), value: viewModel.isDropTargeted)
     }
 
     @ViewBuilder

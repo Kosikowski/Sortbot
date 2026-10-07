@@ -31,7 +31,7 @@ struct IntentTests {
     func malformedIdentifierIsRefused() async {
         let opened = await IntentBridge.shared.openFolder(id: "not-a-uuid")
 
-        #expect(!opened)
+        #expect(opened == .unknown)
     }
 
     @Test("A well-formed identifier for a folder the app does not know is refused")
@@ -53,7 +53,7 @@ struct IntentTests {
 
         let opened = await IntentBridge.shared.openFolder(id: UUID().uuidString)
 
-        #expect(!opened)
+        #expect(opened == .unknown)
         #expect(await composition.rememberedFolders().isEmpty)
     }
 
@@ -151,7 +151,7 @@ struct IntentTests {
         )
         harness.files.put(["report-1.txt"], in: Self.downloads)
 
-        #expect(await IntentBridge.shared.openFolder(id: downloads.id.rawValue.uuidString))
+        #expect(await IntentBridge.shared.openFolder(id: downloads.id.rawValue.uuidString) == .shown)
 
         let main = harness.composition.mainViewModel
         #expect(main.previewedFolderID == downloads.id)
@@ -183,8 +183,35 @@ struct IntentTests {
         let downloads = CompositionHarness.folder(Self.downloads)
         let harness = try registeredApp([downloads])
 
-        #expect(await IntentBridge.shared.openFolder(id: downloads.id.rawValue.uuidString.lowercased()))
+        #expect(await IntentBridge.shared.openFolder(id: downloads.id.rawValue.uuidString.lowercased()) == .shown)
         #expect(harness.composition.mainViewModel.previewedFolderID == downloads.id)
+    }
+
+    /// The window shows why the folder could not be read; the shortcut used
+    /// to end as a success over it.
+    @Test("A folder that could not be shown fails the shortcut with the window's own reason")
+    func notShownFailsTheShortcut() async throws {
+        let downloads = CompositionHarness.folder(Self.downloads)
+        let harness = try registeredApp([downloads])
+        harness.access.shut(downloads.id)
+
+        let opened = await IntentBridge.shared.openFolder(id: downloads.id.rawValue.uuidString)
+
+        guard case let .notShown(reason) = opened else {
+            Issue.record("Expected the folder not to be shown, got \(opened)")
+            return
+        }
+        #expect(!reason.isEmpty)
+        #expect(harness.composition.mainViewModel.previewedFolderID == nil)
+    }
+
+    @Test("The error for a folder not shown names it and says why")
+    func notShownErrorWording() {
+        let error = TidyFolderIntentError.notOpened("Downloads", "That folder could not be read.")
+        let message = String(localized: error.localizedStringResource)
+
+        #expect(message.contains("Downloads"))
+        #expect(message.contains("That folder could not be read."))
     }
 
     @Test("Shortcuts is given the one action, the tidy that stops for approval")

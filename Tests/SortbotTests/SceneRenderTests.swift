@@ -10,7 +10,7 @@ import TidyUI
 ///
 /// Its buttons are found by the key-view stand-ins SwiftUI puts in the view
 /// tree for each control, since an offscreen hosting view publishes no
-/// accessibility tree to search by name.
+/// accessibility tree unless asked to — which only the labels are read for.
 @MainActor
 private final class Stage {
     let window: NSWindow
@@ -50,6 +50,45 @@ private final class Stage {
             let right = $1.convert($1.bounds, to: nil)
             return abs(left.midY - right.midY) > 4 ? left.midY > right.midY : left.midX < right.midX
         }
+    }
+
+    /// The labels VoiceOver is given, read from the accessibility tree.
+    ///
+    /// SwiftUI builds that tree only for an app something is reading with,
+    /// which is what the attribute set here tells it; put back afterwards so
+    /// the other tests run as they would alone.
+    var accessibilityLabels: [String] {
+        Self.exposeAccessibility(true)
+        defer { Self.exposeAccessibility(false) }
+        settle()
+        var queue: [Any] = [host]
+        var labels: [String] = []
+        var index = 0
+        while index < queue.count, index < 2_000 {
+            defer { index += 1 }
+            guard let element = queue[index] as? NSObject else { continue }
+            labels += ["accessibilityLabel", "accessibilityTitle"]
+                .compactMap { Self.ask(element, $0) as? String }
+                .filter { !$0.isEmpty }
+            queue += (Self.ask(element, "accessibilityChildren") as? [Any]) ?? []
+        }
+        return labels
+    }
+
+    private static func exposeAccessibility(_ isExposed: Bool) {
+        _ = NSApplication.shared.perform(
+            NSSelectorFromString("accessibilitySetValue:forAttribute:"),
+            with: NSNumber(value: isExposed),
+            with: "AXEnhancedUserInterface"
+        )
+    }
+
+    /// SwiftUI's own elements answer the informal protocol only, so they are
+    /// asked by selector rather than cast.
+    private static func ask(_ object: NSObject, _ key: String) -> Any? {
+        let selector = NSSelectorFromString(key)
+        guard object.responds(to: selector) else { return nil }
+        return object.perform(selector)?.takeUnretainedValue()
     }
 
     func click(_ control: NSView) throws {
@@ -120,7 +159,7 @@ struct MenuBarContentViewTests {
         #expect(actions.opened.isEmpty)
     }
 
-    @Test("Each folder's Preview opens that folder, and the window is not offered besides")
+    @Test("Each folder's Preview opens that folder, and the window is offered besides")
     func previewOpensTheFolder() throws {
         let downloads = recent("Downloads")
         let desktop = WatchedFolderStatus(id: FolderID(), displayName: "Desktop", readyCount: 3, waitingCount: 1)
@@ -129,17 +168,39 @@ struct MenuBarContentViewTests {
         defer { stage.close() }
 
         let controls = stage.controls
-        // A Preview per folder, Settings, Quit.
-        try #require(controls.count == 4)
+        // A Preview per folder, then Open Sortbot, Settings, Quit.
+        try #require(controls.count == 5)
 
         try stage.click(controls[1])
         try stage.click(controls[0])
-
         #expect(actions.opened == [desktop.id, downloads.id])
         #expect(actions.windowOpened == 0)
+
+        try stage.click(controls[2])
+        #expect(actions.windowOpened == 1)
     }
 
-    @Test("A folder that could only fail, or has nothing ready, offers no Preview")
+    /// VoiceOver reads a button out of its row, and "Preview…, Preview…" said
+    /// nothing about which folder each would open.
+    @Test("Each folder's Preview names the folder it opens, for VoiceOver")
+    func previewNamesItsFolder() throws {
+        let downloads = recent("Downloads")
+        let desktop = WatchedFolderStatus(id: FolderID(), displayName: "Desktop", readyCount: 3, waitingCount: 1)
+        let stage = Stage(
+            menu(MenuBarViewModel(statuses: [desktop], recentFolders: [downloads]), MenuActions()),
+            size: size
+        )
+        defer { stage.close() }
+
+        let labels = stage.accessibilityLabels
+        #expect(labels.contains("Preview “Desktop”…"))
+        #expect(labels.contains("Preview “Downloads”…"))
+        #expect(!labels.contains("Preview…"))
+    }
+
+    /// The case that left the window unreachable: every row quiet or shut,
+    /// no Dock icon, and nothing in the popover that opened the window.
+    @Test("A folder that could only fail, or has nothing ready, offers no Preview, and the window is still offered")
     func nothingToPreview() throws {
         let lost = recent("Downloads", lost: true)
         let quiet = WatchedFolderStatus(id: FolderID(), displayName: "Desktop", readyCount: 0, waitingCount: 2)
@@ -147,9 +208,13 @@ struct MenuBarContentViewTests {
         let stage = Stage(menu(MenuBarViewModel(statuses: [quiet], recentFolders: [lost]), actions), size: size)
         defer { stage.close() }
 
-        // Settings and Quit only: two folders listed, neither with a Preview,
-        // and no Open Sortbot either, since the list is not empty.
-        #expect(stage.controls.count == 2)
+        let controls = stage.controls
+        // Open Sortbot, Settings and Quit: two folders listed, neither with a Preview.
+        try #require(controls.count == 3)
+
+        try stage.click(controls[0])
+        #expect(actions.windowOpened == 1)
+        #expect(actions.opened.isEmpty)
     }
 }
 

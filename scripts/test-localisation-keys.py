@@ -200,18 +200,118 @@ class DeclaredStrings(unittest.TestCase):
                 '}\n'
             )
             (root / "Other.swift").write_text('let ignored = "Not an intent file"\n')
-            found, problems = keys.declared_keys(root)
+            found, phrases, problems = keys.declared_keys(root)
         self.assertEqual(problems, [])
         self.assertEqual(found, {"A new action"})
+        self.assertEqual(phrases, set())
 
     def test_the_app_declares_what_its_catalog_carries(self):
-        found, problems = keys.declared_keys(pathlib.Path("Sources/Sortbot"))
+        found, phrases, problems = keys.declared_keys(pathlib.Path("Sources/Sortbot"))
         self.assertEqual(problems, [])
         self.assertIn("Tidy Folder (with confirmation)", found)
         self.assertIn(
             "Opens Sortbot showing exactly what would move. Nothing is moved until you approve the plan.",
             found,
         )
+        self.assertEqual(
+            phrases,
+            {"Tidy a folder with ${applicationName}", "Tidy ${folder} with ${applicationName}"},
+        )
+        self.assertNotIn("Tidy %@ with %@", found)
+
+
+class Phrases(unittest.TestCase):
+    """App Shortcut phrases are keyed as App Intents writes them, in their own table."""
+
+    def test_a_phrase_is_spelled_as_app_intents_spells_it(self):
+        self.assertEqual(
+            keys.phrase_key(parts_of("Tidy \\(\\.$folder) with \\(.applicationName)")),
+            ("Tidy ${folder} with ${applicationName}", []),
+        )
+
+    def test_text_that_does_not_name_the_app_is_not_a_phrase(self):
+        self.assertEqual(keys.phrase_key(parts_of("Moved \\(total) files")), (None, []))
+        self.assertEqual(keys.phrase_key(parts_of("Tidy Folder")), (None, []))
+
+    def test_an_interpolation_app_intents_would_not_spell_is_reported(self):
+        key, problems = keys.phrase_key(parts_of("Tidy \\(name) with \\(.applicationName)"))
+        self.assertEqual(len(problems), 1)
+        self.assertIn("'name'", problems[0])
+
+    def test_phrases_are_kept_apart_from_the_rest_of_an_intent(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / "Shortcuts.swift").write_text(
+                'import AppIntents\n'
+                'struct S: AppShortcutsProvider {\n'
+                '    static var appShortcuts: [AppShortcut] {\n'
+                '        AppShortcut(\n'
+                '            intent: A(),\n'
+                '            phrases: ["Sort \\(\\.$folder) with \\(.applicationName)"],\n'
+                '            shortTitle: "Sort"\n'
+                '        )\n'
+                '    }\n'
+                '}\n'
+            )
+            found, phrases, problems = keys.declared_keys(root)
+        self.assertEqual(problems, [])
+        self.assertEqual(found, {"Sort"})
+        self.assertEqual(phrases, {"Sort ${folder} with ${applicationName}"})
+
+    def test_a_table_is_read_from_its_own_catalog(self):
+        import json
+        import tempfile
+        both = {"localizations": {"en": {}, "pl": {}}}
+        english = {"localizations": {"en": {}}}
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / "AppShortcuts.xcstrings").write_text(json.dumps({"strings": {
+                "Sort with ${applicationName}": both,
+                "Tidy with ${applicationName}": english,
+            }}))
+            self.assertEqual(
+                keys.catalog_keys(root, "pl", "AppShortcuts"), {"Sort with ${applicationName}"}
+            )
+            self.assertEqual(len(keys.catalog_keys(root, "en", "AppShortcuts")), 2)
+            self.assertEqual(keys.catalog_keys(root, "pl"), set())
+
+    def test_a_phrase_translated_only_in_localizable_fails_the_gate(self):
+        # The mistake this table check exists for: the phrase "translated" under
+        # the key the rest of an intent's text would have, where nothing reads it.
+        import contextlib
+        import io
+        import json
+        import os
+        import tempfile
+        entry = {"localizations": {"en": {}, "pl": {}}}
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / "Sources" / "Sortbot").mkdir(parents=True)
+            (root / "Resources").mkdir()
+            (root / "Sources" / "Sortbot" / "Shortcuts.swift").write_text(
+                'import AppIntents\n'
+                'let phrases = ["Tidy a folder with \\(.applicationName)"]\n'
+            )
+            (root / "Resources" / "Localizable.xcstrings").write_text(
+                json.dumps({"strings": {"Tidy a folder with %@": entry}})
+            )
+            errors = io.StringIO()
+            arguments, here = sys.argv, os.getcwd()
+            try:
+                os.chdir(root)
+                sys.argv = ["localisation-keys.py", "check", "Sortbot"]
+                with contextlib.redirect_stderr(errors), contextlib.redirect_stdout(io.StringIO()):
+                    status = keys.main()
+            finally:
+                os.chdir(here)
+                sys.argv = arguments
+        self.assertEqual(status, 1)
+        report = errors.getvalue()
+        self.assertIn("[en] missing from AppShortcuts: Tidy a folder with ${applicationName}", report)
+        self.assertIn("[pl] missing from AppShortcuts: Tidy a folder with ${applicationName}", report)
+        self.assertIn("[en] unused: Tidy a folder with %@", report)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,7 +8,12 @@ import os
 ///
 /// Following the house rule, these lines carry no path, no file name, and
 /// nothing read out of a folder.
+///
+/// One line is not about a failure: `launch` says the app finished building
+/// itself, which is what the smoke test waits for (scripts/smoke-test.sh) —
+/// a launch that ended on the "can't start" alert never says it.
 enum AppLog {
+    static let launch = Logger(subsystem: subsystem, category: "Launch")
     static let watching = Logger(subsystem: subsystem, category: "Watching")
     static let purchases = Logger(subsystem: subsystem, category: "Purchases")
     static let drops = Logger(subsystem: subsystem, category: "Drops")

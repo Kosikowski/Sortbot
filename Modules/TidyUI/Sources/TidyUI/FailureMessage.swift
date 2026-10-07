@@ -23,15 +23,12 @@ public enum FailureMessage {
         case let TidyError.folderRefused(reason):
             describe(reason)
         // Said as the folder filed into, which is the setting to change — not
-        // as the folder being tidied, which is fine.
-        case TidyError.destinationRefused(.inTrash):
-            localised(
-                "The folder this one files into is in the Trash. Put it back, or choose another in Settings."
-            )
-        case TidyError.destinationRefused:
-            localised(
-                "Sortbot can't file into the folder chosen for this one. Choose another in Settings."
-            )
+        // as the folder being tidied, which is fine. The same words when the
+        // folder is chosen in Settings and when a tidy finds it refused.
+        case let TidyError.destinationRefused(reason):
+            describeDestination(reason)
+        case let TidyError.notAFolder(name):
+            localised("“\(name)” is a file, not a folder. Drop a folder to tidy what is in it.")
         case TidyError.recordNotFound:
             localised("That tidy is no longer in the history, so it can't be undone.")
         // The record names a folder the app has no live grant for. Said as a
@@ -47,6 +44,18 @@ public enum FailureMessage {
             localised(
                 "These records were written by a newer version of Sortbot, so this one can't read them. Update Sortbot to carry on."
             )
+        // Not damage, and nothing was moved aside: the file is there and will
+        // be read again on the next try.
+        case RecordStoreError.unreadable:
+            localised(
+                "Sortbot couldn't read its own settings or history just now. Nothing was changed; try again in a moment."
+            )
+        // A write from a window that had not caught up: someone else deleted
+        // the rule, or forgot the folder, while it was open.
+        case SettingsWriteError.ruleNoLongerExists:
+            localised("That rule is no longer in the list — it was deleted in another window — so the change went nowhere.")
+        case SettingsWriteError.folderNoLongerRemembered:
+            localised("Sortbot no longer remembers that folder, so the change went nowhere.")
         case let RecordStoreError.damagedFileNotPreserved(url):
             localised(
                 "Sortbot could not read \(url.lastPathComponent), and could not move it aside either. Move it somewhere safe by hand and Sortbot will start again."
@@ -76,6 +85,24 @@ public enum FailureMessage {
             )
         default:
             (error as NSError).localizedDescription
+        }
+    }
+
+    /// Why a folder cannot be filed into, said about filing into it.
+    private static func describeDestination(_ reason: ProtectedLocationReason) -> String {
+        switch reason {
+        case .homeRoot:
+            localised("Sortbot can't file into your home folder — choose a folder inside it, like Documents.")
+        case .volumeRoot:
+            localised("Sortbot can't file into the root of a disk — choose a folder on it instead.")
+        case .systemLocation, .libraryFolder:
+            localised("Sortbot can't file into system folders, which macOS needs to stay as they are.")
+        case .insideAPackage:
+            localised("That item is an app or a library bundle, not a folder to file into.")
+        case .inTrash:
+            localised(
+                "The folder this one files into is in the Trash. Put it back, or choose another in Settings."
+            )
         }
     }
 

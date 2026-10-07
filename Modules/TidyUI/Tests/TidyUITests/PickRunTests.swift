@@ -74,7 +74,6 @@ struct PickRunTests {
         func shown(showingAll: Set<PlanGroup.ID>, isExpanded: @escaping (PlanGroup.ID) -> Bool = { _ in true }) -> [String] {
             LedgerPreviewView.pickableFiles(in: LedgerPreviewView.rows(
                 digest,
-                notice: nil,
                 isExpanded: isExpanded,
                 hasSuggestion: { _ in false },
                 showingAll: showingAll,

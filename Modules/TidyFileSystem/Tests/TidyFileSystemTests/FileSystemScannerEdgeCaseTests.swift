@@ -268,3 +268,66 @@ struct InventoryEdgeTests {
         #expect(result.inventory.contains(".notes", in: "Documents"))
     }
 }
+
+@Suite("FileSystemScanner — folders it lists but does not enter")
+struct ScannerSkippedFolderTests {
+    private func scan(
+        _ root: URL,
+        exclusions: ExclusionPolicy = .standard,
+        skipping: Set<String> = []
+    ) async throws -> [String] {
+        try await FileSystemScanner().scan(
+            ScanRequest(
+                sourceRoot: root,
+                options: TidyOptions(includesSubfolders: true),
+                readsPixelSizes: false,
+                exclusions: exclusions,
+                skippedSubtrees: skipping
+            )
+        ).candidates.map(\.relativePath)
+    }
+
+    @Test("A hidden folder is listed, so the plan can say it is left alone, and not entered")
+    func hiddenFolderNotEntered() async throws {
+        let directory = try TempDirectory()
+        try directory.makeFile(".git/objects/ab/cdef")
+        try directory.makeFile(".git/config")
+        try directory.makeFile("photo.png")
+
+        let paths = try await scan(directory.url)
+
+        #expect(paths == [".git", "photo.png"])
+    }
+
+    @Test("With hidden files tidied, a hidden folder is entered like any other")
+    func hiddenFolderEnteredWhenAsked() async throws {
+        let directory = try TempDirectory()
+        try directory.makeFile(".git/config")
+
+        let paths = try await scan(directory.url, exclusions: ExclusionPolicy(skipsHiddenFiles: false))
+
+        #expect(paths == [".git", ".git/config"])
+    }
+
+    @Test("A folder left out by a name pattern is listed and not entered")
+    func patternFolderNotEntered() async throws {
+        let directory = try TempDirectory()
+        try directory.makeFile("site/node_modules/pkg/logo.png")
+        try directory.makeFile("site/hero.png")
+
+        let paths = try await scan(directory.url, exclusions: ExclusionPolicy(ignoredNameGlobs: ["node_modules"]))
+
+        #expect(paths == ["site", "site/hero.png", "site/node_modules"])
+    }
+
+    @Test("A folder the request names to skip is neither listed nor entered")
+    func skippedSubtreeNotListed() async throws {
+        let directory = try TempDirectory()
+        try directory.makeFile("Sorted/Images/a.png")
+        try directory.makeFile("b.png")
+
+        let paths = try await scan(directory.url, skipping: ["Sorted"])
+
+        #expect(paths == ["b.png"])
+    }
+}

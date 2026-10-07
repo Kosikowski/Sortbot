@@ -59,8 +59,14 @@ struct WorkbenchReviewList<Facts: View>: View {
     @Bindable var viewModel: MainViewModel
     let digest: PlanDigest
     @ViewBuilder var facts: Facts
+    /// Files ticked or unticked from the queue, by the reason they were
+    /// listed under, so a row stays where it was clicked. View state: it is
+    /// how the queue is being read, not a decision about the plan.
+    @State private var touched: [PlanEntry.ID: PlanDigest.Attention] = [:]
 
     var body: some View {
+        // Read once: the plan's every file is walked to make them.
+        let sections = WorkbenchQueueSection.sections(of: digest, keeping: touched)
         VStack(alignment: .leading, spacing: 0) {
             WorkbenchDetailHeader(
                 title: localised("Needs a look"),
@@ -70,22 +76,18 @@ struct WorkbenchReviewList<Facts: View>: View {
             if sections.isEmpty {
                 empty
             } else {
-                list
+                list(sections)
             }
         }
     }
 
-    private var sections: [WorkbenchQueueSection] {
-        WorkbenchQueueSection.sections(of: digest)
-    }
-
-    private var list: some View {
+    private func list(_ sections: [WorkbenchQueueSection]) -> some View {
         List {
             ForEach(sections) { section in
                 Section {
                     ForEach(section.entries) { entry in
                         row(entry, attention: section.attention)
-                            .workbenchNeverMove(entry.candidate, viewModel: viewModel)
+                            .workbenchFileMenu(entry.candidate, viewModel: viewModel)
                     }
                 } header: {
                     header(section.attention, count: section.entries.count)
@@ -177,7 +179,7 @@ struct WorkbenchReviewList<Facts: View>: View {
     private func row(_ entry: PlanEntry, attention: PlanDigest.Attention) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             if attention == .unticked {
-                Toggle(isOn: selectedBinding(entry)) {
+                Toggle(isOn: selectedBinding(entry, listedUnder: attention)) {
                     Text(entry.candidate.name)
                 }
                 .labelsHidden()
@@ -221,7 +223,12 @@ struct WorkbenchReviewList<Facts: View>: View {
                 )
             }
         case .unticked:
-            Text(module: "Stays where it is unless you tick it")
+            // Kept in the queue once ticked, so it says what ticking did.
+            if entry.isSelected {
+                Text(module: "Ticked, so it will move")
+            } else {
+                Text(module: "Stays where it is unless you tick it")
+            }
         }
     }
 
@@ -241,10 +248,16 @@ struct WorkbenchReviewList<Facts: View>: View {
         }
     }
 
-    private func selectedBinding(_ entry: PlanEntry) -> Binding<Bool> {
+    private func selectedBinding(
+        _ entry: PlanEntry,
+        listedUnder attention: PlanDigest.Attention
+    ) -> Binding<Bool> {
         Binding(
             get: { entry.isSelected },
-            set: { viewModel.setSelected($0, entryID: entry.id) }
+            set: {
+                touched[entry.id] = attention
+                viewModel.setSelected($0, entryID: entry.id)
+            }
         )
     }
 }
@@ -331,7 +344,8 @@ struct WorkbenchGroupTable<Facts: View>: View {
     private var moveSentence: String {
         let moving = group.movingEntries.count
         let total = group.entries.count
-        if let directory = group.destinationDirectory {
+        let heading = WorkbenchHeading(group)
+        if let directory = heading.directory {
             let landing = WorkbenchNote.directory(
                 directory,
                 destination: viewModel.destinationFolderName
@@ -341,7 +355,7 @@ struct WorkbenchGroupTable<Facts: View>: View {
         // A dated rule files across a folder per period, and each row says
         // which; the heading says how many, and where they sit.
         let folders = group.destinationDirectories.count
-        if let parent = WorkbenchNote.sharedParent(of: group) {
+        if let parent = heading.sharedParent {
             let landing = WorkbenchNote.directory(
                 parent,
                 destination: viewModel.destinationFolderName
@@ -356,7 +370,9 @@ struct WorkbenchGroupTable<Facts: View>: View {
     }
 
     private var table: some View {
-        Table(of: PlanEntry.self, selection: $selectedRows, sortOrder: $sortOrder) {
+        // Read once for every row's "Lands as" cell.
+        let heading = WorkbenchHeading(group)
+        return Table(of: PlanEntry.self, selection: $selectedRows, sortOrder: $sortOrder) {
             TableColumn(String()) { entry in
                 Toggle(isOn: Binding(
                     get: { entry.isSelected },
@@ -381,7 +397,7 @@ struct WorkbenchGroupTable<Facts: View>: View {
             .width(min: 140, ideal: 220)
 
             TableColumn(localised("Lands as")) { entry in
-                WorkbenchLandsAs(viewModel: viewModel, entry: entry, group: group)
+                WorkbenchLandsAs(viewModel: viewModel, entry: entry, heading: heading)
             }
             .width(min: 110, ideal: 170)
 
@@ -415,10 +431,11 @@ struct WorkbenchGroupTable<Facts: View>: View {
 struct WorkbenchLandsAs: View {
     @Bindable var viewModel: MainViewModel
     let entry: PlanEntry
-    let group: PlanGroup
+    /// The folder's heading, read once by the table rather than by each row.
+    let heading: WorkbenchHeading
 
     var body: some View {
-        let landing = entry.isSelected ? WorkbenchNote.landing(for: entry, in: group) : nil
+        let landing = entry.isSelected ? WorkbenchNote.landing(for: entry, under: heading) : nil
         let suggestion = viewModel.suggestion(forEntry: entry)
         let isInCloud = entry.candidate.cloudStatus != .local
         // Words go to whichever piece has the cell to itself; the rest shrink
@@ -471,7 +488,7 @@ struct WorkbenchLandsAs: View {
     }
 
     private var filedAs: Text {
-        let destination = PreviewView.destinationToShow(for: entry, in: group) ?? ""
+        let destination = PreviewView.destinationToShow(for: entry, headingNames: heading.directory) ?? ""
         return Text(module: "Will be filed as \(destination)")
     }
 }

@@ -72,7 +72,8 @@ struct RelativePathTests {
     @Test(
         "Extension and base name at the edges of what a name can be",
         arguments: [
-            ("report.", "", "report"),
+            // A trailing dot opens no extension, so it stays with the name.
+            ("report.", "", "report."),
             (".env.local", "local", ".env"),
             ("archive.TAR.GZ", "GZ", "archive.TAR"),
             ("Cafe\u{301}.pdf", "pdf", "Cafe\u{301}")
@@ -81,6 +82,70 @@ struct RelativePathTests {
     func extensionAndBaseName(name: String, pathExtension: String, baseName: String) {
         #expect(RelativePath.pathExtension(of: name) == pathExtension)
         #expect(RelativePath.baseName(of: name) == baseName)
+    }
+
+    @Test(
+        "A dot that does not open an extension leaves the whole name as the base",
+        arguments: [
+            // A space: a version or an abbreviation, then more name.
+            "v1.2 Notes",
+            "Mr. Smith",
+            "Dr. Who and the Daleks",
+            // Digits alone: a time, a decimal, a version.
+            "Meeting 12.30",
+            "Budget 2026.09",
+            "Screenshot 2026-08-30 at 10.15.44",
+            "backup.zip.001",
+            // A number between hyphens is a version's, not a format's.
+            "v1.2-beta",
+            "Release 3.0-rc-2",
+            // Punctuation, or letters outside ASCII: no format is spelt so.
+            "Report.Final!",
+            "Notes.to_do",
+            "Rapport.\u{C9}t\u{E9}",
+            // A hyphen only ever joins two parts.
+            "Notes.-draft",
+            "Notes.draft-",
+            "Notes.to--do",
+            // Longer than any extension.
+            "notes.ThisIsNotAnExtensionAtAll"
+        ]
+    )
+    func implausibleExtensions(name: String) {
+        #expect(RelativePath.pathExtension(of: name) == "")
+        #expect(RelativePath.baseName(of: name) == name)
+    }
+
+    @Test(
+        "Short runs of letters and digits after the last dot are extensions",
+        arguments: [
+            ("song.mp3", "mp3"),
+            ("archive.7z", "7z"),
+            ("Font.WOFF2", "WOFF2"),
+            ("Photos Library.photoslibrary", "photoslibrary"),
+            ("Dev.provisionprofile", "provisionprofile"),
+            ("App.xcworkspace", "xcworkspace"),
+            ("Report.Final", "Final"),
+            // Editors name their own formats with hyphens.
+            ("Sortbot.code-workspace", "code-workspace"),
+            ("Temp.code-off-snippet", "code-off-snippet"),
+            ("Default.sublime-completions", "sublime-completions"),
+            ("Notes.to-do", "to-do"),
+            // A space earlier in the name is the name's business.
+            ("v1.2 Notes.txt", "txt")
+        ]
+    )
+    func plausibleExtensions(name: String, pathExtension: String) {
+        #expect(RelativePath.pathExtension(of: name) == pathExtension)
+        #expect(RelativePath.baseName(of: name) + "." + pathExtension == name)
+    }
+
+    @Test("One character past the longest extension is not an extension")
+    func longestExtension() {
+        let longest = String(repeating: "a", count: RelativePath.longestExtension)
+
+        #expect(RelativePath.pathExtension(of: "x.\(longest)") == longest)
+        #expect(RelativePath.pathExtension(of: "x.\(longest)a") == "")
     }
 
     @Test("A folder is not a descendant of a file inside it")

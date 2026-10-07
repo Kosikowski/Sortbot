@@ -32,6 +32,7 @@ struct BeforeAfterTileFieldView: View {
     /// Lights up every file that is moving, while the tidy runs.
     var highlightsMoving = false
     @Environment(\.beforeAfterPaneWidth) private var paneWidth
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let metrics = BeforeAfterTileMetrics(count: field.tiles.count)
@@ -73,7 +74,7 @@ struct BeforeAfterTileFieldView: View {
                 .fill(.quaternary.opacity(0.45))
         }
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .animation(.snappy(duration: 0.18), value: highlight)
+        .animation(.change(.snappy(duration: 0.18), reduceMotion: reduceMotion), value: highlight)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(summary)
     }

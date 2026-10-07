@@ -140,10 +140,38 @@ final class SwitchableAccess: FolderAccessing, @unchecked Sendable {
         set { lock.withLock { _refusal = newValue } }
     }
 
+    /// Thrown in place of a refusal: something that says nothing about the grant.
+    private var _otherFailure: (any Error)?
+    var otherFailure: (any Error)? {
+        get { lock.withLock { _otherFailure } }
+        set { lock.withLock { _otherFailure = newValue } }
+    }
+
+    /// Every open, in order: whether it was allowed to mount a volume.
+    private var _mounting: [Bool] = []
+    var mounting: [Bool] { lock.withLock { _mounting } }
+
     func withAccess<T: Sendable>(
         to folders: [FolderReference],
         perform: sending ([FolderID: URL]) async throws -> T
     ) async throws -> T {
+        lock.withLock { _mounting.append(true) }
+        return try await open(folders, perform: perform)
+    }
+
+    func withAccessIfMounted<T: Sendable>(
+        to folders: [FolderReference],
+        perform: sending ([FolderID: URL]) async throws -> T
+    ) async throws -> T {
+        lock.withLock { _mounting.append(false) }
+        return try await open(folders, perform: perform)
+    }
+
+    private func open<T: Sendable>(
+        _ folders: [FolderReference],
+        perform: sending ([FolderID: URL]) async throws -> T
+    ) async throws -> T {
+        if let otherFailure { throw otherFailure }
         if let refusal { throw refusal }
         var urls: [FolderID: URL] = [:]
         for folder in folders { urls[folder.id] = folder.url }
@@ -780,8 +808,13 @@ struct WatchDisruptionTests {
         )
         await service.setWatchedFolders([watched(folder)])
         #expect(await service.status(for: folder.id)?.readyCount == 1)
+        // The watch registers from its own task, and an event sent before it
+        // has is heard by nobody: the test then waited out its three seconds
+        // for a change the service never saw.
+        #expect(await eventually { observer.activePathCount == 1 })
 
         access.refusal = .unreachable(folder.id)
+        let opensBefore = access.mounting.count
         observer.emitChange(at: folder.url.path, disruptions: [.volumeUnmounted])
 
         #expect(await eventually { await service.status(for: folder.id)?.condition == .outOfReach })
@@ -789,6 +822,35 @@ struct WatchDisruptionTests {
         // The last counts stand, but nothing is offered from a disk that is away.
         #expect(status?.readyCount == 1)
         #expect(status?.isReady == false)
+        #expect(await recorder.folderIDs.isEmpty)
+        // Looked for without mounting: allowed to, finding the folder again
+        // brought an ejected network share straight back.
+        let since = access.mounting.dropFirst(opensBefore)
+        #expect(!since.isEmpty)
+        #expect(!since.contains(true))
+    }
+
+    @Test("A failure that says nothing about the grant parks the folder; it does not flag it lost")
+    func unknownFailureIsNotLost() async {
+        let observer = ObserverStub()
+        let folder = TestFixture.folder("/Users/tester/Downloads")
+        let recorder = AccessLossRecorder()
+        let access = SwitchableAccess()
+        let scanner = ScannerStub(candidates: [file("old.png", addedHoursAgo: 5)])
+        let service = FolderWatchService(
+            observer: observer,
+            coordinator: makeCoordinator(scanner: scanner, access: access),
+            access: access,
+            now: { TestFixture.now },
+            onAccessLost: { await recorder.record($0) }
+        )
+        await service.setWatchedFolders([watched(folder)])
+        #expect(await eventually { observer.activePathCount == 1 })
+
+        access.otherFailure = RecordStoreError.unreadable(URL(fileURLWithPath: "/tmp/state.json"))
+        observer.emitChange(at: folder.url.path, disruptions: [.rootChanged])
+
+        #expect(await eventually { await service.status(for: folder.id)?.condition == .outOfReach })
         #expect(await recorder.folderIDs.isEmpty)
     }
 

@@ -58,10 +58,10 @@ private final class EditorStore: SettingsStoring, @unchecked Sendable {
         lock.withLock { _customRules.removeAll { $0.id == id } }
     }
 
-    func setOptions(_ options: TidyOptions) async throws {}
+    func updateOptions(_ edit: @escaping @Sendable (inout TidyOptions) -> Void) async throws {}
     func setRule(_ ruleID: RuleID, appliesTo folder: FolderID, _ applies: Bool) async throws {}
     func setArchiveSweep(_ isEnabled: Bool, for id: FolderID) async throws {}
-    func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
+    func updateExclusions(_ edit: @escaping @Sendable (inout ExclusionPolicy) -> Void) async throws {}
     func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
     func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws {}
     func resetRulesToShipped() async throws {}
@@ -69,7 +69,7 @@ private final class EditorStore: SettingsStoring, @unchecked Sendable {
     func setDestinationFolder(at url: URL) async throws {}
     func setDestinationIsDated(_ isDated: Bool) async throws {}
     func forgetFolder(id: FolderID) async throws {}
-    func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {}
+    func updateWatchPolicy(for id: FolderID, _ edit: @escaping @Sendable (inout WatchPolicy) -> Void) async throws {}
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {}
     func folderDestination(for id: FolderID) async -> FolderDestination { .followingGlobal }
     func setFolderDestination(_ setting: DestinationSetting?, for id: FolderID) async throws {}

@@ -14,6 +14,16 @@ private struct SuggesterStub: RuleSuggesting {
     }
 }
 
+/// Fails as the real suggester does when the editor it was asked from has
+/// gone away.
+private struct CancelledSuggester: RuleSuggesting {
+    var availability: IntelligenceAvailability { .available }
+
+    func suggestRule(describedBy text: String) async throws -> RuleSuggestion {
+        throw CancellationError()
+    }
+}
+
 @MainActor
 @Suite("Describing a rule in words")
 struct RuleSuggestionEditorTests {
@@ -214,6 +224,62 @@ struct RuleSuggestionEditorTests {
         #expect(editor.suggestionMessage == IntelligenceAvailability.modelNotReady.explanation)
     }
 
+    /// Every failure used to read "That didn't come through", so a
+    /// description that was only too long, or a model that was only busy,
+    /// sent the person off to reword a sentence that was fine.
+    @Test(
+        "Each way a suggestion can fail is told in its own words, and leaves the draft alone",
+        arguments: [
+            (RuleSuggestionError.tooLong, "shorter description"),
+            (.declined, "safety checks"),
+            (.unsupportedLanguage, "can't read that language"),
+            (.busy, "Try again in a moment")
+        ]
+    )
+    func reportsEachFailure(failure: RuleSuggestionError, saying words: String) async throws {
+        let (editor, _) = editor(SuggesterStub(result: .failure(failure)))
+        editor.spokenDescription = "invoices to Finance"
+
+        await editor.suggestFromDescription()
+
+        let message = try #require(editor.suggestionMessage)
+        #expect(message.contains(words))
+        #expect(!message.contains("didn't come through"))
+        #expect(editor.conditions.count == 1)
+        #expect(editor.destination.isEmpty)
+        #expect(!editor.isSuggesting)
+    }
+
+    @Test("No two failures share their wording, and none borrows the misunderstood one")
+    func failureWordingIsDistinct() {
+        let failures: [RuleSuggestionError] = [.notUnderstood, .tooLong, .declined, .unsupportedLanguage, .busy]
+        let messages = failures.compactMap { RuleEditorViewModel.message(for: $0) }
+
+        #expect(messages.count == failures.count)
+        #expect(Set(messages).count == failures.count)
+    }
+
+    @Test("An error from outside the suggester's own did not come through")
+    func foreignErrorIsNotUnderstood() {
+        #expect(
+            RuleEditorViewModel.message(for: CocoaError(.fileReadUnknown))
+                == RuleEditorViewModel.message(for: RuleSuggestionError.notUnderstood)
+        )
+    }
+
+    @Test("A suggestion cancelled on the way says nothing at all")
+    func cancellationSaysNothing() async {
+        let (editor, _) = editor(CancelledSuggester())
+        editor.spokenDescription = "invoices to Finance"
+
+        await editor.suggestFromDescription()
+
+        #expect(RuleEditorViewModel.message(for: CancellationError()) == nil)
+        #expect(editor.suggestionMessage == nil)
+        #expect(editor.conditions.count == 1)
+        #expect(!editor.isSuggesting)
+    }
+
     @Test("Every kind the model may return maps to a clause the editor can show")
     func mapsEveryOfferedKind() {
         for kind in ["image", "video", "audio", "pdf", "text", "archive", "font", "code", "script", "app"] {
@@ -273,6 +339,205 @@ struct RuleSuggestionEditorTests {
     }
 }
 
+/// Holds its answer until the test lets it go, says when it has been asked,
+/// and — when told to honour it — gives up once its task is cancelled, as the
+/// real suggester does.
+private final class HeldSuggester: RuleSuggesting, @unchecked Sendable {
+    let availability = IntelligenceAvailability.available
+
+    private let answer: RuleSuggestion
+    private let honoursCancellation: Bool
+    private let lock = NSLock()
+    private var waiting: CheckedContinuation<Void, Never>?
+    private var isReleased = false
+    private var asks = 0
+    private var cancellations = 0
+    private let askedContinuation: AsyncStream<Void>.Continuation
+    /// Buffered, so an ask made before the test starts listening is not lost.
+    private let asked: AsyncStream<Void>
+
+    init(answer: RuleSuggestion, honoursCancellation: Bool = true) {
+        self.answer = answer
+        self.honoursCancellation = honoursCancellation
+        (asked, askedContinuation) = AsyncStream<Void>.makeStream()
+    }
+
+    var askCount: Int { lock.withLock { asks } }
+    var sawCancellation: Bool { lock.withLock { cancellations > 0 } }
+
+    func waitUntilAsked() async {
+        for await _ in asked { return }
+    }
+
+    func release() {
+        let held = lock.withLock {
+            isReleased = true
+            defer { waiting = nil }
+            return waiting
+        }
+        held?.resume()
+    }
+
+    func suggestRule(describedBy text: String) async throws -> RuleSuggestion {
+        lock.withLock { asks += 1 }
+        askedContinuation.yield()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let goesNow = lock.withLock {
+                    if isReleased { return true }
+                    waiting = continuation
+                    return false
+                }
+                if goesNow { continuation.resume() }
+            }
+        } onCancel: {
+            lock.withLock { cancellations += 1 }
+            if honoursCancellation { release() }
+        }
+        if honoursCancellation { try Task.checkCancellation() }
+        return answer
+    }
+}
+
+/// The model takes seconds, and the editor stays open to edits meanwhile.
+@MainActor
+@Suite("A suggestion that lands after the rule has changed")
+struct LateSuggestionTests {
+    private static let answer = RuleSuggestion(fileKind: "pdf", destination: "Papers")
+
+    private func asking(_ suggester: HeldSuggester) async -> RuleEditorViewModel {
+        let editor = RuleEditorViewModel(store: SuggestionStoreSpy(), suggester: suggester)
+        editor.spokenDescription = "PDFs into Papers"
+        editor.requestSuggestion()
+        await suggester.waitUntilAsked()
+        return editor
+    }
+
+    /// Each of these is something the answer would have replaced.
+    enum Edit: String, CaseIterable, Sendable {
+        case destination, name, clause, addedClause, anyOrAll, description
+
+        @MainActor
+        func make(in editor: RuleEditorViewModel) {
+            switch self {
+            case .destination: editor.destination = "Mine"
+            case .name: editor.name = "My rule"
+            case .clause:
+                editor.update(RuleConditionDraft(id: editor.conditions[0].id, kind: .nameContains, text: "invoice"))
+            case .addedClause: editor.addCondition()
+            case .anyOrAll: editor.matchesAny = true
+            case .description: editor.spokenDescription = "images into Pictures"
+            }
+        }
+    }
+
+    @Test("An answer that lands after an edit is set aside, and says so", arguments: Edit.allCases)
+    func editMadeWhileAskingIsKept(edit: Edit) async {
+        let suggester = HeldSuggester(answer: Self.answer)
+        let editor = await asking(suggester)
+
+        edit.make(in: editor)
+        let edited = (editor.conditions, editor.destination, editor.name, editor.matchesAny)
+        suggester.release()
+        await editor.suggestionSettled()
+
+        #expect(editor.conditions == edited.0)
+        #expect(editor.destination == edited.1)
+        #expect(editor.name == edited.2)
+        #expect(editor.matchesAny == edited.3)
+        #expect(editor.suggestionMessage?.contains("your changes were kept") == true)
+        #expect(!editor.isSuggesting)
+        #expect(editor.canSuggest, "Fill In is offered again")
+    }
+
+    @Test("An answer that lands with the rule as it was is filled in")
+    func untouchedDraftIsFilledIn() async {
+        let suggester = HeldSuggester(answer: Self.answer)
+        let editor = await asking(suggester)
+
+        suggester.release()
+        await editor.suggestionSettled()
+
+        #expect(editor.destination == "Papers")
+        #expect(editor.conditions.map(\.kind) == [.fileKind])
+        #expect(editor.suggestionMessage == nil)
+    }
+
+    /// A suggestion leaves these alone, so changing them takes nothing from it.
+    @Test("Changing what a suggestion does not touch does not set the answer aside")
+    func untouchedPartsDoNotCount() async {
+        let suggester = HeldSuggester(answer: Self.answer)
+        let editor = await asking(suggester)
+
+        editor.renameStyle = .datePrefix(field: .created)
+        editor.destinationStyle = .dated(field: .added, granularity: .month)
+        suggester.release()
+        await editor.suggestionSettled()
+
+        #expect(editor.destination == "Papers")
+        #expect(editor.renameStyle == .datePrefix(field: .created))
+        #expect(editor.destinationStyle == .dated(field: .added, granularity: .month))
+        #expect(editor.suggestionMessage == nil)
+    }
+
+    @Test("Asking again while the model is still working asks it once")
+    func askingTwiceAsksOnce() async {
+        let suggester = HeldSuggester(answer: Self.answer)
+        let editor = await asking(suggester)
+
+        editor.requestSuggestion()
+        #expect(!editor.canSuggest)
+        suggester.release()
+        await editor.suggestFromDescription()
+
+        #expect(suggester.askCount == 1)
+        #expect(editor.destination == "Papers")
+    }
+
+    @Test("Closing the sheet stops the model, and nothing lands on the editor")
+    func closingStopsTheModel() async {
+        let suggester = HeldSuggester(answer: Self.answer)
+        let editor = await asking(suggester)
+
+        editor.cancelSuggestion()
+        await editor.suggestionSettled()
+
+        #expect(suggester.sawCancellation)
+        #expect(editor.destination.isEmpty)
+        #expect(editor.conditions.count == 1)
+        #expect(editor.suggestionMessage == nil)
+        #expect(!editor.isSuggesting)
+    }
+
+    /// The real suggester gives up when cancelled, but an answer that comes
+    /// anyway must not be laid over an editor nobody is looking at.
+    @Test("An answer that comes after the sheet closed is dropped all the same")
+    func answerAfterClosingIsDropped() async {
+        let suggester = HeldSuggester(answer: Self.answer, honoursCancellation: false)
+        let editor = await asking(suggester)
+
+        editor.cancelSuggestion()
+        suggester.release()
+        await editor.suggestionSettled()
+
+        #expect(editor.destination.isEmpty)
+        #expect(editor.conditions.count == 1)
+        #expect(editor.suggestionMessage == nil)
+        #expect(!editor.isSuggesting)
+    }
+
+    @Test("Closing with nothing being worked on does nothing")
+    func closingIdleDoesNothing() async {
+        let editor = RuleEditorViewModel(store: SuggestionStoreSpy(), suggester: HeldSuggester(answer: Self.answer))
+
+        editor.cancelSuggestion()
+        await editor.suggestionSettled()
+
+        #expect(!editor.isSuggesting)
+        #expect(editor.suggestionMessage == nil)
+    }
+}
+
 private final class SuggestionStoreSpy: SettingsStoring, @unchecked Sendable {
     private let lock = NSLock()
     private(set) var addedRules: [TidyRule] = []
@@ -293,14 +558,14 @@ private final class SuggestionStoreSpy: SettingsStoring, @unchecked Sendable {
 
     func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
 
-    func setOptions(_ options: TidyOptions) async throws {}
+    func updateOptions(_ edit: @escaping @Sendable (inout TidyOptions) -> Void) async throws {}
     func setRule(_ ruleID: RuleID, appliesTo folder: FolderID, _ applies: Bool) async throws {}
     func setArchiveSweep(_ isEnabled: Bool, for id: FolderID) async throws {}
-    func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
+    func updateExclusions(_ edit: @escaping @Sendable (inout ExclusionPolicy) -> Void) async throws {}
     func deleteCustomRule(id: RuleID) async throws {}
     func updateCustomRule(_ rule: TidyRule) async throws {}
     func forgetFolder(id: FolderID) async throws {}
-    func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {}
+    func updateWatchPolicy(for id: FolderID, _ edit: @escaping @Sendable (inout WatchPolicy) -> Void) async throws {}
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {}
     func reminderHint() async -> String? { nil }
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState { .off }

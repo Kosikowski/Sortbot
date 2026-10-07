@@ -180,6 +180,9 @@ private struct GeneralSettingsTab: View {
                 }
             }
 
+            // Each "Then" is told apart for VoiceOver by the question it
+            // answers, its section's heading: two choices both read "Then"
+            // said nothing about which was which.
             Section(module: "When a file of the same name exists") {
                 Picker(
                     module: "Then",
@@ -190,6 +193,7 @@ private struct GeneralSettingsTab: View {
                     Text(module: "Replace it").tag(ConflictResolution.replace)
                 }
                 .pickerStyle(.inline)
+                .accessibilityLabel(Text(module: "When a file of the same name exists"))
             }
 
             Section(module: "Files not downloaded from iCloud") {
@@ -201,6 +205,7 @@ private struct GeneralSettingsTab: View {
                     Text(module: "Download, then move").tag(DatalessPolicy.download)
                 }
                 .pickerStyle(.inline)
+                .accessibilityLabel(Text(module: "Files not downloaded from iCloud"))
             }
 
             Section(module: "Starting up") {
@@ -420,10 +425,12 @@ private struct CustomRuleRow: View {
             Spacer()
 
             EditRuleButton(rule: rule) { viewModel.makeRuleEditor(editing: rule) }
+            // Named for its rule, since VoiceOver reads the title of an icon:
+            // a list of rules read "Delete, Delete, Delete".
             Button(role: .destructive) {
                 isConfirmingDelete = true
             } label: {
-                Label(module: "Delete", systemImage: "trash")
+                Label(module: "Delete the rule “\(rule.name)”", systemImage: "trash")
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
@@ -495,6 +502,7 @@ private struct FolderRow: View {
     let ruleSummary: String
     let edit: () -> Void
     let forget: () -> Void
+    @State private var isConfirmingForget = false
 
     var body: some View {
         HStack {
@@ -519,13 +527,30 @@ private struct FolderRow: View {
                     .help(Text(module: "Open this folder again to restore access"))
             }
 
+            // Each row's two buttons say whose they are to VoiceOver, which
+            // otherwise read a list of folders as "Rules…, Forget, Rules…,
+            // Forget".
             Button(module: "Rules…", action: edit)
                 .buttonStyle(.borderless)
+                .accessibilityLabel(Text(module: "Rules for “\(folder.displayName)”…"))
                 .accessibilityIdentifier("folders.rules.\(folder.displayName)")
 
-            Button(module: "Forget", role: .destructive, action: forget)
+            Button(module: "Forget", role: .destructive) { isConfirmingForget = true }
                 .buttonStyle(.borderless)
+                .accessibilityLabel(Text(module: "Forget “\(folder.displayName)”"))
                 .accessibilityIdentifier("folders.forget.\(folder.displayName)")
+        }
+        // Asked first, as deleting a rule and clearing History are: one click
+        // let go of everything the app keeps for the folder, and opening it
+        // again brings none of it back.
+        .confirmationDialog(
+            Text(module: "Forget “\(folder.displayName)”?"),
+            isPresented: $isConfirmingForget
+        ) {
+            Button(module: "Forget Folder", role: .destructive, action: forget)
+            Button(module: "Cancel", role: .cancel) {}
+        } message: {
+            Text(module: "Sortbot stops watching it, reminding you about it and filing into it, and forgets everything set for it, including which rules it uses, where its files go and the files you moved back. Rules given only to it stay in the list, for no folder. Nothing in it is moved, and its past tidies can still be undone. To tidy it again, open it again.")
         }
     }
 
@@ -714,7 +739,7 @@ private struct FolderProfileView: View {
                         .accessibilityIdentifier("folder.gracePeriod")
 
                         if !viewModel.watchPolicy.learnedExceptions.isEmpty {
-                            DisclosureGroup(module: "Files you moved back (\(viewModel.watchPolicy.learnedExceptions.count))") {
+                            DisclosureGroup {
                                 ForEach(Array(viewModel.watchPolicy.learnedExceptions).sorted(), id: \.self) { path in
                                     HStack {
                                         Text(path)
@@ -725,8 +750,23 @@ private struct FolderProfileView: View {
                                             Task { await viewModel.forgetException(path) }
                                         }
                                         .buttonStyle(.borderless)
+                                        .accessibilityLabel(Text(module: "Forget “\(path)”"))
                                     }
                                 }
+                            } label: {
+                                // The count beside the name rather than in it:
+                                // the name is what the "moved back" hint in
+                                // every preview sends people to, word for word,
+                                // and a count inside it is one more thing Polish
+                                // would have to agree with.
+                                HStack {
+                                    Text(module: "Files you moved back")
+                                    Spacer()
+                                    Text(viewModel.watchPolicy.learnedExceptions.count, format: .number)
+                                        .foregroundStyle(.secondary)
+                                        .monospacedDigit()
+                                }
+                                .accessibilityElement(children: .combine)
                             }
                         }
                     }
@@ -943,11 +983,13 @@ private struct EditRuleButton: View {
 
     var body: some View {
         Group {
+            // Both named for their rule, as VoiceOver reads them from a list
+            // of rules, where "Edit, Edit, Edit" says nothing.
             if RuleRoundTrip.editableDrafts(for: rule) != nil {
                 Button {
                     editor = makeEditor()
                 } label: {
-                    Label(module: "Edit", systemImage: "pencil")
+                    Label(module: "Edit the rule “\(rule.name)”", systemImage: "pencil")
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
@@ -957,7 +999,7 @@ private struct EditRuleButton: View {
                 Image(systemName: "pencil.slash")
                     .foregroundStyle(.tertiary)
                     .help(Text(module: "This rule does more than the sentence builder can show, so it can't be edited here. Delete it and write a new one to change it."))
-                    .accessibilityLabel(Text(module: "This rule can't be edited here"))
+                    .accessibilityLabel(Text(module: "The rule “\(rule.name)” can't be edited here"))
             }
         }
         .sheet(item: $editor) { editor in
@@ -1020,10 +1062,13 @@ private struct ExclusionsSettingsTab: View {
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                             Spacer()
+                            // Named for what it takes off the list, as both
+                            // lists here are read by VoiceOver: "Remove" on
+                            // every row said nothing about which.
                             Button(role: .destructive) {
                                 Task { await viewModel.removeIgnoredPath(path) }
                             } label: {
-                                Label(module: "Remove", systemImage: "minus.circle")
+                                Label(module: "Remove “\(path)” from this list", systemImage: "minus.circle")
                             }
                             .labelStyle(.iconOnly)
                             .buttonStyle(.borderless)
@@ -1046,11 +1091,12 @@ private struct ExclusionsSettingsTab: View {
             // The whole section takes a drop, which is how the spec asks for
             // things to get on this list. Without it the only way on was the
             // preview's context menu — and there was no way back off at all.
-            .dropDestination(for: URL.self) { urls, _ in
-                Task {
-                    for url in urls { await viewModel.addIgnoredFile(at: url) }
+            .overlay {
+                IgnoreListDropTarget { files in
+                    Task {
+                        for file in files { await viewModel.addIgnoredFile(at: file) }
+                    }
                 }
-                return !urls.isEmpty
             }
 
             Section(module: "Name patterns") {
@@ -1061,7 +1107,7 @@ private struct ExclusionsSettingsTab: View {
                         Button(role: .destructive) {
                             Task { await viewModel.removeIgnoredPattern(pattern) }
                         } label: {
-                            Label(module: "Remove", systemImage: "minus.circle")
+                            Label(module: "Remove “\(pattern)” from this list", systemImage: "minus.circle")
                         }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
@@ -1116,5 +1162,99 @@ private struct ExclusionsSettingsTab: View {
         let pattern = newPattern
         newPattern = ""
         Task { await viewModel.addIgnoredPattern(pattern) }
+    }
+}
+
+/// Takes files dropped on the ignore list, answering the drag the way the
+/// main window does.
+///
+/// AppKit rather than SwiftUI's `dropDestination`, for the reason the main
+/// window's drop is AppKit's (`FolderDropWindow`): SwiftUI answers every drag
+/// with "copy", which a folder dragged out of the Finder's sidebar does not
+/// offer, so the drop was refused and the Finder removed the sidebar item.
+struct IgnoreListDropTarget: NSViewRepresentable {
+    let onDrop: @MainActor ([URL]) -> Void
+
+    func makeNSView(context: Context) -> IgnoreListDropView {
+        let view = IgnoreListDropView()
+        view.onDrop = onDrop
+        return view
+    }
+
+    func updateNSView(_ view: IgnoreListDropView, context: Context) {
+        view.onDrop = onDrop
+    }
+}
+
+/// Laid over the rows of the ignore list, taking drags and nothing else.
+///
+/// It passes every click, scroll and hover through to the rows beneath, by
+/// answering no to `hitTest(_:)`. A drag still finds it: AppKit picks a drag's
+/// destination by the types a view registered for, not by `hitTest(_:)`.
+final class IgnoreListDropView: NSView {
+    /// Handed where the dropped files are, in the order the drag carried them,
+    /// with the access each one arrived with already given back.
+    var onDrop: @MainActor ([URL]) -> Void = { _ in }
+    /// Gives back one URL's access. A test passes its own, to count.
+    var relinquish: (URL) -> Void = { $0.stopAccessingSecurityScopedResource() }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        registerForDraggedTypes([.fileURL])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used — this view is created in code")
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        answer(sender)
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        answer(sender)
+    }
+
+    /// Asked of the pasteboard's types, never of its URLs: inspecting a
+    /// dropped URL before the drop is accepted has voided the sandbox's grant
+    /// before (docs/TODO.md, traps).
+    override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        FolderDrop.hasFileURLs(on: sender.draggingPasteboard)
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let urls = FolderDrop.fileURLs(on: sender.draggingPasteboard)
+        guard !urls.isEmpty else { return false }
+        onDrop(Self.locations(of: urls, relinquish: relinquish))
+        return true
+    }
+
+    /// Where each dropped file is, with the access it arrived with given back.
+    ///
+    /// A URL read from a drop arrives with its security scope already started
+    /// (docs/TODO.md, traps). The ignore list keeps only where a file is and
+    /// never reads it, so each scope is stopped as soon as its path is read —
+    /// once per URL, which balances the start the drop made — rather than left
+    /// open toward the system's cap, one for every file ever dropped here. What
+    /// is handed on is built from the path alone, holding no access at all.
+    static func locations(of urls: [URL], relinquish: (URL) -> Void) -> [URL] {
+        urls.map { url in
+            let location = URL(filePath: url.path(percentEncoded: false))
+            relinquish(url)
+            return location
+        }
+    }
+
+    /// An operation the drag allows that leaves the original where it is, as
+    /// the main window answers; never move, and never delete.
+    private func answer(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        FolderDrop.hasFileURLs(on: sender.draggingPasteboard)
+            ? FolderDrop.operation(allowedBy: sender.draggingSourceOperationMask)
+            : []
     }
 }

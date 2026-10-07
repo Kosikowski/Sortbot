@@ -118,6 +118,63 @@ struct RepeatedUndoTests {
         #expect(try await journal.allRecords().first?.isUndoable == false)
     }
 
+    @Test("A file an undo can never take back is not tried again, and the tidy stops offering an undo")
+    func finalFailureSettles() async throws {
+        let journal = JournalSpy()
+        let folder = TestFixture.folder()
+        let receipt = try await tidy(folder, journal: journal)
+
+        let first = try await makeCoordinator(
+            mover: MoverSpy(script: .init(finalSources: ["Images/a.png"])),
+            journal: journal
+        ).undo(recordID: receipt.recordID, folder: folder)
+
+        // Said, once, with the rest put back.
+        #expect(first.restoredCount == 1)
+        #expect(first.failures.map(\.reason) == ["scripted final failure"])
+        #expect(first.state == .partiallyUndone)
+        let stored = try #require(try await journal.allRecords().first)
+        #expect(!stored.isUndoable)
+        #expect(stored.entries.first { $0.sourceRelativePath == "a.png" }?.isLeft == true)
+
+        let mover = MoverSpy()
+        let again = try await makeCoordinator(mover: mover, journal: journal)
+            .undo(recordID: receipt.recordID, folder: folder)
+
+        #expect(mover.requests.last?.operations.isEmpty == true)
+        #expect(again.failures.isEmpty)
+    }
+
+    @Test("A failure that may pass is tried again, as before")
+    func passingFailureIsRetried() async throws {
+        let journal = JournalSpy()
+        let folder = TestFixture.folder()
+        let receipt = try await tidy(folder, journal: journal)
+
+        _ = try await makeCoordinator(
+            mover: MoverSpy(script: .init(failingSources: ["Images/a.png"])),
+            journal: journal
+        ).undo(recordID: receipt.recordID, folder: folder)
+
+        let stored = try #require(try await journal.allRecords().first)
+        #expect(stored.isUndoable)
+        #expect(stored.entries.allSatisfy { !$0.isLeft })
+    }
+
+    @Test("An undo asks the mover to move files back as an undo")
+    func undoSaysItIsAnUndo() async throws {
+        let journal = JournalSpy()
+        let folder = TestFixture.folder()
+        let tidyMover = MoverSpy()
+        let receipt = try await tidy(folder, mover: tidyMover, journal: journal)
+        let mover = MoverSpy()
+
+        _ = try await makeCoordinator(mover: mover, journal: journal).undo(recordID: receipt.recordID, folder: folder)
+
+        #expect(tidyMover.requests.map(\.isUndo) == [false])
+        #expect(mover.requests.map(\.isUndo) == [true])
+    }
+
     @Test("A replaced file waits until the file that took its place has gone back")
     func replacedFileWaitsForItsPlace() async throws {
         let journal = JournalSpy()
@@ -353,5 +410,99 @@ struct MultiFolderQueueTests {
 
         #expect(await coordinator.isWorkInFlight == false)
         #expect(try await tidying.value.isRecorded)
+    }
+}
+
+@Suite("TidyCoordinator — a replaced file the Trash no longer holds")
+struct GoneFromTheTrashTests {
+    @Test("A replaced file emptied out of the Trash settles the tidy, and says so once")
+    func goneSettles() async throws {
+        let journal = JournalSpy()
+        let folder = TestFixture.folder()
+        let trashed = URL(fileURLWithPath: "/Users/tester/.Trash/photo.png")
+        let receipt = try await tidy(
+            folder,
+            scanner: ScannerStub(candidates: [TestFixture.file("photo.png", type: TestFixture.png)]),
+            mover: MoverSpy(script: .init(replacedItems: ["Images/photo.png": trashed])),
+            journal: journal
+        )
+
+        let undo = try await makeCoordinator(
+            mover: MoverSpy(script: .init(goneTrashedPaths: [trashed.path])),
+            journal: journal
+        ).undo(recordID: receipt.recordID, folder: folder)
+
+        // Said: the person needs to know it is not coming back.
+        #expect(undo.failures.count == 1)
+        // And settled: nothing is left that another undo could do.
+        let record = try #require(try await journal.allRecords().first)
+        #expect(!record.isUndoable)
+        #expect(record.undoState == .fullyUndone)
+    }
+
+    @Test("A replaced file the sandbox would not let out is still offered for another try")
+    func blockedStaysOpen() async throws {
+        let journal = JournalSpy()
+        let folder = TestFixture.folder()
+        let trashed = URL(fileURLWithPath: "/Users/tester/.Trash/photo.png")
+        let receipt = try await tidy(
+            folder,
+            scanner: ScannerStub(candidates: [TestFixture.file("photo.png", type: TestFixture.png)]),
+            mover: MoverSpy(script: .init(replacedItems: ["Images/photo.png": trashed])),
+            journal: journal
+        )
+
+        _ = try await makeCoordinator(
+            mover: MoverSpy(script: .init(unrestorableTrashedPaths: [trashed.path])),
+            journal: journal
+        ).undo(recordID: receipt.recordID, folder: folder)
+
+        #expect(try #require(try await journal.allRecords().first).isUndoable)
+    }
+}
+
+@Suite("TidyCoordinator — what a tidy records about the files it filed")
+struct FiledFileRecordTests {
+    @Test("Each move's record carries the file as it landed, and undo asks for that file back")
+    func recordCarriesFiledFile() async throws {
+        let journal = JournalSpy()
+        let folder = TestFixture.folder()
+        let filed = FiledFile(identity: "vol:42", fingerprint: nil)
+        let mover = MoverSpy(script: .init(filed: ["Images/a.png": filed]))
+        let receipt = try await tidy(folder, mover: mover, journal: journal)
+
+        let record = try #require(try await journal.allRecords().first { $0.id == receipt.recordID })
+        #expect(record.entries.first { $0.sourceRelativePath == "a.png" }?.filed == filed)
+
+        let undoMover = MoverSpy()
+        _ = try await makeCoordinator(mover: undoMover, journal: journal).undo(recordID: receipt.recordID, folder: folder)
+        let back = try #require(undoMover.requests.last?.operations.first { $0.sourceRelativePath == "Images/a.png" })
+        #expect(back.expectedAtSource == filed)
+    }
+}
+
+@Suite("TidyCoordinator — a tidy that is running is not an interrupted one")
+struct RunningTidyTests {
+    @Test("While a tidy runs, its intent is not listed as unfinished; once it ends badly, it is")
+    func runningIsNotUnfinished() async throws {
+        let journal = JournalSpy()
+        let hold = TestHold()
+        let coordinator = makeCoordinator(
+            scanner: twoImages(),
+            mover: MoverSpy(script: .init(isInterrupted: true, hold: hold)),
+            journal: journal
+        )
+        let folder = TestFixture.folder()
+        let plan = try await coordinator.preview(folder: folder, rules: RuleSet())
+
+        let running = Task { try await coordinator.execute(plan: plan, folder: folder) }
+        await hold.untilReached()
+
+        #expect(try await journal.unfinalisedIntents().count == 1)
+        #expect(try await coordinator.unfinishedTidies().isEmpty)
+
+        hold.release()
+        _ = try? await running.value
+        #expect(try await coordinator.unfinishedTidies().count == 1)
     }
 }

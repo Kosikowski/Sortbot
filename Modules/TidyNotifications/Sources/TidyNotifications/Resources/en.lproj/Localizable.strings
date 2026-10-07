@@ -5,3 +5,4 @@
 "Preview" = "Preview";
 "Too many folders have reminders. The ones due soonest are set; the rest are not." = "Too many folders have reminders. The ones due soonest are set; the rest are not.";
 "Turn on notifications for Sortbot in System Settings › Notifications to be reminded." = "Turn on notifications for Sortbot in System Settings › Notifications to be reminded.";
+"macOS couldn't be asked whether Sortbot may notify you, so no reminder is set. Turning a reminder off and on again asks again." = "macOS couldn't be asked whether Sortbot may notify you, so no reminder is set. Turning a reminder off and on again asks again.";

@@ -59,10 +59,10 @@ private final class EditorSmokeStore: SettingsStoring, @unchecked Sendable {
         }
     }
 
-    func setOptions(_ options: TidyOptions) async throws {}
+    func updateOptions(_ edit: @escaping @Sendable (inout TidyOptions) -> Void) async throws {}
     func setRule(_ ruleID: RuleID, appliesTo folder: FolderID, _ applies: Bool) async throws {}
     func setArchiveSweep(_ isEnabled: Bool, for id: FolderID) async throws {}
-    func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
+    func updateExclusions(_ edit: @escaping @Sendable (inout ExclusionPolicy) -> Void) async throws {}
     func setCustomRuleOrder(_ ids: [RuleID]) async throws {}
     func deleteCustomRule(id: RuleID) async throws {}
     func setCustomRuleEnabled(_ isEnabled: Bool, id: RuleID) async throws {}
@@ -71,7 +71,7 @@ private final class EditorSmokeStore: SettingsStoring, @unchecked Sendable {
     func setDestinationFolder(at url: URL) async throws {}
     func setDestinationIsDated(_ isDated: Bool) async throws {}
     func forgetFolder(id: FolderID) async throws {}
-    func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {}
+    func updateWatchPolicy(for id: FolderID, _ edit: @escaping @Sendable (inout WatchPolicy) -> Void) async throws {}
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {}
     func folderDestination(for id: FolderID) async -> FolderDestination { .followingGlobal }
     func setFolderDestination(_ setting: DestinationSetting?, for id: FolderID) async throws {}
@@ -82,13 +82,17 @@ private final class EditorSmokeStore: SettingsStoring, @unchecked Sendable {
 }
 
 /// The on-device model, answering as told — and, when told to, not until
-/// it is let go.
+/// it is let go, or its task is cancelled.
 private final class EditorSmokeSuggester: RuleSuggesting, @unchecked Sendable {
     let availability: IntelligenceAvailability
     private let answer: Result<RuleSuggestion, RuleSuggestionError>
     private let lock = NSLock()
     private var holds: Bool
     private var waiting: [CheckedContinuation<Void, Never>] = []
+    private var cancelled = false
+
+    /// Whether the task asking was cancelled while it waited.
+    var wasCancelled: Bool { lock.withLock { cancelled } }
 
     init(
         availability: IntelligenceAvailability = .available,
@@ -110,13 +114,19 @@ private final class EditorSmokeSuggester: RuleSuggesting, @unchecked Sendable {
     }
 
     func suggestRule(describedBy text: String) async throws -> RuleSuggestion {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let waits = lock.withLock {
-                if holds { waiting.append(continuation) }
-                return holds
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let waits = lock.withLock {
+                    if holds { waiting.append(continuation) }
+                    return holds
+                }
+                if !waits { continuation.resume() }
             }
-            if !waits { continuation.resume() }
+        } onCancel: {
+            lock.withLock { cancelled = true }
+            release()
         }
+        try Task.checkCancellation()
         return try answer.get()
     }
 }
@@ -553,6 +563,86 @@ extension DrawnWindows {
             #expect(sheet.dismissed)
         }
 
+        /// It said the folder is made in the folder being tidied, which is
+        /// wrong for any folder set to file "In another folder" — and the
+        /// editor cannot know which kind of folder a rule will run in.
+        @Test("The note under the folder names both places it can be made")
+        func folderNoteNamesBothPlaces() async {
+            let sheet = await EditorSheet(RuleEditorViewModel(store: EditorSmokeStore()))
+            defer { sheet.stage.close() }
+
+            let screen = await sheet.stage.readThrough()
+
+            #expect(screen.contains(localised(
+                "If the folder isn't there yet, it's made inside the folder you tidy, or inside the other folder you chose to file into."
+            )))
+            #expect(!screen.contains { $0.contains("The folder is made inside the folder you tidy") })
+        }
+
+        /// The field wrote its number back only when editing ended, and
+        /// clicking Add Rule does not end it: the rule was saved with thirty
+        /// days while the field said forty-five.
+        @Test("A number typed and not yet confirmed is the one the rule is saved with")
+        func typedNumberIsSaved() async throws {
+            let store = EditorSmokeStore()
+            let viewModel = RuleEditorViewModel(store: store)
+            viewModel.update(RuleConditionDraft(id: viewModel.conditions[0].id, kind: .olderThan))
+            viewModel.destination = "Old"
+            let sheet = await EditorSheet(viewModel)
+            let stage = sheet.stage
+            defer { stage.close() }
+
+            #expect(await stage.type("45", into: "Amount"))
+            await stage.settle(until: { stage.shows("more than 45 days ago") })
+            #expect(viewModel.conditions[0].number == 45)
+
+            #expect(await stage.press("Add Rule"))
+            await stage.settle(until: { sheet.dismissed })
+            let added = try #require(store.added.first)
+            #expect(added.condition == .olderThan(days: 45, field: .modified))
+        }
+
+        @Test(
+            "Text in the number field that is no whole number leaves the clause unfinished, and nothing is saved",
+            arguments: ["", "abc", "1.5", "4 5 6", "-3", "0"]
+        )
+        func untypableNumberIsNotSaved(typed: String) async {
+            let store = EditorSmokeStore()
+            let viewModel = RuleEditorViewModel(store: store)
+            viewModel.update(RuleConditionDraft(id: viewModel.conditions[0].id, kind: .largerThan, number: 30))
+            viewModel.destination = "Big"
+            let sheet = await EditorSheet(viewModel)
+            let stage = sheet.stage
+            defer { stage.close() }
+
+            #expect(await stage.type(typed, into: "Amount"))
+            await stage.settle(until: { stage.shows("Choose which files to move to Big") })
+
+            #expect(viewModel.conditions[0].makeCondition() == nil)
+            #expect(!viewModel.canSave)
+            // What was typed stays in the field to be put right, rather than
+            // being swapped for a number nobody typed.
+            #expect(stage.count { $0.label == "Amount" && $0.value == typed } == 1)
+            await stage.press("Add Rule")
+            #expect(store.added.isEmpty)
+        }
+
+        @Test("A number changed from outside the field is shown in it")
+        func numberFromElsewhereIsShown() async {
+            let viewModel = RuleEditorViewModel(store: EditorSmokeStore())
+            viewModel.update(RuleConditionDraft(id: viewModel.conditions[0].id, kind: .olderThan, number: 30))
+            let sheet = await EditorSheet(viewModel)
+            let stage = sheet.stage
+            defer { stage.close() }
+            #expect(stage.count { $0.label == "Amount" && $0.value == "30" } == 1)
+
+            // Into pixels, where thirty is no size, so the clause starts at 800.
+            viewModel.update(RuleConditionDraft(id: viewModel.conditions[0].id, kind: .narrowerThan, number: 30))
+            await stage.settle(until: { stage.count { $0.label == "Amount" && $0.value == "800" } == 1 })
+
+            #expect(stage.count { $0.label == "Amount" && $0.value == "800" } == 1)
+        }
+
         @Test("Add Condition adds a clause; Remove takes one away but never the last; Cancel asks to close")
         func addRemoveCancel() async {
             let viewModel = RuleEditorViewModel(store: EditorSmokeStore())
@@ -668,6 +758,28 @@ extension DrawnWindows {
             await stage.settle(until: { !viewModel.isSuggesting })
             #expect(stage.read().contains("Fill In"))
             #expect(viewModel.destination == "Papers")
+        }
+
+        @Test("Closing the sheet while the model thinks stops it, and the answer lands nowhere")
+        func closedWhileSuggesting() async {
+            let suggester = EditorSmokeSuggester(
+                answer: .success(RuleSuggestion(fileKind: "pdf", destination: "Papers")),
+                holds: true
+            )
+            let viewModel = RuleEditorViewModel(store: EditorSmokeStore(), suggester: suggester)
+            viewModel.spokenDescription = "PDFs into Papers"
+            let sheet = await EditorSheet(viewModel)
+            let stage = sheet.stage
+
+            #expect(await stage.press("Fill In"))
+            await stage.settle(until: { viewModel.isSuggesting })
+            stage.close()
+            await stage.settle(until: { !viewModel.isSuggesting })
+
+            #expect(suggester.wasCancelled)
+            #expect(!viewModel.isSuggesting)
+            #expect(viewModel.destination.isEmpty)
+            #expect(viewModel.suggestionMessage == nil)
         }
 
         @Test("A suggestion that does not come through says so under the field")

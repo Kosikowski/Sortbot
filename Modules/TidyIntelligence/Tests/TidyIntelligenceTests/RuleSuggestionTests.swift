@@ -6,7 +6,7 @@ import TidyApplication
 
 @Suite("FoundationModelsRuleSuggester")
 struct FoundationModelsRuleSuggesterTests {
-    @Test("A language the model does not speak is reported, not attempted")
+    @Test("A language the model does not speak is reported, not attempted", .touchesOnDeviceAI)
     func unsupportedLanguageIsReported() async {
         // Polish is not among the model's languages, so the app must fall back
         // to the manual builder rather than prompt in a language whose
@@ -25,17 +25,16 @@ struct FoundationModelsRuleSuggesterTests {
         }
     }
 
-    @Test("An empty description is refused without troubling the model")
+    @Test("An empty description is refused without troubling the model", .needsAppleIntelligence)
     func emptyDescriptionIsRefused() async {
         let suggester = FoundationModelsRuleSuggester(locale: Locale(identifier: "en_US"))
-        guard suggester.availability.isAvailable else { return }
 
         await #expect(throws: RuleSuggestionError.notUnderstood) {
             try await suggester.suggestRule(describedBy: "   ")
         }
     }
 
-    @Test("A locale with no language of its own is described in words, not by code")
+    @Test("A locale with no language of its own is described in words, not by code", .touchesOnDeviceAI)
     func unnamedLanguageIsDescribed() {
         let suggester = FoundationModelsRuleSuggester(locale: Locale(identifier: ""))
 
@@ -172,6 +171,7 @@ struct FoundationModelsRuleSuggesterTests {
 
     @Test(
         "A model kept away for any reason is refused with that reason, before the description is read",
+        .touchesOnDeviceAI,
         arguments: ["pl_PL", "tlh", "", "en_US"]
     )
     func unavailableIsRefusedWithTheReason(identifier: String) async {
@@ -188,24 +188,46 @@ struct FoundationModelsRuleSuggesterTests {
     /// The cut counts characters and the model counts tokens. An emoji is
     /// several tokens, so a description well inside the cut can still be
     /// twice what the model holds, and it refuses before generating anything.
-    @Test("A description too dense for the model is not understood, not a failure", .timeLimit(.minutes(1)))
-    func overlongDescriptionIsNotUnderstood() async throws {
+    @Test(
+        "A description too dense for the model is said to be too long, not misunderstood",
+        .needsAppleIntelligence,
+        .timeLimit(.minutes(1))
+    )
+    func overlongDescriptionIsTooLong() async throws {
         let suggester = FoundationModelsRuleSuggester(locale: Locale(identifier: "en_US"))
-        guard suggester.availability.isAvailable else { return }
         let description = "Move these files to Archive. " + String(repeating: "🌍", count: 1_970)
         #expect(try #require(FoundationModelsRuleSuggester.promptText(from: description)) == description)
 
-        await #expect(throws: RuleSuggestionError.notUnderstood) {
+        await #expect(throws: RuleSuggestionError.tooLong) {
             try await suggester.suggestRule(describedBy: description)
         }
     }
 
+    @Test(
+        "A suggestion nobody is waiting for any more ends as cancelled, not as a failure",
+        .needsAppleIntelligence,
+        .timeLimit(.minutes(1))
+    )
+    func cancelledBeforeAskingIsCancelled() async {
+        let suggester = FoundationModelsRuleSuggester(locale: Locale(identifier: "en_US"))
+
+        let asking = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await suggester.suggestRule(describedBy: "Move PDF files to Archive")
+        }
+
+        await #expect(throws: CancellationError.self) { try await asking.value }
+    }
+
     /// What the model says varies, so this holds it to what every answer must
     /// be once it has been through the suggester, rather than to one answer.
-    @Test("A plainly worded rule comes back holding only what the words bear out", .timeLimit(.minutes(1)))
+    @Test(
+        "A plainly worded rule comes back holding only what the words bear out",
+        .needsAppleIntelligence,
+        .timeLimit(.minutes(1))
+    )
     func modelAnswerIsGrounded() async throws {
         let suggester = FoundationModelsRuleSuggester(locale: Locale(identifier: "en_US"))
-        guard suggester.availability.isAvailable else { return }
         let description = "Move PDF files older than 30 days to Archive"
         let said = description.lowercased()
 

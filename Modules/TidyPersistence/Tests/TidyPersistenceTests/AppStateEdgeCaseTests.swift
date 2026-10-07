@@ -525,6 +525,36 @@ struct ForeignStateFileTests {
         #expect(try directory.damagedCopies().isEmpty)
     }
 
+    /// The case the number alone can catch: a newer build's file in a shape
+    /// this one cannot decode. Decoded first, it failed, and a failed decode is
+    /// how damage is recognised — so the newer build's folders, grants and
+    /// rules were set aside and the older one started from nothing.
+    @Test("A newer state file this version cannot even decode is refused by number, not set aside")
+    func newerUndecodableStateIsUntouched() throws {
+        let directory = try StateTempDirectory()
+        let future = AppState.currentSchemaVersion + 1
+        let written = Data(#"{"schemaVersion": \#(future), "customRules": [{"shape": "from the future"}], "folders": 7}"#.utf8)
+        try written.write(to: directory.stateFile)
+
+        #expect(throws: RecordStoreError.unsupportedSchema(found: future, supported: AppState.currentSchemaVersion)) {
+            _ = try AppStateStore(directory: directory.url)
+        }
+
+        #expect(try Data(contentsOf: directory.stateFile) == written)
+        #expect(try directory.damagedCopies().isEmpty)
+    }
+
+    @Test("A file of this version's number that will not decode is still damage, set aside")
+    func currentUndecodableStateIsDamage() throws {
+        let directory = try StateTempDirectory()
+        let written = Data(#"{"schemaVersion": \#(AppState.currentSchemaVersion), "folders": 7}"#.utf8)
+        try written.write(to: directory.stateFile)
+
+        _ = try AppStateStore(directory: directory.url)
+
+        #expect(try directory.damagedCopies().count == 1)
+    }
+
     @Test("A folder sitting where the state file belongs is set aside like a damaged file")
     func folderInPlaceOfTheStateFile() async throws {
         let directory = try StateTempDirectory()
@@ -567,5 +597,45 @@ struct ForeignStateFileTests {
 
         #expect(await store.damagedStateFile == nil)
         #expect(await (try AppStateStore(directory: directory.url)).currentState().options.movesFolders)
+    }
+}
+
+@Suite("AppStateStore — telling others that something changed")
+struct StateChangeTests {
+    @Test("Every change written is announced, to every listener")
+    func announcesWrites() async throws {
+        let directory = try StateTempDirectory()
+        let store = try AppStateStore(directory: directory.url)
+        var first = store.changes().makeAsyncIterator()
+        var second = store.changes().makeAsyncIterator()
+
+        try await store.update { $0.options.includesSubfolders = true }
+
+        #expect(await first.next() != nil)
+        #expect(await second.next() != nil)
+    }
+
+    @Test("A change that throws saves nothing, keeps nothing, and announces nothing")
+    func throwingChangeLeavesStateAlone() async throws {
+        struct Refused: Error {}
+        let directory = try StateTempDirectory()
+        let store = try AppStateStore(directory: directory.url)
+        let before = await store.currentState()
+        let changes = store.changes()
+
+        await #expect(throws: Refused.self) {
+            try await store.update { state in
+                state.options.includesSubfolders = true
+                throw Refused()
+            }
+        }
+
+        #expect(await store.currentState().options == before.options)
+        #expect(await (try AppStateStore(directory: directory.url)).currentState().options == before.options)
+        // Nothing waiting: a write after this is the first thing heard.
+        try await store.update { $0.options.movesFolders = true }
+        var iterator = changes.makeAsyncIterator()
+        #expect(await iterator.next() != nil)
+        #expect(await store.currentState().options.movesFolders)
     }
 }

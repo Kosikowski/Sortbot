@@ -1,3 +1,5 @@
 "Approve Sortbot in System Settings › General › Login Items." = "Zatwierdź Sortbot w Ustawieniach systemowych › Ogólne › Elementy logowania.";
 "Move Sortbot to your Applications folder to open it at login." = "Przenieś Sortbot do folderu Aplikacje, aby otwierał się przy logowaniu.";
 "Login item status unavailable (code %lld)." = "Stan elementu logowania niedostępny (kod %lld).";
+"macOS didn't add Sortbot to your login items. Try again, or add it in System Settings › General › Login Items." = "macOS nie dodał aplikacji Sortbot do elementów logowania. Spróbuj ponownie albo dodaj ją w Ustawieniach systemowych › Ogólne › Elementy logowania.";
+"macOS didn't remove Sortbot from your login items. You can remove it in System Settings › General › Login Items." = "macOS nie usunął aplikacji Sortbot z elementów logowania. Możesz ją usunąć w Ustawieniach systemowych › Ogólne › Elementy logowania.";

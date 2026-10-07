@@ -112,7 +112,9 @@ actor DemoDisk {
 
         for operation in request.operations {
             guard let file = folders[source]?[operation.sourceRelativePath] else {
-                failures.append(MoveFailure(operation: operation, reason: "It is no longer there"))
+                // Final, as the real mover says it: a file not there now will
+                // not be there next time either.
+                failures.append(MoveFailure(operation: operation, reason: "It is no longer there", isFinal: true))
                 continue
             }
             var replaced: URL?
@@ -249,6 +251,7 @@ struct DemoBookmarks: BookmarkMaking {
     func makeBookmark(for url: URL, origin: FolderOrigin) async throws -> Data { Data(url.path.utf8) }
     func setAside(_ url: URL, origin: FolderOrigin) {}
     func identity(of url: URL, origin: FolderOrigin) -> String? { nil }
+    func isFolder(_ url: URL, origin: FolderOrigin) -> Bool { true }
 }
 
 struct DemoFinder: FinderRevealing {

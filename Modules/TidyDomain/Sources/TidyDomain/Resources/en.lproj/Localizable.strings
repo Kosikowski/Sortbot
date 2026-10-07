@@ -27,6 +27,8 @@
 "example.dated-screenshots.name" = "Screenshots by month";
 "example.drafts.name" = "Drafts";
 "example.drafts.word" = "-draft";
+"example.finals.name" = "Final PDFs";
+"example.finals.word" = "-final";
 "example.invoices.name" = "Invoices";
 "example.invoices.word" = "invoice";
 "example.large-files.name" = "Large files";

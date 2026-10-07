@@ -33,9 +33,8 @@ struct LoginItemServiceTests {
         let achieved = await service.setEnabled(true)
 
         #expect(backend.registerCount == 1)
-        #expect(achieved == .enabled)
+        #expect(achieved.status == .enabled)
         #expect(service.status == .enabled)
-        #expect(service.lastError == nil)
     }
 
     @Test("Disabling unregisters")
@@ -46,7 +45,7 @@ struct LoginItemServiceTests {
         let achieved = await service.setEnabled(false)
 
         #expect(backend.unregisterCount == 1)
-        #expect(achieved == .notRegistered)
+        #expect(achieved.status == .notRegistered)
         #expect(service.status == .notRegistered)
     }
 
@@ -79,13 +78,16 @@ struct LoginItemServiceTests {
 
         let achieved = await service.setEnabled(true)
 
-        #expect(achieved == .requiresApproval)
-        #expect(!achieved.isOn)
-        #expect(achieved.remediation?.contains("System Settings") == true)
+        #expect(achieved.status == .requiresApproval)
+        #expect(!achieved.status.isOn)
+        #expect(achieved.status.remediation?.contains("System Settings") == true)
     }
 
-    @Test("A registration failure is captured rather than thrown, and status stays truthful")
-    func registerFailureIsCaptured() async {
+    /// The first refusal used to reach the person as "macOS did not apply
+    /// that change", since `.notRegistered` has no remediation and the error
+    /// was kept somewhere only a later read would find it.
+    @Test("A registration failure is reported with the change, in the app's own words")
+    func registerFailureIsCaptured() async throws {
         let backend = RecordingBackend(initial: .notRegistered)
         backend.nextRegisterError = NSError(
             domain: "Test",
@@ -96,23 +98,12 @@ struct LoginItemServiceTests {
 
         let achieved = await service.setEnabled(true)
 
-        #expect(service.lastError == "registration refused")
-        #expect(achieved == .notRegistered)
+        let failure = try #require(achieved.failure)
+        #expect(failure == LoginItemService.Refusal.enabling.message)
+        #expect(failure.contains("System Settings"))
+        #expect(!failure.contains("registration refused"), "never the system's own sentence")
+        #expect(achieved.status == .notRegistered)
         #expect(service.status == .notRegistered)
-    }
-
-    @Test("A later success clears the previous error")
-    func successClearsError() async {
-        let backend = RecordingBackend(initial: .notRegistered)
-        backend.nextRegisterError = NSError(domain: "Test", code: 1)
-        let service = LoginItemService(backend: backend)
-        await service.setEnabled(true)
-        #expect(service.lastError != nil)
-
-        await service.setEnabled(true)
-
-        #expect(service.lastError == nil)
-        #expect(service.status == .enabled)
     }
 
     @Test("Revoking the item outside the app is picked up on refresh")
@@ -229,7 +220,7 @@ struct LoginItemServiceTests {
         backend.release()
         let achieved = await write
 
-        #expect(achieved == .enabled)
+        #expect(achieved.status == .enabled)
         #expect(service.status == .enabled)
     }
 
@@ -287,12 +278,12 @@ struct LoginItemServiceTests {
 
         #expect(backend.registerCount == (enable ? writes : 0))
         #expect(backend.unregisterCount == (enable ? 0 : writes))
-        #expect(result == achieved)
+        #expect(result.status == achieved)
+        #expect(result.failure == nil)
         #expect(service.status == achieved)
-        #expect(service.lastError == nil)
     }
 
-    @Test("An unregistration failure is captured rather than thrown, and the switch stays on")
+    @Test("An unregistration failure is reported with the change, and the switch stays on")
     func unregisterFailureIsCaptured() async {
         let backend = RecordingBackend(initial: .enabled)
         backend.nextUnregisterError = NSError(
@@ -305,12 +296,22 @@ struct LoginItemServiceTests {
         let achieved = await service.setEnabled(false)
 
         #expect(backend.unregisterCount == 1)
-        #expect(service.lastError == "removal refused")
-        #expect(achieved == .enabled)
+        #expect(achieved.failure == LoginItemService.Refusal.disabling.message)
+        #expect(achieved.failure?.contains("removal refused") == false)
+        #expect(achieved.status == .enabled)
         #expect(service.status == .enabled)
     }
 
-    @Test("A write that fails still reports whatever the system was left in")
+    @Test("Turning on and turning off are refused in words of their own")
+    func refusalsAreWordedApart() {
+        #expect(LoginItemService.Refusal.enabling.message != LoginItemService.Refusal.disabling.message)
+        #expect(LoginItemService.Refusal.enabling.wanted == .enabled)
+        #expect(LoginItemService.Refusal.disabling.wanted == .notRegistered)
+    }
+
+    /// It used to report the refusal anyway, and the switch showed a system
+    /// error under an item that was on.
+    @Test("A write refused but left as asked all the same is no failure")
     func failedWriteReportsTheRealStatus() async {
         // The item was switched on in System Settings between the app reading
         // it and asking, so the request is refused as already done.
@@ -321,42 +322,9 @@ struct LoginItemServiceTests {
 
         let achieved = await service.setEnabled(true)
 
-        #expect(achieved == .enabled)
+        #expect(achieved.status == .enabled)
+        #expect(achieved.failure == nil)
         #expect(service.status == .enabled)
-        #expect(service.lastError != nil)
-    }
-
-    @Test("A refresh leaves the last error standing, since a read says nothing about it")
-    func readsKeepTheError() async {
-        let backend = RecordingBackend(initial: .notRegistered)
-        backend.nextRegisterError = NSError(
-            domain: "Test",
-            code: 1,
-            userInfo: [NSLocalizedDescriptionKey: "registration refused"]
-        )
-        let service = LoginItemService(backend: backend)
-        await service.setEnabled(true)
-
-        service.refresh()
-        await service.refreshOffMain()
-
-        #expect(service.lastError == "registration refused")
-    }
-
-    @Test("Asking for what is already so clears an earlier error")
-    func noOpWriteClearsTheError() async {
-        let backend = RecordingBackend(initial: .notRegistered)
-        backend.nextRegisterError = NSError(domain: "Test", code: 1)
-        let service = LoginItemService(backend: backend)
-        await service.setEnabled(true)
-        #expect(service.lastError != nil)
-
-        // Off is what the item already is, and what was just asked for.
-        await service.setEnabled(false)
-
-        #expect(backend.unregisterCount == 0)
-        #expect(service.lastError == nil)
-        #expect(service.status == .notRegistered)
     }
 
     @Test("Once queued work has settled, the synchronous refresh reads again", arguments: [false, true])
@@ -390,9 +358,10 @@ struct LoginItemServiceTests {
         let backend = RecordingBackend(initial: .notRegistered)
         backend.statusAfterRegister = .requiresApproval
         let service = LoginItemService(backend: backend)
-        #expect(await service.setEnabled(true) == .requiresApproval)
+        let change = await service.setEnabled(true)
+        #expect(change.status == .requiresApproval)
         // Awaiting approval is not a failure; it is a step the person takes.
-        #expect(service.lastError == nil)
+        #expect(change.failure == nil)
 
         backend.simulatedStatus = .enabled
         await service.refreshOffMain()
@@ -411,8 +380,8 @@ struct LoginItemServiceTests {
         let achieved = await service.setEnabled(false)
 
         #expect(backend.unregisterCount == 1)
-        #expect(achieved == .notRegistered)
-        #expect(achieved.remediation == nil)
+        #expect(achieved.status == .notRegistered)
+        #expect(achieved.status.remediation == nil)
     }
 
     @Test("An unknown status names its code, so a report can say which", arguments: [7, -1])

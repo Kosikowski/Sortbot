@@ -123,6 +123,24 @@ struct RenameStyleTests {
         #expect(name == "2026-08-29 Notes")
     }
 
+    /// The seconds after the last dot used to be taken for an extension, and
+    /// came back as one: "2026-08-29 Screenshot.44".
+    @Test("A time in an extensionless name is not mistaken for an extension")
+    func sortableDateWithATimeAndNoExtension() {
+        let name = RenameStyle.sortableDate(field: .created)
+            .newName(for: file("Screenshot 2026-08-30 at 10.15.44"), calendar: calendar)
+
+        #expect(name == "2026-08-29 Screenshot")
+    }
+
+    @Test("A compressed tarball loses its date and keeps its whole extension")
+    func sortableDateKeepsACompoundExtension() {
+        let name = RenameStyle.sortableDate(field: .created)
+            .newName(for: file("backup 2026-08-30.tar.gz"), calendar: calendar)
+
+        #expect(name == "2026-08-29 backup.tar.gz")
+    }
+
     @Test("Only keeping the original name is not a rename")
     func whichStylesRename() {
         #expect(RenameStyle.datePrefix(field: .modified).isRenaming)

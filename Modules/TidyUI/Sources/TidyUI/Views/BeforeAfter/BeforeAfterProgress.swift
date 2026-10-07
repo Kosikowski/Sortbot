@@ -10,6 +10,8 @@ internal import TidyDomain
 /// the tiles are placeholders, not files.
 struct BeforeAfterScanningView: View {
     let folderName: String
+    /// Stops the read and goes back to the drop target.
+    let cancel: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Enough blank tiles to fill the field at its largest tile size.
@@ -52,8 +54,14 @@ struct BeforeAfterScanningView: View {
         }
         .padding(.top, 4)
         .tidyBar(edge: .bottom) {
-            // Where the plan's button will be, busy until there is a plan.
+            // Where the plan's button will be, busy until there is a plan,
+            // and the way out of a read that is taking too long.
             BeforeAfterActionBar {
+                // Esc too: nothing has been decided yet, so there is nothing
+                // to lose by it.
+                Button(module: "Cancel", action: cancel)
+                    .tidyButtonStyle(.secondary)
+                    .keyboardShortcut(.cancelAction)
                 Button {} label: {
                     BeforeAfterBusyLabel(title: localised("Tidy"))
                 }
@@ -91,6 +99,10 @@ struct BeforeAfterScanningView: View {
 struct BeforeAfterTidyingView: View {
     let folderName: String
     let plan: TidyPlan?
+    /// Said while the files move — a folder dropped meanwhile was not opened,
+    /// and why — and cleared by pressing it.
+    var notice: String?
+    var dismissNotice: () -> Void = {}
 
     var body: some View {
         let field = plan.map(BeforeAfterTileField.tidying) ?? .reading(placeholders: 0)
@@ -98,6 +110,31 @@ struct BeforeAfterTidyingView: View {
         let moving = plan?.movingCount ?? 0
         let folderCount = plan?.destinationFolderCount ?? 0
 
+        VStack(alignment: .leading, spacing: 8) {
+            if let notice {
+                BeforeAfterNoticeBar(text: notice, dismiss: dismissNotice)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
+            }
+            panes(field: field, folders: folders, moving: moving, folderCount: folderCount)
+        }
+        .tidyBar(edge: .bottom) {
+            BeforeAfterActionBar {
+                Button {} label: {
+                    BeforeAfterBusyLabel(title: localised("Tidying"))
+                }
+                .tidyButtonStyle(.primary)
+                .disabled(true)
+            }
+        }
+    }
+
+    private func panes(
+        field: BeforeAfterTileField,
+        folders: [TidiedFolder],
+        moving: Int,
+        folderCount: Int
+    ) -> some View {
         BeforeAfterPanes {
             VStack(alignment: .leading, spacing: 10) {
                 BeforeAfterPaneHeader(
@@ -133,15 +170,6 @@ struct BeforeAfterTidyingView: View {
             }
         }
         .padding(.top, 4)
-        .tidyBar(edge: .bottom) {
-            BeforeAfterActionBar {
-                Button {} label: {
-                    BeforeAfterBusyLabel(title: localised("Tidying"))
-                }
-                .tidyButtonStyle(.primary)
-                .disabled(true)
-            }
-        }
     }
 }
 

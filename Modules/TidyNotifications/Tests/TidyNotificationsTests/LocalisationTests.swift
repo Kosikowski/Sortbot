@@ -34,6 +34,20 @@ struct TidyNotificationsLocalisationTests {
         }
     }
 
+    /// "%@ przydałoby się uporządkować" put the folder's name where Polish
+    /// wants it in the dative — "Pobranym", not "Pobrane" — which no name
+    /// passed in as it is can be. After a colon it stands as it is.
+    @Test(
+        "A reminder's Polish title takes the folder's name as it is, with nothing to decline",
+        arguments: ["Pobrane", "Biurko", "Dokumenty", "Zrzuty ekranu"]
+    )
+    func polishTitleNeedsNoDeclension(folder: String) throws {
+        let template = try #require(try LocalisationFixture.strings(for: "pl")["%@ could use a tidy"])
+
+        #expect(String(format: template, folder) == "Warto uporządkować: \(folder)")
+        #expect(template.hasSuffix(": %@"), "the name must stand last, after a colon")
+    }
+
     @Test("Keys resolve through the module's own bundle rather than falling back")
     func keysResolve() throws {
         let english = try LocalisationFixture.strings(for: "en")

@@ -41,7 +41,8 @@ public actor JournalStore: JournalStoring {
 
     public init(directory: URL) {
         self.store = JSONDocumentStore(
-            url: directory.appending(path: "journal.json", directoryHint: .notDirectory)
+            url: directory.appending(path: "journal.json", directoryHint: .notDirectory),
+            isPrettyPrinted: false
         )
     }
 
@@ -78,8 +79,13 @@ public actor JournalStore: JournalStoring {
     /// One write, not two: a record stored and an intent retired separately
     /// could be interrupted in between, leaving a finished tidy still flagged
     /// as one that may have half happened.
+    ///
+    /// Appending an id that is already down replaces it rather than recording
+    /// one tidy twice, so a caller that retries a write it could not confirm
+    /// cannot leave two rows for the same files.
     public func append(_ record: TidyRecord) async throws {
         var contents = try loadedContents()
+        contents.records.removeAll { $0.id == record.id }
         contents.records.append(record)
         contents.intents.removeAll { $0.id == record.id }
         try persist(contents)
@@ -115,7 +121,13 @@ public actor JournalStore: JournalStoring {
 
         let document: Document?
         do {
-            document = try store.load()
+            document = try store.load(newestSchema: Self.currentSchemaVersion)
+        } catch let refusal as RecordStoreError {
+            // Written by a newer build, or not readable just now. Neither says
+            // the file is damaged, and setting it aside would take every undo
+            // with it: it is refused and left exactly as it is, and asked
+            // again next time.
+            throw refusal
         } catch {
             // Every append reads the journal first, so an unreadable file does
             // not fail once: it fails every time, and undo silently stops

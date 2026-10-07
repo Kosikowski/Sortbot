@@ -30,6 +30,13 @@ struct LedgerPreviewView: View {
                     .padding(.horizontal, 20)
                 Divider()
                     .padding(.horizontal, 20)
+                if let notice = viewModel.notice {
+                    // Pinned above the plan, as every other layout has it. As
+                    // the plan's first row it scrolled away with the plan, and
+                    // a notice is said once, about the screen as it is now.
+                    LedgerNoticeBanner(text: notice) { viewModel.dismissNotice() }
+                        .padding(.horizontal, 20)
+                }
                 planList(digest)
                     .tidyBar(edge: .bottom) {
                         LedgerActionBar(viewModel: viewModel)
@@ -59,7 +66,6 @@ struct LedgerPreviewView: View {
 
     /// One flat list, so a group shown in full is as lazy as the rest.
     enum Row: Identifiable {
-        case notice(String)
         case caution(Int, TidyCaution)
         case group(PlanGroup)
         case entry(PlanEntry, PlanGroup)
@@ -71,19 +77,36 @@ struct LedgerPreviewView: View {
         case skippedHeader(count: Int)
         case skipped(SkippedEntry)
 
-        var id: String {
+        /// A row's identity, by kind and then by what it shows.
+        ///
+        /// Not a string: built as one, an unsorted file named "more" had the
+        /// identity of the line that folds the unsorted files, and two rows
+        /// with one identity in a ForEach are drawn however it likes.
+        enum ID: Hashable {
+            case caution(Int)
+            case group(RuleID)
+            case entry(PlanEntry.ID)
+            case more(RuleID)
+            case stayingDivider
+            case unsortedHeader
+            case unsorted(FileCandidate.ID)
+            case unsortedMore
+            case skippedHeader
+            case skipped(SkippedEntry.ID)
+        }
+
+        var id: ID {
             switch self {
-            case .notice: "notice"
-            case let .caution(index, _): "caution.\(index)"
-            case let .group(group): "group.\(group.id.rawValue)"
-            case let .entry(entry, _): "entry.\(entry.id)"
-            case let .more(group, _, _): "more.\(group.id.rawValue)"
-            case .stayingDivider: "staying"
-            case .unsortedHeader: "unsorted"
-            case let .unsorted(candidate): "unsorted.\(candidate.id)"
-            case .unsortedMore: "unsorted.more"
-            case .skippedHeader: "skipped"
-            case let .skipped(skipped): "skipped.\(skipped.id)"
+            case let .caution(index, _): .caution(index)
+            case let .group(group): .group(group.id)
+            case let .entry(entry, _): .entry(entry.id)
+            case let .more(group, _, _): .more(group.id)
+            case .stayingDivider: .stayingDivider
+            case .unsortedHeader: .unsortedHeader
+            case let .unsorted(candidate): .unsorted(candidate.id)
+            case .unsortedMore: .unsortedMore
+            case .skippedHeader: .skippedHeader
+            case let .skipped(skipped): .skipped(skipped.id)
             }
         }
     }
@@ -91,7 +114,6 @@ struct LedgerPreviewView: View {
     private func rows(_ digest: PlanDigest) -> [Row] {
         Self.rows(
             digest,
-            notice: viewModel.notice,
             isExpanded: viewModel.isExpanded(groupID:),
             hasSuggestion: { viewModel.suggestion(forCandidate: $0) != nil },
             showingAll: showingAll,
@@ -101,7 +123,7 @@ struct LedgerPreviewView: View {
     }
 
     /// The files the rows show that can be picked, in their order.
-    static func pickableFiles(in rows: [Row]) -> [String] {
+    nonisolated static func pickableFiles(in rows: [Row]) -> [String] {
         rows.compactMap { row in
             switch row {
             case let .entry(entry, _): entry.id
@@ -112,9 +134,8 @@ struct LedgerPreviewView: View {
     }
 
     /// The rows, from the plan and how this view is reading it.
-    static func rows(
+    nonisolated static func rows(
         _ digest: PlanDigest,
-        notice: String?,
         isExpanded: (PlanGroup.ID) -> Bool,
         hasSuggestion: (FileCandidate) -> Bool,
         showingAll: Set<PlanGroup.ID>,
@@ -122,11 +143,7 @@ struct LedgerPreviewView: View {
         showsAllUnsorted: Bool
     ) -> [Row] {
         let plan = digest.plan
-        var rows: [Row] = []
-        if let notice {
-            rows.append(.notice(notice))
-        }
-        rows += plan.cautions.enumerated().map { Row.caution($0.offset, $0.element) }
+        var rows = plan.cautions.enumerated().map { Row.caution($0.offset, $0.element) }
 
         for group in plan.groups {
             rows.append(.group(group))
@@ -160,7 +177,7 @@ struct LedgerPreviewView: View {
 
     /// Unsorted folds the way a group does: the files with a suggestion are
     /// named on their own, the rest share a line until the user asks for them.
-    private static func unsortedRows(
+    nonisolated private static func unsortedRows(
         _ unsorted: [FileCandidate],
         hasSuggestion: (FileCandidate) -> Bool,
         showsAll: Bool
@@ -189,9 +206,6 @@ struct LedgerPreviewView: View {
     @ViewBuilder
     private func view(for row: Row) -> some View {
         switch row {
-        case let .notice(text):
-            LedgerNoticeBanner(text: text) { viewModel.dismissNotice() }
-                .padding(.vertical, 6)
         case let .caution(_, caution):
             // A caution, not a refusal: this folder is the user's to tidy, and
             // the app's job is to make sure they know what it is first.
@@ -209,6 +223,7 @@ struct LedgerPreviewView: View {
             )
         case let .more(group, names, isShowingAll):
             LedgerMoreRow(
+                title: group.title,
                 hiddenNames: names,
                 total: group.entries.count,
                 isShowingAll: isShowingAll
@@ -237,7 +252,12 @@ struct LedgerPreviewView: View {
                 viewModel: viewModel
             )
         case let .unsortedMore(names, total, isShowingAll):
-            LedgerMoreRow(hiddenNames: names, total: total, isShowingAll: isShowingAll) {
+            LedgerMoreRow(
+                title: localised("Unsorted"),
+                hiddenNames: names,
+                total: total,
+                isShowingAll: isShowingAll
+            ) {
                 showsAllUnsorted.toggle()
             }
         case let .skippedHeader(count):
@@ -362,7 +382,9 @@ private struct LedgerActionBar: View {
     var body: some View {
         GlassEffectContainer(spacing: 8) {
             HStack(spacing: 8) {
-                Button(module: "Cancel") { viewModel.startOver() }
+                // Esc too, which asks first when the plan holds the person's
+                // choices: see `MainViewModel.cancelPlan()`.
+                Button(module: "Cancel") { viewModel.cancelPlan() }
                     .tidyButtonStyle(.secondary)
                     .controlSize(.large)
                     .keyboardShortcut(.cancelAction)

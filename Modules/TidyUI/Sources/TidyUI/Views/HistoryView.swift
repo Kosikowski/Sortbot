@@ -24,7 +24,11 @@ public struct HistoryView: View {
 
     @ViewBuilder
     private var content: some View {
-        if viewModel.isLoading {
+        // A spinner only until the list has been read once: before then
+        // nothing about it is known, not even that it is empty. A reload
+        // after that keeps the rows on screen — swapping them for a spinner
+        // after every undo threw away the reader's place in a long list.
+        if !viewModel.hasLoaded {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if viewModel.historyWasLost, viewModel.isEmpty {
             // An empty list and a destroyed one look identical, and only one of
@@ -74,7 +78,9 @@ public struct HistoryView: View {
 
             Spacer()
 
-            if !viewModel.isEmpty {
+            // Asked of the rows rather than of `isEmpty`, which is false for a
+            // list not read yet: Clear History was offered over the spinner.
+            if !viewModel.entries.isEmpty {
                 Button(module: "Clear History…", role: .destructive) { isConfirmingClear = true }
                     .buttonStyle(.glass)
             }
@@ -127,8 +133,13 @@ private struct HistoryRow: View {
             // Offered on every row, undoable or not: checking what a tidy did is
             // the point of the list, and for one that was interrupted it is the
             // only thing the app can still help with.
+            //
+            // Both buttons say which tidy they act on, since VoiceOver reads
+            // them out of the row: "Undo, Undo, Undo" said nothing about
+            // which, and the same folder is often tidied more than once, so
+            // Undo names when as well.
             Button(action: showInFinder) {
-                Label(module: "Show in Finder", systemImage: "folder")
+                Label(module: "Show “\(entry.folderName)” in Finder", systemImage: "folder")
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
@@ -141,6 +152,7 @@ private struct HistoryRow: View {
                     Label(module: "Undo", systemImage: "arrow.uturn.backward")
                 }
                     .buttonStyle(.borderless)
+                    .accessibilityLabel(Text(module: "Undo the tidy of “\(entry.folderName)” (\(when))"))
                     .accessibilityIdentifier("history.undo.\(entry.folderName)")
             } else if entry.isUnfinished {
                 // No Undo offered: putting files back means knowing which ones
@@ -148,8 +160,14 @@ private struct HistoryRow: View {
                 Text(module: "Check this folder")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            } else {
+            } else if entry.undoState == .fullyUndone {
                 Text(module: "Undone")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                // Settled without every file back: the rest are gone from
+                // where the tidy put them, or another file is in their place.
+                Text(module: "Nothing more to put back")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -157,9 +175,13 @@ private struct HistoryRow: View {
         .padding(.vertical, 4)
     }
 
+    /// When the tidy ran, as the row says it: "2 hours ago", "yesterday".
+    private var when: String {
+        entry.performedAt.formatted(.relative(presentation: .named))
+    }
+
     private var subtitle: String {
         let files = localised("\(entry.fileCount) files")
-        let when = entry.performedAt.formatted(.relative(presentation: .named))
 
         if entry.isUnfinished {
             // "Set out to move" rather than "moved": how many of them actually

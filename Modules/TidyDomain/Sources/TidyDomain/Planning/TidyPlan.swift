@@ -134,9 +134,30 @@ public struct PlanGroup: Hashable, Sendable, Identifiable, Codable {
     public private(set) var ruleIDs: [RuleID]
     /// The rules' names, as a list when there is more than one.
     public private(set) var title: String
-    public var entries: [PlanEntry]
+    /// Set as a whole only by the initialiser and `absorb`, which keep
+    /// `destinationDirectories` in step with it.
+    ///
+    /// Not settable from outside the module: a list replaced from there would
+    /// leave the directories describing the files it replaced. What the plan
+    /// changes in place — a tick, a settled clash — never changes where a file
+    /// goes, since an entry's destination is a constant.
+    public internal(set) var entries: [PlanEntry]
     private var ruleNames: [String]
     private var namesByRule: [RuleID: String]
+
+    /// Every distinct directory this group's entries are headed for, in the
+    /// order they first appear.
+    ///
+    /// One for an ordinary rule. A dated rule spreads its files across a folder
+    /// per period, which is the whole point of the style — so a group is not
+    /// promised to have a single destination, and anything that shows one has
+    /// to ask.
+    ///
+    /// Worked out when the entries are set rather than on every read. Every
+    /// row of a group asks whether its heading names its folder, and an answer
+    /// that walked the whole group made a group of 5,000 files cost 25 million
+    /// steps to draw.
+    public private(set) var destinationDirectories: [String]
 
     public var id: RuleID { ruleID }
 
@@ -153,20 +174,6 @@ public struct PlanGroup: Hashable, Sendable, Identifiable, Codable {
         entries.filter { $0.isSelected && $0.resolution != .skip }
     }
 
-    /// Every distinct directory this group's entries are headed for, in the
-    /// order they first appear.
-    ///
-    /// One for an ordinary rule. A dated rule spreads its files across a folder
-    /// per period, which is the whole point of the style — so a group is not
-    /// promised to have a single destination, and anything that shows one has
-    /// to ask.
-    public var destinationDirectories: [String] {
-        var seen: Set<String> = []
-        return entries
-            .map(\.destinationDirectory)
-            .filter { seen.insert($0).inserted }
-    }
-
     /// The one directory every entry shares, or `nil` when they do not share
     /// one.
     ///
@@ -175,8 +182,7 @@ public struct PlanGroup: Hashable, Sendable, Identifiable, Codable {
     /// and was wrong for every file that did not land in it. Optional makes the
     /// caller face the question rather than inherit a wrong answer.
     public var destinationDirectory: String? {
-        let directories = destinationDirectories
-        return directories.count == 1 ? directories[0] : nil
+        destinationDirectories.count == 1 ? destinationDirectories[0] : nil
     }
 
     public init(ruleID: RuleID, title: String, entries: [PlanEntry]) {
@@ -186,6 +192,16 @@ public struct PlanGroup: Hashable, Sendable, Identifiable, Codable {
         self.ruleNames = [title]
         self.namesByRule = [ruleID: title]
         self.entries = entries
+        self.destinationDirectories = Self.directories(of: entries)
+    }
+
+    /// The distinct directories of `entries`, in the order they first appear,
+    /// after any already in `known`.
+    private static func directories(of entries: [PlanEntry], after known: [String] = []) -> [String] {
+        var seen = Set(known)
+        return known + entries.lazy
+            .map(\.destinationDirectory)
+            .filter { seen.insert($0).inserted }
     }
 
     /// Every rule whose files are in this group, with its name, in resolution
@@ -210,10 +226,29 @@ public struct PlanGroup: Hashable, Sendable, Identifiable, Codable {
         ruleIDs.append(ruleID)
         namesByRule[ruleID] = name
         self.entries += entries
+        destinationDirectories = Self.directories(of: entries, after: destinationDirectories)
         if !ruleNames.contains(name) {
             ruleNames.append(name)
             title = ruleNames.formatted(.list(type: .and))
         }
+    }
+
+    // The directories are derived, so they are left out of the coded form and
+    // worked out again when a group is read back: the form stays what it was,
+    // and a group decoded from it can never disagree with its own entries.
+    private enum CodingKeys: String, CodingKey {
+        case ruleID, ruleIDs, title, entries, ruleNames, namesByRule
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        ruleID = try container.decode(RuleID.self, forKey: .ruleID)
+        ruleIDs = try container.decode([RuleID].self, forKey: .ruleIDs)
+        title = try container.decode(String.self, forKey: .title)
+        entries = try container.decode([PlanEntry].self, forKey: .entries)
+        ruleNames = try container.decode([String].self, forKey: .ruleNames)
+        namesByRule = try container.decode([RuleID: String].self, forKey: .namesByRule)
+        destinationDirectories = Self.directories(of: entries)
     }
 }
 
@@ -348,17 +383,56 @@ public struct FileOperation: Hashable, Sendable, Codable {
     /// For a replace, the file the preview showed at the destination. Anything
     /// else found there is not what the user agreed to replace.
     public let expectedAtDestination: FileFingerprint?
+    /// For an undo, the file the tidy put at the source. Anything else found
+    /// there is not the file the tidy moved, and is not moved back.
+    public let expectedAtSource: FiledFile?
 
     public init(
         sourceRelativePath: String,
         destinationRelativePath: String,
         resolution: ConflictResolution,
-        expectedAtDestination: FileFingerprint? = nil
+        expectedAtDestination: FileFingerprint? = nil,
+        expectedAtSource: FiledFile? = nil
     ) {
         self.sourceRelativePath = sourceRelativePath
         self.destinationRelativePath = destinationRelativePath
         self.resolution = resolution
         self.expectedAtDestination = expectedAtDestination
+        self.expectedAtSource = expectedAtSource
+    }
+}
+
+/// A file as a tidy left it, recorded so an undo can tell it from another
+/// file that has since taken its name.
+///
+/// Three ways to know it, because each alone fails somebody: its identity on
+/// the volume survives an edit saved in place but not a copy; its size and
+/// date survive a copy but not an edit; and its creation date survives the
+/// safe save Preview, TextEdit and Pages make — written beside the file and
+/// swapped in, which gives it a new identity and a new date. A file is taken
+/// as the one the tidy left when any of them still matches. Each is optional
+/// — a network volume may offer no identity, or no creation date — and with
+/// none of them, nothing is checked.
+public struct FiledFile: Hashable, Sendable, Codable {
+    public let identity: String?
+    public let fingerprint: FileFingerprint?
+    /// Nil in records written before it was kept, and on volumes that keep
+    /// no creation date.
+    public let createdAt: Date?
+
+    public init(identity: String?, fingerprint: FileFingerprint?, createdAt: Date? = nil) {
+        self.identity = identity
+        self.fingerprint = fingerprint
+        self.createdAt = createdAt
+    }
+
+    /// Whether `found` is the file this describes.
+    public func matches(_ found: FiledFile) -> Bool {
+        guard identity != nil || fingerprint != nil || createdAt != nil else { return true }
+        if let identity, identity == found.identity { return true }
+        if let fingerprint, fingerprint == found.fingerprint { return true }
+        if let createdAt, createdAt == found.createdAt { return true }
+        return false
     }
 }
 

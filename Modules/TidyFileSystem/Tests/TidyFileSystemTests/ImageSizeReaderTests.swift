@@ -570,6 +570,38 @@ struct PixelSizeMemoryTests {
         #expect(reads == 4)
     }
 
+    @Test("Full of one scan's files, the next scan can still make room")
+    func nextScanMakesRoom() {
+        let memory = PixelSizeMemory(capacity: 2)
+        var reads = 0
+        let measure = { () -> ImageSizeReader.Measurement in reads += 1; return .size(PixelSize(width: 1, height: 1)) }
+
+        let first = memory.beginScan()
+        for identity in 1 ... 3 { _ = memory.size(for: status(UInt64(identity)), scan: first, measure: measure) }
+        let second = memory.beginScan()
+        _ = memory.size(for: status(9), scan: second, measure: measure)
+        _ = memory.size(for: status(9), scan: second, measure: measure)
+
+        #expect(reads == 4, "9 was remembered: the second scan found room")
+    }
+
+    /// The cost this fixes: every image beyond a full memory re-ran a filter
+    /// over all of it and gave up again, quadratic in what was left to read.
+    @Test("Once full of this scan's own files, the rest of the scan costs no more than reading them")
+    func fullStaysCheap() {
+        let capacity = 10_000
+        let memory = PixelSizeMemory(capacity: capacity)
+        let scan = memory.beginScan()
+        let measure = { () -> ImageSizeReader.Measurement in .size(PixelSize(width: 1, height: 1)) }
+        for identity in 0 ..< capacity { _ = memory.size(for: status(UInt64(identity)), scan: scan, measure: measure) }
+
+        let started = ContinuousClock.now
+        for identity in capacity ..< capacity * 2 { _ = memory.size(for: status(UInt64(identity)), scan: scan, measure: measure) }
+
+        #expect(ContinuousClock.now - started < .seconds(3))
+        #expect(memory.count == capacity)
+    }
+
     @Test("Scans that overlap share what they read, without losing either's answers")
     func concurrentScans() async throws {
         let directory = try TempDirectory()

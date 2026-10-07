@@ -23,6 +23,12 @@ public final class FolderDropWindow: NSWindow, NSDraggingDestination {
     /// the window could answer with — the one case worth a line in the log,
     /// since the person sees only a drop that did nothing.
     public var onRefused: @MainActor (NSDragOperation) -> Void = { _ in }
+    /// Asked on every move of a drag whether a folder may be dropped now.
+    ///
+    /// No while files are moving: a folder taken then could only be let go
+    /// again, and a window lit up for a drop it will not act on promises
+    /// something it cannot do.
+    public var acceptsDrops: @MainActor () -> Bool = { true }
 
     private var isTargeted = false {
         didSet {
@@ -43,7 +49,7 @@ public final class FolderDropWindow: NSWindow, NSDraggingDestination {
 
     public func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
         let operation = answer(sender)
-        if operation.isEmpty, FolderDrop.hasFileURLs(on: sender.draggingPasteboard) {
+        if operation.isEmpty, acceptsDrops(), FolderDrop.hasFileURLs(on: sender.draggingPasteboard) {
             onRefused(sender.draggingSourceOperationMask)
         }
         return operation
@@ -62,7 +68,7 @@ public final class FolderDropWindow: NSWindow, NSDraggingDestination {
     /// sandbox's access to the app, and inspecting a dropped URL before the
     /// drop is accepted has voided that access before (docs/TODO.md, traps).
     public func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        FolderDrop.hasFileURLs(on: sender.draggingPasteboard)
+        acceptsDrops() && FolderDrop.hasFileURLs(on: sender.draggingPasteboard)
     }
 
     public func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
@@ -84,7 +90,7 @@ public final class FolderDropWindow: NSWindow, NSDraggingDestination {
     }
 
     private func answer(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        let operation = FolderDrop.hasFileURLs(on: sender.draggingPasteboard)
+        let operation = acceptsDrops() && FolderDrop.hasFileURLs(on: sender.draggingPasteboard)
             ? FolderDrop.operation(allowedBy: sender.draggingSourceOperationMask)
             : []
         isTargeted = !operation.isEmpty

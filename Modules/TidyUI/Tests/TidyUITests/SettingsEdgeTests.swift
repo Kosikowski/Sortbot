@@ -18,6 +18,9 @@ private final class SettingsEdgeStore: SettingsStoring, @unchecked Sendable {
     var access: TidyAccess = .free(remaining: 2)
     var failing: Set<String> = []
     var loginItemThrows = false
+    /// What the system makes of a request to change the login item, when it
+    /// is not simply what was asked.
+    var loginItemAchieved: LoginItemState?
 
     init(rules: [TidyRule] = [], folders: [FolderSummary] = []) {
         stored = SettingsSnapshot(
@@ -38,12 +41,76 @@ private final class SettingsEdgeStore: SettingsStoring, @unchecked Sendable {
         if failing.contains(write) { throw Failure.scripted }
     }
 
-    func snapshot() async -> SettingsSnapshot { lock.withLock { stored } }
+    // MARK: Writes held open, and changes announced
+
+    private var heldWrites: Set<String> = []
+    private var waitingWrites: [CheckedContinuation<Void, Never>] = []
+    private var listeners: [AsyncStream<Void>.Continuation] = []
+    private var _snapshotReads = 0
+
+    /// How many times the settings have been read.
+    var snapshotReads: Int { lock.withLock { _snapshotReads } }
+    var isHoldingAWrite: Bool { lock.withLock { !waitingWrites.isEmpty } }
+
+    /// Holds every write of this kind until `releaseWrites()`, as a slow disk
+    /// would, so a reading can be taken while one is on its way.
+    func hold(_ write: String) {
+        lock.withLock { _ = heldWrites.insert(write) }
+    }
+
+    func releaseWrites() {
+        let waiting = lock.withLock {
+            heldWrites = []
+            defer { waitingWrites = [] }
+            return waitingWrites
+        }
+        for write in waiting { write.resume() }
+    }
+
+    /// Something else — another window, the watch — changed what is stored.
+    func announce() {
+        for listener in lock.withLock({ listeners }) { listener.yield() }
+    }
+
+    private var _endedListeners = 0
+
+    /// Subscriptions still open: asked for and not yet let go.
+    var openListeners: Int { lock.withLock { listeners.count - _endedListeners } }
+
+    func changes() -> AsyncStream<Void> {
+        AsyncStream { continuation in
+            continuation.onTermination = { [weak self] _ in
+                guard let self else { return }
+                lock.withLock { _endedListeners += 1 }
+            }
+            lock.withLock { listeners.append(continuation) }
+        }
+    }
+
+    private func pass(_ write: String) async throws {
+        try check(write)
+        await withCheckedContinuation { (waiting: CheckedContinuation<Void, Never>) in
+            let holds = lock.withLock {
+                guard heldWrites.contains(write) else { return false }
+                waitingWrites.append(waiting)
+                return true
+            }
+            if !holds { waiting.resume() }
+        }
+    }
+
+    func snapshot() async -> SettingsSnapshot {
+        lock.withLock {
+            _snapshotReads += 1
+            return stored
+        }
+    }
     func tidyAccess() async -> TidyAccess { access }
 
-    func setOptions(_ options: TidyOptions) async throws {
-        try check("options")
-        lock.withLock { stored.options = options }
+    func updateOptions(_ edit: @escaping @Sendable (inout TidyOptions) -> Void) async throws {
+        try await pass("options")
+        lock.withLock { edit(&stored.options) }
+        announce()
     }
 
     /// The same arithmetic the app's store does, so a folder's settings can be
@@ -75,9 +142,9 @@ private final class SettingsEdgeStore: SettingsStoring, @unchecked Sendable {
         }
     }
 
-    func setExclusions(_ exclusions: ExclusionPolicy) async throws {
+    func updateExclusions(_ edit: @escaping @Sendable (inout ExclusionPolicy) -> Void) async throws {
         try check("exclusions")
-        lock.withLock { stored.exclusions = exclusions }
+        lock.withLock { edit(&stored.exclusions) }
     }
 
     func addCustomRule(_ rule: TidyRule, at placement: RulePlacement) async throws {
@@ -137,7 +204,25 @@ private final class SettingsEdgeStore: SettingsStoring, @unchecked Sendable {
         }
     }
 
-    func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws { try check("watch") }
+    func updateWatchPolicy(for id: FolderID, _ edit: @escaping @Sendable (inout WatchPolicy) -> Void) async throws {
+        try await pass("watch")
+        lock.withLock {
+            guard let index = stored.folders.firstIndex(where: { $0.id == id }) else { return }
+            let folder = stored.folders[index]
+            var policy = folder.watchPolicy
+            edit(&policy)
+            stored.folders[index] = FolderSummary(
+                id: folder.id,
+                displayName: folder.displayName,
+                path: folder.path,
+                hasLostAccess: folder.hasLostAccess,
+                watchPolicy: policy,
+                schedule: folder.schedule,
+                archivesInsteadOfSorting: folder.archivesInsteadOfSorting
+            )
+        }
+        announce()
+    }
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws { try check("schedule") }
 
     func folderDestination(for id: FolderID) async -> FolderDestination {
@@ -161,7 +246,14 @@ private final class SettingsEdgeStore: SettingsStoring, @unchecked Sendable {
 
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState {
         if loginItemThrows { throw Failure.scripted }
-        return LoginItemState(isOn: isEnabled)
+        let achieved = loginItemAchieved ?? LoginItemState(isOn: isEnabled)
+        lock.withLock { stored.loginItem = achieved }
+        return achieved
+    }
+
+    /// Stands in for the person switching the login item in System Settings.
+    func setLoginItem(_ state: LoginItemState) {
+        lock.withLock { stored.loginItem = state }
     }
 }
 
@@ -183,6 +275,16 @@ private func rule(
 
 private func downloads(_ id: FolderID = FolderID()) -> FolderSummary {
     FolderSummary(id: id, displayName: "Downloads", path: "/Users/tester/Downloads", hasLostAccess: false)
+}
+
+/// Yields until `condition` holds, or ten seconds pass, so a state that never
+/// arrives fails the test rather than hanging it.
+@MainActor
+private func until(_ condition: @MainActor () -> Bool) async {
+    let deadline = ContinuousClock.now + .seconds(10)
+    while !condition(), ContinuousClock.now < deadline {
+        await Task.yield()
+    }
 }
 
 @MainActor
@@ -430,6 +532,121 @@ struct SettingsFolderEdgeTests {
         #expect(viewModel.warning == nil)
     }
 
+    @Test("A login item approved in System Settings takes down the warning about it")
+    func loginWarningClearsOnceApproved() async {
+        let store = SettingsEdgeStore()
+        store.loginItemAchieved = LoginItemState(isOn: false, remediation: "Approve Sortbot in Login Items.")
+        let viewModel = await settings(store)
+
+        await viewModel.setLaunchAtLogin(true)
+        #expect(viewModel.warning == "Approve Sortbot in Login Items.")
+
+        // Reading again before anything changed leaves it up: still true.
+        await viewModel.reload()
+        #expect(viewModel.warning == "Approve Sortbot in Login Items.")
+
+        store.setLoginItem(LoginItemState(isOn: true))
+        await viewModel.reload()
+
+        #expect(viewModel.snapshot.loginItem.isOn)
+        #expect(viewModel.warning == nil)
+    }
+
+    @Test("A login item that failed outright is cleared the same way once it is as asked")
+    func loginFailureClearsOnceTrue() async {
+        let store = SettingsEdgeStore()
+        store.loginItemThrows = true
+        let viewModel = await settings(store)
+        await viewModel.setLaunchAtLogin(true)
+        #expect(viewModel.warning != nil)
+
+        store.setLoginItem(LoginItemState(isOn: true))
+        await viewModel.reload()
+
+        #expect(viewModel.warning == nil)
+    }
+
+    @Test("A reload never takes down a warning about something other than the login item")
+    func otherWarningsSurviveReload() async {
+        let store = SettingsEdgeStore()
+        store.failing = ["options"]
+        let viewModel = await settings(store)
+        await viewModel.setRemovesEmptiedFolders(true)
+        let warning = viewModel.warning
+        #expect(warning != nil)
+
+        // The login item happens to be off, as nothing ever asked otherwise.
+        await viewModel.reload()
+
+        #expect(viewModel.warning == warning)
+    }
+
+    @Test("A warning about turning the login item off clears when it is found off")
+    func loginWarningForOff() async {
+        let store = SettingsEdgeStore()
+        store.setLoginItem(LoginItemState(isOn: true))
+        store.loginItemAchieved = LoginItemState(isOn: true)
+        let viewModel = await settings(store)
+
+        await viewModel.setLaunchAtLogin(false)
+        #expect(viewModel.warning != nil)
+
+        store.setLoginItem(.off)
+        await viewModel.reload()
+
+        #expect(viewModel.warning == nil)
+    }
+
+    /// The change of one edit, landing while the next is still on its way,
+    /// used to read the store and show the next edit undone until it landed.
+    @Test("A reading taken while an edit is on its way leaves the edit on screen, and the store is read once it lands")
+    func readingWhileAnEditIsOnItsWay() async {
+        let store = SettingsEdgeStore()
+        let viewModel = await settings(store)
+        await viewModel.reload()
+        store.hold("options")
+
+        let editing = Task { await viewModel.setRemovesEmptiedFolders(true) }
+        await until { store.isHoldingAWrite }
+        let reads = store.snapshotReads
+        store.announce()
+        await until { store.snapshotReads > reads }
+        for _ in 0 ..< 20 { await Task.yield() }
+
+        #expect(viewModel.snapshot.options.removesEmptiedFolders)
+
+        store.releaseWrites()
+        await editing.value
+        await until { store.snapshotReads > reads + 1 }
+        #expect(viewModel.snapshot.options.removesEmptiedFolders)
+        #expect(viewModel.warning == nil)
+    }
+
+    @Test("Settings closed stops following the store at once, not at its next change")
+    func followingEndsWithTheWindow() async {
+        let store = SettingsEdgeStore()
+        var viewModel: SettingsViewModel? = await settings(store)
+        await viewModel?.reload()
+        #expect(store.openListeners == 1)
+
+        viewModel = nil
+
+        await until { store.openListeners == 0 }
+        #expect(store.openListeners == 0)
+    }
+
+    @Test("An edit refused while another waits behind it is read back once both have finished")
+    func refusedEditReadBackAfterTheQueue() async {
+        let store = SettingsEdgeStore()
+        store.failing = ["options"]
+        let viewModel = await settings(store)
+
+        await viewModel.setRemovesEmptiedFolders(true)
+
+        #expect(!viewModel.snapshot.options.removesEmptiedFolders)
+        #expect(viewModel.warning != nil)
+    }
+
     @Test("A pinned tag is kept without the spaces around it")
     func pinnedTagIsTrimmed() async {
         let viewModel = await settings(SettingsEdgeStore())
@@ -533,6 +750,44 @@ struct FolderProfileEdgeTests {
 
     private func store(rules: [TidyRule], others: [FolderSummary] = []) -> SettingsEdgeStore {
         SettingsEdgeStore(rules: rules, folders: [downloads(id)] + others)
+    }
+
+    @Test("A change made elsewhere while a watch edit is on its way shows once it lands, and the edit never flickers back")
+    func changeElsewhereWhileWatchEditIsOnItsWay() async throws {
+        let edge = store(rules: [rule("a")])
+        let viewModel = await profile(edge)
+        edge.hold("watch")
+
+        let editing = Task { await viewModel.setWatching(true) }
+        await until { edge.isHoldingAWrite }
+        // Another window adds a rule and says so.
+        try await edge.addCustomRule(rule("b"), at: .last)
+        let reads = edge.snapshotReads
+        edge.announce()
+        await until { edge.snapshotReads > reads }
+        for _ in 0 ..< 20 { await Task.yield() }
+
+        #expect(viewModel.watchPolicy.isEnabled)
+        #expect(viewModel.rules.count == 1)
+
+        edge.releaseWrites()
+        await editing.value
+        await until { viewModel.rules.count == 2 }
+        #expect(viewModel.rules.count == 2)
+        #expect(viewModel.watchPolicy.isEnabled)
+    }
+
+    @Test("A folder's settings closed stop following the store at once")
+    func profileFollowingEndsWithTheSheet() async {
+        let edge = store(rules: [rule("a")])
+        var viewModel: FolderProfileViewModel? = await profile(edge)
+        #expect(viewModel?.rules.count == 1)
+        #expect(edge.openListeners == 1)
+
+        viewModel = nil
+
+        await until { edge.openListeners == 0 }
+        #expect(edge.openListeners == 0)
     }
 
     @Test("A folder that uses every rule says so")

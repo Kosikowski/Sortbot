@@ -52,6 +52,10 @@ internal import TidyDomain
     MainWindowPreview(.undone, layout: .workbench)
 }
 
+#Preview("Workbench — Partly undone", traits: .fixedLayout(width: 820, height: 560)) {
+    MainWindowPreview(.partlyUndone, layout: .workbench)
+}
+
 #Preview("Workbench — Failure", traits: .fixedLayout(width: 820, height: 560)) {
     MainWindowPreview(.failure, layout: .workbench)
 }

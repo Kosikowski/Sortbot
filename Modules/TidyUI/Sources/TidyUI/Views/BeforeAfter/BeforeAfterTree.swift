@@ -29,6 +29,10 @@ struct BeforeAfterFolding: Equatable, Sendable {
     /// Dated folders the user has opened or closed. One the user has not
     /// touched is open when something in it wants a look, closed otherwise.
     var periods: [String: Bool] = [:]
+    /// Files the user has ticked or unticked here. A folded run keeps them in
+    /// view, so a row ticked back to ordinary does not fold away from under
+    /// the click — the Ledger's rule, and the Workbench queue's.
+    var touched: Set<PlanEntry.ID> = []
 }
 
 /// The After pane's tree, flattened into the rows it draws: the folder the
@@ -77,7 +81,7 @@ enum BeforeAfterTreeRow: Identifiable, Hashable, Sendable {
         let entry: PlanEntry
         let depth: Int
 
-        var moves: Bool { BeforeAfterTileField.moves(entry) }
+        var moves: Bool { PlanDigest.moves(entry) }
 
         /// What Finder will show once the tidy has run: the name the file
         /// lands under, or the one it keeps when it is not going anywhere.
@@ -180,7 +184,12 @@ enum BeforeAfterTree {
         folding: BeforeAfterFolding
     ) -> [BeforeAfterTreeRow] {
         let layout = folderLayout(of: group)
-        let notable = Set(digest.entriesNeedingALook(in: group).map(\.id))
+        let needsALook = Set(digest.entriesNeedingALook(in: group).map(\.id))
+        // What a folded run keeps in view: what needs a look, and what the
+        // user has just changed. Only the first is counted on the badge.
+        let isNotable = { (entry: PlanEntry) in
+            needsALook.contains(entry.id) || folding.touched.contains(entry.id)
+        }
         var rows: [BeforeAfterTreeRow] = [.folder(.init(
             groupID: group.id,
             name: layout.name,
@@ -190,36 +199,40 @@ enum BeforeAfterTree {
             allSelected: group.entries.allSatisfy(\.isSelected),
             anySelected: group.entries.contains(where: \.isSelected),
             isExpanded: isExpanded,
-            needsALookCount: notable.count
+            needsALookCount: needsALook.count
         ))]
         guard isExpanded else { return rows }
 
         guard !layout.periods.isEmpty else {
-            rows += folded(group.entries, as: .group(group.id), depth: 1, folding: folding) {
-                notable.contains($0.id)
-            } row: {
+            rows += folded(group.entries, as: .group(group.id), depth: 1, folding: folding, isNotable: isNotable) {
                 .file(.init(entry: $0, depth: 1))
             }
             return rows
         }
         for period in layout.periods {
-            let periodNotable = period.entries.filter { notable.contains($0.id) }.count
-            let isOpen = folding.periods[period.directory] ?? (periodNotable > 0)
+            let periodNeedsALook = period.entries.filter { needsALook.contains($0.id) }.count
+            // Open by itself while something in it wants a look, or the user
+            // has just changed a file in it: ticking the one file that kept
+            // it open would otherwise fold the period away under the click.
+            let isOpen = folding.periods[period.directory]
+                ?? (periodNeedsALook > 0 || period.entries.contains { folding.touched.contains($0.id) })
             rows.append(.period(.init(
                 groupID: group.id,
                 directory: period.directory,
                 name: period.name,
                 total: period.entries.count,
-                moving: period.entries.filter(BeforeAfterTileField.moves).count,
+                moving: period.entries.filter(PlanDigest.moves).count,
                 isExpanded: isOpen,
-                needsALookCount: periodNotable
+                needsALookCount: periodNeedsALook
             )))
             guard isOpen else { continue }
             rows += folded(
-                period.entries, as: .period(period.directory), depth: 2, folding: folding
+                period.entries,
+                as: .period(period.directory),
+                depth: 2,
+                folding: folding,
+                isNotable: isNotable
             ) {
-                notable.contains($0.id)
-            } row: {
                 .file(.init(entry: $0, depth: 2))
             }
         }

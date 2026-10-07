@@ -117,10 +117,20 @@ public enum RulePlacement: Sendable {
 }
 
 /// What the settings window needs from the rest of the app.
+///
+/// Settings that more than one window edits are changed by edit, not by value:
+/// the store applies the edit to what it holds at that moment. A whole value
+/// written back from a window's snapshot carried that window's view of every
+/// other field with it, so a "Never Move This" made in the preview, or a file
+/// the watch learnt was moved back, vanished the next time Settings saved
+/// anything near it.
 public protocol SettingsStoring: Sendable {
     func snapshot() async -> SettingsSnapshot
-    func setOptions(_ options: TidyOptions) async throws
-    func setExclusions(_ exclusions: ExclusionPolicy) async throws
+    /// Says that something stored changed — by any window, the menu bar, the
+    /// watch or a tidy — so a window showing settings can read them again.
+    func changes() -> AsyncStream<Void>
+    func updateOptions(_ edit: @escaping @Sendable (inout TidyOptions) -> Void) async throws
+    func updateExclusions(_ edit: @escaping @Sendable (inout ExclusionPolicy) -> Void) async throws
     /// Adds a rule where it is to be checked, in one write: added and then
     /// moved, a failure between the two left the rule saved but reported as
     /// not, and saving again made a second copy.
@@ -128,6 +138,10 @@ public protocol SettingsStoring: Sendable {
     /// Puts the list in this order. Order is priority: the first rule to claim a
     /// file wins, so this is how a user says which of two overlapping rules
     /// they meant.
+    ///
+    /// A rule the order does not name — added somewhere else since the order
+    /// was read — keeps its place beside the rule it followed, not the end of
+    /// the list: in a first-match list a rule's place is what it does.
     func setCustomRuleOrder(_ ids: [RuleID]) async throws
     /// Replaces a rule the user has edited — its scope included, so editing a
     /// rule given to several folders changes it for every one of them.
@@ -161,7 +175,10 @@ public protocol SettingsStoring: Sendable {
     func setRule(_ ruleID: RuleID, appliesTo folder: FolderID, _ applies: Bool) async throws
     /// Sweeps one folder into dated folders instead of sorting it, or stops.
     func setArchiveSweep(_ isEnabled: Bool, for id: FolderID) async throws
-    func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws
+    /// Changes one folder's watch as the store holds it now. The watch adds to
+    /// the policy by itself — a file it learns was moved back — so a policy
+    /// written back whole from a window would drop what it learnt meanwhile.
+    func updateWatchPolicy(for id: FolderID, _ edit: @escaping @Sendable (inout WatchPolicy) -> Void) async throws
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws
     /// Where one folder files what it moves, and whether that is its own answer
     /// or the global one.
@@ -191,4 +208,17 @@ extension SettingsStoring {
     public func addCustomRule(_ rule: TidyRule) async throws {
         try await addCustomRule(rule, at: .last)
     }
+
+    /// Nothing to say: a store nothing else writes to.
+    public func changes() -> AsyncStream<Void> {
+        AsyncStream { $0.finish() }
+    }
+}
+
+/// A settings write that found nothing to write to.
+public enum SettingsWriteError: Error, Equatable, Sendable {
+    /// The rule was deleted — in another window, say — since it was opened.
+    case ruleNoLongerExists(RuleID)
+    /// The folder was forgotten since its settings were opened.
+    case folderNoLongerRemembered(FolderID)
 }

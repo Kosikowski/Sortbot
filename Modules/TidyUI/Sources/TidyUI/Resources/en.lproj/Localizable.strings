@@ -4,17 +4,14 @@
    expressed for languages that have more than two forms. */
 
 "%@ and %@" = "%@ and %@";
-"%@ is back to how it was." = "%@ is back to how it was.";
 "%@ is tidy" = "%@ is tidy";
-"%@ ready in %@" = "%@ ready in %@";
-"%@ sorted into %@ in %@s" = "%@ sorted into %@ in %@s";
+
 "%@ · %@" = "%@ · %@";
 "%@ · %@ · partly undone" = "%@ · %@ · partly undone";
 "%@ · %@ · undone" = "%@ · %@ · undone";
 "%@ · interrupted, set out to move %@" = "%@ · interrupted, set out to move %@";
 "%@ — move to %@/ instead?" = "%@ — move to %@/ instead?";
 "%@, renaming them %@" = "%@, renaming them %@";
-"%lld ready, %lld still settling" = "%lld ready, %lld still settling";
 " and " = " and ";
 "A folder name can't step outside the folder being tidied." = "A folder name can't step outside the folder being tidied.";
 "A reminder only offers — nothing is moved until you approve the plan." = "A reminder only offers — nothing is moved until you approve the plan.";
@@ -58,7 +55,6 @@
 "created" = "created";
 "date first, tidied up" = "date first, tidied up";
 "days" = "days";
-"Delete" = "Delete";
 "Describe it" = "Describe it";
 "Destination: inside “%@”" = "Destination: inside “%@”";
 "Dismisses this message" = "Dismisses this message";
@@ -66,7 +62,6 @@
 "Download, then move" = "Download, then move";
 "Drop a folder to tidy" = "Drop a folder to tidy";
 "e.g. put invoices older than a month in Finance" = "e.g. put invoices older than a month in Finance";
-"Edit" = "Edit";
 "Edit this rule" = "Edit this rule";
 "Every %@" = "Every %@";
 "Every %@ at %@" = "Every %@ at %@";
@@ -90,7 +85,6 @@
 "whose name ends with “%@”" = "whose name ends with “%@”";
 "with extension %@" = "with extension %@";
 "Files with this Finder tag are never moved." = "Files with this Finder tag are never moved.";
-"Files you moved back (%lld)" = "Files you moved back (%lld)";
 "Fill In" = "Fill In";
 "Fills in the conditions below for you to check and change. Nothing leaves your Mac." = "Fills in the conditions below for you to check and change. Nothing leaves your Mac.";
 "Finder tag, e.g. Pinned" = "Finder tag, e.g. Pinned";
@@ -145,7 +139,6 @@
 "No tidies yet" = "No tidies yet";
 "not downloaded" = "not downloaded";
 "Not Now" = "Not Now";
-"Nothing could be restored — the files are no longer where they were left." = "Nothing could be restored — the files are no longer where they were left.";
 "Nothing selected to move." = "Nothing selected to move.";
 "Nothing waiting" = "Nothing waiting";
 "Nothing yet. Right-click a file in the preview and choose “Never Move This”, or drop one here." = "Nothing yet. Right-click a file in the preview and choose “Never Move This”, or drop one here.";
@@ -171,9 +164,6 @@
 "Replace" = "Replace";
 "replace" = "replace";
 "Replace it" = "Replace it";
-"Restored %@." = "Restored %@.";
-"Restored %@; %lld could not be put back and stayed where they are." = "Restored %@; %lld could not be put back and stayed where they are.";
-"Restored %lld files" = "Restored %lld files";
 "Rules" = "Rules";
 "Rules…" = "Rules…";
 "Save Changes" = "Save Changes";
@@ -184,7 +174,6 @@
 "skip" = "skip";
 "Skip the file" = "Skip the file";
 "Skipped" = "Skipped";
-"Skipped: %lld files" = "Skipped: %lld files";
 "smaller than" = "smaller than";
 "Sort loose folders too, not only files" = "Sort loose folders too, not only files";
 "Starting up" = "Starting up";
@@ -196,6 +185,11 @@
 "That change could not be saved: %@" = "That change could not be saved: %@";
 "That day" = "That day";
 "That didn't come through. Try naming what to move and where." = "That didn't come through. Try naming what to move and where.";
+"That's more than Apple Intelligence can read at once. Try a shorter description." = "That's more than Apple Intelligence can read at once. Try a shorter description.";
+"Apple Intelligence's safety checks stopped it answering that. Try naming only what to move and where." = "Apple Intelligence's safety checks stopped it answering that. Try naming only what to move and where.";
+"Apple Intelligence can't read that language yet. Try another, or write the rule by hand below." = "Apple Intelligence can't read that language yet. Try another, or write the rule by hand below.";
+"Apple Intelligence has too much to do just now. Try again in a moment." = "Apple Intelligence has too much to do just now. Try again in a moment.";
+"You changed the rule while it was being filled in, so your changes were kept. Click Fill In to try the description again." = "You changed the rule while it was being filled in, so your changes were kept. Click Fill In to try the description again.";
 "That file could not be added to the ignore list: %@" = "That file could not be added to the ignore list: %@";
 "That file will be left alone. Re-open the folder to see the change." = "That file will be left alone. Re-open the folder to see the change.";
 "That folder can no longer be opened. Open it in Sortbot once to restore access." = "That folder can no longer be opened. Open it in Sortbot once to restore access.";
@@ -218,7 +212,6 @@
 "This folder can no longer be opened" = "This folder can no longer be opened";
 "This folder has nothing to tidy." = "This folder has nothing to tidy.";
 "This folder holds “%@”. Moving its files may stop it working." = "This folder holds “%@”. Moving its files may stop it working.";
-"This rule can't be edited here" = "This rule can't be edited here";
 "This rule does more than the sentence builder can show, so it can't be edited here. Delete it and write a new one to change it." = "This rule does more than the sentence builder can show, so it can't be edited here. Delete it and write a new one to change it.";
 "Tidy" = "Tidy";
 "Sortbot can no longer open this folder" = "Sortbot can no longer open this folder";
@@ -237,7 +230,6 @@
 "Tidying %@…" = "Tidying %@…";
 "Undo" = "Undo";
 "Undone" = "Undone";
-"Unsorted — %lld files won't move" = "Unsorted — %lld files won't move";
 "value" = "value";
 "video" = "video";
 "videos" = "videos";
@@ -308,7 +300,6 @@
 "Reversible any time from History." = "Reversible any time from History.";
 "Show All %lld" = "Show All %lld";
 "Show Fewer" = "Show Fewer";
-"Skipped: %@" = "Skipped: %@";
 "Stays put" = "Stays put";
 "Tidy Again" = "Tidy Again";
 "Tidying “%@”…" = "Tidying “%@”…";
@@ -348,7 +339,6 @@
 "Tidying…" = "Tidying…";
 "To" = "To";
 "Where Sortbot made a choice for you" = "Where Sortbot made a choice for you";
-"Where they went" = "Where they went";
 "Will move" = "Will move";
 "Won’t move" = "Won’t move";
 
@@ -394,7 +384,7 @@
 "Into a folder for each month" = "Into a folder for each month";
 "Into a folder for each year" = "Into a folder for each year";
 "Using the date" = "Using the date";
-"The folder is made inside the folder you tidy if it isn't there yet." = "The folder is made inside the folder you tidy if it isn't there yet.";
+"If the folder isn't there yet, it's made inside the folder you tidy, or inside the other folder you chose to file into." = "If the folder isn't there yet, it's made inside the folder you tidy, or inside the other folder you chose to file into.";
 "Restore Default Rules…" = "Restore Default Rules…";
 "Restore Default Rules" = "Restore Default Rules";
 "Restore the rules Sortbot came with?" = "Restore the rules Sortbot came with?";
@@ -474,7 +464,6 @@
 "you moved it back" = "you moved it back";
 "Still settling" = "Still settling";
 "You moved it back" = "You moved it back";
-"You moved this back after a tidy, so it stays where you put it. Forget it in Settings › Folders to have it tidied again." = "You moved this back after a tidy, so it stays where you put it. Forget it in Settings › Folders to have it tidied again.";
 "This folder is watched, and when this file arrived is not known, so it is left where it is for as long as the folder is watched." = "This folder is watched, and when this file arrived is not known, so it is left where it is for as long as the folder is watched.";
 "Waiting for its disk to be connected" = "Waiting for its disk to be connected";
 "This folder is in the Trash" = "This folder is in the Trash";
@@ -484,5 +473,60 @@
 /* Watching: a destination that cannot be used */
 "Sortbot can't reach the folder it files into" = "Sortbot can't reach the folder it files into";
 "The folder this one files into is in the Trash. Put it back, or choose another in Settings." = "The folder this one files into is in the Trash. Put it back, or choose another in Settings.";
-"Sortbot can't file into the folder chosen for this one. Choose another in Settings." = "Sortbot can't file into the folder chosen for this one. Choose another in Settings.";
 "New here, and this folder is watched, so it is left alone for now. It will be offered from %@. Change how long new files are left alone in Settings › Folders." = "New here, and this folder is watched, so it is left alone for now. It will be offered from %@. Change how long new files are left alone in Settings › Folders.";
+
+/* Undo: what an undo put back, and what it could not */
+"Nothing could be restored" = "Nothing could be restored";
+"%@: %@" = "%1$@: %2$@";
+"The files were put back, but the history could not be updated, so it may still offer to undo this tidy." = "The files were put back, but the history could not be updated, so it may still offer to undo this tidy.";
+"Sortbot is still moving files, so it didn’t open “%@”. Open it again once this has finished." = "Sortbot is still moving files, so it didn’t open “%@”. Open it again once this has finished.";
+
+/* Settings writes, records and destinations, said as they are */
+"Sortbot can't file into your home folder — choose a folder inside it, like Documents." = "Sortbot can't file into your home folder — choose a folder inside it, like Documents.";
+"Sortbot can't file into the root of a disk — choose a folder on it instead." = "Sortbot can't file into the root of a disk — choose a folder on it instead.";
+"Sortbot can't file into system folders, which macOS needs to stay as they are." = "Sortbot can't file into system folders, which macOS needs to stay as they are.";
+"That item is an app or a library bundle, not a folder to file into." = "That item is an app or a library bundle, not a folder to file into.";
+"Sortbot couldn't read its own settings or history just now. Nothing was changed; try again in a moment." = "Sortbot couldn't read its own settings or history just now. Nothing was changed; try again in a moment.";
+"That rule is no longer in the list — it was deleted in another window — so the change went nowhere." = "That rule is no longer in the list — it was deleted in another window — so the change went nowhere.";
+"Sortbot no longer remembers that folder, so the change went nowhere." = "Sortbot no longer remembers that folder, so the change went nowhere.";
+
+"“%@” is a file, not a folder. Drop a folder to tidy what is in it." = "“%@” is a file, not a folder. Drop a folder to tidy what is in it.";
+
+/* Settings, History, the menu bar and the unlock */
+"Forget “%@”?" = "Forget “%@”?";
+"Forget Folder" = "Forget Folder";
+"Sortbot stops watching it, reminding you about it and filing into it, and forgets everything set for it, including which rules it uses, where its files go and the files you moved back. Rules given only to it stay in the list, for no folder. Nothing in it is moved, and its past tidies can still be undone. To tidy it again, open it again." = "Sortbot stops watching it, reminding you about it and filing into it, and forgets everything set for it, including which rules it uses, where its files go and the files you moved back. Rules given only to it stay in the list, for no folder. Nothing in it is moved, and its past tidies can still be undone. To tidy it again, open it again.";
+"Files you moved back" = "Files you moved back";
+"You moved this back after a tidy, so it stays where you put it. To have it tidied again, click Rules… beside this folder in Settings › Folders, open “Files you moved back” and click Forget beside it." = "You moved this back after a tidy, so it stays where you put it. To have it tidied again, click Rules… beside this folder in Settings › Folders, open “Files you moved back” and click Forget beside it.";
+"Delete the rule “%@”" = "Delete the rule “%@”";
+"Edit the rule “%@”" = "Edit the rule “%@”";
+"The rule “%@” can't be edited here" = "The rule “%@” can't be edited here";
+"Rules for “%@”…" = "Rules for “%@”…";
+"Forget “%@”" = "Forget “%@”";
+"Remove “%@” from this list" = "Remove “%@” from this list";
+"Show “%@” in Finder" = "Show “%@” in Finder";
+"Undo the tidy of “%@” (%@)" = "Undo the tidy of “%@” (%@)";
+
+/* Layouts: the plan, the receipt and the undo, as every layout of the main window says them */
+"Ticked, so it will move" = "Ticked, so it will move";
+"Nothing could be moved" = "Nothing could be moved";
+"None of the files moved, so “%@” is as it was." = "None of the files moved, so “%@” is as it was.";
+"This tidy was undone from History" = "This tidy was undone from History";
+"History shows this tidy as partly undone." = "History shows this tidy as partly undone.";
+"Partly undone" = "Partly undone";
+"Not undone" = "Not undone";
+"%lld in the folder" = "%lld in the folder";
+"%lld couldn’t be put back" = "%lld couldn’t be put back";
+"%lld still here" = "%lld still here";
+"Folders still holding a file that couldn’t be put back were kept; the rest were removed, unless something else is in them." = "Folders still holding a file that couldn’t be put back were kept; the rest were removed, unless something else is in them.";
+"Nothing came back, so the folders this tidy made are still there." = "Nothing came back, so the folders this tidy made are still there.";
+"Expanded" = "Expanded";
+"Collapsed" = "Collapsed";
+"Shows which files on the left go here" = "Shows which files on the left go here";
+"Show All %lld in %@" = "Show All %lld in %@";
+"Show Fewer in %@" = "Show Fewer in %@";
+"Nothing more to put back" = "Nothing more to put back";
+"Discard your changes to this plan?" = "Discard your changes to this plan?";
+"Discard Changes" = "Discard Changes";
+"Keep Plan" = "Keep Plan";
+"The files you unticked, the name clashes you settled and the suggestions you took up will be lost. Nothing has been moved." = "The files you unticked, the name clashes you settled and the suggestions you took up will be lost. Nothing has been moved.";

@@ -76,6 +76,28 @@ struct GlobPatternTests {
         #expect(GlobPattern.matches(pattern: "*.env", name: ".env"))
     }
 
+    /// A `*` is legal in a macOS file name. Met as a literal, a star in the
+    /// pattern used to be spent on it, leaving nothing to backtrack to.
+    @Test(
+        "A star in the pattern is a wildcard even where the name has a star",
+        arguments: [
+            ("*.png", "*foo.png", true),
+            ("*.png", "*.png", true),
+            ("*", "*", true),
+            ("*foo*", "**foo**", true),
+            ("a*c", "a*c", true),
+            ("a*c", "a*b*c", true),
+            ("*.png", "*foo.jpg", false),
+            ("a*c", "a*b", false),
+            // A question mark still takes exactly one character, star or not.
+            ("?.png", "*.png", true),
+            ("??.png", "*.png", false)
+        ]
+    )
+    func literalStarInName(pattern: String, name: String, matches: Bool) {
+        #expect(GlobPattern.matches(pattern: pattern, name: name) == matches)
+    }
+
     @Test("Brackets are ordinary characters, not a character class")
     func bracketsAreLiteral() {
         #expect(GlobPattern.matches(pattern: "[draft]*", name: "[Draft] notes.txt"))

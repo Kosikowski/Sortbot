@@ -234,10 +234,9 @@ final class RuleScopeUITests: XCTestCase {
         item.click()
         let popover = app.dialogs.firstMatch
         XCTAssertTrue(popover.waitForExistence(timeout: 5))
-        let name = popover.staticTexts.matching(NSPredicate(format: "label == %@ OR value == %@", folder, folder)).firstMatch
-        XCTAssertTrue(name.waitForExistence(timeout: 5), "\(folder) is not in the menu bar")
-        let previews = popover.buttons.matching(NSPredicate(format: "label == 'Preview…'")).allElementsBoundByIndex
-        let preview = try XCTUnwrap(previews.min { abs($0.frame.midY - name.frame.midY) < abs($1.frame.midY - name.frame.midY) })
+        let preview = popover.buttons["menubar.preview.\(folder)"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 5), "\(folder) offers no Preview in the menu bar")
+        XCTAssertEqual(preview.label, "Preview “\(folder)”…")
         preview.click()
         XCTAssertTrue(mainWindow.waitForExistence(timeout: 10))
     }

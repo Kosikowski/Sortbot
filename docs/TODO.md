@@ -9,11 +9,11 @@ where it belongs.
 Legend: `[x]` delivered · `[ ]` not delivered · `[~]` partly delivered · `[?]` needs a decision from Mateusz
 
 **Status at a glance:** every feature in spec 03 §4 and §5 is built, and the
-fourth code review is closed — 1 Critical, 6 Major, 12 Minor and 9 Nit, one of
-them argued rather than obeyed. 2,323 tests, both gate scripts clean, no race
-reported in any package under the Thread Sanitizer, and the app cold-launches
-and quits cleanly in English and Polish. Nothing is left that is code. The
-things in §4 need Mateusz.
+fifth code review is closed — 1 Critical, 13 Major, 63 Minor and 31 Nit, with
+what the work on them found besides (§2b). 2,865 tests, both gate scripts
+clean, no race reported in any package under the Thread Sanitizer, and the app
+cold-launches and quits cleanly in English and Polish. Nothing is left that is
+code. The things in §4 need Mateusz.
 
 ---
 
@@ -163,6 +163,52 @@ nine things that would, all now fixed with tests, and UI tests to keep them so
   System changes are now let settle for two seconds, and a disk mounting reads
   again only when some watched folder could not be read.
 
+## 2b. The fifth code review (2026-10-05), closed
+
+1 Critical · 13 Major · 63 Minor · 31 Nit, all closed, with what the work on
+them found besides and a second review of the fixes. Its document is gone, as
+the others went; what is worth keeping is in the code comments where each fix
+is. What it turned into:
+
+- **The Critical: a folder moved between volumes could end up in neither
+  place.** Removing the original after a verified copy is not atomic. It
+  stopped at the first locked or read-only item inside, and the complete copy
+  was then cleared away as a failed one. Now the whole original is checked
+  before anything is copied, the copy is verified as a tree, and a removal that
+  still fails part-way has what it took put back from the copy before the copy
+  is touched (`FileSystemMover.copyVerifyDelete`).
+- **Undo.** An undo moves back only the file its tidy filed: a document
+  Preview or Pages has saved since is still that file, another that took its
+  name is not. A file it can never take back — gone from where it was filed,
+  or from the Trash — is settled rather than offered again, and History says
+  there is nothing more to put back rather than calling the tidy undone. Every
+  screen words an undo through `UndoWording`, and nothing replaces a tidy while
+  it moves files.
+- **Settings.** Every write is an edit applied to what is stored at that
+  moment, so no window writes stale settings over another's. Settings follows
+  changes made elsewhere, and holds a reading back while an edit is on its way.
+  Settings and history written by a later version still read.
+- **Planning.** Hidden and excluded folders are left whole, a folder is never
+  planned along with its own contents, and a destination inside the folder
+  being tidied is kept out of the scan — and out of every folder that holds it.
+  Names stay within what the volume can hold, dated names stay Gregorian, and
+  captures are recognised in every language macOS names them in, with the
+  words and twelve-hour marks around their date and time.
+- **The app.** The real home is found from inside the sandbox; the Dock icon,
+  the window and Shortcuts say what is really open; a quit waits for the free
+  tidies' count too; reminders are set up once notifications are allowed; and
+  VoiceOver hears which folder or rule each row's buttons act on.
+- **The four layouts** say on every receipt where the files went, draw a
+  partial undo as far as it went, count a folder switched off as one decision,
+  draw a group of thousands of files in time, and can be worked without a
+  pointer. Esc, Cancel's key, asks before throwing away a plan the person has
+  unticked files in, settled clashes in or taken suggestions up in, and goes
+  straight back from one nobody has touched.
+- **Build and CI.** Release, Debug-Screenshots and the UI tests build on CI.
+  TidyIntelligence's tests run there, skipping only those that need the model.
+  The smoke test fails when the app crashes on its way out or never finishes
+  launching. UBSan is on in the sanitised run, and says what it covers.
+
 ## 3. The smaller things, and the two kept on purpose
 
 - [x] **The example rules demonstrate every clause the builder offers again.**
@@ -207,7 +253,24 @@ nine things that would, all now fixed with tests, and UI tests to keep them so
   makes eight, English and light (docs/06); decide whether the Layout menu
   ships — one caption describes it. Before Polish panels ship, read the Polish
   captions, which are a first draft. The faults the first two runs found
-  (docs/06) are fixed, and the panels were shot again on 5 October 2026.
+  (docs/06) are fixed, and the panels were shot again on 7 October 2026 — at
+  one in the morning, which panel 5's menu bar clock says; shoot it again in
+  daylight if that matters.
+- [ ] **Move a folder off an SMB or NFS share once.** Before copying, a move
+  between volumes asks the system whether the original can be removed
+  (`access(2)`, `isDeletableFile`). A server may answer that differently from
+  how it then behaves, and only a real share can say. A move it refuses up
+  front says which item was locked; one it allows and then fails is put back.
+- [ ] **Send Apple the List reentrancy report.** A plain SwiftUI `List` that
+  is handed 250 rows or more in one update makes AppKit log "Application
+  performed a reentrant operation in its NSTableView delegate. This warning
+  will become an assert in the future." Classic and Workbench plans are
+  `List`s, so a folder of a few hundred files logs it there today.
+  `Spikes/ListReentrancy` reproduces it with nothing of Sortbot's in it, and
+  its comment gives the stack; attach it to a Feedback report. Should Apple
+  turn the warning into an assert before fixing it, those two layouts would
+  move their plans to a `LazyVStack`, as Ledger and Before & After already
+  lay theirs out.
 - [ ] **Read the Polish UI on screen.** It is verified to *resolve* — every
   string, in the shipped bundle, checked by tests and by a bilingual cold
   launch — but nobody has yet read it for tone, or for text that overflows its
@@ -259,7 +322,7 @@ Everything below is built, tested, and verified in the running app.
   contains/begins/ends/matches a pattern list, older/newer than with a choice of
   date field, larger/smaller than, narrower/wider/shorter/taller than in pixels
   as displayed, tag), composed as all-of or any-of, and a folder per day, month
-  or year. Every shipped rule opens in it — the fourteen examples, switched off,
+  or year. Every shipped rule opens in it — the fifteen examples, switched off,
   among them Miniatures and Wallpapers for the pixel clauses, and the sixteen
   kinds — gated on a round trip that must come back equal. Image sizes are read
   from headers only when an active rule asks. The destination field suggests folders in use, moving a
@@ -321,19 +384,22 @@ Everything below is built, tested, and verified in the running app.
   catalogs do not carry.
 - [x] `scripts/test-modules.sh` running every package against a time limit of
   its own, stopping a hung test process tree and naming it, so one package
-  cannot cost the whole CI job. TidyIntelligence is allowed to fail on CI: its
-  tests reach Apple Intelligence and Vision's text recognition, which a hosted
-  runner lacks, and the first CI run hung in them for 43 minutes.
-- [x] `scripts/test-sanitised.sh` running every package under Thread and
-  Undefined Behaviour sanitizers; `TestPlans/Sanitised.xctestplan` is the
-  scheme's default so a race fails an ordinary run.
-- [x] `scripts/smoke-test.sh` — a cold launch against a throwaway `HOME`, run
+  cannot cost the whole CI job. On CI, `SORTBOT_SKIP_ON_DEVICE_AI=1` skips the
+  TidyIntelligence tests that reach Apple Intelligence or Vision's text
+  recognition, which a hosted runner lacks — the first CI run hung in them for
+  43 minutes. The rest of that package, its compile included, has to pass like
+  any other's; letting the whole package fail had hidden both.
+- [x] `scripts/test-sanitised.sh` running every package under Thread Sanitizer
+  (UBSan is on, but checks only C code, and there is none);
+  `TestPlans/Sanitised.xctestplan` is the scheme's default so a race fails an
+  ordinary run.
+- [x] `scripts/smoke-test.sh` — a cold launch under a smoke-only bundle ID, run
   twice, once in each language, because a localised app can die on launch in one
   language only, then quit through `applicationShouldTerminate` as ⌘Q would.
 - [x] `scripts/ui-tests.sh` — XCUITest driving the Debug-Screenshots build
   through giving rules to folders and taking them away, checking what every
   screen then says. Takes over the desktop, so it is its own scheme.
-- [x] 2,323 tests: 2,112 across the nine packages, 202 in the app target, 9 UI
+- [x] 2,865 tests: 2,595 across the nine packages, 255 in the app target, 15 UI
   tests.
 
 ---
@@ -381,6 +447,32 @@ Non-obvious things that cost time once and would cost it again.
   with swift-bookmarks' `.appKitDrop` origin, which balances the same way.
 - **Swift's `Regex` has no lookbehind.** `(?<!\d)` fails to compile ("lookbehind
   is not currently supported"); anchor on `(?:^|[^\d])` and capture instead.
+- **Swift's `Regex` is not `Sendable`**, so under Swift 6 it cannot be a
+  `static let`. Make it a computed `static var`, built on each use, as
+  `RuleSuggesting.swift` does; NSRegularExpression patterns held as `String`
+  are fine as constants.
+- **`RecognizeTextRequest`'s defaults read almost nothing of a document.**
+  `.fast` knows six Western European languages and reads English unless told
+  otherwise ("Płatność gotówką" came back "Platnosc gotowkq"), and the smallest
+  text it looks for is a thirty-second of the picture's height — 26 pt on an
+  A4 page, so none of a receipt's lines. `VisionTextExtractor` asks for
+  `.accurate`, the person's own languages first, and a two-hundred-and-
+  fiftieth.
+- **Tests that reach Apple Intelligence or Vision check
+  `SORTBOT_SKIP_ON_DEVICE_AI`** (`OnDeviceAI` in TidyIntelligence's tests).
+  A hosted runner can report the model unavailable or simply hang, so the
+  variable says which kind of machine it is; a new test that asks the system's
+  models has to be gated on it too, or CI hangs again.
+- **AppKit's "reentrant operation in its NSTableView delegate" warning is
+  SwiftUI's.** A `List` or `Table` that takes 250 rows or more in one update
+  logs it; 200 do not. It shows in TidyUI's drawing tests that replace a plan
+  under Classic or Workbench, and on `main` as well. The stack, which
+  `Spikes/ListReentrancy` gives, has no app code in it, and nothing in a
+  row, a header or the list's style changes it. Look there before looking in
+  the views.
+- **ICU writes twelve-hour times with a narrow no-break space** (U+202F) before
+  "PM", and inside "a. m." in Spanish and Catalan. A pattern with an ordinary
+  space matches what people type and nothing macOS writes; `\s` matches both.
 - **A size clause cannot simply answer "no" for a file with no size.** Negated,
   "no" becomes "yes" and claims every unmeasured file. `FileCondition` answers
   three ways inside (`answer(for:now:)`: yes, no, cannot tell) and only the

@@ -36,9 +36,6 @@ struct RememberedFolderQuery: EntityQuery {
 /// The confirmation is in the name because it is the whole contract: automation
 /// is welcome to decide *when* to tidy, and only the person decides whether the
 /// plan is right.
-///
-/// Automation is welcome to decide *when* to tidy; only the person decides
-/// whether the plan is right.
 struct TidyFolderIntent: AppIntent {
     static let title: LocalizedStringResource = "Tidy Folder (with confirmation)"
 
@@ -57,20 +54,28 @@ struct TidyFolderIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        guard await IntentBridge.shared.openFolder(id: folder.id) else {
+        switch await IntentBridge.shared.openFolder(id: folder.id) {
+        case .shown:
+            return .result()
+        case .unknown:
             throw TidyFolderIntentError.folderNoLongerAvailable(folder.name)
+        case let .notShown(reason):
+            throw TidyFolderIntentError.notOpened(folder.name, reason)
         }
-        return .result()
     }
 }
 
 enum TidyFolderIntentError: Error, CustomLocalizedStringResourceConvertible {
     case folderNoLongerAvailable(String)
+    /// The folder is known, and the window said why it could not show it.
+    case notOpened(String, String)
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case let .folderNoLongerAvailable(name):
             "Sortbot no longer has access to “\(name)”. Open it in Sortbot once to restore access."
+        case let .notOpened(name, reason):
+            "Sortbot couldn’t open “\(name)”: \(reason)"
         }
     }
 }
@@ -105,8 +110,35 @@ final class IntentBridge {
         self.composition = composition
     }
 
+    /// The composition root, once the app has built it.
+    ///
+    /// A shortcut can launch the app, and its intent and query then arrive
+    /// while launch is still building the root. Answered at once with what was
+    /// there — nothing — a valid folder was "no longer available". Waited for
+    /// a while instead; a launch that failed to start at all never registers,
+    /// and the wait ends.
+    private func readyComposition() async -> AppComposition? {
+        for _ in 0 ..< Self.launchWaitSteps {
+            if let composition { return composition }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return composition
+    }
+
+    /// Ten seconds, in steps of fifty milliseconds.
+    private static let launchWaitSteps = 200
+
+    /// How opening a folder for a shortcut ended.
+    enum Opening: Equatable {
+        case shown
+        /// Not a folder the app remembers.
+        case unknown
+        /// Remembered, and not shown, for the reason the window gives.
+        case notShown(String)
+    }
+
     func rememberedFolders() async -> [RememberedFolderEntity] {
-        guard let composition else { return [] }
+        guard let composition = await readyComposition() else { return [] }
         return await composition.rememberedFolders().map {
             RememberedFolderEntity(
                 id: $0.id.rawValue.uuidString,
@@ -116,20 +148,24 @@ final class IntentBridge {
         }
     }
 
-    /// Returns false when the folder is no longer known, so the intent can say
-    /// so rather than silently doing nothing.
-    func openFolder(id: String) async -> Bool {
-        guard let composition,
-              let uuid = UUID(uuidString: id) else { return false }
+    /// Opens a remembered folder in the window and says how that went, so
+    /// the intent can fail with the window's own reason rather than end as a
+    /// success over a screen that says the folder could not be read.
+    func openFolder(id: String) async -> Opening {
+        guard let uuid = UUID(uuidString: id), let composition = await readyComposition() else {
+            return .unknown
+        }
 
         let folderID = FolderID(rawValue: uuid)
         guard await composition.rememberedFolders().contains(where: { $0.id == folderID }) else {
-            return false
+            return .unknown
         }
 
         NotificationCenter.default.post(name: .sortbotShowMainWindow, object: nil)
-        await composition.openRecentFolder(id: folderID)
-        return true
+        if let reason = await composition.openRecentFolder(id: folderID) {
+            return .notShown(reason)
+        }
+        return .shown
     }
 }
 

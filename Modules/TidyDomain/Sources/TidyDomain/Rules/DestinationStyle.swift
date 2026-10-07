@@ -22,7 +22,9 @@ public enum DestinationStyle: Hashable, Sendable, Codable {
         guard case let .dated(field, granularity) = self else { return nil }
         guard let date = candidate.date(for: field) else { return nil }
 
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        // Gregorian whatever the user's region counts in, so a folder made in
+        // Bangkok is "2026-08" and not "2569-08": see `gregorianInSameTimeZone`.
+        let parts = calendar.gregorianInSameTimeZone.dateComponents([.year, .month, .day], from: date)
         guard let year = parts.year else { return nil }
 
         switch granularity {

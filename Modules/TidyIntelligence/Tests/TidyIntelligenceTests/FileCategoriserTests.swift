@@ -239,10 +239,9 @@ struct FileCategoriserLoopTests {
     }
 }
 
-/// The real model, where this Mac has one; the same gate as the rest of the
-/// package, so a machine without Apple Intelligence passes by having nothing to
-/// say.
-@Suite("Reading a file with the on-device model")
+/// The real model, where this Mac has one. Skipped, and said to be, on a Mac
+/// without Apple Intelligence and on a run that is not to reach it.
+@Suite("Reading a file with the on-device model", .needsAppleIntelligence)
 struct OnDeviceCategoryReaderTests {
     private let reader = OnDeviceCategoryReader(locale: Locale(identifier: "en_US"))
 
@@ -251,7 +250,6 @@ struct OnDeviceCategoryReaderTests {
     /// opinion without a word, so this is where the two lists meet.
     @Test("The model only ever names a kind the app knows", .timeLimit(.minutes(1)))
     func namesOnlyKnownKinds() async {
-        guard reader.availability.isAvailable else { return }
         let categoriser = FoundationModelsFileCategoriser(reader: reader)
         let prompt = categoriser.prompt(for: summary("Receipt 2026.pdf", text: "VAT RECEIPT\nTotal 2.15"))
 
@@ -262,8 +260,6 @@ struct OnDeviceCategoryReaderTests {
 
     @Test("A prompt the model cannot hold is no reading, not a failure", .timeLimit(.minutes(1)))
     func refusalIsNoReading() async {
-        guard reader.availability.isAvailable else { return }
-
         // Twice the model's context, so it refuses before generating anything.
         #expect(await reader.readCategoryName(for: String(repeating: "receipt ", count: 8_000)) == nil)
     }
@@ -356,7 +352,7 @@ struct FileCategoriserTests {
         #expect(suggestions.count == 1)
     }
 
-    @Test("A locale with no language of its own is described in words, not left blank")
+    @Test("A locale with no language of its own is described in words, not left blank", .touchesOnDeviceAI)
     func unnamedLanguageIsDescribed() {
         let categoriser = FoundationModelsFileCategoriser(locale: Locale(identifier: ""))
 

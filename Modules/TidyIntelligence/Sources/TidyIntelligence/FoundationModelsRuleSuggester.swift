@@ -44,25 +44,93 @@ public struct FoundationModelsRuleSuggester: RuleSuggesting {
         guard let description = Self.promptText(from: text) else {
             throw RuleSuggestionError.notUnderstood
         }
+        // Several seconds of the model's time, so not spent on an editor that
+        // has already closed.
+        try Task.checkCancellation()
 
         let session = LanguageModelSession(instructions: Self.instructions)
         let draft: DraftRule
         do {
             draft = try await session.respond(to: description, generating: DraftRule.self).content
+        } catch let cancelled as CancellationError {
+            throw cancelled
         } catch {
-            // The user is told the sentence was not understood, which is all
-            // they can act on; the log keeps what was lost on the way there.
-            let failure = error as NSError
-            IntelligenceLog.model.debug(
-                "The model drafted no rule: \(failure.domain, privacy: .public) \(failure.code)"
-            )
-            throw RuleSuggestionError.notUnderstood
+            // Closed while the model worked. Whatever the model then failed
+            // with, nobody is waiting to be told about it.
+            try Task.checkCancellation()
+            throw Self.outcome(of: error)
         }
 
         // Grounded against what the model was actually shown, so a condition
         // cannot be justified by words beyond the cut that it never saw.
         return try Self.kept(draft.asSuggestion, groundedIn: description, kinds: KindVocabulary.forLanguage(locale))
     }
+
+    /// What a failed generation comes to for the person who asked.
+    ///
+    /// Each failure the person can do something about is told apart, since
+    /// the advice differs: shorten it, word it differently, use another
+    /// language, wait. Only an answer that could not be read into a draft —
+    /// or a failure this build has never heard of — is "not understood".
+    /// The log keeps the error's domain and code whatever it comes to.
+    static func outcome(of error: any Error) -> RuleSuggestionError {
+        let failure = error as NSError
+        IntelligenceLog.model.debug(
+            "The model drafted no rule: \(failure.domain, privacy: .public) \(failure.code)"
+        )
+
+        #if compiler(>=6.4)
+        // macOS 27 reports these through types of its own, and the SDK that
+        // declares them is the one that comes with this compiler.
+        if #available(macOS 27, *), let outcome = outcome(ofMacOS27Error: error) {
+            return outcome
+        }
+        #endif
+
+        guard let generation = error as? LanguageModelSession.GenerationError else {
+            return .notUnderstood
+        }
+        return switch generation {
+        case .exceededContextWindowSize: .tooLong
+        case .guardrailViolation, .refusal: .declined
+        case .unsupportedLanguageOrLocale: .unsupportedLanguage
+        // A session per request means this app never has two in the air, so
+        // another app is keeping the model busy, which waiting outlasts.
+        case .rateLimited, .concurrentRequests: .busy
+        // The model's files are not on this Mac yet, which is what "still
+        // getting ready" already says, with the way round it.
+        case .assetsUnavailable: .unavailable(.modelNotReady)
+        // The answer could not be read into the shape it was asked for.
+        case .decodingFailure, .unsupportedGuide: .notUnderstood
+        @unknown default: .notUnderstood
+        }
+    }
+
+    #if compiler(>=6.4)
+    @available(macOS 27, *)
+    private static func outcome(ofMacOS27Error error: any Error) -> RuleSuggestionError? {
+        if let language = error as? LanguageModelError {
+            return switch language {
+            case .contextSizeExceeded: .tooLong
+            case .guardrailViolation, .refusal: .declined
+            case .unsupportedLanguageOrLocale: .unsupportedLanguage
+            // A request that took too long is one the model had no room
+            // for, so the advice is the same: try again shortly.
+            case .rateLimited, .timeout: .busy
+            case .unsupportedCapability, .unsupportedTranscriptContent, .unsupportedGenerationGuide:
+                .notUnderstood
+            @unknown default: .notUnderstood
+            }
+        }
+        if error is SystemLanguageModel.Error {
+            return .unavailable(.modelNotReady)
+        }
+        if let session = error as? LanguageModelSession.Error, session == .concurrentRequests {
+            return .busy
+        }
+        return nil
+    }
+    #endif
 
     /// What of the model's answer is kept: only what the description bears
     /// out, and refused only when that leaves nothing at all.

@@ -53,6 +53,21 @@ public final class FolderProfileViewModel: Identifiable {
     /// wrong order leave the older one stored while the screen shows the newer.
     @ObservationIgnored private var lastWrite: Task<Void, Never>?
 
+    /// Counts reads of the store, so one that started before another and
+    /// finished after it is dropped rather than put back over the newer one.
+    @ObservationIgnored private var loadGeneration = 0
+    @ObservationIgnored private var changeWatch: Task<Void, Never>?
+    /// Writes asked for and not yet finished. Their edits are on screen
+    /// already and not yet in the store, so a reading taken meanwhile would
+    /// put the old values back for a moment.
+    @ObservationIgnored private var pendingWrites = 0
+    /// Set when a reading was passed over for a write in flight, so the
+    /// store is read once the last of them has finished.
+    @ObservationIgnored private var loadWhenWritesSettle = false
+    /// When the user forgets a file they moved back, stamped on the policy so
+    /// the tidies before it are no longer taken as evidence.
+    private let now: @Sendable () -> Date
+
     /// A rule asked for from this folder's plan, to open once loaded.
     @ObservationIgnored private var ruleToOpen: RuleID?
     /// A rule drawn out because it was asked for from the plan.
@@ -62,9 +77,11 @@ public final class FolderProfileViewModel: Identifiable {
         folder: FolderSummary,
         store: any SettingsStoring,
         suggester: (any RuleSuggesting)? = nil,
+        now: @escaping @Sendable () -> Date = Date.init,
         opening rule: RuleID? = nil,
         onChange: @escaping @MainActor () async -> Void = {}
     ) {
+        self.now = now
         self.id = folder.id
         self.displayName = folder.displayName
         self.watchPolicy = folder.watchPolicy
@@ -105,7 +122,25 @@ public final class FolderProfileViewModel: Identifiable {
             return try await write()
         }
         lastWrite = Task { _ = try? await task.value }
+        pendingWrites += 1
+        defer { writeSettled() }
         return try await task.value
+    }
+
+    /// Reads the store once the last write in flight has finished, when a
+    /// reading was passed over for one: whatever else changed meanwhile —
+    /// another window, the watch — is shown then.
+    ///
+    /// A write that failed is its caller's to put right, as it always was;
+    /// what it puts back is what was shown before it, and no reading can
+    /// have landed in between.
+    private func writeSettled() {
+        pendingWrites -= 1
+        guard pendingWrites == 0, loadWhenWritesSettle else { return }
+        loadWhenWritesSettle = false
+        // A task of its own, so it lands after the caller has finished with
+        // the write's answer, not before.
+        Task { await self.load() }
     }
 
     /// Whether this folder uses a rule of the list.
@@ -132,14 +167,49 @@ public final class FolderProfileViewModel: Identifiable {
     }
 
     public func load() async {
+        loadGeneration += 1
+        let generation = loadGeneration
         let snapshot = await store.snapshot()
+        let hint = await store.reminderHint()
+        let filing = await store.folderDestination(for: id)
+        guard generation == loadGeneration else { return }
+        guard pendingWrites == 0 else {
+            loadWhenWritesSettle = true
+            return
+        }
+
         rules = snapshot.customRules
         folders = snapshot.folders
+        // Everything the store holds for this folder, not only the sweep: the
+        // watch learns files moved back by itself while this sheet is open,
+        // and a policy shown from the moment the sheet opened was the one the
+        // next change here wrote back, without them.
         if let folder = snapshot.folders.first(where: { $0.id == id }) {
             hasArchiveSweep = folder.archivesInsteadOfSorting
+            watchPolicy = folder.watchPolicy
+            schedule = folder.schedule
         }
-        reminderHint = await store.reminderHint()
-        destination = await store.folderDestination(for: id)
+        reminderHint = hint
+        destination = filing
+        startFollowingChanges()
+    }
+
+    /// Stops following the store with the window that showed it, rather than
+    /// at the next change, which may be a long way off.
+    isolated deinit {
+        changeWatch?.cancel()
+    }
+
+    /// Reads the folder's settings again whenever the store says they changed.
+    private func startFollowingChanges() {
+        guard changeWatch == nil else { return }
+        let changes = store.changes()
+        changeWatch = Task { [weak self] in
+            for await _ in changes {
+                guard let self else { return }
+                await self.load()
+            }
+        }
     }
 
     // MARK: Where this folder files
@@ -342,7 +412,7 @@ public final class FolderProfileViewModel: Identifiable {
 
     /// Offers to open Sortbot at login, if it is not already set to.
     ///
-    /// Raised at the moment it starts to mattter and nowhere else: watching a
+    /// Raised at the moment it starts to matter and nowhere else: watching a
     /// folder and sending a reminder are both things a quit app cannot do, and
     /// until one of them is switched on there is nothing to explain. Asked of
     /// the system rather than remembered, because the user can revoke the login
@@ -422,32 +492,34 @@ public final class FolderProfileViewModel: Identifiable {
     /// Turning watching on is the moment the app starts looking at a folder by
     /// itself, so it is opt-in per folder and never implied by anything else.
     public func setWatching(_ isEnabled: Bool) async {
-        var policy = watchPolicy
-        policy.isEnabled = isEnabled
-        await applyWatchPolicy(policy)
+        await applyWatchEdit { $0.isEnabled = isEnabled }
     }
 
     public func setGracePeriod(seconds: Int) async {
-        var policy = watchPolicy
-        policy.gracePeriodSeconds = seconds
-        await applyWatchPolicy(policy)
+        await applyWatchEdit { $0.gracePeriodSeconds = seconds }
     }
 
+    /// Lets a file the user moved back be tidied again, for good: the tidies
+    /// it was judged moved back from stop counting as evidence, or the next
+    /// read of the folder would learn it all over again.
     public func forgetException(_ relativePath: String) async {
-        var policy = watchPolicy
-        policy.forgetException(relativePath)
-        await applyWatchPolicy(policy)
+        let moment = now()
+        await applyWatchEdit { $0.forgetException(relativePath, at: moment) }
     }
 
-    private func applyWatchPolicy(_ policy: WatchPolicy) async {
+    /// Shown at once, then sent as the edit itself, so the store applies it to
+    /// the policy as it stands — with whatever the watch learnt since this
+    /// sheet last read it.
+    private func applyWatchEdit(_ edit: @escaping @Sendable (inout WatchPolicy) -> Void) async {
         let previous = watchPolicy
-        watchPolicy = policy
+        edit(&watchPolicy)
+        let turnedOn = watchPolicy.isEnabled && !previous.isEnabled
         do {
             try await inOrder { [store, id] in
-                try await store.setWatchPolicy(policy, for: id)
+                try await store.updateWatchPolicy(for: id, edit)
             }
             message = nil
-            if policy.isEnabled, !previous.isEnabled {
+            if turnedOn {
                 await offerLaunchAtLoginIfNeeded()
             }
         } catch {

@@ -26,10 +26,10 @@ final class RecordingSettingsStore: SettingsStoring, @unchecked Sendable {
             SettingsSnapshot(options: .standard, exclusions: .standard, customRules: customRules, folders: [], loginItem: .off)
         }
     }
-    func setOptions(_ options: TidyOptions) async throws {}
+    func updateOptions(_ edit: @escaping @Sendable (inout TidyOptions) -> Void) async throws {}
     func setRule(_ ruleID: RuleID, appliesTo folder: FolderID, _ applies: Bool) async throws {}
     func setArchiveSweep(_ isEnabled: Bool, for id: FolderID) async throws {}
-    func setExclusions(_ exclusions: ExclusionPolicy) async throws {}
+    func updateExclusions(_ edit: @escaping @Sendable (inout ExclusionPolicy) -> Void) async throws {}
     func addCustomRule(_ rule: TidyRule, at placement: RulePlacement) async throws { lock.withLock { customRules.place(rule, placement) } }
     func setCustomRuleOrder(_ ids: [RuleID]) async throws {
         lock.withLock {
@@ -40,7 +40,7 @@ final class RecordingSettingsStore: SettingsStoring, @unchecked Sendable {
     func deleteCustomRule(id: RuleID) async throws {}
     func updateCustomRule(_ rule: TidyRule) async throws {}
     func forgetFolder(id: FolderID) async throws {}
-    func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {}
+    func updateWatchPolicy(for id: FolderID, _ edit: @escaping @Sendable (inout WatchPolicy) -> Void) async throws {}
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {}
     func reminderHint() async -> String? { nil }
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState { .off }

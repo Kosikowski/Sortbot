@@ -41,4 +41,31 @@ public struct TidyOptions: Hashable, Sendable, Codable {
     }
 
     public static let standard = TidyOptions()
+
+    private enum CodingKeys: String, CodingKey {
+        case includesSubfolders, movesFolders, removesEmptiedFolders
+        case defaultConflictResolution, datalessPolicy, destinationPrefix
+    }
+
+    /// Written by hand so a key added later defaults instead of failing the
+    /// decode — and with it the whole settings file, which a failed decode sets
+    /// aside as damaged, every folder and rule in it. An option a later
+    /// version adds an unknown value to reads as its default here, for the
+    /// same reason.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let standard = TidyOptions.standard
+        includesSubfolders = try container.decodeIfPresent(Bool.self, forKey: .includesSubfolders)
+            ?? standard.includesSubfolders
+        movesFolders = try container.decodeIfPresent(Bool.self, forKey: .movesFolders) ?? standard.movesFolders
+        removesEmptiedFolders = try container.decodeIfPresent(Bool.self, forKey: .removesEmptiedFolders)
+            ?? standard.removesEmptiedFolders
+        defaultConflictResolution = (try? container.decodeIfPresent(
+            ConflictResolution.self, forKey: .defaultConflictResolution
+        )) ?? standard.defaultConflictResolution
+        datalessPolicy = (try? container.decodeIfPresent(DatalessPolicy.self, forKey: .datalessPolicy))
+            ?? standard.datalessPolicy
+        destinationPrefix = try container.decodeIfPresent(String.self, forKey: .destinationPrefix)
+            ?? standard.destinationPrefix
+    }
 }

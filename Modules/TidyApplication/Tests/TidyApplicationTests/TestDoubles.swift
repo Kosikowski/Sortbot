@@ -53,6 +53,9 @@ final class ScannerStub: FolderScanning, @unchecked Sendable {
 final class MoverSpy: FileMoving, @unchecked Sendable {
     struct Script: Sendable {
         var failingSources: Set<String> = []
+        /// Sources that fail in a way no retry can change: the file gone, or
+        /// another in its place.
+        var finalSources: Set<String> = []
         var strategy: MoveStrategy = .move
         /// Holds the move open, so overlapping callers become observable.
         var delay: Duration = .zero
@@ -63,6 +66,10 @@ final class MoverSpy: FileMoving, @unchecked Sendable {
         var replacedItems: [String: URL] = [:]
         /// Replaced files that cannot be brought back out of the Trash.
         var unrestorableTrashedPaths: Set<String> = []
+        /// Replaced files the Trash no longer holds at all.
+        var goneTrashedPaths: Set<String> = []
+        /// What each destination's file is recorded as when it lands.
+        var filed: [String: FiledFile] = [:]
         /// Holds the move open until the test lets it go, so what overlaps it
         /// is the test's choice rather than a matter of timing.
         var hold: TestHold?
@@ -110,14 +117,17 @@ final class MoverSpy: FileMoving, @unchecked Sendable {
         var completed: [CompletedMove] = []
         var failures: [MoveFailure] = []
         for operation in request.operations {
-            if script.failingSources.contains(operation.sourceRelativePath) {
+            if script.finalSources.contains(operation.sourceRelativePath) {
+                failures.append(MoveFailure(operation: operation, reason: "scripted final failure", isFinal: true))
+            } else if script.failingSources.contains(operation.sourceRelativePath) {
                 failures.append(MoveFailure(operation: operation, reason: "scripted failure"))
             } else {
                 completed.append(
                     CompletedMove(
                         operation: operation,
                         strategy: script.strategy,
-                        replacedItem: script.replacedItems[operation.destinationRelativePath]
+                        replacedItem: script.replacedItems[operation.destinationRelativePath],
+                        filed: script.filed[operation.destinationRelativePath]
                     )
                 )
             }
@@ -151,11 +161,17 @@ final class MoverSpy: FileMoving, @unchecked Sendable {
 
     struct CannotRestore: Error {}
 
+    /// What the real mover throws for a file emptied out of the Trash.
+    struct GoneFromTheTrash: ReplacedItemRestoreError {
+        var isGone: Bool { true }
+    }
+
     func restoreReplaced(
         trashedPath: String,
         to relativePath: String,
         under root: URL
     ) async throws {
+        if script.goneTrashedPaths.contains(trashedPath) { throw GoneFromTheTrash() }
         if script.unrestorableTrashedPaths.contains(trashedPath) { throw CannotRestore() }
         lock.withLock { _restoredReplaced.append((trashedPath, relativePath)) }
     }
@@ -223,8 +239,12 @@ final class JournalSpy: JournalStoring, @unchecked Sendable {
         }
     }
 
+    /// Holds a read of the intents open, so something can happen meanwhile.
+    var intentsReadHold: TestHold?
+
     func unfinalisedIntents() async throws -> [TidyIntent] {
-        lock.withLock { intents }
+        await intentsReadHold?.pass()
+        return lock.withLock { intents }
     }
 
     var failsBeginIntent = false
@@ -239,9 +259,19 @@ final class JournalSpy: JournalStoring, @unchecked Sendable {
     }
 
     var failsAppend = false
+    /// Appends that fail before the journal starts taking them again.
+    var appendFailuresLeft = 0
+    private var _appendAttempts = 0
+    var appendAttempts: Int { lock.withLock { _appendAttempts } }
 
     func append(_ record: TidyRecord) async throws {
-        if failsAppend { throw JournalFailure.scripted }
+        let failsNow = lock.withLock {
+            _appendAttempts += 1
+            guard appendFailuresLeft > 0 else { return false }
+            appendFailuresLeft -= 1
+            return true
+        }
+        if failsAppend || failsNow { throw JournalFailure.scripted }
         log?.record("record")
         lock.withLock {
             records.append(record)
@@ -250,9 +280,19 @@ final class JournalSpy: JournalStoring, @unchecked Sendable {
     }
 
     var failsReplace = false
+    /// Replacements that fail before the journal starts taking them again.
+    var replaceFailuresLeft = 0
+    private var _replaceAttempts = 0
+    var replaceAttempts: Int { lock.withLock { _replaceAttempts } }
 
     func replace(_ record: TidyRecord) async throws {
-        if failsReplace { throw JournalFailure.scripted }
+        let failsNow = lock.withLock {
+            _replaceAttempts += 1
+            guard replaceFailuresLeft > 0 else { return false }
+            replaceFailuresLeft -= 1
+            return true
+        }
+        if failsReplace || failsNow { throw JournalFailure.scripted }
         lock.withLock {
             if let index = records.firstIndex(where: { $0.id == record.id }) {
                 records[index] = record

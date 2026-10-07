@@ -116,6 +116,45 @@ struct WatchReadingTests {
         #expect(scanner.inventoryRequests.contains { $0.root == downloads.url && $0.directories == ["Images"] })
     }
 
+    /// Forget in Settings has to stick. The journal still holds the tidy that
+    /// filed the file, and the file is still back where it was, so without
+    /// the forgotten moment every read found it moved back again.
+    @Test("A file the user told the app to forget is not found moved back again from the same tidy")
+    func forgottenStaysForgotten() async throws {
+        let scanner = ScannerStub(candidates: [image("photo.png", addedHoursAgo: 5)])
+        let journal = JournalSpy(records: [record(from: downloads, [("photo.png", "Images/photo.png")])])
+        var policy = WatchPolicy(isEnabled: true, gracePeriodSeconds: 3_600, learnedExceptions: ["photo.png"])
+        policy.forgetException("photo.png", at: TestFixture.now.addingTimeInterval(60))
+
+        let reading = try await coordinator(scanner: scanner, journal: journal)
+            .watchReading(folder: downloads, rules: RuleSet(), watch: policy)
+
+        #expect(reading.movedBack.isEmpty)
+        #expect(reading.plan.movingEntries.map(\.candidate.name) == ["photo.png"])
+    }
+
+    @Test("A tidy after the Forget that moves the file again is new evidence, and counts")
+    func laterTidyCountsAgain() async throws {
+        let scanner = ScannerStub(candidates: [image("photo.png", addedHoursAgo: 5)])
+        let earlier = record(from: downloads, [("photo.png", "Images/photo.png")])
+        let later = TidyRecord(
+            performedAt: TestFixture.now.addingTimeInterval(120),
+            sourceFolderID: downloads.id,
+            destinationFolderID: downloads.id,
+            sourceFolderName: downloads.displayName,
+            entries: [TidyRecordEntry(sourceRelativePath: "photo.png", destinationRelativePath: "Images/photo.png", strategy: .move)],
+            appVersion: "1.0"
+        )
+        let journal = JournalSpy(records: [earlier, later])
+        var policy = WatchPolicy(isEnabled: true, gracePeriodSeconds: 3_600, learnedExceptions: ["photo.png"])
+        policy.forgetException("photo.png", at: TestFixture.now.addingTimeInterval(60))
+
+        let reading = try await coordinator(scanner: scanner, journal: journal)
+            .watchReading(folder: downloads, rules: RuleSet(), watch: policy)
+
+        #expect(reading.movedBack == ["photo.png"])
+    }
+
     @Test("A newcomer is not taken for a file moved back while the filed one is still filed")
     func newcomerWhileStillFiled() async throws {
         let scanner = ScannerStub(
@@ -217,4 +256,92 @@ struct WatchReadingTests {
 
         #expect(journal.readCount == 0)
     }
+
+    // MARK: A destination inside the folder being tidied
+
+    @Test("Files already filed into a destination inside the folder are not planned again")
+    func nestedDestinationLeftOut() async throws {
+        let desktop = TestFixture.folder("/Users/tester/Desktop")
+        let sorted = TestFixture.folder("/Users/tester/Desktop/Sorted")
+        let scanner = ScannerStub(candidates: [
+            image("Sorted/Images/a.png", addedHoursAgo: 5),
+            FileCandidate(relativePath: "Sorted", isDirectory: true),
+            image("b.png", addedHoursAgo: 5)
+        ])
+
+        let plan = try await coordinator(scanner: scanner).preview(
+            folder: desktop,
+            destination: sorted,
+            rules: RuleSet(),
+            options: TidyOptions(includesSubfolders: true, movesFolders: true)
+        )
+
+        #expect(plan.movingEntries.map(\.candidate.relativePath) == ["b.png"])
+        #expect(plan.allCandidates.allSatisfy { !$0.relativePath.hasPrefix("Sorted") })
+        #expect(scanner.requests.first?.skippedSubtrees == ["Sorted"])
+    }
+
+    @Test("A folder holding a destination deeper inside the folder is not planned into it")
+    func folderHoldingTheDestinationStays() async throws {
+        let desktop = TestFixture.folder("/Users/tester/Desktop")
+        let sorted = TestFixture.folder("/Users/tester/Desktop/Projects/Sorted")
+        let scanner = ScannerStub(candidates: [
+            FileCandidate(relativePath: "Projects", isDirectory: true),
+            FileCandidate(relativePath: "Other", isDirectory: true)
+        ])
+
+        let plan = try await coordinator(scanner: scanner).preview(
+            folder: desktop,
+            destination: sorted,
+            rules: RuleSet(custom: [KindRules.desktopArchive()], builtIn: []),
+            options: TidyOptions(includesSubfolders: true, movesFolders: true)
+        )
+
+        #expect(plan.movingEntries.map(\.candidate.relativePath) == ["Other"])
+        #expect(plan.skipped.map(\.candidate.relativePath) == ["Projects"])
+    }
+
+    @Test("A destination that is not inside the folder leaves the scan whole")
+    func separateDestinationScansEverything() async throws {
+        let scanner = ScannerStub(candidates: [image("a.png", addedHoursAgo: 5)])
+
+        _ = try await coordinator(scanner: scanner).preview(folder: downloads, destination: archive, rules: RuleSet())
+
+        #expect(scanner.requests.first?.skippedSubtrees.isEmpty == true)
+    }
+
+    @Test("Where one folder sits inside another is read past case and a trailing slash")
+    func relativePathOfNestedFolder() {
+        let outer = URL(fileURLWithPath: "/Users/tester/Desktop/", isDirectory: true)
+        #expect(TidyCoordinator.relativePath(of: URL(fileURLWithPath: "/Users/tester/desktop/Sorted/2026"), inside: outer) == "Sorted/2026")
+        #expect(TidyCoordinator.relativePath(of: URL(fileURLWithPath: "/Users/tester/Desktop"), inside: outer) == nil)
+        #expect(TidyCoordinator.relativePath(of: URL(fileURLWithPath: "/Users/tester/Desktop2/x"), inside: outer) == nil)
+        #expect(TidyCoordinator.relativePath(of: URL(fileURLWithPath: "/Users/tester"), inside: outer) == nil)
+    }
+
+    @Test("On a volume that tells case apart, a folder spelt otherwise is another folder")
+    func relativePathOnACaseSensitiveVolume() {
+        let outer = URL(fileURLWithPath: "/Volumes/Work/Docs", isDirectory: true)
+        let sameCase = URL(fileURLWithPath: "/Volumes/Work/Docs/Sorted")
+        let otherCase = URL(fileURLWithPath: "/Volumes/Work/docs/Sorted")
+
+        #expect(TidyCoordinator.relativePath(of: sameCase, inside: outer, caseSensitive: true) == "Sorted")
+        #expect(TidyCoordinator.relativePath(of: otherCase, inside: outer, caseSensitive: true) == nil)
+        #expect(TidyCoordinator.relativePath(of: otherCase, inside: outer, caseSensitive: false) == "Sorted")
+    }
+
+    @Test("Asked of a real folder, the volume's own answer is used")
+    func relativePathAsksTheVolume() throws {
+        let outer = FileManager.default.temporaryDirectory
+            .appending(path: "RelativePath-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: outer, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: outer) }
+        let values = try outer.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+        let tellsCaseApart = try #require(values.volumeSupportsCaseSensitiveNames as Bool?)
+        let otherCase = URL(fileURLWithPath: outer.path.uppercased() + "/Sorted")
+
+        #expect((TidyCoordinator.relativePath(of: otherCase, inside: outer) == nil) == tellsCaseApart)
+        #expect(TidyCoordinator.relativePath(of: outer.appending(path: "Sorted"), inside: outer) == "Sorted")
+    }
 }
+

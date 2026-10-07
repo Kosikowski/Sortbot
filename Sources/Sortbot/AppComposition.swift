@@ -117,7 +117,10 @@ final class AppComposition {
                     }
                     folderChanged.yield()
                 } catch {
-                    AppLog.watching.error("A file moved back could not be written down")
+                    let failure = error as NSError
+                    AppLog.watching.error(
+                        "A file moved back could not be written down: \(failure.domain, privacy: .public) \(failure.code)"
+                    )
                 }
             },
             onAccessLost: { [stateStore] folderID in
@@ -126,7 +129,14 @@ final class AppComposition {
                 // going quiet. Only the lists are told: re-applying the watch
                 // from here would look for the folder again, find it shut
                 // again, and come straight back.
-                try? await stateStore.markAccessLost(id: folderID)
+                do {
+                    try await stateStore.markAccessLost(id: folderID)
+                } catch {
+                    let failure = error as NSError
+                    AppLog.watching.error(
+                        "A folder found shut could not be flagged: \(failure.domain, privacy: .public) \(failure.code)"
+                    )
+                }
                 await foldersChanged()
             }
         )
@@ -146,7 +156,10 @@ final class AppComposition {
             bookmarks: adapters.bookmarks,
             finder: adapters.finder,
             onFoldersChanged: foldersChanged,
-            onFolderGranted: { folderChanged.yield() }
+            onFolderGranted: { folderChanged.yield() },
+            onWatchedReadingChanged: { [stateStore] in
+                Task { await Self.applyWatchedFolders(stateStore: stateStore, watchService: watchService) }
+            }
         )
         self.workflow = workflow
         let mainViewModel = MainViewModel(workflow: workflow)
@@ -236,8 +249,12 @@ final class AppComposition {
         // No capture list: the loop calls back into `self` anyway, so listing
         // the two properties only hid that.
         Task {
-            await self.applyWatchedFolders()
-            for await statuses in await self.watchService.statusUpdates() {
+            // Listening before the first read, not after it: after, the menu bar
+            // showed nothing until the slowest watched folder — a network
+            // volume, say — had been read.
+            let updates = await self.watchService.statusUpdates()
+            Task { await self.applyWatchedFolders() }
+            for await statuses in updates {
                 self.menuBarViewModel.update(statuses.map(WatchedFolderStatus.init(watch:)))
             }
         }
@@ -263,6 +280,10 @@ final class AppComposition {
         // A folder's reminder names it, and a renamed folder's should say so.
         await Self.enqueueReminders(stateStore: stateStore, reminders: reminders)
         await mainViewModel.planInputsChanged()
+        // And the folders Siri and Spotlight offer in the "Tidy … with Sortbot"
+        // phrase, which are read from the remembered folders and kept by the
+        // system until told they changed.
+        TidyFolderShortcuts.updateAppShortcutParameters()
     }
 
     /// The Mac woke, a disk mounted, or the clock was changed: every watched
@@ -433,11 +454,26 @@ final class AppComposition {
         await workflow.grantedFolders()
     }
 
-    func openRecentFolder(id: FolderID) async {
+    /// Opens a remembered folder in the window.
+    ///
+    /// - Returns: nil once its preview is on screen, or what the window says
+    ///   instead — why it could not be read, or that a tidy is still moving
+    ///   files — so a shortcut can fail with the same words rather than end as
+    ///   a success over a screen that says otherwise. Nil too when something
+    ///   opened since overtook the read — a second shortcut, a chip: nothing
+    ///   about this folder went wrong, and it used to be said to have lost
+    ///   its access.
+    @discardableResult
+    func openRecentFolder(id: FolderID) async -> String? {
         guard let folder = await workflow.grantedFolders().first(where: { $0.id == id }) else {
-            return
+            return FailureMessage.text(for: FolderAccessError.notGranted(id))
         }
         await mainViewModel.openRecent(folder)
+        if mainViewModel.previewedFolderID == id { return nil }
+        if case let .failure(message) = mainViewModel.state { return message }
+        // Refused while a tidy moves files, which the notice says.
+        if mainViewModel.isBusy { return mainViewModel.notice }
+        return nil
     }
 
     /// The settings window's view model, built once and then kept by the scene.
@@ -477,6 +513,9 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
     /// after its grant was lost — so a watch that stopped with the old grant
     /// starts again with the new one.
     private let onFolderGranted: @Sendable () -> Void
+    /// Told when something the watch counts by has changed here — a file put
+    /// on the ignore list from the plan — so the menu bar stops counting it.
+    private let onWatchedReadingChanged: @Sendable () -> Void
 
     init(
         coordinator: any TidyCoordinating,
@@ -485,14 +524,16 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         access: any FolderAccessing,
         accessGate: any TidyAccessGating,
         protectedLocations: ProtectedLocationPolicy = ProtectedLocationPolicy(
-            homeDirectoryPath: FileManager.default.homeDirectoryForCurrentUser.path
+            homeDirectoryPath: UserHome.path
         ),
         bookmarks: any BookmarkMaking = SecurityScopedBookmarks(),
         finder: any FinderRevealing = WorkspaceFinder(),
         now: @escaping @Sendable () -> Date = Date.init,
         onFoldersChanged: @escaping @Sendable () async -> Void = {},
-        onFolderGranted: @escaping @Sendable () -> Void = {}
+        onFolderGranted: @escaping @Sendable () -> Void = {},
+        onWatchedReadingChanged: @escaping @Sendable () -> Void = {}
     ) {
+        self.onWatchedReadingChanged = onWatchedReadingChanged
         self.coordinator = coordinator
         self.stateStore = stateStore
         self.suggestionService = suggestionService
@@ -526,6 +567,14 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         if let reason = protectedLocations.rejectionReason(forPath: url.standardizedFileURL.path) {
             bookmarks.setAside(url, origin: origin)
             throw TidyError.folderRefused(reason)
+        }
+        // And a file is not a folder. Taken as one, it was granted and
+        // remembered — a chip, a menu-bar row, a Settings entry called
+        // "report.pdf" — before the scan found it could not be read, and it
+        // failed on every click after.
+        guard bookmarks.isFolder(url, origin: origin) else {
+            bookmarks.setAside(url, origin: origin)
+            throw TidyError.notAFolder(name: url.lastPathComponent)
         }
         // Read first, while the grant is open: minting gives it back.
         let identity = bookmarks.identity(of: url, origin: origin)
@@ -685,24 +734,33 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         //
         // Asked before the move and counted after it, so two tidies running at
         // once could both take the last free one. Nothing runs two: the window
-        // runs one at a time, and Shortcuts and watching only open a preview. A
+        // runs one at a time — it opens nothing, and so offers no second Tidy,
+        // while files are moving (`MainViewModel.isBusy`) — and Shortcuts and
+        // watching only open a preview. A
         // caller that would run tidies side by side has to hold the free tidy
         // before moving anything, not count it afterwards.
         let access = await accessGate.access()
         guard access.allowsTidy else { throw TidyAccessError.unlockRequired }
 
-        let receipt = try await coordinator.execute(
-            plan: plan,
-            folder: folder,
-            destination: filing.destination,
-            options: filing.options
-        )
-        // Only a tidy that moved something uses a free one up: one where every
-        // file failed delivered nothing.
-        if case .free = access, receipt.movedCount > 0 {
-            await accessGate.useFreeTidy(receipt.recordID)
+        // Counted inside the work a quit waits for: counted after it, a Quit
+        // landing between the tidy and the count let the app exit with a free
+        // tidy used and never written down.
+        let coordinator = self.coordinator
+        let accessGate = self.accessGate
+        return try await coordinator.holdingQuit {
+            let receipt = try await coordinator.execute(
+                plan: plan,
+                folder: folder,
+                destination: filing.destination,
+                options: filing.options
+            )
+            // Only a tidy that moved something uses a free one up: one where
+            // every file failed delivered nothing.
+            if case .free = access, receipt.movedCount > 0 {
+                await accessGate.useFreeTidy(receipt.recordID)
+            }
+            return receipt
         }
-        return receipt
     }
 
     /// Opens a folder in the Finder, following its grant rather than the
@@ -723,8 +781,12 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
         return true
     }
 
+    /// Puts one file on the ignore list, and has the watch read again: a file
+    /// the user excluded from the plan was still counted as ready in the menu
+    /// bar, which reads the same list.
     func neverMove(relativePath: String) async throws {
         try await stateStore.addIgnoredPath(relativePath)
+        onWatchedReadingChanged()
     }
 
     /// Puts one tidy back, resolving every folder it names from the record
@@ -734,13 +796,17 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
     /// destination at all, so every undo of a tidy that filed into a second
     /// folder was refused. There is one path now, and it reads the record first.
     func undo(recordID: UUID) async throws -> UndoReceipt {
-        let receipt = try await restore(recordID: recordID)
-        // Put back in full, the tidy delivered nothing, so the free one it
-        // used is given back. Not for a partial undo: some of it stands.
-        if receipt.state == .fullyUndone {
-            await accessGate.returnFreeTidy(recordID)
+        let accessGate = self.accessGate
+        return try await coordinator.holdingQuit {
+            let receipt = try await self.restore(recordID: recordID)
+            // Put back in full, the tidy delivered nothing, so the free one it
+            // used is given back. Not for a partial undo: some of it stands.
+            // Inside the work a quit waits for, as the count is.
+            if receipt.state == .fullyUndone {
+                await accessGate.returnFreeTidy(recordID)
+            }
+            return receipt
         }
-        return receipt
     }
 
     private func restore(recordID: UUID) async throws -> UndoReceipt {
@@ -827,7 +893,10 @@ final class AppTidyWorkflow: TidyWorkflowProviding {
     /// Empties History, and lets go of the grants it was the last to need.
     func clearHistory() async throws {
         try await coordinator.clearHistory()
-        try? await stateStore.pruneRetiredFolders(keeping: [])
+        // Through the guarded path: a tidy under way may be about to write a
+        // record naming a folder forgotten since, and its grant is what that
+        // record's undo will need.
+        await pruneRetiredGrants()
     }
 
     /// Lets go of every forgotten folder's grant History no longer names.

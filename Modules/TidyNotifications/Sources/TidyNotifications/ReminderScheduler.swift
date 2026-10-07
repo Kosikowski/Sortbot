@@ -6,6 +6,13 @@ public enum ReminderAuthorization: Hashable, Sendable {
     case notDetermined
     case allowed
     case denied
+    /// Asking failed: macOS threw rather than put the question to the person.
+    ///
+    /// Not a refusal. Nobody said no, and System Settings has no switch for
+    /// it, so the advice that goes with `denied` would send the person to
+    /// look for a setting that is not there. Never what the system reports
+    /// on its own; only what asking can come to.
+    case requestFailed
 
     public var canRemind: Bool { self == .allowed }
 
@@ -14,6 +21,10 @@ public enum ReminderAuthorization: Hashable, Sendable {
         switch self {
         case .denied:
             localised("Turn on notifications for Sortbot in System Settings › Notifications to be reminded.")
+        case .requestFailed:
+            localised(
+                "macOS couldn't be asked whether Sortbot may notify you, so no reminder is set. Turning a reminder off and on again asks again."
+            )
         case .notDetermined, .allowed:
             nil
         }
@@ -94,6 +105,12 @@ public struct UnscheduledReminder: Sendable {
         case overBudget
         /// The notification centre refused this one request.
         case refused(any Error)
+
+        /// Whether it was left out because notifications are not allowed.
+        public var isPermission: Bool {
+            if case .notPermitted = self { return true }
+            return false
+        }
 
         /// What to tell the user. Never the underlying error's own words: a
         /// notification centre failure is a system fault whose text names
@@ -238,19 +255,42 @@ public actor ReminderScheduler {
     public func currentHint() -> String? {
         if let remediation = authorization.remediation { return remediation }
         if let prePrompt = authorization.prePrompt { return prePrompt }
-        return lastOutcome.unscheduled.compactMap(\.reason.explanation).first
+        // A reminder left out for want of permission says nothing once
+        // permission has been given: it was still saying "not permitted"
+        // after the person had allowed notifications in System Settings.
+        return lastOutcome.unscheduled
+            .filter { !$0.reason.isPermission || !authorization.canRemind }
+            .compactMap(\.reason.explanation)
+            .first
+    }
+
+    /// True when reminders were left out for want of permission that has
+    /// since been given — in System Settings, behind the app's back — so they
+    /// are worth registering again now rather than at the next edit.
+    public var awaitsPermissionNowGiven: Bool {
+        authorization.canRemind && lastOutcome.unscheduled.contains { $0.reason.isPermission }
     }
 
     public func refreshAuthorization() async {
-        authorization = await backend.currentAuthorization()
+        let current = await backend.currentAuthorization()
+        // A failed request leaves the system saying "not determined", which
+        // is true and would put the pre-prompt — "macOS will ask" — where the
+        // failure should be. Kept until the system has an answer of its own.
+        if authorization == .requestFailed, current == .notDetermined { return }
+        authorization = current
     }
 
     /// Asks for permission only when a reminder is actually being set up, which
     /// is the moment the request makes sense to the person seeing it.
+    ///
+    /// Asked again after a request that failed, since nobody has answered
+    /// yet: that is what turning a reminder off and on again is for.
     @discardableResult
     public func requestAuthorizationIfNeeded() async -> ReminderAuthorization {
         await refreshAuthorization()
-        guard authorization == .notDetermined else { return authorization }
+        guard authorization == .notDetermined || authorization == .requestFailed else {
+            return authorization
+        }
 
         authorization = await backend.requestAuthorization()
         return authorization

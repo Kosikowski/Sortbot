@@ -153,6 +153,67 @@ private struct ApproximateCheckboxStyle: ToggleStyle {
                 configuration.label
             }
         }
+        // Heard as the checkbox it stands for, named by its label even when
+        // the label is hidden, as a real one is: drawn as shapes alone, a
+        // box whose label was hidden had no name to be found or pressed by.
+        // The real style on the stand-in's stand-in, so it cannot come back
+        // here. A mixed box is heard as off: these draw only the render
+        // tests' windows, never the app's.
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }
+                .toggleStyle(.checkbox)
+        }
+    }
+}
+
+extension Animation {
+    /// The fold's animation — a chevron turning, rows sliding in — or none,
+    /// when the person has asked their Mac for less motion: the change then
+    /// happens at once, which is what Reduce Motion is for.
+    static func fold(reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : .snappy(duration: 0.2)
+    }
+
+    /// A state's look easing into another — a highlight, a target lit up:
+    /// a short fade when motion is reduced, since a fade does not move.
+    static func change(_ animation: Animation, reduceMotion: Bool) -> Animation {
+        reduceMotion ? .easeInOut(duration: 0.15) : animation
+    }
+}
+
+/// A file's size the way the Finder writes it, in every layout.
+///
+/// One format style for every row. The classic preview and the Workbench
+/// each made a ByteCountFormatter for every row, every time it was drawn —
+/// which every tick of a checkbox is.
+enum FileSizeText {
+    private static let style = ByteCountFormatStyle(style: .file)
+
+    static func string(_ bytes: Int64) -> String {
+        style.format(bytes)
+    }
+}
+
+/// Content as tall as it is, up to `maxHeight`, and scrolling past that.
+///
+/// For a list whose length is the user's — the files a tidy could not move —
+/// above something that has to keep its room: unbounded, 150 of them pushed
+/// the Workbench's table of moves off the bottom of the window.
+struct BoundedScroll<Content: View>: View {
+    let maxHeight: CGFloat
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        // The first that fits: the content itself when it is short enough,
+        // otherwise the same content scrolling within the height allowed.
+        ViewThatFits(in: .vertical) {
+            content
+            ScrollView {
+                content
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .frame(maxHeight: maxHeight)
     }
 }
 

@@ -122,6 +122,10 @@ final class WatchingAndRemindersUITests: XCTestCase {
         let forget = settings.buttons["folders.forget.Project Dump"]
         XCTAssertTrue(forget.waitForExistence(timeout: 5))
         forget.click()
+        // Forgetting a folder asks first, naming what goes with it.
+        let confirm = settings.buttons["Forget Folder"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.click()
         XCTAssertTrue(settings.buttons["folders.rules.Project Dump"].waitForNonExistence(timeout: 5))
         settings.typeKey("w", modifierFlags: .command)
         XCTAssertTrue(settings.waitForNonExistence(timeout: 5))
@@ -148,6 +152,15 @@ final class WatchingAndRemindersUITests: XCTestCase {
             NSPredicate(format: "label CONTAINS 'access to that folder'")
         ).firstMatch
         XCTAssertFalse(refusal.exists, refusal.label)
+
+        // Files gone from where the tidy put them will be gone next time
+        // too: the tidy stops offering an undo that can only say so again,
+        // and is not called undone, since nothing came back.
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 10), "Undo is still offered for files that are gone")
+        let settled = sheet.descendants(matching: .any).matching(
+            NSPredicate(format: "label == 'Nothing more to put back' OR value == 'Nothing more to put back'")
+        ).firstMatch
+        XCTAssertTrue(settled.waitForExistence(timeout: 5))
     }
 
     // MARK: Driving the app
@@ -198,13 +211,9 @@ final class WatchingAndRemindersUITests: XCTestCase {
     /// Opens a folder's plan from the menu bar's Preview… beside it.
     private func previewFromMenuBar(_ folder: String) throws {
         let popover = try openMenuBar()
-        let name = popover.staticTexts.matching(NSPredicate(format: "label == %@ OR value == %@", folder, folder)).firstMatch
-        XCTAssertTrue(name.waitForExistence(timeout: 10), "\(folder) is not in the menu bar")
-        let previews = popover.buttons.matching(NSPredicate(format: "label == 'Preview…'"))
-        XCTAssertTrue(previews.firstMatch.waitForExistence(timeout: 10))
-        let preview = try XCTUnwrap(
-            previews.allElementsBoundByIndex.min { abs($0.frame.midY - name.frame.midY) < abs($1.frame.midY - name.frame.midY) }
-        )
+        let preview = popover.buttons["menubar.preview.\(folder)"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 10), "\(folder) offers no Preview in the menu bar")
+        XCTAssertEqual(preview.label, "Preview “\(folder)”…")
         preview.click()
         XCTAssertTrue(mainWindow.waitForExistence(timeout: 10))
     }

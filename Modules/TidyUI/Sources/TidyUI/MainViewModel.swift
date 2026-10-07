@@ -24,17 +24,28 @@ public final class MainViewModel {
         )
         case tidying(folderName: String)
         case done(folder: FolderReference, receipt: TidyReceipt)
-        case undone(folder: FolderReference, restoredCount: Int)
+        /// The whole receipt, not just a count: an undo that put back some of
+        /// the files, or none, must not be shown as one that put back all of
+        /// them, and only the receipt says which it was.
+        case undone(folder: FolderReference, receipt: UndoReceipt)
         case failure(message: String)
     }
 
-    public private(set) var state: State = .drop
+    public private(set) var state: State = .drop {
+        didSet {
+            readingRevision += 1
+            // A question about a plan goes with the plan.
+            if case .preview = state {} else { isConfirmingCancel = false }
+        }
+    }
     public private(set) var recentFolders: [RecentFolder] = []
     public private(set) var isDropTargeted = false
 
     /// Remarks about files in the current plan, which arrive after it and may
     /// never arrive at all.
-    public private(set) var suggestions: [CategorySuggestion] = []
+    public private(set) var suggestions: [CategorySuggestion] = [] {
+        didSet { readingRevision += 1 }
+    }
     /// The same remarks keyed by file. The preview asks for one per rendered
     /// row, and every checkbox re-renders all of them, so a scan per row is a
     /// scan per row per click.
@@ -70,7 +81,23 @@ public final class MainViewModel {
     /// would otherwise be moved by the next Tidy because they accepted a
     /// suggestion about a different one.
     private var deselectedEntryIDs: Set<PlanEntry.ID> = []
-    private var chosenResolutions: [PlanEntry.ID: ConflictResolution] = [:]
+    private var chosenResolutions: [ClashChoice: ConflictResolution] = [:]
+
+    /// A clash the user settled, named by the file *and* where it was headed.
+    ///
+    /// By file alone, a Replace chosen against one folder's file was applied
+    /// after a rule change sent the same file somewhere else, where it would
+    /// have sent a different file to the Trash — one the user never saw, let
+    /// alone agreed to lose.
+    private struct ClashChoice: Hashable {
+        let entryID: PlanEntry.ID
+        let destination: String
+
+        init(_ entry: PlanEntry) {
+            entryID = entry.id
+            destination = RelativePath.joining(entry.destinationDirectory, entry.intendedName)
+        }
+    }
 
     /// Counts re-plans, so one that comes back after a later one is dropped
     /// rather than applied over it.
@@ -90,12 +117,32 @@ public final class MainViewModel {
     /// Kept for the receipt, which says where files went — the receipt itself
     /// carries only counts — and for Show in Finder, which opens the folder
     /// they went to rather than the one they came from.
-    public private(set) var tidiedPlan: TidyPlan?
+    public private(set) var tidiedPlan: TidyPlan? {
+        didSet { readingRevision += 1 }
+    }
     private var tidiedFiling: PreviewedFiling?
+
+    /// Moves on whenever anything the plan's readings are made from changes,
+    /// so they are worked out once per change rather than once per read: a
+    /// layout reads them several times a drawing, and each is the length of
+    /// the plan to work out.
+    @ObservationIgnored private var readingRevision = 0
+    @ObservationIgnored private var digestMade: (revision: Int, digest: PlanDigest?)?
+    @ObservationIgnored private var tidiedFoldersMade: (revision: Int, folders: [TidiedFolder])?
 
     private let workflow: any TidyWorkflowProviding
     private var suggestionTask: Task<Void, Never>?
     private var loadTask: Task<FolderPreview, any Error>?
+
+    /// True while the gate is being asked again before the unlock is shown.
+    /// Holds a second click off for that moment, as `.tidying` does after it.
+    private var isAskingAccess = false
+
+    /// Tidies the History sheet put back while their receipt was on screen.
+    ///
+    /// The receipt cannot see History, and kept offering an Undo that found
+    /// nothing left to move and said "Restored 0 files … back to how it was".
+    private var undoneElsewhere: Set<UUID> = []
 
     public init(workflow: any TidyWorkflowProviding) {
         self.workflow = workflow
@@ -158,13 +205,26 @@ public final class MainViewModel {
 
     /// The plan on screen, read the way every layout of the window reads it.
     public var planDigest: PlanDigest? {
-        plan.map { PlanDigest(plan: $0, suggestions: suggestions) }
+        // Read first, so a view drawing the digest is told when either changes.
+        let plan = self.plan
+        let suggestions = self.suggestions
+        if let made = digestMade, made.revision == readingRevision { return made.digest }
+        let digest = plan.map { PlanDigest(plan: $0, suggestions: suggestions) }
+        digestMade = (readingRevision, digest)
+        return digest
     }
 
     /// Where the tidy on the receipt put the files.
     public var tidiedFolders: [TidiedFolder] {
-        guard case let .done(_, receipt) = state, let tidiedPlan else { return [] }
-        return TidiedFolder.list(plan: tidiedPlan, failures: receipt.failures)
+        let state = self.state
+        let tidiedPlan = self.tidiedPlan
+        if let made = tidiedFoldersMade, made.revision == readingRevision { return made.folders }
+        var folders: [TidiedFolder] = []
+        if case let .done(_, receipt) = state, let tidiedPlan {
+            folders = TidiedFolder.list(plan: tidiedPlan, failures: receipt.failures)
+        }
+        tidiedFoldersMade = (readingRevision, folders)
+        return folders
     }
 
     public var summary: String? {
@@ -205,9 +265,34 @@ public final class MainViewModel {
         isDropTargeted = isTargeted
     }
 
+    /// True while a tidy or an undo is moving files.
+    ///
+    /// Nothing may replace the screen then. A folder opened over a tidy was
+    /// shown, and then the tidy's receipt landed over it — or the folder's
+    /// preview landed over the receipt, taking its Undo with it — and Tidy
+    /// pressed on that preview ran a second tidy beside the first.
+    public var isBusy: Bool {
+        if case .tidying = state { return true }
+        return isUndoing
+    }
+
     public func open(url: URL, origin: FolderOrigin) async {
+        guard !isBusy else { return refuseWhileBusy([url], origin: origin) }
         state = .scanning(folderName: url.lastPathComponent)
         await load { try await self.workflow.openFolder(at: url, origin: origin) }
+    }
+
+    /// Lets go of folders handed over while files are moving, and says so.
+    ///
+    /// Let go rather than queued: a queued folder would open over the receipt
+    /// the moment the tidy finished, which is the very screen the person is
+    /// waiting to read. Their grants are given back all the same.
+    private func refuseWhileBusy(_ urls: [URL], origin: FolderOrigin?) {
+        if let origin { workflow.setAside(urls, origin: origin) }
+        let name = urls.first?.lastPathComponent ?? ""
+        notice = localised(
+            "Sortbot is still moving files, so it didn’t open “\(name)”. Open it again once this has finished."
+        )
     }
 
     /// Opens the first of several folders handed over at once, and says so.
@@ -216,8 +301,14 @@ public final class MainViewModel {
     /// let go rather than queued — but not in silence: a person who dropped
     /// three folders and sees one needs telling which, and why.
     public func open(urls: [URL], origin: FolderOrigin) async {
-        guard let first = urls.first else { return }
-        let rest = Array(urls.dropFirst())
+        guard !isBusy else { return refuseWhileBusy(urls, origin: origin) }
+        // Folders first, in the order they came. Read from the URLs' own
+        // spelling — a folder's ends in a slash — which needs no look at the
+        // disk: a file picked up beside a folder in the Finder no longer takes
+        // the folder's turn and leaves it set aside.
+        let ordered = urls.filter(\.hasDirectoryPath) + urls.filter { !$0.hasDirectoryPath }
+        guard let first = ordered.first else { return }
+        let rest = Array(ordered.dropFirst())
         if !rest.isEmpty {
             workflow.setAside(rest, origin: origin)
         }
@@ -230,6 +321,12 @@ public final class MainViewModel {
     }
 
     public func openRecent(_ folder: RecentFolder) async {
+        guard !isBusy else {
+            notice = localised(
+                "Sortbot is still moving files, so it didn’t open “\(folder.displayName)”. Open it again once this has finished."
+            )
+            return
+        }
         state = .scanning(folderName: folder.displayName)
         await load { try await self.workflow.openRecentFolder(id: folder.id) }
     }
@@ -241,6 +338,9 @@ public final class MainViewModel {
     /// which stops its scan — and whatever it still hands back is dropped
     /// rather than put over the screen the user moved on to.
     private func load(_ operation: @escaping @Sendable () async throws -> FolderPreview) async {
+        // Whatever opens now — a Shortcut, the menu bar — is not the plan the
+        // question was about, and must not be the one its answer discards.
+        isConfirmingCancel = false
         clearSuggestions()
         // Picks belong to the folder they were made in, and so does a rule
         // being made from them: left open over the next plan, it would save
@@ -248,6 +348,10 @@ public final class MainViewModel {
         pickedForRule = []
         pickAnchor = nil
         ruleEditor = nil
+        // A re-plan of the folder that was on screen must not land on this
+        // one, even when it is the same folder opened again: it was asked for
+        // with choices that have just been cleared.
+        replanGeneration += 1
         loadTask?.cancel()
         let task = Task { try await operation() }
         loadTask = task
@@ -297,18 +401,28 @@ public final class MainViewModel {
     }
 
     private func clearSuggestions() {
-        suggestionTask?.cancel()
-        suggestionTask = nil
-        setSuggestions([])
-        acceptedSuggestions = [:]
-        isReadingFiles = false
+        stopReadingFiles()
         // A notice is about the folder that was on screen. Carrying it into the
         // next one would have it explain something the user is no longer looking
-        // at. The same goes for where that folder was filing, and for which of
-        // its groups were folded away — this runs when a folder is opened or
-        // left, never on the re-plan that accepting a suggestion causes.
+        // at. The same goes for where that folder was filing — this runs when a
+        // folder is opened or left, never on the re-plan that accepting a
+        // suggestion causes.
         notice = nil
         destinationFolderName = nil
+        clearChoices()
+    }
+
+    private func stopReadingFiles() {
+        suggestionTask?.cancel()
+        suggestionTask = nil
+        isReadingFiles = false
+    }
+
+    /// What the user decided about the plan on screen: remarks taken up or
+    /// still on offer, ticks, settled clashes and folds.
+    private func clearChoices() {
+        setSuggestions([])
+        acceptedSuggestions = [:]
         collapsedGroupIDs = []
         deselectedEntryIDs = []
         chosenResolutions = [:]
@@ -375,7 +489,7 @@ public final class MainViewModel {
             if deselectedEntryIDs.contains(entry.id) {
                 plan.setSelected(false, entryID: entry.id)
             }
-            if entry.conflict != nil, let chosen = chosenResolutions[entry.id] {
+            if entry.conflict != nil, let chosen = chosenResolutions[ClashChoice(entry)] {
                 plan.setResolution(chosen, entryID: entry.id)
             }
         }
@@ -607,8 +721,8 @@ public final class MainViewModel {
 
     public func setResolution(_ resolution: ConflictResolution, entryID: PlanEntry.ID) {
         mutatePlan { $0.setResolution(resolution, entryID: entryID) }
-        if let applied = plan?.allEntries.first(where: { $0.id == entryID })?.resolution {
-            chosenResolutions[entryID] = applied
+        if let entry = plan?.allEntries.first(where: { $0.id == entryID }) {
+            chosenResolutions[ClashChoice(entry)] = entry.resolution
         }
     }
 
@@ -649,21 +763,36 @@ public final class MainViewModel {
     // MARK: Running the tidy
 
     public func tidy() async {
-        guard case let .preview(folder, plan, filing, ruleUse) = state, plan.movingCount > 0
+        guard case let .preview(folder, plan, _, _) = state, plan.movingCount > 0,
+              !isAskingAccess
         else { return }
-        // Asked from what is already known, before anything awaits: the state
-        // below turns to `.tidying` straight away, which is what keeps a second
-        // click from starting a second tidy.
+        // Said on the button before it is pressed, but asked again before the
+        // sheet goes up: a full undo from History gives a free tidy back, and
+        // the answer held here cannot know that happened.
         if access == .exhausted {
-            isShowingUnlock = true
-            return
+            isAskingAccess = true
+            await refreshAccess()
+            isAskingAccess = false
+            guard isStillPreviewing(folder) else { return }
+            if access == .exhausted {
+                isShowingUnlock = true
+                return
+            }
         }
+        // Read again: the plan on screen is the one the user approved, and it
+        // can have changed — a tick, a clash settled — while the gate was asked.
+        guard case let .preview(_, plan, filing, ruleUse) = state, plan.movingCount > 0
+        else { return }
+
         // Reading files the tidy is about to move is wasted work, and a remark
-        // arriving after the move would be about a file that has gone. Where the
-        // files are going stays named, though, for the receipt to say.
-        let destination = destinationFolderName
-        clearSuggestions()
-        destinationFolderName = destination
+        // arriving after the move would be about a file that has gone. The
+        // choices made on the plan are kept until the tidy has run, though: the
+        // gate below can still send the user back to it, and a plan that came
+        // back with every untick and settled clash forgotten would move files
+        // the user had excluded on the next Tidy.
+        let wasReadingFiles = isReadingFiles
+        stopReadingFiles()
+        notice = nil
         tidiedPlan = plan
         tidiedFiling = filing
         state = .tidying(folderName: folder.displayName)
@@ -676,18 +805,27 @@ public final class MainViewModel {
                 folder: folder,
                 filing: filing
             )
+            // Nothing can open over a tidy, but the screen is checked rather
+            // than assumed before the receipt goes on it.
+            guard case .tidying = state else { return }
+            clearChoices()
             state = .done(folder: folder, receipt: receipt)
         } catch TidyAccessError.unlockRequired {
             // The workflow keeps the last gate, and it disagreed with the answer
             // held here — the free tidies were used up since it was asked. Back
-            // to the plan the user approved, with the unlock on offer.
+            // to the plan the user approved, as they left it, with the unlock on
+            // offer.
+            guard case .tidying = state else { return }
             state = .preview(
                 folder: folder, plan: plan, filing: filing, ruleUse: ruleUse
             )
+            if wasReadingFiles { startReadingFiles(plan: plan, folder: folder) }
             access = .exhausted
             isShowingUnlock = true
             return
         } catch {
+            guard case .tidying = state else { return }
+            clearChoices()
             state = .failure(message: FailureMessage.text(for: error))
         }
         await refreshAccess()
@@ -736,10 +874,37 @@ public final class MainViewModel {
     ///
     /// A tidy whose journal write failed moved the files and has nothing on
     /// record saying where from, so there is nothing to undo. The receipt says
-    /// so rather than offering a button that can only fail.
+    /// so rather than offering a button that can only fail. Nor does one that
+    /// moved nothing, in any layout.
     public var canUndoLastTidy: Bool {
         guard case let .done(_, receipt) = state else { return false }
-        return receipt.isRecorded
+        return receipt.isRecorded && receipt.movedCount > 0 && !undoneElsewhere.contains(receipt.recordID)
+    }
+
+    /// True when the tidy on the receipt has since been put back from History,
+    /// as far as anything can put it back.
+    public var lastTidyWasUndoneElsewhere: Bool {
+        guard case let .done(_, receipt) = state else { return false }
+        return undoneElsewhere.contains(receipt.recordID)
+    }
+
+    /// Catches up with what History did while it was open over this window.
+    ///
+    /// An undo there can give a free tidy back, which the Tidy button has to
+    /// know, and can put back the very tidy whose receipt is on screen, whose
+    /// Undo then has nothing left to do. Only then: after an undo there that
+    /// put back some of the files, the receipt's Undo is how the rest are
+    /// tried again.
+    public func historyDidChange() async {
+        await refreshAccess()
+        guard case let .done(_, receipt) = state else { return }
+        guard let records = try? await workflow.history(),
+              let record = records.first(where: { $0.id == receipt.recordID }),
+              record.entries.contains(where: { $0.isUndone || $0.isLeft }),
+              !record.isUndoable
+        else { return }
+        guard case let .done(_, current) = state, current.recordID == receipt.recordID else { return }
+        undoneElsewhere.insert(receipt.recordID)
     }
 
     /// True while an undo from the receipt is under way.
@@ -751,7 +916,7 @@ public final class MainViewModel {
     public private(set) var isUndoing = false
 
     public func undo() async {
-        guard case let .done(folder, receipt) = state, receipt.isRecorded, !isUndoing else {
+        guard canUndoLastTidy, case let .done(folder, receipt) = state, !isUndoing else {
             return
         }
         isUndoing = true
@@ -759,11 +924,20 @@ public final class MainViewModel {
 
         do {
             let undoReceipt = try await workflow.undo(recordID: receipt.recordID)
-            state = .undone(folder: folder, restoredCount: undoReceipt.restoredCount)
+            guard isShowingReceipt(receipt) else { return }
+            state = .undone(folder: folder, receipt: undoReceipt)
         } catch {
+            guard isShowingReceipt(receipt) else { return }
             state = .failure(message: FailureMessage.text(for: error))
         }
         await refreshAccess()
+    }
+
+    /// Whether the receipt an undo was started from is still on screen. Only
+    /// then may the undo's answer replace it.
+    private func isShowingReceipt(_ receipt: TidyReceipt) -> Bool {
+        guard case let .done(_, current) = state else { return false }
+        return current.recordID == receipt.recordID
     }
 
     /// Opens a Finder window on the folder the files went to: the other folder
@@ -783,6 +957,7 @@ public final class MainViewModel {
 
     /// Previews the same folder again, from the receipt or after an undo.
     public func tidyAgain() async {
+        guard !isBusy else { return }
         let folder: FolderReference
         switch state {
         case let .done(tidied, _), let .undone(tidied, _): folder = tidied
@@ -797,9 +972,62 @@ public final class MainViewModel {
     /// One method, not two. "Start over" and "retry after a failure" were
     /// identical to the line, and two names for one behaviour is how they stop
     /// being identical without anyone deciding they should.
+    /// Whether the plan on screen holds anything the person did to it: a file
+    /// or a group unticked, a name clash settled, a suggestion taken up.
+    /// Leaving the plan throws those away, where a re-read would not bring
+    /// them back.
+    public var hasChoices: Bool {
+        !deselectedEntryIDs.isEmpty || !chosenResolutions.isEmpty || !acceptedSuggestions.isEmpty
+    }
+
+    /// Set while the window asks whether to throw away a plan the person has
+    /// made choices in.
+    public private(set) var isConfirmingCancel = false
+
+    /// Cancel on the plan, and Esc, which is Cancel's key: back to the start
+    /// at once when nothing on the plan is the person's own doing, and asked
+    /// first when something is.
+    ///
+    /// Esc used to throw a plan away unasked in three of the layouts — the
+    /// ticks and settled clashes with it, on a key pressed to close a menu or
+    /// out of habit. Then it did nothing at all, which left a keyboard with no
+    /// way off a plan.
+    public func cancelPlan() {
+        guard case .preview = state else { return }
+        if hasChoices {
+            isConfirmingCancel = true
+        } else {
+            startOver()
+        }
+    }
+
+    /// The answer to `cancelPlan()`'s question: throw the plan away.
+    ///
+    /// Nothing, once the question is no longer asked: another folder opened
+    /// since took it away, and its plan is not the one the answer was about.
+    public func discardPlan() {
+        guard isConfirmingCancel else { return }
+        isConfirmingCancel = false
+        guard case .preview = state else { return }
+        startOver()
+    }
+
+    /// The other answer: the plan stays, as the person left it.
+    public func keepPlan() {
+        isConfirmingCancel = false
+    }
+
     public func startOver() {
+        // Files are moving: there is no going back to the drop target until
+        // they have, and the receipt has somewhere to land.
+        guard !isBusy else { return }
+        isConfirmingCancel = false
         loadTask?.cancel()
         loadTask = nil
+        // A re-plan still out for the folder being left must not bring its
+        // preview back over the drop target, nor over the same folder dropped
+        // again.
+        replanGeneration += 1
         clearSuggestions()
         ruleEditor = nil
         state = .drop

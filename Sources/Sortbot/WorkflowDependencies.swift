@@ -48,6 +48,16 @@ protocol TidyCoordinating: Sendable {
     var isWorkInFlight: Bool { get async }
     func historyWasLost() async -> Bool
     func clearHistory() async throws
+    /// Runs `work` as work a quit waits for, so what happens just after a tidy
+    /// or an undo — the free tidy counted or given back — is not cut off.
+    func holdingQuit<T: Sendable>(_ work: @Sendable () async throws -> T) async rethrows -> T
+}
+
+extension TidyCoordinating {
+    /// For a coordinator nothing quits under.
+    func holdingQuit<T: Sendable>(_ work: @Sendable () async throws -> T) async rethrows -> T {
+        try await work()
+    }
 }
 
 extension TidyCoordinator: TidyCoordinating {}
@@ -125,6 +135,11 @@ protocol BookmarkMaking: Sendable {
     /// The folder's identity on its volume, read while its grant is still open
     /// — before `makeBookmark`, which gives the grant back.
     func identity(of url: URL, origin: FolderOrigin) -> String?
+    /// Whether what was handed over is a folder that can be tidied — not a
+    /// file, and not a document package. Read while its grant is open, like
+    /// the identity, and only once the drop has been taken: reading a dropped
+    /// URL while the drag is still being judged voids its grant.
+    func isFolder(_ url: URL, origin: FolderOrigin) -> Bool
 }
 
 struct SecurityScopedBookmarks: BookmarkMaking {
@@ -146,6 +161,22 @@ struct SecurityScopedBookmarks: BookmarkMaking {
         let started = origin == .fileImporter && url.startAccessingSecurityScopedResource()
         defer { if started { url.stopAccessingSecurityScopedResource() } }
         return FolderIdentity.of(url)
+    }
+
+    /// Judged by what a link points at: a link to a folder — `~/Dropbox`
+    /// made one by hand, say — reads as no folder at all of itself, and was
+    /// turned away.
+    func isFolder(_ url: URL, origin: FolderOrigin) -> Bool {
+        let started = origin == .fileImporter && url.startAccessingSecurityScopedResource()
+        defer { if started { url.stopAccessingSecurityScopedResource() } }
+        guard let values = try? url.resolvingSymlinksInPath()
+            .resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+        else {
+            // Nothing could be read about it. The scan finds out properly, and
+            // says so; refusing here would blame a folder for a hiccup.
+            return true
+        }
+        return values.isDirectory == true && values.isPackage != true
     }
 }
 

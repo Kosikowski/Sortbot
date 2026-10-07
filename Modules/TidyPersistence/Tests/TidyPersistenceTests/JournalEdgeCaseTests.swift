@@ -116,6 +116,21 @@ struct JournalIntentTests {
         #expect(try await store.unfinalisedIntents() == [pending])
     }
 
+    @Test("Appending a tidy already on record keeps one row for it, the latest")
+    func appendIsIdempotent() async throws {
+        let directory = try JournalTempDirectory()
+        let store = JournalStore(directory: directory.url)
+        let id = UUID()
+        try await store.append(JournalSample.record(id: id, source: "a.pdf"))
+
+        // A retry of a write that could not be confirmed.
+        let again = JournalSample.record(id: id, source: "b.pdf")
+        try await store.append(again)
+
+        #expect(try await store.allRecords() == [again])
+        #expect(try await JournalStore(directory: directory.url).allRecords() == [again])
+    }
+
     @Test("Clearing the history clears unfinished tidies too")
     func deleteAllClearsIntents() async throws {
         let directory = try JournalTempDirectory()
@@ -206,6 +221,33 @@ struct JournalFileShapeTests {
         #expect(try await store.allRecords().isEmpty)
         #expect(await store.hasLostItsHistory())
         #expect(try directory.damagedCopies().count == 1)
+    }
+
+    @Test("A newer journal this version cannot decode is refused by number and kept, every undo in it")
+    func newerUndecodableJournalIsKept() async throws {
+        let directory = try JournalTempDirectory()
+        let future = JournalStore.currentSchemaVersion + 1
+        let written = Data(#"{"schemaVersion": \#(future), "records": [{"from": "the future"}], "intents": 3}"#.utf8)
+        try written.write(to: directory.journal)
+        let store = JournalStore(directory: directory.url)
+
+        await #expect(throws: RecordStoreError.unsupportedSchema(found: future, supported: JournalStore.currentSchemaVersion)) {
+            _ = try await store.allRecords()
+        }
+        #expect(!(await store.hasLostItsHistory()))
+        #expect(try Data(contentsOf: directory.journal) == written)
+        #expect(try directory.damagedCopies().isEmpty)
+    }
+
+    @Test("The journal is written compactly: one line, no indentation")
+    func journalIsCompact() async throws {
+        let directory = try JournalTempDirectory()
+        let store = JournalStore(directory: directory.url)
+        try await store.append(JournalSample.record())
+
+        let text = try String(contentsOf: directory.journal, encoding: .utf8)
+        #expect(!text.contains("\n  "))
+        #expect(try await JournalStore(directory: directory.url).allRecords().count == 1)
     }
 
     @Test("A zero-byte journal is a journal with nothing in it yet, not a lost one")

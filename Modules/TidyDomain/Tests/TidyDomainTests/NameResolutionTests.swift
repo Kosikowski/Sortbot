@@ -118,15 +118,44 @@ struct NameResolverTests {
         #expect(name == "README 2")
     }
 
-    @Test("Only the final extension is preserved")
-    func multipleExtensions() {
+    /// "backup.tar 2.gz" was what this used to give, and Archive Utility
+    /// expands that to "backup.tar 2" — a tarball no longer called one. The
+    /// pairs that make one format are numbered before as a whole.
+    @Test("A compressed tarball is numbered before its whole extension")
+    func compoundExtension() {
         let inventory = DestinationInventory(namesByDirectory: ["Archives": ["backup.tar.gz"]])
         let name = NameResolver.availableName(
             for: "backup.tar.gz",
             in: "Archives",
             inventory: inventory
         )
-        #expect(name == "backup.tar 2.gz")
+        #expect(name == "backup 2.tar.gz")
+    }
+
+    @Test(
+        "Only the pairs that are one format are numbered as one",
+        arguments: [
+            ("backup.tar.bz2", "backup 2.tar.bz2"),
+            ("backup.tar.xz", "backup 2.tar.xz"),
+            ("backup.tar.zst", "backup 2.tar.zst"),
+            // The file keeps its own spelling of the pair.
+            ("Backup.TAR.GZ", "Backup 2.TAR.GZ"),
+            // Already one extension.
+            ("backup.tgz", "backup 2.tgz"),
+            ("backup.tar", "backup 2.tar"),
+            // Two extensions that are two formats keep the old numbering.
+            ("photo.png.zip", "photo.png 2.zip"),
+            ("notes.gz", "notes 2.gz"),
+            // A hidden file called ".tar" has no extension of its own to pair.
+            (".tar.gz", ".tar 2.gz"),
+            // Only the last pair counts.
+            ("site.tar.gz.tar.gz", "site.tar.gz 2.tar.gz")
+        ]
+    )
+    func compoundExtensions(name: String, expected: String) {
+        let inventory = DestinationInventory(namesByDirectory: ["Archives": [name]])
+
+        #expect(NameResolver.availableName(for: name, in: "Archives", inventory: inventory) == expected)
     }
 
     @Test("Numbering carries on past the four-figure run that used to exhaust it")
@@ -181,6 +210,11 @@ struct NameResolverTests {
             // A leading dot hides a file; it is not an extension to number before.
             (".env", [".env"], ".env 2"),
             (".env.local", [".env.local"], ".env 2.local"),
+            // A dot that opens no extension is numbered after, not before:
+            // "v1 2.2 Notes" would read as another version.
+            ("v1.2 Notes", ["v1.2 Notes"], "v1.2 Notes 2"),
+            ("Meeting 12.30", ["Meeting 12.30"], "Meeting 12.30 2"),
+            ("report.", ["report."], "report. 2"),
             // Composed and decomposed é are one name on disk, and so one clash.
             ("Caf\u{E9}.pdf", ["Cafe\u{301}.pdf"], "Caf\u{E9} 2.pdf")
         ]

@@ -10,6 +10,11 @@ public final class SettingsViewModel {
     /// Set when the system disagreed with the user's request — most often a
     /// login item that could not be registered. Never silently swallowed.
     public private(set) var warning: String?
+    /// What the login item was asked to be when the warning is about it — so
+    /// a reload that finds it that way after all, enabled by the person in
+    /// System Settings, can take the warning down instead of leaving it beside
+    /// a switch that is now on.
+    @ObservationIgnored private var loginWarningFor: Bool?
 
     private let store: any SettingsStoring
     private let suggester: (any RuleSuggesting)?
@@ -22,6 +27,18 @@ public final class SettingsViewModel {
     /// the one that landed last and stayed.
     @ObservationIgnored private var lastWrite: Task<Void, Never>?
 
+    /// Counts reloads, so one that started before another and finished after
+    /// it is dropped instead of putting the older reading back on screen.
+    @ObservationIgnored private var reloadGeneration = 0
+    @ObservationIgnored private var changeWatch: Task<Void, Never>?
+    /// Writes asked for and not yet finished. Their edits are on screen
+    /// already and not yet in the store, so a reading taken meanwhile would
+    /// put the old values back for a moment.
+    @ObservationIgnored private var pendingWrites = 0
+    /// Set when a reading was passed over for a write in flight, so the
+    /// store is read once the last of them has finished.
+    @ObservationIgnored private var reloadWhenWritesSettle = false
+
     public init(
         store: any SettingsStoring,
         snapshot: SettingsSnapshot,
@@ -33,7 +50,43 @@ public final class SettingsViewModel {
     }
 
     public func reload() async {
-        snapshot = await store.snapshot()
+        reloadGeneration += 1
+        let generation = reloadGeneration
+        let read = await store.snapshot()
+        guard generation == reloadGeneration else { return }
+        guard pendingWrites == 0 else {
+            reloadWhenWritesSettle = true
+            return
+        }
+        snapshot = read
+        if let wanted = loginWarningFor, read.loginItem.isOn == wanted {
+            warning = nil
+            loginWarningFor = nil
+        }
+        startFollowingChanges()
+    }
+
+    /// Stops following the store with the window that showed it, rather than
+    /// at the next change, which may be a long way off.
+    isolated deinit {
+        changeWatch?.cancel()
+    }
+
+    /// Reads the settings again whenever the store says they changed.
+    ///
+    /// The window used to read them when it appeared and when the app became
+    /// active — and switching between two of the app's own windows is neither,
+    /// so a file put on the ignore list from the preview was missing from this
+    /// list until the window was closed and opened again.
+    private func startFollowingChanges() {
+        guard changeWatch == nil else { return }
+        let changes = store.changes()
+        changeWatch = Task { [weak self] in
+            for await _ in changes {
+                guard let self else { return }
+                await self.reload()
+            }
+        }
     }
 
     /// Unlocked, free tidies left, or neither, as last asked. Nil until then.
@@ -69,12 +122,12 @@ public final class SettingsViewModel {
         await updateOptions { $0.datalessPolicy = value }
     }
 
-    private func updateOptions(_ transform: (inout TidyOptions) -> Void) async {
-        var options = snapshot.options
-        transform(&options)
-        snapshot.options = options
-        let updated = options
-        await perform { try await self.store.setOptions(updated) }
+    /// Shown at once, then sent to the store as the edit itself rather than
+    /// the value it made here — applied to the options as stored, not as this
+    /// window last saw them.
+    private func updateOptions(_ transform: @escaping @Sendable (inout TidyOptions) -> Void) async {
+        transform(&snapshot.options)
+        await perform { try await self.store.updateOptions(transform) }
     }
 
     // MARK: Launch at login
@@ -83,18 +136,22 @@ public final class SettingsViewModel {
         do {
             let achieved = try await store.setLaunchAtLogin(isEnabled)
             snapshot.loginItem = achieved
-            // Prefer the specific remediation ("approve it in System Settings")
-            // over a generic complaint; silence when nothing is required.
-            warning = achieved.remediation
-                ?? (achieved.isOn == isEnabled
-                    ? nil
-                    : localised("macOS did not apply that change."))
+            // Silence when the switch ended up where it was put, whatever
+            // else is said: "approve Sortbot in System Settings" after it was
+            // turned off is advice about a request nobody made. Otherwise the
+            // specific reason — awaiting approval, or macOS's refusal in the
+            // app's own words — over a generic complaint.
+            warning = achieved.isOn == isEnabled
+                ? nil
+                : achieved.remediation ?? localised("macOS did not apply that change.")
+            loginWarningFor = warning == nil ? nil : isEnabled
         } catch {
             // Reflect what is actually true rather than leaving the switch lying.
             snapshot.loginItem = await store.snapshot().loginItem
             warning = localised(
                 "Could not change the login item: \(FailureMessage.text(for: error))"
             )
+            loginWarningFor = isEnabled
         }
     }
 
@@ -305,7 +362,12 @@ public final class SettingsViewModel {
     public func addIgnoredPattern(_ pattern: String) async {
         let trimmed = pattern.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !snapshot.exclusions.ignoredNameGlobs.contains(trimmed) else { return }
-        await updateExclusions { $0.ignoredNameGlobs.append(trimmed) }
+        // Asked again of the list as stored: another window may have added it.
+        await updateExclusions { exclusions in
+            if !exclusions.ignoredNameGlobs.contains(trimmed) {
+                exclusions.ignoredNameGlobs.append(trimmed)
+            }
+        }
     }
 
     public func removeIgnoredPattern(_ pattern: String) async {
@@ -359,12 +421,12 @@ public final class SettingsViewModel {
         await updateExclusions { $0.ignoredRelativePaths.remove(path) }
     }
 
-    private func updateExclusions(_ transform: (inout ExclusionPolicy) -> Void) async {
-        var exclusions = snapshot.exclusions
-        transform(&exclusions)
-        snapshot.exclusions = exclusions
-        let updated = exclusions
-        await perform { try await self.store.setExclusions(updated) }
+    /// As `updateOptions`: the edit is what is sent, so a file put on the
+    /// ignore list from the preview while this window was open survives a
+    /// change made here.
+    private func updateExclusions(_ transform: @escaping @Sendable (inout ExclusionPolicy) -> Void) async {
+        transform(&snapshot.exclusions)
+        await perform { try await self.store.updateExclusions(transform) }
     }
 
     // MARK: Folders
@@ -380,19 +442,29 @@ public final class SettingsViewModel {
 
     public func dismissWarning() {
         warning = nil
+        loginWarningFor = nil
     }
 
     private func perform(_ operation: @escaping @Sendable () async throws -> Void) async {
         let previous = lastWrite
+        pendingWrites += 1
         let write = Task { @MainActor in
             _ = await previous?.value
             do {
                 try await operation()
                 warning = nil
+                loginWarningFor = nil
             } catch {
                 warning = localised(
                     "That change could not be saved: \(FailureMessage.text(for: error))"
                 )
+                loginWarningFor = nil
+                // The edit is on screen and not in the store: read it back.
+                reloadWhenWritesSettle = true
+            }
+            pendingWrites -= 1
+            if pendingWrites == 0, reloadWhenWritesSettle {
+                reloadWhenWritesSettle = false
                 await reload()
             }
         }

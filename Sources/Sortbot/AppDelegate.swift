@@ -45,6 +45,12 @@ final class AppDelegate:
     private var systemObservers: [any NSObjectProtocol] = []
     /// The catch-up a burst of those asks for, run once the burst is over.
     private var pendingCatchUp: Task<Void, Never>?
+    /// The catch-up reading now, past its wait. Only a catch-up still waiting
+    /// is called off by a later notification; one already reading finishes,
+    /// and the next waits for it. Called off mid-read, a wake's read of every
+    /// folder was lost to the mount that followed it, whose own read looks
+    /// only at folders that could not be read.
+    private var runningCatchUp: Task<Void, Never>?
     /// Whether anything in the burst asked for every folder to be read again,
     /// rather than only those a mounted disk could bring back.
     private var catchUpReadsEverything = false
@@ -83,6 +89,7 @@ final class AppDelegate:
             )
             self.composition = composition
             IntentBridge.shared.register(composition)
+            AppLog.launch.notice("Bootstrapped")
         } catch {
             presentFatal(error)
             return
@@ -96,6 +103,18 @@ final class AppDelegate:
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.showMainWindow() }
+        }
+
+        // Every window's close, not only the main window's: Settings closed
+        // after it, last of all, left the Dock icon behind with nothing to
+        // show for it until the app quit.
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            let window = notification.object as? NSWindow
+            MainActor.assumeIsolated { self?.windowWillClose(window) }
         }
 
         composition?.startWatching()
@@ -194,14 +213,22 @@ final class AppDelegate:
         pendingCatchUp?.cancel()
         pendingCatchUp = Task { [weak self] in
             try? await Task.sleep(for: Self.catchUpDelay)
-            guard !Task.isCancelled, let self, let composition = self.composition else { return }
+            guard !Task.isCancelled, let self else { return }
+            // A read already under way is let finish, not called off.
+            await self.runningCatchUp?.value
+            guard !Task.isCancelled, let composition = self.composition else { return }
             let everything = self.catchUpReadsEverything
             self.catchUpReadsEverything = false
-            if everything {
-                await composition.systemDidChange()
-            } else {
-                await composition.volumeDidMount()
+            // Its own task, so calling off the wait above never reaches it.
+            let reading = Task {
+                if everything {
+                    await composition.systemDidChange()
+                } else {
+                    await composition.volumeDidMount()
+                }
             }
+            self.runningCatchUp = reading
+            await reading.value
         }
     }
 
@@ -281,8 +308,31 @@ final class AppDelegate:
     }
 
     private func mainWindowDidClose() {
-        // Back to a menu-bar resident with no Dock icon.
+        windowWillClose(mainWindowController?.window)
+    }
+
+    /// Back to a menu-bar resident with no Dock icon — once nothing else is
+    /// open. Settings left open on its own lost its Dock icon and menu bar
+    /// from under it, and could only be found again by hunting for it.
+    private func windowWillClose(_ closing: NSWindow?) {
+        guard NSApp.activationPolicy() == .regular,
+              !Self.keepsDockIcon(closing: closing, among: NSApp.windows)
+        else { return }
         NSApp.setActivationPolicy(.accessory)
+    }
+
+    /// Whether the app still has a window someone can come back to once
+    /// `closing` has gone: one with a title bar, on screen or in the Dock.
+    ///
+    /// A window without a title bar — the menu bar's popover, a tooltip — is
+    /// not one; a minimised one is, and dropping the Dock icon under it would
+    /// take its tile away with it.
+    static func keepsDockIcon(closing: NSWindow?, among windows: [NSWindow]) -> Bool {
+        windows.contains {
+            $0 !== closing
+                && $0.styleMask.contains(.titled)
+                && ($0.isVisible || $0.isMiniaturized)
+        }
     }
 
     /// A "default launch" is the user opening the app; a login-item launch is not.

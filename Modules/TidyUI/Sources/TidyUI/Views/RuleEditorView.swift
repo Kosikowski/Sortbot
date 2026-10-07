@@ -34,14 +34,12 @@ struct RuleEditorView: View {
                                 text: $viewModel.spokenDescription
                             )
                             .labelsHidden()
-                            .onSubmit { Task { await viewModel.suggestFromDescription() } }
+                            .onSubmit { viewModel.requestSuggestion() }
 
                             if viewModel.isSuggesting {
                                 ProgressView().controlSize(.small)
                             } else {
-                                Button(module: "Fill In") {
-                                    Task { await viewModel.suggestFromDescription() }
-                                }
+                                Button(module: "Fill In") { viewModel.requestSuggestion() }
                                 .disabled(!viewModel.canSuggest)
                             }
                         }
@@ -122,7 +120,10 @@ struct RuleEditorView: View {
                         }
                     }
 
-                    Text(module: "The folder is made inside the folder you tidy if it isn't there yet.")
+                    // Both places, because the editor cannot say which: a rule
+                    // can apply to several folders, and each can be set to
+                    // file "In another folder" or not.
+                    Text(module: "If the folder isn't there yet, it's made inside the folder you tidy, or inside the other folder you chose to file into.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } header: {
@@ -227,6 +228,9 @@ struct RuleEditorView: View {
             .padding(14)
         }
         .frame(width: 540, height: 460)
+        // However the sheet goes — Cancel, a save, or the editor being
+        // replaced — the model stops working for it.
+        .onDisappear { viewModel.cancelSuggestion() }
         .confirmationDialog(
             Text(verbatim: leavingQuestion),
             isPresented: Binding(
@@ -314,10 +318,11 @@ private struct ConditionRow: View {
             }
 
             if condition.kind.usesNumber {
-                TextField("", value: binding(\.number), format: .number)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 60)
-                    .accessibilityLabel(Text(module: "Amount"))
+                ClauseNumberField(number: condition.number) { number in
+                    var updated = condition
+                    updated.number = number
+                    update(updated)
+                }
                 if let unit = condition.kind.unitLabel {
                     Text(unit).foregroundStyle(.secondary)
                 }
@@ -360,5 +365,49 @@ private struct ConditionRow: View {
                 update(updated)
             }
         )
+    }
+}
+
+/// A clause's number, kept as the text typed and read on every keystroke.
+///
+/// Bound through a number format, the field wrote back only text it could
+/// read, and left the clause holding its old number otherwise: emptied, or
+/// holding "abc" or "1.5", it went on saving the thirty it had started with
+/// while showing something else. Read here as it is typed, the clause, the
+/// sentence above and the field always agree. Text that is no number leaves
+/// the clause without one, so it is unfinished and cannot be saved, and the
+/// text stays where it was typed to be put right.
+private struct ClauseNumberField: View {
+    let number: Int
+    let commit: (Int) -> Void
+
+    @State private var text: String
+
+    init(number: Int, commit: @escaping (Int) -> Void) {
+        self.number = number
+        self.commit = commit
+        _text = State(initialValue: String(number))
+    }
+
+    var body: some View {
+        TextField("", text: $text)
+            .textFieldStyle(.roundedBorder)
+            .frame(width: 60)
+            .accessibilityLabel(Text(module: "Amount"))
+            .onChange(of: text) { _, typed in
+                let read = Self.read(typed)
+                if read != number { commit(read) }
+            }
+            // Changed from elsewhere — a clause turned into pixels starts at
+            // 800 — and not by what is in the field, which already reads so.
+            .onChange(of: number) { _, changed in
+                if Self.read(text) != changed { text = String(changed) }
+            }
+    }
+
+    /// What the clause holds for this text: zero, which no clause accepts,
+    /// for text that is not a number.
+    private static func read(_ text: String) -> Int {
+        RuleConditionDraft.number(from: text) ?? 0
     }
 }

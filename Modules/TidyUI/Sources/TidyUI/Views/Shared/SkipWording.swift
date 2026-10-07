@@ -51,9 +51,13 @@ enum SkipWording {
             )
         case .settling:
             settlingExplanation(skipped.settlesAt, calendar: calendar)
+        // The way to the Forget meant, named step by step as the screens
+        // label it: the first Forget in Settings › Folders forgets the whole
+        // folder, and that is where "Forget it in Settings › Folders" sent
+        // people.
         case .movedBack:
             localised(
-                "You moved this back after a tidy, so it stays where you put it. Forget it in Settings › Folders to have it tidied again."
+                "You moved this back after a tidy, so it stays where you put it. To have it tidied again, click Rules… beside this folder in Settings › Folders, open “Files you moved back” and click Forget beside it."
             )
         }
     }

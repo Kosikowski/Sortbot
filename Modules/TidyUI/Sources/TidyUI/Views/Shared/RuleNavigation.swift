@@ -64,23 +64,36 @@ struct RuleEditMenuItems: View {
 /// window no way to make a rule.
 struct CreateRuleMenuItem: View {
     let viewModel: MainViewModel
-    let targets: Set<String>
+    /// The row the menu is for, whose targets are the picks it is among —
+    /// read when the menu is drawn, so a pick made since is in it — or nil
+    /// when the list said which rows the menu is for.
+    private let clicked: String?
+    private let listed: Set<String>
 
     /// For a row the layout draws itself: the picked files if it is one of
     /// them, or it alone.
     init(viewModel: MainViewModel, path: String) {
         self.viewModel = viewModel
-        self.targets = viewModel.ruleTargets(clicked: path)
+        self.clicked = path
+        self.listed = []
     }
 
     /// For a Table or List that keeps its own selection and says which rows a
     /// menu is for.
     init(viewModel: MainViewModel, targets: Set<String>) {
         self.viewModel = viewModel
-        self.targets = targets
+        self.clicked = nil
+        self.listed = targets
+    }
+
+    /// Read here rather than when the row is built, so only the menu item
+    /// follows the picks, not every row that offers one.
+    var targets: Set<String> {
+        clicked.map(viewModel.ruleTargets(clicked:)) ?? listed
     }
 
     var body: some View {
+        let targets = self.targets
         if viewModel.canCreateRules, let first = targets.first {
             Button {
                 Task { await viewModel.createRule(from: targets) }

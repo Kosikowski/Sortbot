@@ -7,8 +7,10 @@ import TidyUI
 /// window. Deliberately status-plus-one-action; management lives in the window.
 ///
 /// It lists the last three folders the app was given, and any watched folder
-/// besides. With folders listed, each one's Preview is the way in; only an
-/// empty list offers to open the window, since it has nothing else to offer.
+/// besides, each with a Preview when there is something to look at. The
+/// window is offered whatever is listed: a folder with nothing ready, or one
+/// that can no longer be opened, offers no Preview, and while the window is
+/// closed the app has no Dock icon — so this is the only way back to it.
 struct MenuBarContentView: View {
     @Bindable var viewModel: MenuBarViewModel
     let openMainWindow: () -> Void
@@ -46,6 +48,10 @@ struct MenuBarContentView: View {
                     if folder.offersPreview {
                         Button("Preview…") { openFolder(folder.id) }
                             .buttonStyle(.glass)
+                            // Read out of its row, "Preview…" alone does not
+                            // say which of the folders listed it opens.
+                            .accessibilityLabel(Text("Preview “\(folder.displayName)”…"))
+                            .accessibilityIdentifier("menubar.preview.\(folder.displayName)")
                     }
                 }
             }
@@ -53,10 +59,8 @@ struct MenuBarContentView: View {
             Divider()
 
             HStack {
-                if viewModel.folders.isEmpty {
-                    Button("Open Sortbot", action: openMainWindow)
-                        .buttonStyle(.glass)
-                }
+                Button("Open Sortbot", action: openMainWindow)
+                    .buttonStyle(.glass)
 
                 Spacer()
 

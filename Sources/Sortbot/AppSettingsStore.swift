@@ -28,6 +28,8 @@ struct AppSettingsStore: SettingsStoring {
     private let onWatchedConfigurationChanged: @Sendable () async -> Void
     /// Lets go of a forgotten folder's grant unless History still needs it.
     private let onFolderForgotten: @Sendable () async -> Void
+    /// When a folder picked here was last used, for the recent chips.
+    private let now: @Sendable () -> Date
 
     init(
         state: AppStateStore,
@@ -38,8 +40,10 @@ struct AppSettingsStore: SettingsStoring {
         bookmarks: any BookmarkMaking = SecurityScopedBookmarks(),
         onSchedulesChanged: @escaping @Sendable () async -> Void = {},
         onWatchedConfigurationChanged: @escaping @Sendable () async -> Void = {},
-        onFolderForgotten: @escaping @Sendable () async -> Void = {}
+        onFolderForgotten: @escaping @Sendable () async -> Void = {},
+        now: @escaping @Sendable () -> Date = Date.init
     ) {
+        self.now = now
         self.state = state
         self.loginItem = loginItem
         self.reminders = reminders
@@ -80,6 +84,10 @@ struct AppSettingsStore: SettingsStoring {
         await accessGate.access()
     }
 
+    func changes() -> AsyncStream<Void> {
+        state.changes()
+    }
+
     func snapshot() async -> SettingsSnapshot {
         let current = await state.currentState()
         return SettingsSnapshot(
@@ -116,15 +124,20 @@ struct AppSettingsStore: SettingsStoring {
         )
     }
 
-    func setOptions(_ options: TidyOptions) async throws {
+    /// Applies the window's edit to the options as they are stored now, not
+    /// as the window last read them.
+    func updateOptions(_ edit: @escaping @Sendable (inout TidyOptions) -> Void) async throws {
         try await changingWhatWatchingReads {
-            try await state.update { $0.options = options }
+            try await state.update { edit(&$0.options) }
         }
     }
 
-    func setExclusions(_ exclusions: ExclusionPolicy) async throws {
+    /// Applies the window's edit inside the write: a file put on the ignore
+    /// list from the preview while Settings was open stays on it when
+    /// Settings then changes something else here.
+    func updateExclusions(_ edit: @escaping @Sendable (inout ExclusionPolicy) -> Void) async throws {
         try await changingWhatWatchingReads {
-            try await state.update { $0.exclusions = exclusions }
+            try await state.update { edit(&$0.exclusions) }
         }
     }
 
@@ -140,21 +153,45 @@ struct AppSettingsStore: SettingsStoring {
     func setCustomRuleOrder(_ ids: [RuleID]) async throws {
         try await changingWhatWatchingReads {
             try await state.update { state in
-                let position = Dictionary(
-                    ids.enumerated().map { ($1, $0) },
-                    uniquingKeysWith: { first, _ in first }
-                )
-                // Anything the window did not know about keeps its place at the
-                // end rather than vanishing: the order arrives from a snapshot,
-                // and a rule added since is not in it.
-                state.customRules = state.customRules.enumerated().sorted { left, right in
-                    let leftPosition = position[left.element.id] ?? (ids.count + left.offset)
-                    let rightPosition = position[right.element.id] ?? (ids.count + right.offset)
-                    return leftPosition < rightPosition
-                }
-                .map(\.element)
+                state.customRules = Self.ordered(state.customRules, by: ids)
             }
         }
+    }
+
+    /// The list in the order asked for, with every rule the order does not
+    /// name kept beside the rule it followed.
+    ///
+    /// The order arrives from a window's snapshot, and a rule added since —
+    /// from a plan, put first so it beats the kinds — is not in it. It used to
+    /// keep "its place at the end", which in a list where the first match wins
+    /// is a different rule: one that claims nothing the kinds want. It now
+    /// stays where it was relative to the rules around it; one that led the
+    /// list still leads it.
+    static func ordered(_ rules: [TidyRule], by ids: [RuleID]) -> [TidyRule] {
+        let named = Set(ids)
+        let byID = Dictionary(rules.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+
+        // Each rule the order does not name, under the named rule it came
+        // after — or under nil when nothing named came before it.
+        var following: [RuleID?: [TidyRule]] = [:]
+        var anchor: RuleID?
+        for rule in rules {
+            if named.contains(rule.id) {
+                anchor = rule.id
+            } else {
+                following[anchor, default: []].append(rule)
+            }
+        }
+
+        var result = following[nil] ?? []
+        var placed: Set<RuleID> = []
+        for id in ids where !placed.contains(id) {
+            guard let rule = byID[id] else { continue }
+            placed.insert(id)
+            result.append(rule)
+            result.append(contentsOf: following[id] ?? [])
+        }
+        return result
     }
 
     /// Replaces a rule in place, so editing one does not move it.
@@ -162,11 +199,14 @@ struct AppSettingsStore: SettingsStoring {
     /// A rule that is no longer there is not put back: the only way that happens
     /// is the rule being deleted from another window while the editor was open,
     /// and re-adding it would resurrect something the user has just discarded.
+    /// It is said, though: returning as if saved closed the editor on an edit
+    /// that had gone nowhere.
     func updateCustomRule(_ rule: TidyRule) async throws {
         try await changingWhatWatchingReads {
             try await state.update { state in
-                guard let index = state.customRules.firstIndex(where: { $0.id == rule.id })
-                else { return }
+                guard let index = state.customRules.firstIndex(where: { $0.id == rule.id }) else {
+                    throw SettingsWriteError.ruleNoLongerExists(rule.id)
+                }
                 state.customRules[index] = rule
             }
         }
@@ -250,9 +290,14 @@ struct AppSettingsStore: SettingsStoring {
     func setRule(_ ruleID: RuleID, appliesTo folder: FolderID, _ applies: Bool) async throws {
         try await changingWhatWatchingReads {
             try await state.update { state in
-                guard state.folders.contains(where: { $0.id == folder }),
-                      let index = state.customRules.firstIndex(where: { $0.id == ruleID })
-                else { return }
+                // Said rather than skipped: a write that quietly did nothing
+                // left the checkbox showing a change no folder would ever see.
+                guard state.folders.contains(where: { $0.id == folder }) else {
+                    throw SettingsWriteError.folderNoLongerRemembered(folder)
+                }
+                guard let index = state.customRules.firstIndex(where: { $0.id == ruleID }) else {
+                    throw SettingsWriteError.ruleNoLongerExists(ruleID)
+                }
                 let scope = state.customRules[index].scope
                 state.customRules[index].scope = applies
                     ? scope.adding(folder)
@@ -263,13 +308,15 @@ struct AppSettingsStore: SettingsStoring {
 
     func setArchiveSweep(_ isEnabled: Bool, for id: FolderID) async throws {
         try await changingWhatWatchingReads {
-            try await state.updateProfile(for: id) { $0.archivesInsteadOfSorting = isEnabled }
+            try await updatingProfile(of: id) { $0.archivesInsteadOfSorting = isEnabled }
         }
     }
 
-    func setWatchPolicy(_ policy: WatchPolicy, for id: FolderID) async throws {
+    /// Applies the edit to the policy as stored, with every file the watch has
+    /// learnt was moved back since the folder's settings were opened.
+    func updateWatchPolicy(for id: FolderID, _ edit: @escaping @Sendable (inout WatchPolicy) -> Void) async throws {
         try await changingWhatWatchingReads {
-            try await state.updateProfile(for: id) { $0.watchPolicy = policy }
+            try await updatingProfile(of: id) { edit(&$0.watchPolicy) }
         }
     }
 
@@ -281,7 +328,7 @@ struct AppSettingsStore: SettingsStoring {
     /// later edit of the folder queued behind it, shown as made and not saved,
     /// and lost if the app was quit first. `reminderHint()` is what waits.
     func setSchedule(_ schedule: TidySchedule, for id: FolderID) async throws {
-        try await state.updateProfile(for: id) { $0.schedule = schedule }
+        try await updatingProfile(of: id) { $0.schedule = schedule }
         await onSchedulesChanged()
     }
 
@@ -306,7 +353,7 @@ struct AppSettingsStore: SettingsStoring {
 
     func setFolderDestination(_ setting: DestinationSetting?, for id: FolderID) async throws {
         try await changingWhatWatchingReads {
-            try await state.updateProfile(for: id) { $0.destination = setting }
+            try await updatingProfile(of: id) { $0.destination = setting }
         }
     }
 
@@ -314,7 +361,7 @@ struct AppSettingsStore: SettingsStoring {
         try refuseProtected(url)
         try await changingWhatWatchingReads {
             let remembered = try await rememberPicked(url)
-            try await state.updateProfile(for: id) { profile in
+            try await updatingProfile(of: id) { profile in
                 // The dated wrapper survives a change of folder, exactly as it
                 // does globally: it is a preference about how tidies are filed,
                 // not about which folder they are filed into.
@@ -326,6 +373,23 @@ struct AppSettingsStore: SettingsStoring {
         }
     }
 
+    /// Changes one folder's settings, or says the folder has gone.
+    ///
+    /// The state store's own `updateProfile` passes over a folder it does not
+    /// have, which suits the watch writing down what it learnt. A window does
+    /// not want that: its change looked saved, and went nowhere.
+    private func updatingProfile(
+        of id: FolderID,
+        _ transform: @escaping @Sendable (inout FolderProfile) -> Void
+    ) async throws {
+        try await state.update { state in
+            guard let index = state.folders.firstIndex(where: { $0.id == id }) else {
+                throw SettingsWriteError.folderNoLongerRemembered(id)
+            }
+            transform(&state.folders[index].profile)
+        }
+    }
+
     /// Remembers a folder picked in settings the way the window remembers one
     /// opened to tidy: its identity read while the grant is open, then the
     /// bookmark, which gives the grant back. Without the identity, a folder
@@ -333,7 +397,7 @@ struct AppSettingsStore: SettingsStoring {
     private func rememberPicked(_ url: URL) async throws -> RememberedFolder {
         let identity = bookmarks.identity(of: url, origin: .fileImporter)
         let bookmark = try await bookmarks.makeBookmark(for: url, origin: .fileImporter)
-        return try await state.remember(url: url, bookmark: bookmark, identity: identity, now: Date())
+        return try await state.remember(url: url, bookmark: bookmark, identity: identity, now: now())
     }
 
     /// Refuses a folder macOS needs left as it is, before it becomes a setting.
@@ -341,9 +405,13 @@ struct AppSettingsStore: SettingsStoring {
     /// Stored, it would be honoured by nothing and refused by every later
     /// preview — with a message about system folders that reads as though the
     /// folder the user just dropped were the problem.
+    ///
+    /// Refused *as a destination*: the reason said is about filing into the
+    /// folder, which is what the person just asked for — "can't tidy your home
+    /// folder" read as though they had asked for something else.
     private func refuseProtected(_ url: URL) throws {
         if let reason = protectedLocations.rejectionReason(forPath: url.path) {
-            throw TidyError.folderRefused(reason)
+            throw TidyError.destinationRefused(reason)
         }
     }
 
@@ -352,6 +420,12 @@ struct AppSettingsStore: SettingsStoring {
     func reminderHint() async -> String? {
         await reminders.settled()
         await reminders.refreshAuthorization()
+        // Allowed in System Settings since the reminders were last set up:
+        // they are set up now, not at the next edit, which may never come.
+        if await reminders.awaitsPermissionNowGiven {
+            await onSchedulesChanged()
+            await reminders.settled()
+        }
         return await reminders.currentHint()
     }
 
@@ -361,9 +435,18 @@ struct AppSettingsStore: SettingsStoring {
     /// whether the login item is registered — the user can revoke it in System
     /// Settings without telling the app — so a remembered copy could only ever
     /// be a second answer waiting to disagree with the first.
+    ///
+    /// A refusal is said here and only here, while the person is looking at
+    /// the switch they just pressed. The status's own advice comes first,
+    /// being the more specific — approve it, move the app — and the refusal
+    /// otherwise: `.notRegistered` has none, so the first refusal used to
+    /// arrive as "macOS did not apply that change".
     func setLaunchAtLogin(_ isEnabled: Bool) async throws -> LoginItemState {
-        let achieved = await loginItem.setEnabled(isEnabled)
-        return LoginItemState(isOn: achieved.isOn, remediation: achieved.remediation)
+        let change = await loginItem.setEnabled(isEnabled)
+        return LoginItemState(
+            isOn: change.status.isOn,
+            remediation: change.status.remediation ?? change.failure
+        )
     }
 
     /// The login item as it actually stands, read off the main actor.
@@ -372,13 +455,15 @@ struct AppSettingsStore: SettingsStoring {
     /// at 50–200 ms — and this runs on every settings open *and* every time the
     /// app becomes active. `refreshOffMain()` was written for exactly this and
     /// was never called.
+    ///
+    /// The status's own advice and nothing else. Falling back to the last
+    /// refusal put the system's sentence under the switch for good — even
+    /// beside a switch that was on, once the person had enabled the item in
+    /// System Settings — since only another write ever cleared it.
     private static func presentation(of service: LoginItemService) async -> LoginItemState {
         await service.refreshOffMain()
         return await MainActor.run {
-            LoginItemState(
-                isOn: service.status.isOn,
-                remediation: service.status.remediation ?? service.lastError
-            )
+            LoginItemState(isOn: service.status.isOn, remediation: service.status.remediation)
         }
     }
 }

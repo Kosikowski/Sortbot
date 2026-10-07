@@ -112,7 +112,7 @@ struct VisionTextExtractorTests {
         #expect(await extractor.extractText(from: url, limit: 1000) == nil)
     }
 
-    @Test("Words in a picture are recognised")
+    @Test("Words in a picture are recognised", .touchesOnDeviceAI)
     func readsWordsInAPicture() async throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -124,7 +124,7 @@ struct VisionTextExtractorTests {
         #expect(text.contains("INVOICE"))
     }
 
-    @Test("Words recognised in a picture are cut to the limit")
+    @Test("Words recognised in a picture are cut to the limit", .touchesOnDeviceAI)
     func boundsRecognisedText() async throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -137,7 +137,7 @@ struct VisionTextExtractorTests {
         #expect("INVOICE".hasPrefix(text))
     }
 
-    @Test("A picture with no words in it has nothing to say")
+    @Test("A picture with no words in it has nothing to say", .touchesOnDeviceAI)
     func blankPictureYieldsNothing() async throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -151,8 +151,8 @@ struct VisionTextExtractorTests {
     /// A camera stores the pixels as the sensor saw them and a tag saying which
     /// way up they go. Read without the tag, the words lie on their side and
     /// nothing is recognised at all.
-    @Test("A photo is read the right way up, whichever way the camera was held")
-    func appliesTheOrientationTag() async throws {
+    @Test("A photo is decoded the right way up, whichever way the camera was held")
+    func appliesTheOrientationTag() throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
 
@@ -161,6 +161,16 @@ struct VisionTextExtractorTests {
 
         let decoded = try #require(VisionTextExtractor.downsampledImage(at: url))
         #expect(decoded.width > decoded.height)
+    }
+
+    @Test("A photo taken on its side is read the right way up", .touchesOnDeviceAI)
+    func readsAPhotoTakenOnItsSide() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let url = directory.appending(path: "sideways.png")
+        try writePNG(textImage("INVOICE 2026", onItsSide: true), to: url, orientation: .right)
+
         let text = try #require(await extractor.extractText(from: url, limit: 1000))
         #expect(text.contains("INVOICE"))
     }
@@ -178,7 +188,7 @@ struct VisionTextExtractorTests {
         #expect(decoded.height == 100)
     }
 
-    @Test("A picture too small for any word to fit is nothing, not a failure")
+    @Test("A picture too small for any word to fit is nothing, not a failure", .touchesOnDeviceAI)
     func tinyPictureYieldsNothing() async throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -227,7 +237,7 @@ struct VisionTextExtractorTests {
         #expect(await extractor.extractText(from: url, limit: 1000) == nil)
     }
 
-    @Test("A scanned PDF, with no text layer, is read by recognising the page")
+    @Test("A scanned PDF, with no text layer, is read by recognising the page", .touchesOnDeviceAI)
     func readsAScannedPDF() async throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -240,7 +250,7 @@ struct VisionTextExtractorTests {
         #expect(text.contains("RECEIPT"))
     }
 
-    @Test("A scanned page with nothing on it has nothing to say")
+    @Test("A scanned page with nothing on it has nothing to say", .touchesOnDeviceAI)
     func blankScannedPageYieldsNothing() async throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -395,7 +405,7 @@ struct VisionTextExtractorTests {
         try (data as Data).write(to: url)
     }
 
-    /// Black words on white, big enough for the fast recogniser to be sure of.
+    /// Black words on white, big enough for any recogniser to be sure of.
     /// On its side, the pixels are stored a quarter turn anticlockwise, which a
     /// `.right` orientation tag says to turn back.
     private func textImage(
