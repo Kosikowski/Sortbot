@@ -30,7 +30,7 @@ public enum IntelligenceAvailability: Hashable, Sendable {
             localised("This Mac can't run Apple Intelligence, so rules are written by hand here.")
         case .notEnabled:
             localised(
-                "Turn on Apple Intelligence in System Settings to describe rules in your own words."
+                "If Apple Intelligence is available for this Mac, turn it on in System Settings to describe rules in your own words. You can also write rules by hand."
             )
         case .modelNotReady:
             localised(

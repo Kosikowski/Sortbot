@@ -11,5 +11,5 @@
 "Looks like a ticket or booking" = "Lijkt op een ticket of boeking";
 "Looks like an invoice" = "Lijkt op een factuur";
 "This Mac can't run Apple Intelligence, so rules are written by hand here." = "Deze Mac ondersteunt Apple Intelligence niet, dus regels worden hier met de hand geschreven.";
-"Turn on Apple Intelligence in System Settings to describe rules in your own words." = "Schakel Apple Intelligence in via Systeeminstellingen om regels in je eigen woorden te beschrijven.";
+"If Apple Intelligence is available for this Mac, turn it on in System Settings to describe rules in your own words. You can also write rules by hand." = "Als Apple Intelligence beschikbaar is voor deze Mac, schakel het dan in via Systeeminstellingen om regels in je eigen woorden te beschrijven. Je kunt regels ook met de hand maken.";
 "this language" = "deze taal";

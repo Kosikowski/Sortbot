@@ -1,6 +1,6 @@
 "Could not be downloaded from the cloud, so it was left where it is" = "Could not be downloaded from the cloud, so it was left where it is";
 "This Mac can't run Apple Intelligence, so rules are written by hand here." = "This Mac can't run Apple Intelligence, so rules are written by hand here.";
-"Turn on Apple Intelligence in System Settings to describe rules in your own words." = "Turn on Apple Intelligence in System Settings to describe rules in your own words.";
+"If Apple Intelligence is available for this Mac, turn it on in System Settings to describe rules in your own words. You can also write rules by hand." = "If Apple Intelligence is available for this Mac, turn it on in System Settings to describe rules in your own words. You can also write rules by hand.";
 "Apple Intelligence is still getting ready. You can write the rule by hand in the meantime." = "Apple Intelligence is still getting ready. You can write the rule by hand in the meantime.";
 "Describing rules in words isn't available in %@ yet, so rules are written by hand here." = "Describing rules in words isn't available in %@ yet, so rules are written by hand here.";
 "Describing rules in words isn't available right now, so rules are written by hand here." = "Describing rules in words isn't available right now, so rules are written by hand here.";

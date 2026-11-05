@@ -1,6 +1,6 @@
 "Could not be downloaded from the cloud, so it was left where it is" = "クラウドからダウンロードできなかったため、そのままにしました";
 "This Mac can't run Apple Intelligence, so rules are written by hand here." = "このMacではApple Intelligenceを実行できないため、ルールは手動で作成します。";
-"Turn on Apple Intelligence in System Settings to describe rules in your own words." = "自分の言葉でルールを説明するには、「システム設定」でApple Intelligenceをオンにしてください。";
+"If Apple Intelligence is available for this Mac, turn it on in System Settings to describe rules in your own words. You can also write rules by hand." = "このMacでApple Intelligenceを利用できる場合は、システム設定でオンにすると、ルールを自分の言葉で説明できます。ルールは手動でも作成できます。";
 "Apple Intelligence is still getting ready. You can write the rule by hand in the meantime." = "Apple Intelligenceはまだ準備中です。その間はルールを手動で作成できます。";
 "Describing rules in words isn't available in %@ yet, so rules are written by hand here." = "ルールを言葉で説明する機能は%@ではまだ利用できないため、ルールは手動で作成します。";
 "Describing rules in words isn't available right now, so rules are written by hand here." = "ルールを言葉で説明する機能は現在利用できないため、ルールは手動で作成します。";

@@ -1,6 +1,6 @@
 "Could not be downloaded from the cloud, so it was left where it is" = "Impossibile scaricarlo dal cloud, quindi è stato lasciato dov’è";
 "This Mac can't run Apple Intelligence, so rules are written by hand here." = "Questo Mac non può eseguire Apple Intelligence, quindi qui le regole si scrivono a mano.";
-"Turn on Apple Intelligence in System Settings to describe rules in your own words." = "Attiva Apple Intelligence in Impostazioni di Sistema per descrivere le regole con parole tue.";
+"If Apple Intelligence is available for this Mac, turn it on in System Settings to describe rules in your own words. You can also write rules by hand." = "Se Apple Intelligence è disponibile su questo Mac, attivalo in Impostazioni di Sistema per descrivere le regole con parole tue. Puoi anche scrivere le regole a mano.";
 "Apple Intelligence is still getting ready. You can write the rule by hand in the meantime." = "Apple Intelligence è ancora in preparazione. Nel frattempo puoi scrivere la regola a mano.";
 "Describing rules in words isn't available in %@ yet, so rules are written by hand here." = "La descrizione delle regole a parole non è ancora disponibile in %@, quindi qui le regole si scrivono a mano.";
 "Describing rules in words isn't available right now, so rules are written by hand here." = "La descrizione delle regole a parole non è disponibile al momento, quindi qui le regole si scrivono a mano.";

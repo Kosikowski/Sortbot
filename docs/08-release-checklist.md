@@ -11,6 +11,12 @@ says TestFlight, after `tccutil reset All com.codeitltd.sortbot`.
 - [ ] Turn off notifications for Sortbot in System Settings with a reminder set. Open the folder's settings: it says how to turn them on. Turn them back on: the reminder returns without editing it.
 - [ ] Run "Sort Folder (with confirmation)" from Shortcuts for a remembered folder, after a relaunch. It shows the plan, and nothing moves until it is approved.
 
+## Apple Intelligence
+
+- [ ] Turn Apple Intelligence off. A plan shows no suggestions and no error, and the rule editor explains itself, with Fill In disabled and the menus working.
+- [ ] Set the Mac to a language the model does not support, such as Polish if that is still so. Same result, with the message naming the language.
+- [ ] Turn it back on and open a new plan. Suggestions return without a restart.
+
 ## Quarantine
 
 - [ ] Download an app you have never opened, sort it, then open it. macOS still shows its first-launch warning.

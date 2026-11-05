@@ -93,7 +93,7 @@ settings:
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: P277C422N3           # Code IT Ltd. Without it an archive signs as "Sign to Run Locally"
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: 1
+    CURRENT_PROJECT_VERSION: 2
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 
 targets:

@@ -11,5 +11,5 @@
 "Looks like a ticket or booking" = "Bilete veya rezervasyona benziyor";
 "Looks like an invoice" = "Faturaya benziyor";
 "This Mac can't run Apple Intelligence, so rules are written by hand here." = "Bu Mac, Apple Intelligence'ı çalıştıramıyor, bu nedenle kurallar burada elle yazılır.";
-"Turn on Apple Intelligence in System Settings to describe rules in your own words." = "Kuralları kendi sözlerinizle anlatmak için Sistem Ayarları'nda Apple Intelligence'ı açın.";
+"If Apple Intelligence is available for this Mac, turn it on in System Settings to describe rules in your own words. You can also write rules by hand." = "Apple Intelligence bu Mac’te kullanılabiliyorsa, kuralları kendi sözlerinizle anlatmak için Sistem Ayarları’ndan açın. Kuralları elle de yazabilirsiniz.";
 "this language" = "bu dil";

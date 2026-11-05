@@ -1,6 +1,6 @@
 "Could not be downloaded from the cloud, so it was left where it is" = "無法從雲端下載，因此留在原處";
 "This Mac can't run Apple Intelligence, so rules are written by hand here." = "這部 Mac 無法執行 Apple Intelligence，因此這裡的規則須手動撰寫。";
-"Turn on Apple Intelligence in System Settings to describe rules in your own words." = "請在「系統設定」中開啟 Apple Intelligence，以便用自己的話描述規則。";
+"If Apple Intelligence is available for this Mac, turn it on in System Settings to describe rules in your own words. You can also write rules by hand." = "如果此 Mac 可使用 Apple Intelligence，請在「系統設定」中開啟，即可用自己的話描述規則。你也可以手動編寫規則。";
 "Apple Intelligence is still getting ready. You can write the rule by hand in the meantime." = "Apple Intelligence 仍在準備中。你可以先手動撰寫規則。";
 "Describing rules in words isn't available in %@ yet, so rules are written by hand here." = "%@ 尚無法用文字描述規則，因此這裡的規則須手動撰寫。";
 "Describing rules in words isn't available right now, so rules are written by hand here." = "目前無法用文字描述規則，因此這裡的規則須手動撰寫。";
