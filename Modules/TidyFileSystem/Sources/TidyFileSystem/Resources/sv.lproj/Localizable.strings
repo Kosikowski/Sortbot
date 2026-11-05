@@ -16,3 +16,4 @@
 "%@ was left where it is: its name, or the folders it would go into, are too long for that disk" = "%@ lämnades där den är: namnet, eller mapparna den skulle hamna i, är för långa för den skivan";
 "%@ is no longer where the sort put it, so it could not be put back" = "%@ finns inte längre där sorteringen lade den, så den kunde inte läggas tillbaka";
 "%@. The %@ it was replacing is in the Trash; use Put Back in the Finder to restore it" = "%1$@. Den %2$@ som den skulle ersätta ligger i papperskorgen; använd Lägg tillbaka i Finder för att återställa den";
+"Sortbot isn't allowed to read “%@”. Allow it in System Settings, under Privacy & Security, then open the folder again." = "Sortbot får inte läsa ”%@”. Tillåt det i Systeminställningar under Integritet och säkerhet och öppna sedan mappen igen.";

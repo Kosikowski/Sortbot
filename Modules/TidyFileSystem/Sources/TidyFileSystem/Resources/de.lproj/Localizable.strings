@@ -18,3 +18,4 @@
 "The %@ there now is not the one the sort filed, so it was left where it is" = "Das dort jetzt vorhandene Objekt %@ ist nicht das von der Sortierung abgelegte und blieb daher am Ort";
 "The copy of %@ could not be verified, so nothing was deleted" = "Die Kopie von %@ konnte nicht überprüft werden, daher wurde nichts gelöscht";
 "The folder %@ could not be read" = "Der Ordner %@ konnte nicht gelesen werden";
+"Sortbot isn't allowed to read “%@”. Allow it in System Settings, under Privacy & Security, then open the folder again." = "Sortbot darf „%@“ nicht lesen. Erlaube den Zugriff in den Systemeinstellungen unter „Datenschutz & Sicherheit“ und öffne den Ordner dann erneut.";

@@ -19,3 +19,4 @@
 "%@ was left where it is: its name, or the folders it would go into, are too long for that disk" = "%@はそのままにしました: 名前または移動先のフォルダがそのディスクには長すぎます";
 "%@ is no longer where the sort put it, so it could not be put back" = "%@は分類で移動した場所にないため、元に戻せませんでした";
 "%@. The %@ it was replacing is in the Trash; use Put Back in the Finder to restore it" = "%1$@。置き換え対象の%2$@はゴミ箱にあります。復元するにはFinderの「戻す」を使用してください";
+"Sortbot isn't allowed to read “%@”. Allow it in System Settings, under Privacy & Security, then open the folder again." = "Sortbotには「%@」を読み取る権限がありません。システム設定の「プライバシーとセキュリティ」で許可してから、フォルダをもう一度開いてください。";

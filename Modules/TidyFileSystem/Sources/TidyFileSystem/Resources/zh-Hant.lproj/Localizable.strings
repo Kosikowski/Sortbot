@@ -19,3 +19,4 @@
 "%@ was left where it is: its name, or the folders it would go into, are too long for that disk" = "%@ 留在原處：其名稱或要放入的檔案夾對該磁碟而言太長";
 "%@ is no longer where the sort put it, so it could not be put back" = "%@ 已不在此次分類放置的位置，因此無法放回";
 "%@. The %@ it was replacing is in the Trash; use Put Back in the Finder to restore it" = "%1$@。它要取代的 %2$@ 在垃圾桶中；請使用 Finder 中的「放回原處」來回復";
+"Sortbot isn't allowed to read “%@”. Allow it in System Settings, under Privacy & Security, then open the folder again." = "Sortbot 無權讀取「%@」。請在「系統設定」的「隱私權與安全性」中允許取用，然後重新打開此檔案夾。";

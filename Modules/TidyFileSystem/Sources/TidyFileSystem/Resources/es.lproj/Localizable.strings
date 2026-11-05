@@ -19,3 +19,4 @@
 "%@ was left where it is: its name, or the folders it would go into, are too long for that disk" = "%@ se ha dejado donde está: su nombre, o las carpetas a las que iría, son demasiado largos para ese disco";
 "%@ is no longer where the sort put it, so it could not be put back" = "%@ ya no está donde lo puso la clasificación, así que no se ha podido devolver";
 "%@. The %@ it was replacing is in the Trash; use Put Back in the Finder to restore it" = "%1$@. El %2$@ que iba a reemplazar está en la Papelera; usa Devolver en el Finder para restaurarlo";
+"Sortbot isn't allowed to read “%@”. Allow it in System Settings, under Privacy & Security, then open the folder again." = "Sortbot no tiene permiso para leer “%@”. Permítelo en Ajustes del Sistema, en Privacidad y seguridad, y vuelve a abrir la carpeta.";

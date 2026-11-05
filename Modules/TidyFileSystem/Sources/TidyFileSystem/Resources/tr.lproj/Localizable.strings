@@ -16,3 +16,4 @@
 "The %@ there now is not the one the sort filed, so it was left where it is" = "Şu anda oradaki %@, sıralamanın yerleştirdiği öğe değil, bu nedenle olduğu yerde bırakıldı";
 "The copy of %@ could not be verified, so nothing was deleted" = "%@ öğesinin kopyası doğrulanamadığı için hiçbir şey silinmedi";
 "The folder %@ could not be read" = "%@ klasörü okunamadı";
+"Sortbot isn't allowed to read “%@”. Allow it in System Settings, under Privacy & Security, then open the folder again." = "Sortbot’un “%@” klasörünü okuma izni yok. Sistem Ayarları’nda Gizlilik ve Güvenlik altından izin verin, sonra klasörü yeniden açın.";

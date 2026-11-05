@@ -19,3 +19,4 @@
 "%@ was left where it is: its name, or the folders it would go into, are too long for that disk" = "%@을(를) 그대로 두었습니다: 이름이나 들어갈 폴더 경로가 해당 디스크에 비해 너무 깁니다";
 "%@ is no longer where the sort put it, so it could not be put back" = "%@이(가) 더 이상 분류로 옮긴 위치에 없어 되돌릴 수 없습니다";
 "%@. The %@ it was replacing is in the Trash; use Put Back in the Finder to restore it" = "%1$@. 대치되던 %2$@은(는) 휴지통에 있으며, 복원하려면 Finder에서 되돌려 놓기를 사용하십시오";
+"Sortbot isn't allowed to read “%@”. Allow it in System Settings, under Privacy & Security, then open the folder again." = "Sortbot에 ‘%@’을(를) 읽을 권한이 없습니다. 시스템 설정의 개인정보 보호 및 보안에서 허용한 다음 폴더를 다시 여십시오.";

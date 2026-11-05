@@ -19,3 +19,4 @@
 "%@ was left where it is: its name, or the folders it would go into, are too long for that disk" = "%@ foi deixado onde está: o nome dele, ou as pastas para onde iria, são longos demais para esse disco";
 "%@ is no longer where the sort put it, so it could not be put back" = "%@ não está mais onde a ordenação o colocou, então não pôde ser devolvido";
 "%@. The %@ it was replacing is in the Trash; use Put Back in the Finder to restore it" = "%1$@. O %2$@ que ele substituiria está na Lixeira. Use Recolocar no Finder para restaurá-lo";
+"Sortbot isn't allowed to read “%@”. Allow it in System Settings, under Privacy & Security, then open the folder again." = "O Sortbot não tem permissão para ler “%@”. Permita em Ajustes do Sistema, em Privacidade e Segurança, e abra a pasta novamente.";

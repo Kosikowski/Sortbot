@@ -57,6 +57,19 @@ struct DriveRootScanTests {
         #expect(paths.contains("System"))
     }
 
+    @Test("A folder that refuses to be listed says so, rather than reading as empty", .enabled(if: getuid() != 0))
+    func refusedFolder() async throws {
+        let directory = try TempDirectory()
+        try directory.makeFile("a.txt")
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: directory.url.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.url.path) }
+
+        await #expect(throws: ScanError.accessDenied(directory.url)) {
+            try await scan(directory, isVolumeRoot: false)
+        }
+        #expect(ScanError.accessDenied(directory.url).localizedDescription.contains("System Settings"))
+    }
+
     @Test("A read-only drive is reported, and a folder here is not")
     func readOnly() throws {
         let directory = try TempDirectory()

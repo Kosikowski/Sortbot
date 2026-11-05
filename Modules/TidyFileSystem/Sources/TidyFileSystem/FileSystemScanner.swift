@@ -2,6 +2,7 @@ public import Foundation
 public import TidyApplication
 internal import TidyDomain
 internal import UniformTypeIdentifiers
+internal import Darwin
 
 /// Reads a folder with `FileManager`, never Spotlight.
 ///
@@ -187,6 +188,15 @@ public struct FileSystemScanner: FolderScanning {
         guard fileManager.fileExists(atPath: root.path, isDirectory: &isDirectory),
               isDirectory.boolValue else {
             throw ScanError.unreadableFolder(root)
+        }
+
+        // Refused at the door, usually "Don't Allow" on the macOS alert. Carried
+        // on with, this read as an empty folder with nothing to sort, and the
+        // person was never told what would put it right.
+        if let directory = opendir(root.path) {
+            closedir(directory)
+        } else if errno == EPERM || errno == EACCES {
+            throw ScanError.accessDenied(root)
         }
 
         var options: FileManager.DirectoryEnumerationOptions = [.skipsPackageDescendants]
@@ -442,6 +452,8 @@ public enum ScanError: Error, Equatable, Sendable {
     /// The folder itself could not be read — deleted, or the grant has gone.
     /// Refused, because there is no account of it to give at all.
     case unreadableFolder(URL)
+    /// macOS or the folder's permissions refused to list it.
+    case accessDenied(URL)
 }
 
 /// `LocalizedError` rather than `CustomStringConvertible` because this error
@@ -452,6 +464,8 @@ extension ScanError: LocalizedError {
         switch self {
         case let .unreadableFolder(url):
             localised("The folder \(url.lastPathComponent) could not be read")
+        case let .accessDenied(url):
+            localised("Sortbot isn't allowed to read “\(url.lastPathComponent)”. Allow it in System Settings, under Privacy & Security, then open the folder again.")
         }
     }
 }

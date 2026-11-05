@@ -16,3 +16,4 @@
 "The %@ there now is not the one the sort filed, so it was left where it is" = "De %@ die daar nu staat, is niet die de sortering daar heeft geplaatst en is dus blijven staan waar die staat";
 "The copy of %@ could not be verified, so nothing was deleted" = "De kopie van %@ kan niet worden gecontroleerd, dus er is niets verwijderd";
 "The folder %@ could not be read" = "De map %@ kan niet worden gelezen";
+"Sortbot isn't allowed to read “%@”. Allow it in System Settings, under Privacy & Security, then open the folder again." = "Sortbot mag ‘%@’ niet lezen. Sta dit toe in Systeeminstellingen, onder Privacy en beveiliging, en open de map daarna opnieuw.";
