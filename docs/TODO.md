@@ -238,7 +238,7 @@ is. What it turned into:
 ## 4. Needs Mateusz, not more code
 
 - [ ] **Create the unlock in App Store Connect**: a non-consumable with the
-  product ID `com.mateuszkosikowski.Sortbot.unlock`, £9.99, Family Sharing
+  product ID `com.codeitltd.sortbot.unlock`, £3.99, Family Sharing
   on, with the English and Polish names from `StoreKit/Sortbot.storekit`.
   Sign the Paid Apps Agreement first; until it is active, sandbox purchases
   fail. A test fails if the StoreKit file and the app's catalogue disagree, so

@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Sortbot Support</title>
+<meta name="description" content="Get help with Sortbot for Mac: undo, refused folders, permissions, restoring a purchase, and how to contact us.">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<style>
+:root {
+  --paper: #f5f8fa;
+  --surface: #ffffff;
+  --sunk: #eef3f6;
+  --ink: #0f1d2a;
+  --ink-2: #4c5c69;
+  --ink-3: #7d8b96;
+  --line: #dbe3e9;
+  --mint: #3ebfa5;
+  --mint-strong: #127a64;
+  --mint-wash: #e3f5f0;
+  --todo: #fff1c2;
+  --on-todo: #5a4300;
+
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #0d1216;
+    --surface: #151c22;
+    --sunk: #111820;
+    --ink: #e8eef2;
+    --ink-2: #9dacb7;
+    --ink-3: #6f7e89;
+    --line: #25313a;
+    --mint: #4ad6ba;
+    --mint-strong: #4ad6ba;
+    --mint-wash: #123029;
+    --todo: #4a3b0c;
+    --on-todo: #ffe7a3;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0d1216;
+  --surface: #151c22;
+  --sunk: #111820;
+  --ink: #e8eef2;
+  --ink-2: #9dacb7;
+  --ink-3: #6f7e89;
+  --line: #25313a;
+  --mint: #4ad6ba;
+  --mint-strong: #4ad6ba;
+  --mint-wash: #123029;
+  --todo: #4a3b0c;
+  --on-todo: #ffe7a3;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 1.0625rem/1.65 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--mint-strong); text-underline-offset: 0.18em; }
+a:focus-visible { outline: 3px solid var(--mint); outline-offset: 3px; border-radius: 4px; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; }
+p, ul { margin: 0; }
+code { font-family: var(--mono); font-size: 0.85em; background: var(--sunk); padding: 0.1em 0.35em; border-radius: 5px; overflow-wrap: anywhere; }
+.todo { background: var(--todo); color: var(--on-todo); padding: 0.05em 0.35em; border-radius: 5px; font-weight: 600; }
+
+.top { border-bottom: 1px solid var(--line); }
+.top .inner, .page, .foot .inner { max-width: 46rem; margin-inline: auto; padding-inline: clamp(16px, 4vw, 32px); }
+.top .inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-weight: 650; }
+.brand img { width: 28px; height: 28px; }
+.top nav a { color: var(--ink-2); text-decoration: none; font-size: 0.875rem; }
+.top nav a:hover { color: var(--ink); }
+
+.page { padding-block: clamp(40px, 7vw, 80px) clamp(48px, 7vw, 88px); display: grid; gap: 44px; }
+.title { display: grid; gap: 10px; }
+.title h1 { font-size: clamp(2.2rem, 1.6rem + 2.4vw, 3rem); line-height: 1.05; letter-spacing: -0.03em; font-weight: 750; }
+.title p { color: var(--ink-3); font-size: 0.9375rem; }
+
+.short {
+  background: var(--mint-wash);
+  border-radius: 16px;
+  padding: clamp(20px, 3vw, 28px);
+  display: grid;
+  gap: 14px;
+}
+.short h2 { font-size: 1.125rem; letter-spacing: -0.01em; }
+.short ul { padding-left: 1.2em; display: grid; gap: 6px; }
+
+article { display: grid; gap: 40px; }
+article section { display: grid; gap: 14px; }
+article h2 { font-size: 1.5rem; letter-spacing: -0.02em; line-height: 1.2; }
+article p, article li { color: var(--ink-2); max-width: 65ch; }
+article ul { padding-left: 1.2em; display: grid; gap: 6px; }
+article strong { color: var(--ink); font-weight: 600; }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.9375rem; }
+th, td { text-align: left; vertical-align: top; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+tr:last-child td { border-bottom: 0; }
+th { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-3); background: var(--sunk); }
+td:first-child { font-weight: 600; color: var(--ink); white-space: nowrap; }
+td { color: var(--ink-2); }
+
+.foot { border-top: 1px solid var(--line); padding-block: 32px 48px; font-size: 0.875rem; color: var(--ink-3); }
+.foot .inner { display: flex; flex-wrap: wrap; gap: 12px 24px; }
+.foot nav { display: flex; gap: 20px; margin-left: auto; }
+.foot a { color: var(--ink-2); text-decoration: none; }
+.foot a:hover { color: var(--ink); }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="inner">
+    <a class="brand" href="./"><img src="assets/icon-256.webp" alt="" width="28" height="28">Sortbot</a>
+    <nav aria-label="Site"><a href="privacy.html">Privacy Policy</a></nav>
+  </div>
+</header>
+
+<main class="page">
+  <div class="title">
+    <h1>Support</h1>
+    <p>Sortbot for Mac. Requires macOS 26 or later.</p>
+  </div>
+
+  <div class="short">
+    <h2>Get in touch</h2>
+    <p>Email <a href="mailto:hello@alteringtechnologies.com">hello@alteringtechnologies.com</a>. Tell us your macOS version and what happened. Please don’t send files you’d rather keep private.</p>
+  </div>
+
+  <article>
+    <section>
+      <h2>Nothing moved. What happened?</h2>
+      <p>Sortbot moves files only when you press Sort and approve the plan. Open the folder again to see the plan.</p>
+    </section>
+
+    <section>
+      <h2>How do I undo a sort?</h2>
+      <p>Open History from the button at the top of the window and choose Undo next to the sort. This works even weeks later and after a restart. Anything that cannot be put back is listed so you can see why.</p>
+    </section>
+
+    <section>
+      <h2>Why was a folder refused?</h2>
+      <p>Sortbot won’t sort the startup disk, your home folder, system folders, Library, another user’s folders, hidden folders in your home folder, Time Machine backups or the Trash, because moving files there can cause harm. Choose a folder inside, such as Downloads. External and network drives are fine, unless they are read-only.</p>
+    </section>
+
+    <section>
+      <h2>macOS asked for permission. Why?</h2>
+      <p>macOS protects places such as Downloads, Documents and external drives, and asks before an app reads them. Sortbot only asks because you chose a folder there. You can change your answer in System Settings, under Privacy &amp; Security.</p>
+    </section>
+
+    <section>
+      <h2>Sortbot lost access to a folder.</h2>
+      <p>Open the folder in Sortbot again, by dropping it on the window or choosing it. If it’s on an external or network drive, connect the drive first.</p>
+    </section>
+
+    <section>
+      <h2>Why don’t I see suggestions?</h2>
+      <p>Suggestions and describing a rule need a Mac with Apple Intelligence switched on, in a supported language. Everything else works without them.</p>
+    </section>
+
+    <section>
+      <h2>A watched folder on a network drive seems late.</h2>
+      <p>Network drives don’t always tell macOS about changes, so Sortbot may not notice new files until it next checks.</p>
+    </section>
+
+    <section>
+      <h2>How do I restore my purchase?</h2>
+      <p>Open Settings, go to Pro, and choose Restore Purchases. Use the Apple Account you bought Sortbot with.</p>
+    </section>
+
+    <section>
+      <h2>How do I remove Sortbot completely?</h2>
+      <p>Quit the app and delete it from Applications. To remove its settings and history too, delete <code>~/Library/Containers/com.codeitltd.sortbot</code>. Your sorted files stay where they are, but History goes with it, so those sorts can no longer be undone.</p>
+    </section>
+  </article>
+</main>
+
+<footer class="foot">
+  <div class="inner">
+    <span>© 2026 Code IT Ltd.</span>
+    <nav aria-label="Site">
+      <a href="./">Sortbot</a>
+      <a href="privacy.html">Privacy Policy</a>
+    </nav>
+  </div>
+</footer>
+
+</body>
+</html>

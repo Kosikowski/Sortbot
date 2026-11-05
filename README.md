@@ -28,11 +28,11 @@ Bookmarks and security-scoped access come from [swift-bookmarks](https://github.
 
 ### Payments
 
-Five free tidies, then a one-time £9.99 unlock (spec 03 §6). The store comes from [swift-storekit](https://github.com/Kosikowski/swift-storekit), pinned to `0.3.0` in both `project.yml` and `Modules/TidyUI/Package.swift`, because its API may still move before 1.0 and `Package.resolved` is gitignored: a range would ship whichever release was newest on the day of the archive. Change the two together.
+Five free tidies, then a one-time £3.99 unlock (spec 03 §6). The store comes from [swift-storekit](https://github.com/Kosikowski/swift-storekit), pinned to `0.3.0` in both `project.yml` and `Modules/TidyUI/Package.swift`, because its API may still move before 1.0 and `Package.resolved` is gitignored: a range would ship whichever release was newest on the day of the archive. Change the two together.
 
 - **Running from Xcode** uses `StoreKit/Sortbot.storekit`, so purchases are local and free. The scheme sets it; nothing else needs setting up.
 - **Settings › StoreKit**, in a debug build only, uses up or gives back the free tidies, shows what the store says, opens the store package's purchase panel, and picks the store the next launch runs on: the StoreKit file, or a simulated store that is empty, already unlocked, unlocked by Family Sharing, or never answers. On a simulated store the panel refunds, approves Ask to Buy and scripts the next purchase, and the main window's subtitle says *Simulated store*.
-- **In a debug build**, `-PurchaseScenario "owns=com.mateuszkosikowski.Sortbot.unlock"` starts the app already unlocked, against a simulated store. A release build ignores the argument.
+- **In a debug build**, `-PurchaseScenario "owns=com.codeitltd.sortbot.unlock"` starts the app already unlocked, against a simulated store. A release build ignores the argument.
 - The product ID lives in `TidyProducts`; a test fails if the StoreKit file sells something else.
 
 ## Architecture

@@ -1,6 +1,6 @@
 # Sortbot — Product Specification
 
-Working title: **Sortbot** · Platform: macOS 26+ · Distribution: Mac App Store (sandboxed) · Pricing: five free tidies, then a one-time £9.99 unlock
+Working title: **Sortbot** · Platform: macOS 26+ · Distribution: Mac App Store (sandboxed) · Pricing: five free tidies, then a one-time £3.99 unlock
 Companion docs: [01-competitive-research.md](01-competitive-research.md) · [04-design-spec.md](04-design-spec.md) · [05-technical-foundations.md](05-technical-foundations.md)
 
 ---
@@ -177,7 +177,7 @@ Built after Phase 1 is stable, but **1.0 does not ship without them** (release p
 
 ## 6. Business model
 
-- **A free download with five free tidies, then a one-time £9.99 unlock** (decision, 2026-09-22). One non-consumable in-app purchase, `com.mateuszkosikowski.Sortbot.unlock`, with Family Sharing on. No subscription, no trial clock: research says users reject subscriptions for utilities, and a count of tidies lets someone judge the app on their own folders at their own pace.
+- **A free download with five free tidies, then a one-time £3.99 unlock** (decision, 2026-09-22). One non-consumable in-app purchase, `com.codeitltd.sortbot.unlock`, with Family Sharing on. No subscription, no trial clock: research says users reject subscriptions for utilities, and a count of tidies lets someone judge the app on their own folders at their own pace.
 - **Only the Tidy button is gated.** Everything that shows what the app would do, or takes it back, stays free for good: the preview, undo, History, watching and reminders. The paywall appears on the preview the person just approved, so they are asked to pay while looking at exactly what they would get — and dismissing it leaves that preview where it was.
 - **What counts as a tidy:** one that moved at least one file. A tidy that moved nothing costs nothing, and a tidy undone in full gives its free tidy back, since it delivered nothing. A partial undo keeps it counted. The count is kept in the app's own state by record ID, so it is idempotent and survives restarts. A state file that has to be started fresh starts the count fresh with it — accepted: an on-device count has nothing to check it against, and the alternative is a server.
 - **Whether it is bought is the App Store's answer, never a guess.** The gate waits for StoreKit's first answer before deciding, because assuming "not bought" would show a paying customer the paywall. Restore Purchases is on the sheet and in Settings.
