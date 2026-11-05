@@ -1,6 +1,6 @@
 internal import PurchaseCore
 internal import PurchaseUI
-internal import SwiftUI
+public import SwiftUI
 
 /// The unlock, offered when a tidy is asked for that the free tidies no longer
 /// cover — with the plan the person approved still behind it, which is the
@@ -8,6 +8,7 @@ internal import SwiftUI
 struct UnlockView: View {
     @Bindable var viewModel: MainViewModel
     @Environment(\.purchaseState) private var purchases
+    @Environment(\.unlockPriceInPictures) private var priceInPictures
 
     /// This sheet's own: a result is said by the view whose button was pressed.
     @State private var notice: String?
@@ -87,7 +88,7 @@ struct UnlockView: View {
     /// The store's own figure, currency and all, or none while it is unknown:
     /// a price made up here would be wrong somewhere.
     private var price: String? {
-        purchases?.products.first { $0.id == TidyProducts.unlock }?.displayPrice
+        priceInPictures ?? purchases?.products.first { $0.id == TidyProducts.unlock }?.displayPrice
     }
 
     static func buyTitle(price: String?) -> String {
@@ -142,3 +143,9 @@ private struct UnlockPoint: View {
     UnlockView(viewModel: MainViewModel(workflow: PreviewWorkflow(access: .exhausted)))
 }
 #endif
+
+public extension EnvironmentValues {
+    /// The price the screenshot build shows, because its simulated store has one
+    /// of its own. Set only under `SCREENSHOTS`, so nil in every other build.
+    @Entry var unlockPriceInPictures: String?
+}

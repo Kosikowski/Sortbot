@@ -12,6 +12,14 @@ import TidyUI
 /// does not offer.
 @MainActor
 final class MainWindowController: NSWindowController, NSWindowDelegate {
+    private static var unlockPriceInPictures: String? {
+        #if SCREENSHOTS
+        UserDefaults.standard.bool(forKey: "ScreenshotUnlockOffer") ? "£3.99" : nil
+        #else
+        nil
+        #endif
+    }
+
     private let onClose: () -> Void
 
     init(
@@ -68,6 +76,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             .purchaseStore(purchaseStore)
             // A rule in the plan opens in Settings, at the rule.
             .environment(settingsNavigator)
+            .environment(\.unlockPriceInPictures, Self.unlockPriceInPictures)
         )
         // The window's minimum is SwiftUI's, with the toolbar's height added,
         // so the content is never squeezed under the toolbar. SwiftUI's

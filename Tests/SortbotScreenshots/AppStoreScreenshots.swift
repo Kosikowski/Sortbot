@@ -50,6 +50,17 @@ final class AppStoreScreenshots: XCTestCase {
         }
     }
 
+    /// For App Review, not a panel: 1280 x 800 points is 2560 x 1600 pixels, a
+    /// size App Store Connect takes for an in-app purchase's review screenshot.
+    func testUnlockForReview() throws {
+        extraLaunchArguments = ["-ScreenshotUnlockOffer", "YES"]
+        defer { extraLaunchArguments = [] }
+        try shoot("unlock-review", size: "1280x800") { app in
+            try self.openDownloads(in: app)
+            try self.tidy(app)
+        }
+    }
+
     func testHistory() throws {
         // Smaller, so the sheet is most of the picture.
         try shoot("history", size: "880x620") { app in
@@ -202,6 +213,7 @@ final class AppStoreScreenshots: XCTestCase {
     }
 
     private static let mainSize = "1100x720"
+    private var extraLaunchArguments: [String] = []
 
     private static var mainDisplaySize: CGSize {
         NSScreen.screens.first?.frame.size ?? .zero
@@ -284,7 +296,7 @@ final class AppStoreScreenshots: XCTestCase {
             "-ScreenshotAppearance", run.appearance,
             "-ScreenshotWindowSize", size,
             "-mainWindowLayout", layout
-        ]
+        ] + extraLaunchArguments
         app.launch()
         XCTAssertTrue(mainWindow(of: app).waitForExistence(timeout: 15))
         // A launch from the test runner is not the user's, so the system does

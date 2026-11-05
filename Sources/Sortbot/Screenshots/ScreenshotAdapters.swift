@@ -26,9 +26,16 @@ extension AppAdapters {
             .appending(path: "Screenshot run", directoryHint: .isDirectory)
         try? FileManager.default.removeItem(at: directory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try JSONDocumentStore<AppState>(
-            url: directory.appending(path: "state.json", directoryHint: .notDirectory)
-        ).save(mac.state)
+        // The App Review picture of the unlock: nothing bought, free sorts gone.
+        let showsUnlock = UserDefaults.standard.bool(forKey: "ScreenshotUnlockOffer")
+        let stateFile = directory.appending(path: "state.json", directoryHint: .notDirectory)
+        try JSONDocumentStore<AppState>(url: stateFile).save(mac.state)
+        if showsUnlock {
+            // Written into the file: the store that counts them only opens later.
+            var written = try JSONSerialization.jsonObject(with: Data(contentsOf: stateFile)) as? [String: Any] ?? [:]
+            written["storedFreeTidies"] = (0..<5).map { _ in UUID().uuidString }
+            try JSONSerialization.data(withJSONObject: written).write(to: stateFile)
+        }
 
         // A model that cannot read the run's language says so, exactly as the
         // real one does: a Polish panel must not show suggestions a Polish Mac
@@ -36,6 +43,14 @@ extension AppAdapters {
         let intelligence: IntelligenceAvailability = mac.isPolish
             ? .languageNotSupported(languageCode: "pl")
             : .available
+
+        let store = StoreLaunch.make(
+            catalogue: TidyProducts.catalogue,
+            logger: OSPurchaseLogger(),
+            environment: [
+                "PURCHASE_SCENARIO": showsUnlock ? "purchase=succeeds" : "owns=\(TidyProducts.unlock.rawValue)"
+            ]
+        )
 
         return AppAdapters(
             stateDirectory: directory,
@@ -56,11 +71,7 @@ extension AppAdapters {
             ruleSuggester: DemoRuleSuggester(availability: intelligence),
             // Unlocked, unless the run asks for another scenario: the pictures
             // are of the app as a customer who bought it sees it.
-            store: StoreLaunch.make(
-                catalogue: TidyProducts.catalogue,
-                logger: OSPurchaseLogger(),
-                environment: ["PURCHASE_SCENARIO": "owns=\(TidyProducts.unlock.rawValue)"]
-            )
+            store: store
         )
     }
 }
