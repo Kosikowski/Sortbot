@@ -3,6 +3,7 @@
 
 A missing one shows the user a blank alert and App Review rejects the app.
 """
+import json
 import pathlib
 import re
 import sys
@@ -29,9 +30,18 @@ def problems(text):
             yield f"{key} gives no example"
 
 
+def catalog_problems(catalog):
+    for key in KEYS:
+        polish = catalog["strings"].get(key, {}).get("localizations", {}).get("pl", {})
+        if not polish.get("stringUnit", {}).get("value"):
+            yield f"{key} has no Polish version"
+
+
 def main():
     path = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "project.yml")
     found = list(problems(path.read_text()))
+    catalog = path.parent / "Resources/InfoPlist.xcstrings"
+    found += list(catalog_problems(json.loads(catalog.read_text())))
     for problem in found:
         print(f"FAIL: {problem}", file=sys.stderr)
     return 1 if found else 0

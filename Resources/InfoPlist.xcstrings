@@ -1,0 +1,125 @@
+{
+  "sourceLanguage": "en",
+  "version": "1.0",
+  "strings": {
+    "NSDocumentsFolderUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sorts folders you choose. If you choose your Documents folder or a folder inside it, Sortbot reads its files' names and details to plan where they go, for example filing a PDF invoice into a Finance folder. For suggestions, it may also read a short piece of text inside some files, on your Mac. Nothing moves until you approve the plan."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot porządkuje wybrane przez Ciebie foldery. Jeśli wybierzesz folder Dokumenty lub folder w nim, Sortbot odczyta nazwy i informacje o plikach, aby zaplanować, gdzie je umieścić, na przykład fakturę PDF w folderze Finanse. Na potrzeby sugestii może też odczytać krótki fragment tekstu z niektórych plików, na Twoim Macu. Nic nie zostanie przeniesione, dopóki nie zatwierdzisz planu."
+          }
+        }
+      }
+    },
+    "NSDesktopFolderUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sorts folders you choose. If you choose your Desktop or a folder on it, Sortbot reads its files' names and details to plan where they go, for example filing screenshots into a Screenshots folder. For suggestions, it may also read a short piece of text inside some files, on your Mac. Nothing moves until you approve the plan."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot porządkuje wybrane przez Ciebie foldery. Jeśli wybierzesz Biurko lub folder na nim, Sortbot odczyta nazwy i informacje o plikach, aby zaplanować, gdzie je umieścić, na przykład zrzuty ekranu w folderze Zrzuty ekranu. Na potrzeby sugestii może też odczytać krótki fragment tekstu z niektórych plików, na Twoim Macu. Nic nie zostanie przeniesione, dopóki nie zatwierdzisz planu."
+          }
+        }
+      }
+    },
+    "NSDownloadsFolderUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sorts folders you choose. If you choose your Downloads folder or a folder inside it, Sortbot reads its files' names and details to plan where they go, for example filing old installers into an Installers folder. For suggestions, it may also read a short piece of text inside some files, on your Mac. Nothing moves until you approve the plan."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot porządkuje wybrane przez Ciebie foldery. Jeśli wybierzesz folder Pobrane lub folder w nim, Sortbot odczyta nazwy i informacje o plikach, aby zaplanować, gdzie je umieścić, na przykład stare instalatory w folderze Instalatory. Na potrzeby sugestii może też odczytać krótki fragment tekstu z niektórych plików, na Twoim Macu. Nic nie zostanie przeniesione, dopóki nie zatwierdzisz planu."
+          }
+        }
+      }
+    },
+    "NSAppleMusicUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot doesn't use your media library. If a folder you choose is or includes your Music folder, Sortbot reads those files' names and details to plan where they go, for example filing loose audio files into an Audio folder. For suggestions, it may also read a short piece of text inside some files, on your Mac. Nothing moves until you approve the plan."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot nie korzysta z Twojej biblioteki multimediów. Jeśli wybrany folder jest folderem Muzyka lub go zawiera, Sortbot odczyta nazwy i informacje o tych plikach, aby zaplanować, gdzie je umieścić, na przykład luźne pliki audio w folderze Audio. Na potrzeby sugestii może też odczytać krótki fragment tekstu z niektórych plików, na Twoim Macu. Nic nie zostanie przeniesione, dopóki nie zatwierdzisz planu."
+          }
+        }
+      }
+    },
+    "NSRemovableVolumesUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sorts folders you choose, including on external drives. If you choose a drive or a folder on one, Sortbot reads its files' names and details to plan where they go, for example filing photos on a USB drive into an Images folder. For suggestions, it may also read a short piece of text inside some files, on your Mac. Nothing moves until you approve the plan."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot porządkuje wybrane przez Ciebie foldery, także na dyskach zewnętrznych. Jeśli wybierzesz dysk lub folder na nim, Sortbot odczyta nazwy i informacje o plikach, aby zaplanować, gdzie je umieścić, na przykład zdjęcia z dysku USB w folderze Obrazy. Na potrzeby sugestii może też odczytać krótki fragment tekstu z niektórych plików, na Twoim Macu. Nic nie zostanie przeniesione, dopóki nie zatwierdzisz planu."
+          }
+        }
+      }
+    },
+    "NSNetworkVolumesUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sorts folders you choose, including on network drives. If you choose a shared folder, Sortbot reads its files' names and details over your network to plan where they go, for example filing scans on a NAS into a Documents folder. For suggestions, it may also read a short piece of text inside some files, on your Mac. Nothing moves until you approve the plan."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot porządkuje wybrane przez Ciebie foldery, także na dyskach sieciowych. Jeśli wybierzesz folder udostępniony, Sortbot odczyta przez sieć nazwy i informacje o plikach, aby zaplanować, gdzie je umieścić, na przykład skany z serwera NAS w folderze Dokumenty. Na potrzeby sugestii może też odczytać krótki fragment tekstu z niektórych plików, na Twoim Macu. Nic nie zostanie przeniesione, dopóki nie zatwierdzisz planu."
+          }
+        }
+      }
+    },
+    "NSFileProviderDomainUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sorts folders you choose, including iCloud Drive and other cloud folders. If you choose one, Sortbot reads its files' names and details to plan where they go, for example filing PDFs in a Dropbox folder into a Documents folder. For suggestions, it may also read a short piece of text inside files already on your Mac. Nothing moves until you approve the plan, and your cloud service then syncs the moves."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot porządkuje wybrane przez Ciebie foldery, także iCloud Drive i inne foldery w chmurze. Jeśli wybierzesz jeden z nich, Sortbot odczyta nazwy i informacje o plikach, aby zaplanować, gdzie je umieścić, na przykład pliki PDF z folderu Dropbox w folderze Dokumenty. Na potrzeby sugestii może też odczytać krótki fragment tekstu z plików znajdujących się już na Twoim Macu. Nic nie zostanie przeniesione, dopóki nie zatwierdzisz planu, a usługa w chmurze zsynchronizuje potem te zmiany."
+          }
+        }
+      }
+    }
+  }
+}

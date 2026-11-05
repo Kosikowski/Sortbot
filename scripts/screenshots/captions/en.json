@@ -13,8 +13,8 @@
     "subtitle": "And one more puts everything back."
   },
   "history": {
-    "title": "Undo any tidy, even weeks later",
-    "subtitle": "Every tidy is written down first, so undo survives a restart."
+    "title": "Undo any sort, even weeks later",
+    "subtitle": "Every sort is written down first, so undo survives a restart."
   },
   "menuBar": {
     "title": "Keeps an eye on the folders you choose",
@@ -31,6 +31,6 @@
   },
   "private": {
     "title": "Drop a folder. That is the setup.",
-    "subtitle": "Everything happens on your Mac. No account, no cloud, nothing uploaded."
+    "subtitle": "No account, no analytics, and Sortbot sends nothing to us."
   }
 }

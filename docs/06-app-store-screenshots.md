@@ -31,7 +31,7 @@ runs, each with a `.json` beside it saying when it was taken.
 | 1 | `01-preview` | Workbench preview of Downloads, with two on-device suggestions | light | See every move before it happens, AI-aided |
 | 2 | `02-before-after` | Before & After preview of Downloads | light | The mess, and the folder it becomes |
 | 3 | `03-receipt` | The receipt after tidying Downloads | light | One click. Every file in its place. |
-| 4 | `04-history` | History, after that tidy | light | Undo any tidy, even weeks later |
+| 4 | `04-history` | History, after that tidy | light | Undo any sort, even weeks later |
 | 5 | `05-menu-bar` | The menu bar's window over the Downloads preview | light | Keeps an eye on the folders you choose |
 | 6 | `06-rules` | The rule editor on the Invoices example | light | Rules that read like sentences |
 | 7 | `07-folder` | Downloads' own settings: how many of the rules it uses, watching and a Friday reminder | light | Every folder, its own way |
@@ -132,7 +132,9 @@ them. Each one was checked against the code:
 - "Undo… even weeks later… survives a restart" — the journal is written before
   anything moves and is never pruned behind the user's back.
 - "Never moves anything on its own" — the watch service only counts.
-- "No account, no cloud, nothing uploaded" — the app has no network entitlement.
+- "No account, no analytics, and Sortbot sends nothing to us" — the app has no
+  network entitlement. It no longer says "nothing uploaded": a cloud or network
+  folder moves files off the Mac by design.
 - Suggestions and describing a rule need Apple Intelligence, and English: the
   English panels say so in a footnote, and the Polish captions do not mention
   either.

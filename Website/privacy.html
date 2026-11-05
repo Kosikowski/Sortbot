@@ -140,7 +140,7 @@ td { color: var(--ink-2); }
     <h2>In short</h2>
     <ul>
       <li>Sortbot works entirely on your Mac.</li>
-      <li>The app has no permission to connect to the internet, so it cannot send anything anywhere.</li>
+      <li>The app has no permission to connect to the internet, and it sends nothing to us.</li>
       <li>We collect no data about you, and there is no account, no analytics and no tracking.</li>
       <li>What the app remembers is kept on your Mac, and you can delete it at any time.</li>
     </ul>
@@ -149,22 +149,22 @@ td { color: var(--ink-2); }
   <article>
     <section>
       <h2>Who we are</h2>
-      <p>Sortbot is made by Mateusz Kosikowski, an independent developer. In this policy, “we” means him. You can reach us at <span class="todo">[contact email]</span>.</p>
+      <p>Sortbot is made by Code IT Ltd. In this policy, “we” means the company. You can reach us at <a href="mailto:hello@alteringtechnologies.com">hello@alteringtechnologies.com</a>.</p>
     </section>
 
     <section>
       <h2>What the app keeps on your Mac</h2>
-      <p>To do its job, Sortbot remembers a few things. All of it is stored inside the app’s own container on your Mac, at <code>~/Library/Containers/com.mateuszkosikowski.Sortbot</code>. None of it is sent to us or to anyone else.</p>
+      <p>To do its job, Sortbot remembers a few things. All of it is stored inside the app’s own container on your Mac, at <code>~/Library/Containers/com.codeitltd.sortbot</code>. None of it is sent to us or to anyone else.</p>
       <div class="table-wrap">
         <table>
           <thead>
             <tr><th scope="col">What</th><th scope="col">Why</th></tr>
           </thead>
           <tbody>
-            <tr><td>Settings</td><td>Your rules, the files you never want moved, where tidies go, and your choices for each folder.</td></tr>
+            <tr><td>Settings</td><td>Your rules, the files you never want moved, where sorted files go, and your choices for each folder.</td></tr>
             <tr><td>Folders you chose</td><td>Each folder’s name and location, and the permission macOS gives the app to open it again, so you do not have to choose it every time.</td></tr>
-            <tr><td>History</td><td>For each tidy: when it happened, which folder, and each file’s name before and after with where it moved. This is what makes undo work, even after a restart.</td></tr>
-            <tr><td>Free tidies used</td><td>A count of the five free tidies, so the app knows when to offer the unlock.</td></tr>
+            <tr><td>History</td><td>For each sort: when it happened, which folder, and each file’s name before and after with where it moved. This is what makes undo work, even after a restart.</td></tr>
+            <tr><td>Free sorts used</td><td>A count of the five free sorts, so the app knows when to offer the unlock.</td></tr>
             <tr><td>Window layout</td><td>Which way you like to read the plan.</td></tr>
           </tbody>
         </table>
@@ -172,14 +172,15 @@ td { color: var(--ink-2); }
       <p>To delete it:</p>
       <ul>
         <li><strong>History:</strong> choose Clear History in the History window.</li>
-        <li><strong>A folder:</strong> forget it in Settings, under Folders. If History still lists a tidy of it, its permission is kept until you clear History, because undo needs it to put the files back; otherwise it goes with the folder.</li>
+        <li><strong>A folder:</strong> forget it in Settings, under Folders. If History still lists a sort of it, its permission is kept until you clear History, because undo needs it to put the files back; otherwise it goes with the folder.</li>
         <li><strong>Everything:</strong> quit the app and delete the folder above. Deleting the app on its own leaves that folder in place, as macOS does for every app.</li>
       </ul>
     </section>
 
     <section>
       <h2>What leaves your Mac</h2>
-      <p>Nothing. The app runs in the macOS App Sandbox and does not ask for permission to use the network, so macOS stops it from connecting to the internet at all. It can only open the folders you choose, by dropping them on it or picking them in a file dialog.</p>
+      <p>Sortbot sends nothing to us. The app runs in the macOS App Sandbox without permission to use the network, so it cannot connect to the internet itself. If you sort a folder in iCloud Drive, Dropbox or on a network drive, that service or drive handles the moved files as it normally would. App Store purchases and any crash reports you choose to share are described below.</p>
+      <p>The app can only open the folders you choose, by dropping them on it, picking them in a file dialog, or opening them with Sortbot from the Finder.</p>
     </section>
 
     <section>
@@ -190,7 +191,7 @@ td { color: var(--ink-2); }
 
     <section>
       <h2>Reminders</h2>
-      <p>If you ask for a reminder to tidy a folder, the app schedules a notification with macOS on your Mac. The notification names the folder. Quitting the app takes away the reminders still to come, and opening it puts them back. You can turn reminders off in the app or in System Settings.</p>
+      <p>If you ask for a reminder to sort a folder, the app schedules a notification with macOS on your Mac. The notification names the folder. Quitting the app takes away the reminders still to come, and opening it puts them back. You can turn reminders off in the app or in System Settings.</p>
     </section>
 
     <section>
@@ -232,7 +233,7 @@ td { color: var(--ink-2); }
 
 <footer class="foot">
   <div class="inner">
-    <span>© 2026 Mateusz Kosikowski</span>
+    <span>© 2026 Code IT Ltd.</span>
     <nav aria-label="Site">
       <a href="./">Sortbot</a>
       <a href="support.html">Support</a>
