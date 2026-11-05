@@ -319,34 +319,14 @@ section { padding-block: clamp(64px, 9vw, 120px); }
 .drawer-panel .shot { display: grid; justify-items: center; }
 .drawer-panel .shot img { max-height: 520px; width: auto; filter: drop-shadow(0 20px 36px rgb(11 26 51 / 0.18)); }
 
-/* Privacy */
-.privacy { background: var(--band); color: var(--on-band); }
-.privacy .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(32px, 5vw, 80px); align-items: center; }
-@media (max-width: 900px) { .privacy .wrap { grid-template-columns: 1fr; } }
-.privacy h2 { font-size: var(--step-3); line-height: 1.02; letter-spacing: -0.03em; }
-.privacy .intro { display: grid; gap: 18px; }
-.privacy .intro p { opacity: 0.8; font-size: var(--step-1); max-width: 36ch; }
-.entitlements {
-  font-family: var(--mono);
-  font-size: 0.78rem;
-  border-radius: 18px;
-  border: 1px solid color-mix(in srgb, var(--on-band) 22%, transparent);
-  padding: 22px 24px;
-  display: grid;
-  gap: 4px;
-  overflow-x: auto;
-}
-.entitlements .caption { opacity: 0.6; margin-bottom: 10px; font-family: var(--sans); font-size: var(--step--1); }
-.entitlements div { display: flex; justify-content: space-between; gap: 24px; padding-block: 8px; border-bottom: 1px dashed color-mix(in srgb, var(--on-band) 18%, transparent); white-space: nowrap; }
-.entitlements div:last-child { border-bottom: 0; }
-.entitlements .yes { color: var(--tab); }
-.entitlements .no { opacity: 0.55; }
-
 /* Price, as a receipt */
+.price { background: linear-gradient(180deg, var(--blue-deep), var(--blue)); color: var(--on-blue); }
+.price .label { color: var(--on-blue-2); }
 .price .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 26rem); gap: clamp(32px, 5vw, 80px); align-items: start; }
 @media (max-width: 900px) { .price .wrap { grid-template-columns: 1fr; } }
 .slip {
   background: var(--surface);
+  color: var(--ink);
   box-shadow: var(--shadow);
   padding: 30px 28px 42px;
   font-family: var(--mono);
@@ -366,7 +346,7 @@ section { padding-block: clamp(64px, 9vw, 120px); }
 .slip .free { color: var(--ink-2); line-height: 1.7; }
 .price .side { display: grid; gap: 20px; align-content: start; }
 .price .side h2 { font-size: var(--step-3); line-height: 1.02; letter-spacing: -0.03em; }
-.price .side p { color: var(--ink-2); font-size: var(--step-1); max-width: 38ch; }
+.price .side p { color: var(--on-blue-2); font-size: var(--step-1); max-width: 38ch; }
 .price .side .btn { justify-self: start; }
 
 /* Questions */
@@ -400,7 +380,6 @@ section { padding-block: clamp(64px, 9vw, 120px); }
     <a class="brand" href="#top"><img src="assets/icon-256.webp" alt="" width="34" height="34">Sortbot</a>
     <nav class="nav" aria-label="Sections">
       <a href="#features">What it does</a>
-      <a href="#privacy">Privacy</a>
       <a href="#price">Price</a>
       <a href="#questions">Questions</a>
     </nav>
@@ -512,31 +491,13 @@ section { padding-block: clamp(64px, 9vw, 120px); }
     </div>
   </section>
 
-  <section class="privacy" id="privacy">
-    <div class="wrap">
-      <div class="intro">
-        <p class="label" style="color: inherit; opacity: 0.6">Privacy</p>
-        <h2>Nothing comes to us.</h2>
-        <p>No account and no analytics, and Sortbot sends nothing to us. Suggestions come from Apple Intelligence on your own Mac. The App Store label reads Data Not Collected.</p>
-      </div>
-      <div class="entitlements" aria-label="The permissions Sortbot asks macOS for">
-        <p class="caption">What the app is allowed to do, as macOS enforces it</p>
-        <div><span>app-sandbox</span><span class="yes">yes</span></div>
-        <div><span>files.user-selected</span><span class="yes">folders you choose</span></div>
-        <div><span>files.bookmarks.app-scope</span><span class="yes">remember them</span></div>
-        <div><span>network.client</span><span class="no">not asked for</span></div>
-        <div><span>network.server</span><span class="no">not asked for</span></div>
-      </div>
-    </div>
-  </section>
-
   <section class="price" id="price">
     <div class="wrap">
       <div class="side">
         <p class="label">Price</p>
         <h2>Pay once. Keep it.</h2>
         <p>Try it on your own folders first. Only the Sort button ever asks. The plan, undo and watching stay free for good.</p>
-        <a class="btn btn-blue" href="#top"><svg><use href="#i-apple"/></svg>Download on the Mac App Store</a>
+        <a class="btn btn-white" href="#top"><svg><use href="#i-apple"/></svg>Download on the Mac App Store</a>
       </div>
       <div class="slip" role="group" aria-label="What Sortbot costs">
         <p class="title">SORTBOT</p>
