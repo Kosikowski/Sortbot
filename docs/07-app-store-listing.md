@@ -4,7 +4,7 @@ Keep this in step with App Store Connect.
 
 ## Keywords
 
-organize,files,folder,sorter,declutter,downloads,desktop,rules,screenshots,undo,tidy,cleanup,mess
+organize,files,folder,sorter,clutter,downloads,desktop,rules,screenshots,undo,tidy,cleanup,preview
 
 ## Description
 
@@ -43,3 +43,7 @@ Suggestions and describing a rule need a Mac with Apple Intelligence, in a suppo
 Sortbot uses com.apple.security.files.user-selected.executable to keep scripts, tools and apps working after the user sorts them. Without it, macOS marks every file the app moves as quarantined, so a moved script or app stops working until the user clears the flag outside the app.
 
 The entitlement is used only for moves the user has approved, in folders the user has granted. Sortbot does not remove quarantine flags: files that already have one are copied rather than renamed, so they keep it.
+
+## Other languages
+
+`docs/app-store-listing/<locale>.json` holds each language's subtitle, promotional text, description, keywords and unlock text, as uploaded. They have not had a native read. Example folder names stay in English, because folders on disk are not translated.

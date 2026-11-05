@@ -91,8 +91,7 @@ settings:
   base:
     SWIFT_VERSION: "6.0"                   # Swift 6 language mode = strict concurrency built in
     CODE_SIGN_STYLE: Automatic
-    # DEVELOPMENT_TEAM: XXXXXXXXXX         # REQUIRED for a distributable archive — without it
-    #                                      # the archive signs as "Sign to Run Locally"
+    DEVELOPMENT_TEAM: P277C422N3           # Code IT Ltd. Without it an archive signs as "Sign to Run Locally"
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: 1
     ENABLE_USER_SCRIPT_SANDBOXING: YES
