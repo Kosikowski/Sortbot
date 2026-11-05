@@ -19,7 +19,7 @@ public struct FolderID: Hashable, Sendable, Codable, RawRepresentable {
 public enum MoveStrategy: String, Hashable, Sendable, Codable {
     /// Atomic rename within one volume.
     case move
-    /// Cross-volume: copy, verify, then delete the original.
+    /// Across volumes, or a quarantined item on any volume: copy, verify, then delete the original.
     case copyThenDelete
 }
 

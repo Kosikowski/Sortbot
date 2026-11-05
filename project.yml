@@ -209,6 +209,10 @@ targets:
         com.apple.security.app-sandbox: true
         com.apple.security.files.user-selected.read-write: true
         com.apple.security.files.bookmarks.app-scope: true
+        # Without it the sandbox quarantines every file Sortbot moves, so a sorted
+        # script or app stops working. With it, a rename strips an existing flag,
+        # which FileSystemMover avoids by copying flagged items (docs/05).
+        com.apple.security.files.user-selected.executable: true
         # Deliberately NO network entitlement — the privacy claim "your files never
         # leave your Mac" is enforced by the sandbox itself (docs/05 §9).
 

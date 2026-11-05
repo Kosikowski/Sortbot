@@ -37,3 +37,9 @@ Your first five sorts are free. A one-time purchase unlocks unlimited sorting, w
 
 Suggestions and describing a rule need a Mac with Apple Intelligence, in a supported language.
 ```
+
+## App Review notes
+
+Sortbot uses com.apple.security.files.user-selected.executable to keep scripts, tools and apps working after the user sorts them. Without it, macOS marks every file the app moves as quarantined, so a moved script or app stops working until the user clears the flag outside the app.
+
+The entitlement is used only for moves the user has approved, in folders the user has granted. Sortbot does not remove quarantine flags: files that already have one are copied rather than renamed, so they keep it.

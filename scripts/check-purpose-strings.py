@@ -44,6 +44,8 @@ def catalog_problems(catalog):
 def main():
     path = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "project.yml")
     found = list(problems(path.read_text()))
+    if "com.apple.security.files.user-selected.executable: true" not in path.read_text():
+        found.append("the user-selected executable entitlement is missing: sorted scripts and apps would be quarantined")
     catalog = path.parent / "Resources/InfoPlist.xcstrings"
     found += list(catalog_problems(json.loads(catalog.read_text())))
     for problem in found:

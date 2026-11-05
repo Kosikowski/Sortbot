@@ -197,14 +197,19 @@ public struct FileSystemMover: FileMoving {
         if let expected = operation.expectedAtSource, !expected.matches(filedFile(at: source)) {
             throw MoveError.notTheFiledFile(source)
         }
-        let sameVolume = try isSameVolume(source, destination)
+        // A rename is only a rename for a file with nothing to lose. With the
+        // user-selected executable entitlement, renaming a quarantined file in
+        // the sandbox takes its flag away, and the sandbox refuses to put it
+        // back, so a sorted download would skip Gatekeeper's first-launch check.
+        // A copy keeps the flag. Measured on macOS 26; see docs/05.
+        let mustCopy = try !isSameVolume(source, destination) || carriesQuarantine(source, fileManager: fileManager)
 
         // And whether it can leave at all, before a Replace sends anything to
         // the Trash. A source that had gone, or was locked, used to be found
         // only after the file it was replacing was already in the Trash, and
         // putting that one back is a move out of the Trash that the sandbox
         // usually refuses.
-        try ensureCanLeave(source, wholeTree: !sameVolume, fileManager: fileManager)
+        try ensureCanLeave(source, wholeTree: mustCopy, fileManager: fileManager)
 
         var trashed: URL?
         if fileManager.fileExists(atPath: destination.path) {
@@ -236,7 +241,7 @@ public struct FileSystemMover: FileMoving {
         }
 
         do {
-            if sameVolume {
+            if !mustCopy {
                 try fileManager.moveItem(at: source, to: destination)
                 return (.move, trashed)
             }
@@ -261,6 +266,32 @@ public struct FileSystemMover: FileMoving {
                 throw MoveError.replaceFailedAfterTrashing(destination)
             }
             throw error
+        }
+    }
+
+    /// Whether the item, or anything inside a folder or package, has the
+    /// quarantine flag. Reading a flag never downloads a cloud placeholder.
+    ///
+    /// Anything inside that cannot be read counts as flagged: the copy is only
+    /// slower, and a rename could lose a flag nobody saw.
+    static func carriesQuarantine(_ url: URL, fileManager: FileManager) -> Bool {
+        if hasQuarantineFlag(url) { return true }
+        guard isDirectory(url) else { return false }
+        var couldNotRead = false
+        let contents = fileManager.enumerator(at: url, includingPropertiesForKeys: nil) { _, _ in
+            couldNotRead = true
+            return true
+        }
+        while let item = contents?.nextObject() as? URL {
+            if hasQuarantineFlag(item) { return true }
+        }
+        return couldNotRead || contents == nil
+    }
+
+    private static func hasQuarantineFlag(_ url: URL) -> Bool {
+        url.withUnsafeFileSystemRepresentation { path in
+            guard let path else { return false }
+            return getxattr(path, "com.apple.quarantine", nil, 0, 0, XATTR_NOFOLLOW) >= 0
         }
     }
 

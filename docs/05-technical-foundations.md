@@ -127,3 +127,17 @@ Natural-language rule creation and smart categorization suggestions both use the
 `ProtectedLocationPolicy` refuses, by path alone, when a folder is added and again before every preview and sort: the startup disk (`/Volumes/Macintosh HD` resolves to it), system trees, `/Volumes` itself, `/Users` and other people's homes (`/Users/Shared` is allowed), the home folder, `~/Library` apart from cloud folders, hidden folders directly in the home folder, Trash folders, packages, Time Machine backups, and `/Volumes/<drive>/System`.
 
 The top level of any other drive, external or network, is allowed. Path alone cannot tell a bootable drive from a data drive with a folder called Library, so `FileSystemScanner` decides that at the top of a drive: it always skips macOS's housekeeping folders there, and skips the system folders too when `System/Library/CoreServices/SystemVersion.plist` exists. It can only see that with access to the drive's top level: a folder chosen directly inside a clone, other than `System`, is not recognised. The coordinator refuses read-only drives, source or destination, by asking the drive. Watching works on any drive, says so when it is a network drive, whose changes may send no event, and shows a drive that is away as out of reach.
+
+## Moving files and quarantine
+
+Measured on macOS 26.6 in ad-hoc signed sandboxed test apps, reading flags from outside the sandbox:
+
+| | Without `files.user-selected.executable` | With it |
+|---|---|---|
+| Clean file, rename or copy | gains the flag | stays clean |
+| Flagged file, rename | keeps the flag | **loses the flag** |
+| Flagged file, copy | keeps the flag | keeps the flag; an app bundle's and a cross-volume copy's are rewritten |
+
+Fresh folder choices and saved bookmarks agreed in the rename tests, and `setxattr` and `removexattr` on the flag were refused. So Sortbot carries the entitlement, and `FileSystemMover` copies, verifies and deletes anything flagged, including a folder or package with a flagged item inside, on any volume. Everything else is renamed.
+
+Not yet proven: that Gatekeeper still stops a real unopened app after a move, the copy route through a saved bookmark, a TestFlight build, and what the Trash does to a flag when Replace sends a file there and undo brings it back. A flagged cloud placeholder that has not downloaded fails to copy and stays where it is, reported.
