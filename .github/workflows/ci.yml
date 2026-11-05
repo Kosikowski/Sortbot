@@ -20,6 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: scripts/check-layering.sh
       - run: scripts/check-localisation.sh
+      - run: python3 scripts/check-purpose-strings.py
 
   test:
     name: Build and test

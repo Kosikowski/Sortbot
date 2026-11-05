@@ -240,9 +240,8 @@ Everything else uses default system transitions. No looping, ambient, or idle an
 
 ## 6. App icon
 
-Supplied artwork: a blue folder holding image, document and audio sheets, with
-the app's sparkle mark on its face — the subject (files being sorted) rather
-than an abstract logo.
+Supplied artwork: a smiling robot holding a yellow folder — the subject (files
+being sorted) rather than an abstract logo.
 
 - **No plate of its own.** macOS 26 draws the rounded-rect plate, so the artwork
   ships on transparency; a baked-in rim would sit inside the system's own. The
@@ -250,13 +249,15 @@ than an abstract logo.
   isolating the coloured artwork and filling its interior, which keeps the white
   sparkle and text lines inside the folder, then trimmed to the artwork bounds
   and centred on a square canvas with a 6% margin.
+  The November 2026 icon replaced that artwork; its layer lives only in
+  `Resources/AppIcon.icon` and that source now describes the earlier one.
 - **Format:** an Icon Composer `AppIcon.icon` in `Resources/`, one layer of robot
-  artwork on a red gradient, which the system renders for light, dark and tinted
+  artwork on a solid green fill, which the system renders for light, dark and tinted
   appearances. An `.xcassets` is still needed for the AccentColor colorset. The
   earlier `AppIcon.appiconset` is gone; keep only one of the two, since the
   basename `AppIcon` must match `ASSETCATALOG_COMPILER_APPICON_NAME`.
 - **A copy in TidyUI.** The drop card draws `Modules/TidyUI/Sources/TidyUI/Resources/AppIconArt.png`
-  (the `.icon`'s layer, transparent, at 512 px), so previews and `RenderWindowTests` show the icon too.
+  (the `.icon`'s layer, transparent, padded to a 512 px square), so previews and `RenderWindowTests` show the icon too.
   Replace it whenever the icon changes.
 - **Verified** to compile into `AppIcon.icns` plus all 11 catalog entries up to
   1024 px, and to stay legible down to 16 px on light and dark backgrounds.

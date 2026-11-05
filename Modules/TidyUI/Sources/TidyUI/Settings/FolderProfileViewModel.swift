@@ -14,6 +14,7 @@ public import TidyDomain
 public final class FolderProfileViewModel: Identifiable {
     public let id: FolderID
     public let displayName: String
+    public let isOnNetworkDrive: Bool
     /// The whole list, in its order, which is the order this folder checks
     /// the ones it uses.
     public private(set) var rules: [TidyRule] = []
@@ -82,6 +83,7 @@ public final class FolderProfileViewModel: Identifiable {
         onChange: @escaping @MainActor () async -> Void = {}
     ) {
         self.now = now
+        isOnNetworkDrive = folder.isOnNetworkDrive
         self.id = folder.id
         self.displayName = folder.displayName
         self.watchPolicy = folder.watchPolicy

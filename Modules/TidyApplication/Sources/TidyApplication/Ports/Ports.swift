@@ -103,6 +103,13 @@ public protocol FolderScanning: Sendable {
     /// files themselves. That is also why the scan does not inventory anything —
     /// it cannot know where the files are going.
     func inventory(at root: URL, directories: [String]) async -> InventoryResult
+    /// Whether the drive a folder is on cannot be written, in which case
+    /// nothing can be moved out of it or into it.
+    func isOnReadOnlyDrive(_ folder: URL) -> Bool
+}
+
+public extension FolderScanning {
+    func isOnReadOnlyDrive(_ folder: URL) -> Bool { false }
 }
 
 public struct CompletedMove: Hashable, Sendable {

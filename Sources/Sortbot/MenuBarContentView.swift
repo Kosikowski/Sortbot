@@ -46,8 +46,13 @@ struct MenuBarContentView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     if folder.offersPreview {
-                        Button("Preview…") { openFolder(folder.id) }
+                        Button { openFolder(folder.id) } label: {
+                            Label("Preview…", systemImage: "eye")
+                        }
+                            .labelStyle(.iconOnly)
                             .buttonStyle(.glass)
+                            .buttonBorderShape(.circle)
+                            .help(Text("Preview “\(folder.displayName)”…"))
                             // Read out of its row, "Preview…" alone does not
                             // say which of the folders listed it opens.
                             .accessibilityLabel(Text("Preview “\(folder.displayName)”…"))
@@ -59,8 +64,13 @@ struct MenuBarContentView: View {
             Divider()
 
             HStack {
-                Button("Open Sortbot", action: openMainWindow)
-                    .buttonStyle(.glass)
+                Button(action: openMainWindow) {
+                    Label("Open Sortbot", systemImage: "macwindow")
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .help("Open Sortbot")
 
                 Spacer()
 

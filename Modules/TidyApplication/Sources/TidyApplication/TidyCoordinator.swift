@@ -112,6 +112,15 @@ public enum TidyError: Error, Equatable, Sendable {
 /// An actor because a folder's operations must serialise: while a folder is
 /// being previewed or tidied, nothing else may move its files.
 public actor TidyCoordinator {
+    private static func refuseReadOnlyDrives(
+        source: URL,
+        destination: URL,
+        scanner: any FolderScanning
+    ) throws {
+        if scanner.isOnReadOnlyDrive(source) { throw TidyError.folderRefused(.readOnlyVolume) }
+        if scanner.isOnReadOnlyDrive(destination) { throw TidyError.destinationRefused(.readOnlyVolume) }
+    }
+
     private let scanner: any FolderScanning
     private let mover: any FileMoving
     private let materializer: (any FileMaterializing)?
@@ -385,6 +394,9 @@ public actor TidyCoordinator {
                let reason = protectedLocations.rejectionReason(forPath: roots.destination.path) {
                 throw TidyError.destinationRefused(reason)
             }
+            // Asked of the drive, with the grants open. A plan nothing could
+            // carry out is not worth showing.
+            try Self.refuseReadOnlyDrives(source: roots.source, destination: roots.destination, scanner: scanner)
 
             // A rule set carrying one id twice would file the same file under
             // two headings and move it twice. `resolutionOrder` makes that
@@ -637,6 +649,7 @@ public actor TidyCoordinator {
         let appVersion = self.appVersion
 
         let protectedLocations = self.protectedLocations
+        let scanner = self.scanner
         let outcome = try await withResolvedRoots(source: folder, destination: destination) { roots in
             // The same guard the preview applies, applied again at the last
             // gate before anything moves. The preview is a promise about a plan
@@ -650,6 +663,7 @@ public actor TidyCoordinator {
                let reason = protectedLocations.rejectionReason(forPath: roots.destination.path) {
                 throw TidyError.destinationRefused(reason)
             }
+            try Self.refuseReadOnlyDrives(source: roots.source, destination: roots.destination, scanner: scanner)
 
             let prepared = await Self.operationsAfterMaterializing(
                 plannedOperations,

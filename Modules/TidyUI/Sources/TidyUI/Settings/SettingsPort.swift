@@ -53,6 +53,8 @@ public struct FolderSummary: Identifiable, Hashable, Sendable {
     public let schedule: TidySchedule
     /// Swept into dated folders instead of sorted (spec 03 §5.7).
     public let archivesInsteadOfSorting: Bool
+    /// Changes on a network drive often send no event, so watching says so.
+    public let isOnNetworkDrive: Bool
 
     public init(
         id: FolderID,
@@ -61,7 +63,8 @@ public struct FolderSummary: Identifiable, Hashable, Sendable {
         hasLostAccess: Bool,
         watchPolicy: WatchPolicy = .disabled,
         schedule: TidySchedule = .disabled,
-        archivesInsteadOfSorting: Bool = false
+        archivesInsteadOfSorting: Bool = false,
+        isOnNetworkDrive: Bool = false
     ) {
         self.id = id
         self.displayName = displayName
@@ -70,6 +73,7 @@ public struct FolderSummary: Identifiable, Hashable, Sendable {
         self.watchPolicy = watchPolicy
         self.schedule = schedule
         self.archivesInsteadOfSorting = archivesInsteadOfSorting
+        self.isOnNetworkDrive = isOnNetworkDrive
     }
 }
 

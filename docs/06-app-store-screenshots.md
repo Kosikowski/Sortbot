@@ -19,10 +19,10 @@ notification banner lands in whatever is being captured. The script refuses to
 start while an alert is on screen, because a window capture includes anything
 above the window.
 
-Output is under `build/screenshots/` (ignored by git): `captures/` keeps the raw
-captures between runs, each with a `.json` beside it saying when it was taken,
-and `panels/<language>/NN-<panel>.png` is what goes to App Store Connect —
-2880 × 1800, sRGB, no alpha, in upload order.
+`build/screenshots/captures/` (ignored by git) keeps the raw captures between
+runs, each with a `.json` beside it saying when it was taken.
+`Design/Screenshots/<language>/NN-<panel>.png` is what goes to App Store Connect —
+2880 × 1800, sRGB, no alpha, in upload order. A run replaces that whole folder.
 
 ## The panels
 
@@ -47,7 +47,7 @@ not a panel.
 
 **A configuration, not `#if DEBUG`.** `Debug-Screenshots` is Debug plus the
 `SCREENSHOTS` condition and its own bundle ID,
-`com.mateuszkosikowski.Sortbot.screenshots`. The bundle ID is its own sandbox
+`com.codeitltd.sortbot.screenshots`. The bundle ID is its own sandbox
 container: a run moves and resizes windows, and macOS saves window frames, so
 sharing the development build's container would leave every ordinary launch at
 screenshot geometry. The name begins with `Debug` because Xcode gives a package

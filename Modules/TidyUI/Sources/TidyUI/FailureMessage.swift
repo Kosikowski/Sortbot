@@ -94,7 +94,7 @@ public enum FailureMessage {
         case .homeRoot:
             localised("Sortbot can't file into your home folder — choose a folder inside it, like Documents.")
         case .volumeRoot:
-            localised("Sortbot can't file into the root of a disk — choose a folder on it instead.")
+            localised("Sortbot can't file into the startup disk — choose a folder on it instead.")
         case .systemLocation, .libraryFolder:
             localised("Sortbot can't file into system folders, which macOS needs to stay as they are.")
         case .insideAPackage:
@@ -103,6 +103,14 @@ public enum FailureMessage {
             localised(
                 "The folder this one files into is in the Trash. Put it back, or choose another in Settings."
             )
+        case .otherUsers:
+            localised("Sortbot can't file into a folder belonging to another user of this Mac.")
+        case .hiddenFolder:
+            localised("Sortbot can't file into a hidden folder, where apps and tools keep their settings.")
+        case .timeMachineBackup:
+            localised("Sortbot can't file into a Time Machine backup, which has to stay as it is.")
+        case .readOnlyVolume:
+            localised("Sortbot can't file into that folder, because its drive is read-only.")
         }
     }
 
@@ -113,7 +121,7 @@ public enum FailureMessage {
                 "Sortbot can't sort your home folder — choose a folder inside it, like Downloads."
             )
         case .volumeRoot:
-            localised("Sortbot can't sort the root of a disk — choose a folder on it instead.")
+            localised("Sortbot can't sort the startup disk — choose a folder on it instead.")
         case .systemLocation, .libraryFolder:
             localised(
                 "Sortbot can't sort system folders, which macOS needs to stay as they are."
@@ -125,6 +133,14 @@ public enum FailureMessage {
         // what the person can do about it.
         case .inTrash:
             localised("That folder is in the Trash. Put it back first: Sortbot won’t sort the Trash or file anything into it.")
+        case .otherUsers:
+            localised("That folder belongs to another user of this Mac, so Sortbot won't sort it.")
+        case .hiddenFolder:
+            localised("That's a hidden folder where apps and tools keep their settings, so Sortbot won't sort it.")
+        case .timeMachineBackup:
+            localised("That's a Time Machine backup, which has to stay as it is, so Sortbot won't sort it.")
+        case .readOnlyVolume:
+            localised("That folder's drive is read-only, so Sortbot can't move files on it.")
         }
     }
 }

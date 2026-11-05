@@ -724,6 +724,12 @@ private struct FolderProfileView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
+                    if viewModel.watchPolicy.isEnabled, viewModel.isOnNetworkDrive {
+                        Text(module: "Changes on a network drive may not be noticed until Sortbot next checks.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
                     if viewModel.watchPolicy.isEnabled {
                         Picker(
                             module: "Leave new files alone for",
@@ -943,7 +949,7 @@ private struct FolderRuleRow: View {
                     // Switched off is the list's, for every folder; ticking it
                     // here would otherwise look as though it did something.
                     if !rule.isEnabled {
-                        Text(module: "Switched off in the list, so it does nothing anywhere")
+                        Text(module: "Switched off in Rules settings, so it doesn't apply here")
                             .font(.caption)
                             .foregroundStyle(.orange)
                     }

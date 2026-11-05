@@ -145,7 +145,8 @@ struct WatchWordingTests {
     /// destination in Settings used to read "can't tidy your home folder",
     /// which answered a question nobody had asked.
     @Test("A refused destination is said as the folder filed into", arguments: [
-        ProtectedLocationReason.inTrash, .libraryFolder, .homeRoot, .volumeRoot, .systemLocation, .insideAPackage
+        ProtectedLocationReason.inTrash, .libraryFolder, .homeRoot, .volumeRoot, .systemLocation, .insideAPackage,
+        .otherUsers, .hiddenFolder, .timeMachineBackup, .readOnlyVolume
     ])
     func destinationRefusalNamesTheDestination(reason: ProtectedLocationReason) {
         let message = FailureMessage.text(for: TidyError.destinationRefused(reason))

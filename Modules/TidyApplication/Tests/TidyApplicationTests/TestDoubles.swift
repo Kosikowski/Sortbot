@@ -20,6 +20,8 @@ final class ActionLog: @unchecked Sendable {
 
 /// Records what it was asked to scan and replays a scripted result.
 final class ScannerStub: FolderScanning, @unchecked Sendable {
+    var readOnlyPaths: Set<String> = []
+    func isOnReadOnlyDrive(_ folder: URL) -> Bool { readOnlyPaths.contains(folder.path) }
     private let lock = NSLock()
     private var _requests: [ScanRequest] = []
     private let result: ScanResult

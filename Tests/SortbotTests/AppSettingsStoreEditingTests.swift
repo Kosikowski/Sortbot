@@ -495,7 +495,7 @@ struct AppSettingsDestinationTests {
         ("/Users/tester/Library/Mail", .libraryFolder),
         ("/System/Applications", .systemLocation),
         ("/", .volumeRoot),
-        ("/Volumes/Backup", .volumeRoot),
+        ("/Users/someone", .otherUsers),
         ("/Users/tester/Pictures/Photos Library.photoslibrary", .insideAPackage),
     ])
     func protectedDestinationIsRefused(path: String, reason: ProtectedLocationReason) async throws {

@@ -215,7 +215,7 @@
 "Sort" = "Posortuj";
 "Sortbot can no longer open this folder" = "Sortbot nie może już otworzyć tego folderu";
 "Sortbot can't sort system folders, which macOS needs to stay as they are." = "Sortbot nie może sortować folderów systemowych, które macOS musi zachować bez zmian.";
-"Sortbot can't sort the root of a disk — choose a folder on it instead." = "Sortbot nie może posortować katalogu głównego dysku — wybierz folder na nim.";
+"Sortbot can't sort the startup disk — choose a folder on it instead." = "Sortbot nie może posortować dysku startowego — wybierz folder na nim.";
 "Sortbot can't sort your home folder — choose a folder inside it, like Downloads." = "Sortbot nie może posortować Twojego folderu domowego — wybierz folder wewnątrz niego, na przykład Pobrane.";
 "Sortbot could not read %@, and could not move it aside either. Move it somewhere safe by hand and Sortbot will start again." = "Sortbot nie odczytał pliku %@ ani nie zdołał go odsunąć. Przenieś go ręcznie w bezpieczne miejsce, a Sortbot uruchomi się ponownie.";
 "Sortbot couldn’t read %@. Anything inside is left out of this plan." = "Sortbot nie odczytał %@. Ich zawartość nie jest ujęta w tym planie.";
@@ -438,7 +438,7 @@
 "Rules used for %@: %lld of %lld" = "Reguły użyte dla folderu %@: %lld z %lld";
 "Rules used: %lld of %lld" = "Używane reguły: %lld z %lld";
 "Swept into dated folders" = "Zgarniany do folderów z datą";
-"Switched off in the list, so it does nothing anywhere" = "Wyłączona na liście, więc nigdzie nic nie robi";
+"Switched off in Rules settings, so it doesn't apply here" = "Wyłączona w ustawieniach reguł, więc tutaj nie działa";
 "The list goes back to the rules Sortbot came with, in their original order and folders, every one for every folder: the kinds switched on, the examples switched off. Rules you wrote are deleted, including ones you gave particular folders, and no files are moved." = "Lista wróci do reguł, z którymi dostarczono Sortbot, w pierwotnej kolejności i z pierwotnymi folderami, każda dla każdego folderu: rodzaje plików włączone, przykłady wyłączone. Napisane przez Ciebie reguły zostaną usunięte, także te przypisane do wybranych folderów, a żadne pliki nie zostaną przeniesione.";
 "Tick the rules this folder uses. Each is one rule wherever it applies: editing it changes it in every folder that uses it. The order is the main list's, set in Rules." = "Zaznacz reguły, których używa ten folder. Każda reguła jest jedna, gdziekolwiek działa: jej edycja zmienia ją w każdym folderze, który jej używa. Kolejność jest taka jak na głównej liście, ustawianej w zakładce Reguły.";
 "Using: every rule" = "Używane: wszystkie reguły";
@@ -480,7 +480,7 @@
 
 /* Settings writes, records and destinations, said as they are */
 "Sortbot can't file into your home folder — choose a folder inside it, like Documents." = "Sortbot nie może odkładać plików do Twojego folderu domowego — wybierz folder w nim, na przykład Dokumenty.";
-"Sortbot can't file into the root of a disk — choose a folder on it instead." = "Sortbot nie może odkładać plików do głównego katalogu dysku — wybierz folder na tym dysku.";
+"Sortbot can't file into the startup disk — choose a folder on it instead." = "Sortbot nie może odkładać plików na dysk startowy — wybierz folder na tym dysku.";
 "Sortbot can't file into system folders, which macOS needs to stay as they are." = "Sortbot nie może odkładać plików do folderów systemowych, które macOS musi zachować bez zmian.";
 "That item is an app or a library bundle, not a folder to file into." = "Ten element to aplikacja lub pakiet biblioteki, a nie folder, do którego można odkładać pliki.";
 "Sortbot couldn't read its own settings or history just now. Nothing was changed; try again in a moment." = "Sortbot nie mógł teraz odczytać własnych ustawień ani historii. Nic nie zostało zmienione; spróbuj ponownie za chwilę.";
@@ -552,3 +552,12 @@
 "This file no longer clashes with another." = "Ten plik nie koliduje już z żadnym innym.";
 "Staying where it is" = "Zostaje na miejscu";
 "in %@" = "w: %@";
+"Sortbot can't file into a folder belonging to another user of this Mac." = "Sortbot nie może odkładać plików do folderu innego użytkownika tego Maca.";
+"Sortbot can't file into a hidden folder, where apps and tools keep their settings." = "Sortbot nie może odkładać plików do folderu ukrytego, w którym aplikacje i narzędzia trzymają ustawienia.";
+"Sortbot can't file into a Time Machine backup, which has to stay as it is." = "Sortbot nie może odkładać plików do kopii zapasowej Time Machine, która musi pozostać bez zmian.";
+"Sortbot can't file into that folder, because its drive is read-only." = "Sortbot nie może odkładać plików do tego folderu, ponieważ jego dysk jest tylko do odczytu.";
+"That folder belongs to another user of this Mac, so Sortbot won't sort it." = "Ten folder należy do innego użytkownika tego Maca, więc Sortbot go nie posortuje.";
+"That's a hidden folder where apps and tools keep their settings, so Sortbot won't sort it." = "To folder ukryty, w którym aplikacje i narzędzia trzymają ustawienia, więc Sortbot go nie posortuje.";
+"That's a Time Machine backup, which has to stay as it is, so Sortbot won't sort it." = "To kopia zapasowa Time Machine, która musi pozostać bez zmian, więc Sortbot jej nie posortuje.";
+"That folder's drive is read-only, so Sortbot can't move files on it." = "Dysk tego folderu jest tylko do odczytu, więc Sortbot nie może przenosić na nim plików.";
+"Changes on a network drive may not be noticed until Sortbot next checks." = "Zmiany na dysku sieciowym mogą zostać zauważone dopiero przy następnym sprawdzeniu przez Sortbota.";

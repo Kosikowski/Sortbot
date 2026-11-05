@@ -16,7 +16,6 @@ struct ProtectedLocationPolicyTests {
     @Test("Volume and home roots are refused")
     func refusesRoots() {
         #expect(policy.rejectionReason(forPath: "/") == .volumeRoot)
-        #expect(policy.rejectionReason(forPath: "/Volumes/Backup") == .volumeRoot)
         #expect(policy.rejectionReason(forPath: "/Users/tester") == .homeRoot)
     }
 
@@ -68,7 +67,8 @@ struct ProtectedLocationPolicyTests {
             ("/Users/Tester/library/Caches", .libraryFolder),
             ("/users/tester/applications", .systemLocation),
             ("/Users/tester/TOOL.APP", .insideAPackage),
-            ("/VOLUMES/Backup", .volumeRoot)
+            ("/USERS/someone", .otherUsers),
+            ("/VOLUMES/Clone/SYSTEM", .systemLocation)
         ]
     )
     func comparisonIgnoresCase(path: String, reason: ProtectedLocationReason) {
@@ -84,7 +84,7 @@ struct ProtectedLocationPolicyTests {
     @Test("A similarly named folder is not mistaken for a protected one")
     func prefixMatchingIsComponentWise() {
         #expect(policy.allows(path: "/Users/tester/LibraryNotes"))
-        #expect(policy.allows(path: "/Users/tester2"))
+        #expect(policy.rejectionReason(forPath: "/Users/tester2") == .otherUsers)
     }
 
     /// The entry was "/Volumes/com.apple", matched as a path ancestor — which
@@ -151,7 +151,7 @@ struct ProtectedLocationPolicyTests {
 
     @Test("A trailing separator does not turn a volume root into an ordinary folder")
     func volumeRootWithTrailingSeparator() {
-        #expect(policy.rejectionReason(forPath: "/Volumes/Backup/") == .volumeRoot)
+        #expect(policy.allows(path: "/Volumes/Backup/"))
         #expect(policy.rejectionReason(forPath: "/Users/tester/Library/") == .libraryFolder)
     }
 
@@ -174,16 +174,14 @@ struct ProtectedLocationPolicyTests {
 
         #expect(external.rejectionReason(forPath: "/Volumes/Home/tester") == .homeRoot)
         #expect(external.rejectionReason(forPath: "/Volumes/Home/tester/Library/Caches") == .libraryFolder)
-        #expect(external.rejectionReason(forPath: "/Volumes/Home") == .volumeRoot)
+        #expect(external.allows(path: "/Volumes/Home"))
         #expect(external.allows(path: "/Volumes/Home/tester/Downloads"))
     }
 
     @Test("An ordinary external volume is still the user's to tidy below its root")
     func ordinaryVolumesAreAllowed() {
         #expect(policy.allows(path: "/Volumes/Backup Disk/Downloads"))
-        // The root itself stays refused: a bulk move there is the thing this
-        // policy exists to stop.
-        #expect(!policy.allows(path: "/Volumes/Backup Disk"))
+        #expect(policy.allows(path: "/Volumes/Backup Disk"))
     }
 
     // MARK: The Trash
@@ -212,13 +210,52 @@ struct ProtectedLocationPolicyTests {
     @Test("A folder merely named like the Trash is not in it")
     func trashMatchesWholeComponents() {
         #expect(policy.allows(path: "/Users/tester/Trash"))
-        #expect(policy.allows(path: "/Users/tester/.Trash-notes"))
+        #expect(policy.allows(path: "/Users/tester/Documents/.Trash-notes"))
         #expect(policy.allows(path: "/Users/tester/Documents/Trash talk"))
     }
 
-    @Test("A volume's root is a root before it is anything else")
-    func volumeRootOutranksTrash() {
-        #expect(policy.rejectionReason(forPath: "/Volumes/.Trashes") == .volumeRoot)
+    @Test("The folders around people's homes and drives are refused", arguments: [
+        ("/Users", ProtectedLocationReason.otherUsers),
+        ("/Users/someone", .otherUsers),
+        ("/Users/someone/Downloads", .otherUsers),
+        ("/Volumes", .systemLocation),
+        ("/Volumes/Clone/System", .systemLocation),
+        ("/Volumes/Clone/System/Library", .systemLocation),
+        ("/Users/tester/.ssh", .hiddenFolder),
+        ("/Users/tester/.config/tool", .hiddenFolder),
+        ("/Volumes/Disk/Backups.backupdb", .timeMachineBackup),
+        ("/Volumes/Disk/Backups.backupdb/Mac/Latest", .timeMachineBackup),
+        ("/Volumes/Backups of Mac", .timeMachineBackup),
+        ("/Volumes/Backups of Mac/2026-11-05", .timeMachineBackup),
+        ("/Volumes/Disk/Mac.backupbundle", .insideAPackage),
+    ])
+    func refusesWhatSurroundsThem(path: String, reason: ProtectedLocationReason) {
+        #expect(policy.rejectionReason(forPath: path) == reason)
+    }
+
+    @Test("What is the person's own stays allowed", arguments: [
+        "/Users/Shared",
+        "/Users/Shared/Scans",
+        "/Users/tester/Documents/.hidden project",
+        "/Volumes/Backup",
+        "/Volumes/USB DRIVE",
+        "/Volumes/NAS/Library",
+        "/Volumes/NAS/private",
+        "/Volumes/Backups",
+        "/Volumes/Backups/2026",
+    ])
+    func allowsWhatIsTheirs(path: String) {
+        #expect(policy.allows(path: path))
+    }
+
+    @Test("A drive's root that is really a Trash is still a Trash")
+    func trashOnAVolume() {
+        #expect(policy.rejectionReason(forPath: "/Volumes/.Trashes") == .inTrash)
+    }
+
+    @Test("Your drive is judged by its name, and the startup disk stays refused")
+    func startupDisk() {
+        #expect(policy.rejectionReason(forPath: "/") == .volumeRoot)
     }
     // MARK: The home a sandboxed app is told about
 
@@ -230,8 +267,8 @@ struct ProtectedLocationPolicyTests {
         let fooled = ProtectedLocationPolicy(
             homeDirectoryPath: "/Users/tester/Library/Containers/com.example.app/Data"
         )
-        #expect(fooled.rejectionReason(forPath: "/Users/tester") == nil)
-        #expect(fooled.rejectionReason(forPath: "/Users/tester/Library/Preferences") == nil)
+        #expect(fooled.rejectionReason(forPath: "/Users/tester") != .homeRoot)
+        #expect(fooled.rejectionReason(forPath: "/Users/tester/Library/Preferences") != .libraryFolder)
 
         #expect(policy.rejectionReason(forPath: "/Users/tester") == .homeRoot)
         #expect(policy.rejectionReason(forPath: "/Users/tester/Library/Preferences") == .libraryFolder)

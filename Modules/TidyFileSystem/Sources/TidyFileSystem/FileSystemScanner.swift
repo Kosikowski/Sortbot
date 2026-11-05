@@ -29,6 +29,33 @@ public struct FileSystemScanner: FolderScanning {
     private let sizes: PixelSizeMemory
     private let measure: @Sendable (URL) -> ImageSizeReader.Measurement
     private let status: @Sendable (URL) -> FileStatus?
+    private let isVolumeRoot: @Sendable (URL) -> Bool
+    private let isReadOnly: @Sendable (URL) -> Bool
+
+    /// What macOS keeps at the top of every drive, skipped whatever the
+    /// exclusions say: hidden files can be switched on, and these still are not
+    /// the person's to sort.
+    static let volumeHousekeeping: Set<String> = [
+        ".spotlight-v100", ".fseventsd", ".trashes", ".temporaryitems", ".documentrevisions-v100"
+    ]
+
+    /// What a bootable drive's system is made of. Only on a drive that has a
+    /// system: on a data drive, "Library" is just a folder.
+    static let bootableSystemFolders: Set<String> = [
+        "system", "library", "users", "applications", "private", "usr", "bin", "sbin", "opt", "cores"
+    ]
+
+    /// Names at the top of `root` a scan leaves alone, in lower case. Nothing
+    /// unless `root` is the top of a drive.
+    static func leftAloneAtTop(
+        of root: URL,
+        isVolumeRoot: (URL) -> Bool,
+        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    ) -> Set<String> {
+        guard isVolumeRoot(root) else { return [] }
+        let marker = root.appending(path: "System/Library/CoreServices/SystemVersion.plist").path
+        return fileExists(marker) ? volumeHousekeeping.union(bootableSystemFolders) : volumeHousekeeping
+    }
 
     public init() {
         self.init(measure: ImageSizeReader.measure)
@@ -39,11 +66,19 @@ public struct FileSystemScanner: FolderScanning {
     init(
         measure: @escaping @Sendable (URL) -> ImageSizeReader.Measurement,
         memory: PixelSizeMemory = PixelSizeMemory(),
-        status: @escaping @Sendable (URL) -> FileStatus? = FileStatus.of
+        status: @escaping @Sendable (URL) -> FileStatus? = FileStatus.of,
+        isVolumeRoot: @escaping @Sendable (URL) -> Bool = { url in
+            (try? url.resourceValues(forKeys: [.isVolumeKey]))?.isVolume == true
+        },
+        isReadOnly: @escaping @Sendable (URL) -> Bool = { url in
+            (try? url.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly == true
+        }
     ) {
         self.measure = measure
         self.sizes = memory
         self.status = status
+        self.isVolumeRoot = isVolumeRoot
+        self.isReadOnly = isReadOnly
     }
 
     /// Reads the folder, off the cooperative pool and stoppable.
@@ -53,6 +88,10 @@ public struct FileSystemScanner: FolderScanning {
     /// threads for the length of the folder. Cancellation is checked between
     /// entries: a preview nobody is waiting for should stop reading a hundred
     /// thousand files, and the enclosing task is the only thing that knows.
+    public func isOnReadOnlyDrive(_ folder: URL) -> Bool {
+        isReadOnly(folder)
+    }
+
     public func scan(_ request: ScanRequest) async throws -> ScanResult {
         try await BlockingWork.runCancellable { isCancelled in
             let fileManager = FileManager()
@@ -80,6 +119,7 @@ public struct FileSystemScanner: FolderScanning {
                 recursive: request.options.includesSubfolders,
                 exclusions: exclusions,
                 skipping: request.skippedSubtrees,
+                leavingAlone: Self.leftAloneAtTop(of: request.sourceRoot, isVolumeRoot: isVolumeRoot),
                 sizeOf: sizeOf,
                 fileManager: fileManager,
                 unreadable: unreadable,
@@ -134,6 +174,7 @@ public struct FileSystemScanner: FolderScanning {
         recursive: Bool,
         exclusions: ExclusionPolicy,
         skipping skippedSubtrees: Set<String>,
+        leavingAlone leftAlone: Set<String>,
         sizeOf: ((FileCandidate, URL) -> PixelSize?)?,
         fileManager: FileManager,
         unreadable: UnreadableEntryLog,
@@ -193,7 +234,7 @@ public struct FileSystemScanner: FolderScanning {
                 unreadable.record(url, reason: "Not inside the folder being scanned.")
                 continue
             }
-            if skippedSubtrees.contains(relativePath) {
+            if skippedSubtrees.contains(relativePath) || leftAlone.contains(relativePath.lowercased()) {
                 enumerator.skipDescendants()
                 continue
             }

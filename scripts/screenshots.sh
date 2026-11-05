@@ -17,18 +17,18 @@
 # The run takes over the mouse and keyboard for a few minutes. Turn on Do Not
 # Disturb first: a notification banner lands in whatever is being captured.
 #
-# Output, all under build/screenshots (ignored by git):
+# Captures go under build/screenshots (ignored by git), panels under Design:
 #   captures/<scene>__<locale>__<appearance>.png   raw captures, kept between runs
 #   captures/<scene>__<locale>__<appearance>.json  when each was taken, for the
 #                                                  menu bar clock
-#   panels/<locale>/NN-<panel>.png                 what goes to App Store Connect
+#   Design/Screenshots/<locale>/NN-<panel>.png     what goes to App Store Connect
 #
 set -euo pipefail
 
 readonly REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly OUT="$REPO_ROOT/build/screenshots"
 readonly CAPTURES="$OUT/captures"
-readonly PANELS="$OUT/panels"
+readonly PANELS="$REPO_ROOT/Design/Screenshots"
 readonly SPEC="$REPO_ROOT/scripts/screenshots"
 readonly XCODEBUILD=(xcodebuild -project Sortbot.xcodeproj -scheme SortbotScreenshots
     -destination 'platform=macOS')

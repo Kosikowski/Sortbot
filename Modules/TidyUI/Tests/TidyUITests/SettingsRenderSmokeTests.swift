@@ -1405,6 +1405,27 @@ extension DrawnWindows {
             #expect(store.rule(KindRules.images.id)?.scope == .folders([SmokeSample.desktop.id]))
         }
 
+        @Test("A watched folder on a network drive says changes may be noticed late")
+        func networkDriveNote() async {
+            let note = "Changes on a network drive may not be noticed until Sortbot next checks."
+            for (isNetwork, expected) in [(true, true), (false, false)] {
+                let folder = FolderSummary(
+                    id: FolderID(),
+                    displayName: "Scans",
+                    path: "/Volumes/NAS/Scans",
+                    hasLostAccess: false,
+                    watchPolicy: WatchPolicy(isEnabled: true),
+                    isOnNetworkDrive: isNetwork
+                )
+                var snapshot = SmokeSample.snapshot()
+                snapshot.folders = [folder]
+                let (stage, _) = await profile(SmokeSettingsStore(snapshot), folder: folder)
+                defer { stage.close() }
+                await stage.settle(until: { stage.shows("Leave new files alone for") })
+                #expect(stage.shows(note) == expected)
+            }
+        }
+
         @Test("A rule switched off in the list says it does nothing, wherever it is ticked")
         func switchedOffRuleSaysSo() async {
             var paused = SmokeSample.ownRule("Paused")
@@ -1415,7 +1436,7 @@ extension DrawnWindows {
             await stage.scrollToEnd()
             await stage.settle(until: { stage.shows("Paused") })
 
-            #expect(stage.shows("Switched off in the list, so it does nothing anywhere"))
+            #expect(stage.shows("Switched off in Rules settings, so it doesn't apply here"))
         }
 
         @Test("A rule added here is given to this folder, first in the list, and shows ticked")

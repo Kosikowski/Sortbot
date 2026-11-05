@@ -318,7 +318,11 @@ struct FailureWordingTests {
         .volumeRoot,
         .systemLocation,
         .libraryFolder,
-        .insideAPackage
+        .insideAPackage,
+        .otherUsers,
+        .hiddenFolder,
+        .timeMachineBackup,
+        .readOnlyVolume
     ])
     func refusalsAreNamed(reason: ProtectedLocationReason) {
         let message = FailureMessage.text(for: TidyError.folderRefused(reason))

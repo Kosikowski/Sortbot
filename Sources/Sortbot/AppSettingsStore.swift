@@ -102,7 +102,8 @@ struct AppSettingsStore: SettingsStoring {
                     hasLostAccess: $0.hasLostAccess,
                     watchPolicy: $0.profile.watchPolicy,
                     schedule: $0.profile.schedule,
-                    archivesInsteadOfSorting: $0.profile.archivesInsteadOfSorting
+                    archivesInsteadOfSorting: $0.profile.archivesInsteadOfSorting,
+                    isOnNetworkDrive: DriveKind.isNetwork(path: $0.lastKnownPath)
                 )
             },
             // The system's answer, not a remembered preference: the user can

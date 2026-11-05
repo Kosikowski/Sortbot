@@ -56,6 +56,21 @@ struct TidyCoordinatorTests {
         #expect(scanner.requests.isEmpty)
     }
 
+    @Test("A folder on a read-only drive is refused before anything is read")
+    func previewRefusesReadOnlyDrive() async throws {
+        let scanner = ScannerStub()
+        scanner.readOnlyPaths = ["/Volumes/Installer/Stuff"]
+        let coordinator = makeCoordinator(scanner: scanner)
+
+        await #expect(throws: TidyError.folderRefused(.readOnlyVolume)) {
+            try await coordinator.preview(
+                folder: TestFixture.folder("/Volumes/Installer/Stuff"),
+                rules: RuleSet()
+            )
+        }
+        #expect(scanner.requests.isEmpty)
+    }
+
     @Test("Preview scans the source and inventories the destination")
     func previewPassesRoots() async throws {
         let scanner = ScannerStub()

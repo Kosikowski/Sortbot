@@ -121,3 +121,9 @@ Natural-language rule creation and smart categorization suggestions both use the
 
 - No networking entitlement at all (`com.apple.security.network.client` absent) — "your files never leave your Mac" is enforced by the sandbox itself, and reviewers can verify it.
 - No analytics, no third-party SDKs. App Store privacy label: Data Not Collected.
+
+## Where Sortbot will not go
+
+`ProtectedLocationPolicy` refuses, by path alone, when a folder is added and again before every preview and sort: the startup disk (`/Volumes/Macintosh HD` resolves to it), system trees, `/Volumes` itself, `/Users` and other people's homes (`/Users/Shared` is allowed), the home folder, `~/Library` apart from cloud folders, hidden folders directly in the home folder, Trash folders, packages, Time Machine backups, and `/Volumes/<drive>/System`.
+
+The top level of any other drive, external or network, is allowed. Path alone cannot tell a bootable drive from a data drive with a folder called Library, so `FileSystemScanner` decides that at the top of a drive: it always skips macOS's housekeeping folders there, and skips the system folders too when `System/Library/CoreServices/SystemVersion.plist` exists. It can only see that with access to the drive's top level: a folder chosen directly inside a clone, other than `System`, is not recognised. The coordinator refuses read-only drives, source or destination, by asking the drive. Watching works on any drive, says so when it is a network drive, whose changes may send no event, and shows a drive that is away as out of reach.

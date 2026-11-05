@@ -1,23 +1,13 @@
 {
   "fill" : {
-    "linear-gradient" : [
-      "extended-srgb:1.00000,0.21961,0.23529,1.00000",
-      "extended-gray:0.00000,1.00000"
-    ]
+    "solid" : "display-p3:0.25876,0.54401,0.43542,1.00000"
   },
   "groups" : [
     {
       "layers" : [
         {
-          "image-name" : "8085fd3459d2f8f4cd1aa1fbe1ffc4dd4e371085e477538ee3c970af57152b10.png",
-          "name" : "8085fd3459d2f8f4cd1aa1fbe1ffc4dd4e371085e477538ee3c970af57152b10",
-          "position" : {
-            "scale" : 0.8,
-            "translation-in-points" : [
-              0,
-              0
-            ]
-          }
+          "image-name" : "496ca6ee98f1229b3dd5ef010b275d5f81d3c15a30ea5aaba68041d4e00225a4.png",
+          "name" : "496ca6ee98f1229b3dd5ef010b275d5f81d3c15a30ea5aaba68041d4e00225a4"
         }
       ],
       "shadow" : {
