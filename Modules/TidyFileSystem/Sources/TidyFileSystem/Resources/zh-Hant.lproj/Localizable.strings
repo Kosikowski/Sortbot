@@ -1,0 +1,21 @@
+"%@ changed after the preview, so it was not replaced" = "%@ 在預覽後已更改，因此未被取代";
+"%@ could not be moved into place. The file it was replacing is in the Trash; use Put Back in the Finder to restore it" = "無法將 %@ 搬移到位。它要取代的檔案在垃圾桶中；請使用 Finder 中的「放回原處」來回復";
+"%@ could not be moved to the Trash, so it was not replaced" = "無法將 %@ 丟到垃圾桶，因此未被取代";
+"%@ is in the Trash. Use Put Back in the Finder to restore it" = "%@ 在垃圾桶中。請使用 Finder 中的「放回原處」來回復";
+"%@ is no longer in the Trash, so it could not be put back" = "%@ 已不在垃圾桶中，因此無法放回";
+"A copy of %@ was left at the destination because the original could not be removed" = "%@ 的副本留在目的地，因為無法移除原始項目";
+"A file already exists at %@" = "%@ 已有檔案";
+"An incomplete copy of %@ was left at the destination and could not be removed" = "%@ 不完整的副本留在目的地，且無法移除";
+"The copy of %@ could not be verified, so nothing was deleted" = "無法驗證 %@ 的副本，因此未刪除任何項目";
+"The folder %@ could not be read" = "無法讀取檔案夾 %@";
+
+/* Moves that could not start, or could not finish cleanly */
+"%@ is locked or read-only, so it was left where it is" = "%@ 已鎖定或為唯讀，因此留在原處";
+"%@ was left where it is: %@ inside it is locked or read-only" = "%1$@ 留在原處：其中的 %2$@ 已鎖定或為唯讀";
+"%@ could only be partly removed after copying. Everything in it is in the copy at %@; what is left of the original is still in %@" = "%1$@ 在複製後只能移除一部分。其所有內容都在 %2$@ 的副本中；原始項目的剩餘部分仍在 %3$@";
+"%@ is no longer where the preview found it" = "%@ 已不在預覽時的位置";
+
+"The %@ there now is not the one the sort filed, so it was left where it is" = "目前在那裡的 %@ 不是此次分類歸入的項目，因此留在原處";
+"%@ was left where it is: its name, or the folders it would go into, are too long for that disk" = "%@ 留在原處：其名稱或要放入的檔案夾對該磁碟而言太長";
+"%@ is no longer where the sort put it, so it could not be put back" = "%@ 已不在此次分類放置的位置，因此無法放回";
+"%@. The %@ it was replacing is in the Trash; use Put Back in the Finder to restore it" = "%1$@。它要取代的 %2$@ 在垃圾桶中；請使用 Finder 中的「放回原處」來回復";

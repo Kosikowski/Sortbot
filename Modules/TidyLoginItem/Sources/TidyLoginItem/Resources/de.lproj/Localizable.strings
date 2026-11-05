@@ -1,0 +1,7 @@
+/* German strings for TidyLoginItem. Keys are the English source. */
+
+"Approve Sortbot in System Settings › General › Login Items." = "Erlaube Sortbot unter „Systemeinstellungen“ › „Allgemein“ › „Anmeldeobjekte“.";
+"Login item status unavailable (code %lld)." = "Status des Anmeldeobjekts nicht verfügbar (Code %lld).";
+"Move Sortbot to your Applications folder to open it at login." = "Verschiebe Sortbot in deinen Ordner „Programme“, um es bei der Anmeldung zu öffnen.";
+"macOS didn't add Sortbot to your login items. Try again, or add it in System Settings › General › Login Items." = "macOS hat Sortbot nicht zu deinen Anmeldeobjekten hinzugefügt. Versuche es noch einmal oder füge es unter „Systemeinstellungen“ › „Allgemein“ › „Anmeldeobjekte“ hinzu.";
+"macOS didn't remove Sortbot from your login items. You can remove it in System Settings › General › Login Items." = "macOS hat Sortbot nicht aus deinen Anmeldeobjekten entfernt. Du kannst es unter „Systemeinstellungen“ › „Allgemein“ › „Anmeldeobjekte“ entfernen.";

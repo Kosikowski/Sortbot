@@ -1,0 +1,8 @@
+"%@ could use sorting" = "%@ pode ser ordenada";
+"macOS will ask permission to notify you the first time you set a reminder." = "O macOS pedirá permissão para notificar você na primeira vez que você definir um lembrete.";
+"macOS would not accept this reminder. Turning it off and on again asks for it afresh." = "O macOS não aceitou este lembrete. Desativá-lo e ativá-lo novamente faz o pedido outra vez.";
+"Open Sortbot to see what would move. Nothing has been moved." = "Abra o Sortbot para ver o que seria movido. Nada foi movido.";
+"Preview" = "Pré-visualizar";
+"Too many folders have reminders. The ones due soonest are set; the rest are not." = "Há pastas demais com lembretes. Os mais próximos foram definidos; os demais, não.";
+"Turn on notifications for Sortbot in System Settings › Notifications to be reminded." = "Ative as notificações do Sortbot em Ajustes do Sistema › Notificações para receber lembretes.";
+"macOS couldn't be asked whether Sortbot may notify you, so no reminder is set. Turning a reminder off and on again asks again." = "Não foi possível perguntar ao macOS se o Sortbot pode notificar você, então nenhum lembrete foi definido. Desativar e ativar um lembrete novamente faz a pergunta outra vez.";

@@ -1,0 +1,15 @@
+"Could not be downloaded from the cloud, so it was left where it is" = "クラウドからダウンロードできなかったため、そのままにしました";
+"This Mac can't run Apple Intelligence, so rules are written by hand here." = "このMacではApple Intelligenceを実行できないため、ルールは手動で作成します。";
+"Turn on Apple Intelligence in System Settings to describe rules in your own words." = "自分の言葉でルールを説明するには、「システム設定」でApple Intelligenceをオンにしてください。";
+"Apple Intelligence is still getting ready. You can write the rule by hand in the meantime." = "Apple Intelligenceはまだ準備中です。その間はルールを手動で作成できます。";
+"Describing rules in words isn't available in %@ yet, so rules are written by hand here." = "ルールを言葉で説明する機能は%@ではまだ利用できないため、ルールは手動で作成します。";
+"Describing rules in words isn't available right now, so rules are written by hand here." = "ルールを言葉で説明する機能は現在利用できないため、ルールは手動で作成します。";
+"Looks like a receipt" = "領収書のようです";
+"Looks like an invoice" = "請求書のようです";
+"Looks like a bank statement" = "銀行の取引明細書のようです";
+"Looks like a contract" = "契約書のようです";
+"Looks like a ticket or booking" = "チケットまたは予約確認のようです";
+"Looks like a manual" = "マニュアルのようです";
+"Looks like a report" = "レポートのようです";
+"Looks like a letter" = "手紙のようです";
+"this language" = "この言語";

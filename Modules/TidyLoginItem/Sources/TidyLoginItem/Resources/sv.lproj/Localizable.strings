@@ -1,0 +1,5 @@
+"Approve Sortbot in System Settings › General › Login Items." = "Godkänn Sortbot i Systeminställningar › Allmänt › Inloggningsobjekt.";
+"Move Sortbot to your Applications folder to open it at login." = "Flytta Sortbot till mappen Appar för att öppna appen vid inloggning.";
+"Login item status unavailable (code %lld)." = "Inloggningsobjektets status är inte tillgänglig (kod %lld).";
+"macOS didn't add Sortbot to your login items. Try again, or add it in System Settings › General › Login Items." = "macOS lade inte till Sortbot bland dina inloggningsobjekt. Försök igen, eller lägg till appen i Systeminställningar › Allmänt › Inloggningsobjekt.";
+"macOS didn't remove Sortbot from your login items. You can remove it in System Settings › General › Login Items." = "macOS tog inte bort Sortbot från dina inloggningsobjekt. Du kan ta bort appen i Systeminställningar › Allmänt › Inloggningsobjekt.";

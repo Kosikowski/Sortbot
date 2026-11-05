@@ -1,0 +1,5 @@
+"Approve Sortbot in System Settings › General › Login Items." = "Aprove o Sortbot em Ajustes do Sistema › Geral › Itens de Início de Sessão.";
+"Move Sortbot to your Applications folder to open it at login." = "Mova o Sortbot para a pasta Aplicativos para abri-lo ao iniciar a sessão.";
+"Login item status unavailable (code %lld)." = "Estado do item de início de sessão indisponível (código %lld).";
+"macOS didn't add Sortbot to your login items. Try again, or add it in System Settings › General › Login Items." = "O macOS não adicionou o Sortbot aos itens de início de sessão. Tente novamente ou adicione-o em Ajustes do Sistema › Geral › Itens de Início de Sessão.";
+"macOS didn't remove Sortbot from your login items. You can remove it in System Settings › General › Login Items." = "O macOS não removeu o Sortbot dos itens de início de sessão. Você pode removê-lo em Ajustes do Sistema › Geral › Itens de Início de Sessão.";

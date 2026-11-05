@@ -1,0 +1,36 @@
+{
+  "preview": {
+    "title": "Jeden Schritt vorab sehen, KI‑gestützt",
+    "subtitle": "Regeln sortieren den Ordner, KI auf dem Gerät schlägt bessere Orte vor, und du siehst zuerst den Plan.",
+    "footnote": "Vorschläge erfordern Apple Intelligence."
+  },
+  "beforeAfter": {
+    "title": "Das Chaos und der Ordner daraus",
+    "subtitle": "Lies den Plan als Liste, nach Ziel oder als Vorher und Nachher."
+  },
+  "receipt": {
+    "title": "Ein Klick. Jede Datei am Platz.",
+    "subtitle": "Und noch einer legt alles zurück."
+  },
+  "history": {
+    "title": "Sortierung widerrufen, auch nach Wochen",
+    "subtitle": "Jede Sortierung wird zuerst festgehalten, das Widerrufen klappt also auch nach einem Neustart."
+  },
+  "menuBar": {
+    "title": "Behält deine gewählten Ordner im Blick",
+    "subtitle": "Sagt dir, wenn Dateien bereit sind, und verschiebt nie etwas von allein."
+  },
+  "rules": {
+    "title": "Regeln, die sich wie Sätze lesen",
+    "subtitle": "Erstelle eine über Menüs oder beschreibe sie und lass KI auf dem Gerät sie zum Prüfen ausfüllen.",
+    "footnote": "Das Beschreiben von Regeln erfordert Apple Intelligence."
+  },
+  "folder": {
+    "title": "Jeder Ordner auf seine Art",
+    "subtitle": "Eigene Regeln, Überwachung und eine Erinnerung, wenn du möchtest."
+  },
+  "private": {
+    "title": "Ordner ablegen. Fertig eingerichtet.",
+    "subtitle": "Kein Konto, keine Analysen, und Sortbot sendet nichts an uns."
+  }
+}

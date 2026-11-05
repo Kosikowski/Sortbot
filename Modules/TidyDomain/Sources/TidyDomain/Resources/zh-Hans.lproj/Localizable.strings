@@ -1,0 +1,44 @@
+/* Display names of the built-in categories.
+   Folder names on disk are deliberately NOT localised: only a category's
+   on/off state and destination are persisted, so a name can change with the
+   reader's language, but a destination changing would scatter a user's files
+   across two sets of folders. */
+
+"category.applications.name" = "App";
+"category.archives.name" = "压缩包";
+"category.audio.name" = "音频";
+"category.code.name" = "代码";
+"category.design.name" = "设计";
+"category.desktoparchive.name" = "按日期归档";
+"category.documents.name" = "文稿";
+"category.ebooks.name" = "电子书";
+"category.fonts.name" = "字体";
+"category.images.name" = "图片";
+"category.installers.name" = "安装程序";
+"category.models3d.name" = "3D 模型";
+"category.pdfs.name" = "PDF";
+"category.presentations.name" = "演示文稿";
+"category.screenshots.name" = "截屏";
+"category.spreadsheets.name" = "电子表格";
+"category.videos.name" = "视频";
+"example.camera-imports.name" = "相机导入";
+"example.contracts.name" = "合同";
+"example.contracts.word" = "合同";
+"example.dated-screenshots.name" = "按月份归类的截屏";
+"example.drafts.name" = "草稿";
+"example.drafts.word" = "-草稿";
+"example.finals.name" = "最终版 PDF";
+"example.finals.word" = "-最终";
+"example.invoices.name" = "发票";
+"example.invoices.word" = "发票";
+"example.large-files.name" = "大文件";
+"example.old-installers.name" = "旧安装程序";
+"example.receipts.name" = "收据";
+"example.receipts.word" = "收据";
+"example.recent-downloads.name" = "本周新增";
+"example.scans.name" = "扫描件";
+"example.small-images.name" = "小图片";
+"example.miniatures.name" = "缩略图";
+"example.wallpapers.name" = "墙纸(1920×1080 或更大)";
+"example.tagged-for-review.name" = "标记为待审核";
+"example.tagged-for-review.word" = "待审核";

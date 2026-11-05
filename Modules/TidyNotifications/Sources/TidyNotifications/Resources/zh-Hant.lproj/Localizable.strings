@@ -1,0 +1,8 @@
+"%@ could use sorting" = "%@ 可以分類了";
+"macOS will ask permission to notify you the first time you set a reminder." = "第一次設定提醒時，macOS 會請求傳送通知的權限。";
+"macOS would not accept this reminder. Turning it off and on again asks for it afresh." = "macOS 未接受此提醒。關閉後再次開啟即可重新要求。";
+"Open Sortbot to see what would move. Nothing has been moved." = "打開 Sortbot 查看會搬移哪些項目。尚未搬移任何項目。";
+"Preview" = "預覽";
+"Too many folders have reminders. The ones due soonest are set; the rest are not." = "太多檔案夾設有提醒。已設定最快到期的提醒，其餘未設定。";
+"Turn on notifications for Sortbot in System Settings › Notifications to be reminded." = "請在「系統設定」›「通知」中開啟 Sortbot 的通知，以接收提醒。";
+"macOS couldn't be asked whether Sortbot may notify you, so no reminder is set. Turning a reminder off and on again asks again." = "無法詢問 macOS 是否允許 Sortbot 通知你，因此未設定提醒。關閉提醒後再次開啟會重新詢問。";

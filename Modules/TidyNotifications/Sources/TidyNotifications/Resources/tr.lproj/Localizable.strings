@@ -1,0 +1,8 @@
+"%@ could use sorting" = "%@ sıralanabilir";
+"Open Sortbot to see what would move. Nothing has been moved." = "Nelerin taşınacağını görmek için Sortbot'u açın. Hiçbir şey taşınmadı.";
+"Preview" = "Önizleme";
+"Too many folders have reminders. The ones due soonest are set; the rest are not." = "Çok fazla klasörün anımsatıcısı var. En yakın zamanlı olanlar ayarlandı, diğerleri ayarlanmadı.";
+"Turn on notifications for Sortbot in System Settings › Notifications to be reminded." = "Anımsatma almak için Sistem Ayarları › Bildirimler bölümünde Sortbot'un bildirimlerini açın.";
+"macOS couldn't be asked whether Sortbot may notify you, so no reminder is set. Turning a reminder off and on again asks again." = "macOS'e Sortbot'un size bildirim gönderip gönderemeyeceği sorulamadı, bu nedenle anımsatıcı ayarlanmadı. Bir anımsatıcıyı kapatıp yeniden açmak yeniden sorar.";
+"macOS will ask permission to notify you the first time you set a reminder." = "İlk kez bir anımsatıcı ayarladığınızda macOS size bildirim göndermek için izin ister.";
+"macOS would not accept this reminder. Turning it off and on again asks for it afresh." = "macOS bu anımsatıcıyı kabul etmedi. Kapatıp yeniden açmak anımsatıcıyı yeniden ister.";

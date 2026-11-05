@@ -1,0 +1,8 @@
+"%@ could use sorting" = "%@ kan wel een sortering gebruiken";
+"Open Sortbot to see what would move. Nothing has been moved." = "Open Sortbot om te zien wat er zou worden verplaatst. Er is niets verplaatst.";
+"Preview" = "Voorvertoning";
+"Too many folders have reminders. The ones due soonest are set; the rest are not." = "Te veel mappen hebben herinneringen. De eerstvolgende zijn ingesteld, de rest niet.";
+"Turn on notifications for Sortbot in System Settings › Notifications to be reminded." = "Schakel meldingen voor Sortbot in via Systeeminstellingen › Meldingen om herinnerd te worden.";
+"macOS couldn't be asked whether Sortbot may notify you, so no reminder is set. Turning a reminder off and on again asks again." = "macOS kon niet worden gevraagd of Sortbot je meldingen mag sturen, dus er is geen herinnering ingesteld. Als je een herinnering uit- en weer inschakelt, wordt het opnieuw gevraagd.";
+"macOS will ask permission to notify you the first time you set a reminder." = "macOS vraagt om toestemming voor meldingen wanneer je voor het eerst een herinnering instelt.";
+"macOS would not accept this reminder. Turning it off and on again asks for it afresh." = "macOS accepteert deze herinnering niet. Als je de herinnering uit- en weer inschakelt, wordt deze opnieuw aangevraagd.";

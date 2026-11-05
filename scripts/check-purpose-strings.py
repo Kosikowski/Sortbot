@@ -30,11 +30,15 @@ def problems(text):
             yield f"{key} gives no example"
 
 
+LANGUAGES = ["pl", "de", "fr", "es", "it", "pt-BR", "nl", "sv", "tr", "ja", "ko", "zh-Hans", "zh-Hant"]
+
+
 def catalog_problems(catalog):
     for key in KEYS:
-        polish = catalog["strings"].get(key, {}).get("localizations", {}).get("pl", {})
-        if not polish.get("stringUnit", {}).get("value"):
-            yield f"{key} has no Polish version"
+        localizations = catalog["strings"].get(key, {}).get("localizations", {})
+        for language in LANGUAGES:
+            if not localizations.get(language, {}).get("stringUnit", {}).get("value"):
+                yield f"{key} has no {language} version"
 
 
 def main():

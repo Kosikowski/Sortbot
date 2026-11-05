@@ -1,0 +1,8 @@
+"%@ could use sorting" = "%@を分類しませんか";
+"macOS will ask permission to notify you the first time you set a reminder." = "初めてリマインダーを設定するときに、macOSが通知の許可を求めます。";
+"macOS would not accept this reminder. Turning it off and on again asks for it afresh." = "macOSはこのリマインダーを受け付けませんでした。オフにしてからオンにすると、改めて要求します。";
+"Open Sortbot to see what would move. Nothing has been moved." = "Sortbotを開いて、何が移動するかを確認してください。何も移動していません。";
+"Preview" = "プレビュー";
+"Too many folders have reminders. The ones due soonest are set; the rest are not." = "リマインダーのあるフォルダが多すぎます。期限の近いものは設定されましたが、残りは設定されていません。";
+"Turn on notifications for Sortbot in System Settings › Notifications to be reminded." = "通知を受け取るには、「システム設定」›「通知」でSortbotの通知をオンにしてください。";
+"macOS couldn't be asked whether Sortbot may notify you, so no reminder is set. Turning a reminder off and on again asks again." = "Sortbotの通知の可否をmacOSに確認できなかったため、リマインダーは設定されていません。リマインダーをオフにしてからオンにすると、もう一度確認します。";

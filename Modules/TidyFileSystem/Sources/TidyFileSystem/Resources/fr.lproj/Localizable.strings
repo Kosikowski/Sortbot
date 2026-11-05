@@ -1,0 +1,21 @@
+"%@ changed after the preview, so it was not replaced" = "%@ a changé après l’aperçu et n’a donc pas été remplacé";
+"%@ could not be moved into place. The file it was replacing is in the Trash; use Put Back in the Finder to restore it" = "Impossible de mettre %@ en place. Le fichier qu’il remplaçait se trouve dans la corbeille ; utilisez Replacer dans le Finder pour le restaurer";
+"%@ could not be moved to the Trash, so it was not replaced" = "Impossible de placer %@ dans la corbeille : il n’a donc pas été remplacé";
+"%@ is in the Trash. Use Put Back in the Finder to restore it" = "%@ se trouve dans la corbeille. Utilisez Replacer dans le Finder pour le restaurer";
+"%@ is no longer in the Trash, so it could not be put back" = "%@ n’est plus dans la corbeille et n’a donc pas pu être remis en place";
+"A copy of %@ was left at the destination because the original could not be removed" = "Une copie de %@ a été laissée à la destination, car l’original n’a pas pu être supprimé";
+"A file already exists at %@" = "Un fichier existe déjà à l’emplacement %@";
+"An incomplete copy of %@ was left at the destination and could not be removed" = "Une copie incomplète de %@ a été laissée à la destination et n’a pas pu être supprimée";
+"The copy of %@ could not be verified, so nothing was deleted" = "La copie de %@ n’a pas pu être vérifiée : rien n’a donc été supprimé";
+"The folder %@ could not be read" = "Impossible de lire le dossier %@";
+
+/* Moves that could not start, or could not finish cleanly */
+"%@ is locked or read-only, so it was left where it is" = "%@ est verrouillé ou en lecture seule et a donc été laissé à sa place";
+"%@ was left where it is: %@ inside it is locked or read-only" = "%1$@ a été laissé à sa place : %2$@, à l’intérieur, est verrouillé ou en lecture seule";
+"%@ could only be partly removed after copying. Everything in it is in the copy at %@; what is left of the original is still in %@" = "%1$@ n’a pu être que partiellement supprimé après la copie. Tout son contenu se trouve dans la copie à l’emplacement %2$@ ; ce qui reste de l’original est toujours dans %3$@";
+"%@ is no longer where the preview found it" = "%@ n’est plus à l’endroit où l’aperçu l’a trouvé";
+
+"The %@ there now is not the one the sort filed, so it was left where it is" = "L’élément %@ présent à cet endroit n’est pas celui que le tri y a classé : il a donc été laissé à sa place";
+"%@ was left where it is: its name, or the folders it would go into, are too long for that disk" = "%@ a été laissé à sa place : son nom, ou les dossiers où il irait, sont trop longs pour ce disque";
+"%@ is no longer where the sort put it, so it could not be put back" = "%@ n’est plus à l’endroit où le tri l’a placé et n’a donc pas pu être remis en place";
+"%@. The %@ it was replacing is in the Trash; use Put Back in the Finder to restore it" = "%1$@. L’élément %2$@ qu’il remplaçait se trouve dans la corbeille ; utilisez Replacer dans le Finder pour le restaurer";

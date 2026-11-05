@@ -1,0 +1,17 @@
+/* German strings for TidyApplication. Keys are the English source. */
+
+"Apple Intelligence is still getting ready. You can write the rule by hand in the meantime." = "Apple Intelligence wird noch vorbereitet. Du kannst die Regel in der Zwischenzeit von Hand schreiben.";
+"Could not be downloaded from the cloud, so it was left where it is" = "Konnte nicht aus der Cloud geladen werden und blieb daher am Ort";
+"Describing rules in words isn't available in %@ yet, so rules are written by hand here." = "Das Beschreiben von Regeln in Worten ist für %@ noch nicht verfügbar, Regeln werden hier daher von Hand geschrieben.";
+"Describing rules in words isn't available right now, so rules are written by hand here." = "Das Beschreiben von Regeln in Worten ist gerade nicht verfügbar, Regeln werden hier daher von Hand geschrieben.";
+"Looks like a bank statement" = "Sieht nach einem Kontoauszug aus";
+"Looks like a contract" = "Sieht nach einem Vertrag aus";
+"Looks like a letter" = "Sieht nach einem Brief aus";
+"Looks like a manual" = "Sieht nach einem Handbuch aus";
+"Looks like a receipt" = "Sieht nach einer Quittung aus";
+"Looks like a report" = "Sieht nach einem Bericht aus";
+"Looks like a ticket or booking" = "Sieht nach einem Ticket oder einer Buchung aus";
+"Looks like an invoice" = "Sieht nach einer Rechnung aus";
+"This Mac can't run Apple Intelligence, so rules are written by hand here." = "Dieser Mac unterstützt Apple Intelligence nicht, Regeln werden hier daher von Hand geschrieben.";
+"Turn on Apple Intelligence in System Settings to describe rules in your own words." = "Aktiviere Apple Intelligence in den Systemeinstellungen, um Regeln in deinen eigenen Worten zu beschreiben.";
+"this language" = "diese Sprache";

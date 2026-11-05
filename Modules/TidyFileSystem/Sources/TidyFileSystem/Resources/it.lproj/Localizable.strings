@@ -1,0 +1,21 @@
+"%@ changed after the preview, so it was not replaced" = "Il file %@ è cambiato dopo l’anteprima, quindi non è stato sostituito";
+"%@ could not be moved into place. The file it was replacing is in the Trash; use Put Back in the Finder to restore it" = "Impossibile spostare il file %@ nella sua posizione. Il file che doveva sostituire è nel Cestino; usa Ripristina nel Finder per recuperarlo";
+"%@ could not be moved to the Trash, so it was not replaced" = "Impossibile spostare il file %@ nel Cestino, quindi non è stato sostituito";
+"%@ is in the Trash. Use Put Back in the Finder to restore it" = "Il file %@ è nel Cestino. Usa Ripristina nel Finder per recuperarlo";
+"%@ is no longer in the Trash, so it could not be put back" = "Il file %@ non è più nel Cestino, quindi non è stato possibile ripristinarlo";
+"A copy of %@ was left at the destination because the original could not be removed" = "Una copia di %@ è rimasta nella destinazione perché non è stato possibile rimuovere l’originale";
+"A file already exists at %@" = "Esiste già un file in %@";
+"An incomplete copy of %@ was left at the destination and could not be removed" = "Una copia incompleta di %@ è rimasta nella destinazione e non è stato possibile rimuoverla";
+"The copy of %@ could not be verified, so nothing was deleted" = "Impossibile verificare la copia di %@, quindi non è stato eliminato nulla";
+"The folder %@ could not be read" = "Impossibile leggere la cartella %@";
+
+/* Moves that could not start, or could not finish cleanly */
+"%@ is locked or read-only, so it was left where it is" = "L’elemento %@ è bloccato o di sola lettura, quindi è stato lasciato dov’è";
+"%@ was left where it is: %@ inside it is locked or read-only" = "L’elemento %1$@ è stato lasciato dov’è: al suo interno, %2$@ è bloccato o di sola lettura";
+"%@ could only be partly removed after copying. Everything in it is in the copy at %@; what is left of the original is still in %@" = "Dopo la copia è stato possibile rimuovere solo in parte l’elemento %1$@. Tutto il suo contenuto è nella copia in %2$@; ciò che resta dell’originale è ancora in %3$@";
+"%@ is no longer where the preview found it" = "L’elemento %@ non è più dove l’aveva trovato l’anteprima";
+
+"The %@ there now is not the one the sort filed, so it was left where it is" = "L’elemento %@ che si trova lì ora non è quello spostato dall’ordinamento, quindi è stato lasciato dov’è";
+"%@ was left where it is: its name, or the folders it would go into, are too long for that disk" = "L’elemento %@ è stato lasciato dov’è: il suo nome, o le cartelle in cui andrebbe, sono troppo lunghi per quel disco";
+"%@ is no longer where the sort put it, so it could not be put back" = "L’elemento %@ non è più dove l’aveva messo l’ordinamento, quindi non è stato possibile ripristinarlo";
+"%@. The %@ it was replacing is in the Trash; use Put Back in the Finder to restore it" = "%1$@. L’elemento %2$@ che doveva sostituire è nel Cestino; usa Ripristina nel Finder per recuperarlo";

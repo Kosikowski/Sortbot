@@ -1,0 +1,36 @@
+{
+  "preview": {
+    "title": "每次搬移都先讓你看，有 AI 輔助",
+    "subtitle": "規則負責分類檔案夾，裝置端 AI 建議更好的去處，你會先看到計畫。",
+    "footnote": "建議功能需要 Apple Intelligence。"
+  },
+  "beforeAfter": {
+    "title": "凌亂的檔案夾，與它分類後的樣子",
+    "subtitle": "以列表、依目的地或前後對照的方式閱讀計畫。"
+  },
+  "receipt": {
+    "title": "按一下，每個檔案都各就各位。",
+    "subtitle": "再按一下，一切都回到原位。"
+  },
+  "history": {
+    "title": "任何分類都能還原，即使過了數週",
+    "subtitle": "每次分類都會先記錄下來，因此重新啟動後仍可還原。"
+  },
+  "menuBar": {
+    "title": "替你留意你選擇的檔案夾",
+    "subtitle": "檔案就緒時會通知你，且絕不會自行搬移任何項目。"
+  },
+  "rules": {
+    "title": "讀起來像句子的規則",
+    "subtitle": "從選單建立規則，或用文字描述，讓裝置端 AI 填入供你檢查。",
+    "footnote": "描述規則需要 Apple Intelligence。"
+  },
+  "folder": {
+    "title": "每個檔案夾，都有自己的方式",
+    "subtitle": "專屬的規則和監看，需要時還有提醒。"
+  },
+  "private": {
+    "title": "拖放檔案夾，設定就完成了。",
+    "subtitle": "無需帳號，沒有分析功能，Sortbot 也不會傳送任何資料給我們。"
+  }
+}

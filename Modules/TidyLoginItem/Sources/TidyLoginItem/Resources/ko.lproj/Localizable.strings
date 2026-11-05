@@ -1,0 +1,5 @@
+"Approve Sortbot in System Settings › General › Login Items." = "시스템 설정 › 일반 › 로그인 항목에서 Sortbot을 승인하십시오.";
+"Move Sortbot to your Applications folder to open it at login." = "로그인 시 열려면 Sortbot을 응용 프로그램 폴더로 옮기십시오.";
+"Login item status unavailable (code %lld)." = "로그인 항목 상태를 사용할 수 없습니다(코드 %lld).";
+"macOS didn't add Sortbot to your login items. Try again, or add it in System Settings › General › Login Items." = "macOS가 Sortbot을 로그인 항목에 추가하지 않았습니다. 다시 시도하거나 시스템 설정 › 일반 › 로그인 항목에서 추가하십시오.";
+"macOS didn't remove Sortbot from your login items. You can remove it in System Settings › General › Login Items." = "macOS가 Sortbot을 로그인 항목에서 제거하지 않았습니다. 시스템 설정 › 일반 › 로그인 항목에서 제거할 수 있습니다.";

@@ -1,0 +1,10 @@
+/* German strings for TidyNotifications. Keys are the English source. */
+
+"%@ could use sorting" = "%@ könnte sortiert werden";
+"Open Sortbot to see what would move. Nothing has been moved." = "Öffne Sortbot, um zu sehen, was verschoben würde. Es wurde nichts verschoben.";
+"Preview" = "Vorschau";
+"Too many folders have reminders. The ones due soonest are set; the rest are not." = "Zu viele Ordner haben Erinnerungen. Die am ehesten fälligen sind eingerichtet, die übrigen nicht.";
+"Turn on notifications for Sortbot in System Settings › Notifications to be reminded." = "Aktiviere Mitteilungen für Sortbot unter „Systemeinstellungen“ › „Mitteilungen“, um erinnert zu werden.";
+"macOS couldn't be asked whether Sortbot may notify you, so no reminder is set. Turning a reminder off and on again asks again." = "macOS konnte nicht gefragt werden, ob Sortbot dir Mitteilungen senden darf, daher ist keine Erinnerung eingerichtet. Schalte eine Erinnerung aus und wieder ein, um erneut zu fragen.";
+"macOS will ask permission to notify you the first time you set a reminder." = "macOS fragt um Erlaubnis für Mitteilungen, wenn du zum ersten Mal eine Erinnerung einrichtest.";
+"macOS would not accept this reminder. Turning it off and on again asks for it afresh." = "macOS hat diese Erinnerung nicht angenommen. Schalte sie aus und wieder ein, um sie erneut anzufordern.";

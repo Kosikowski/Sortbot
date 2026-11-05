@@ -1,0 +1,46 @@
+/* Display names of the built-in categories.
+   Folder names on disk are deliberately NOT localised: only a category's
+   on/off state and destination are persisted, so a name can change with the
+   reader's language, but a destination changing would scatter a user's files
+   across two sets of folders. */
+
+"category.applications.name" = "App";
+"category.archives.name" = "Archivi";
+"category.audio.name" = "Audio";
+"category.code.name" = "Codice";
+"category.design.name" = "Design";
+"category.desktoparchive.name" = "Archivio per data";
+"category.documents.name" = "Documenti";
+"category.ebooks.name" = "Ebook";
+"category.fonts.name" = "Font";
+"category.images.name" = "Immagini";
+"category.installers.name" = "Programmi di installazione";
+"category.models3d.name" = "Modelli 3D";
+"category.pdfs.name" = "PDF";
+"category.presentations.name" = "Presentazioni";
+"category.screenshots.name" = "Istantanee schermo";
+"category.spreadsheets.name" = "Fogli di calcolo";
+"category.videos.name" = "Video";
+"example.camera-imports.name" = "Importazioni dalla fotocamera";
+"example.contracts.name" = "Contratti";
+"example.contracts.word" = "contratt";
+"example.dated-screenshots.name" = "Istantanee schermo per mese";
+"example.drafts.name" = "Bozze";
+"example.drafts.word" = "-bozz";
+"example.finals.name" = "PDF definitivi";
+/* Kept as "-final": it also matches Italian "-finale" and the English suffix
+   that file names often carry. */
+"example.finals.word" = "-final";
+"example.invoices.name" = "Fatture";
+"example.invoices.word" = "fattur";
+"example.large-files.name" = "File di grandi dimensioni";
+"example.old-installers.name" = "Vecchi programmi di installazione";
+"example.receipts.name" = "Ricevute";
+"example.receipts.word" = "ricevut";
+"example.recent-downloads.name" = "Arrivati questa settimana";
+"example.scans.name" = "Scansioni";
+"example.small-images.name" = "Immagini piccole";
+"example.miniatures.name" = "Miniature";
+"example.wallpapers.name" = "Sfondi (1920×1080 o più grandi)";
+"example.tagged-for-review.name" = "Con tag da rivedere";
+"example.tagged-for-review.word" = "Da rivedere";

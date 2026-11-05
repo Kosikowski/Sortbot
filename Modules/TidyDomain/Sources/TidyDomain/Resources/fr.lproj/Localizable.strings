@@ -1,0 +1,45 @@
+/* Display names of the built-in categories.
+   Folder names on disk are deliberately NOT localised: only a category's
+   on/off state and destination are persisted, so a name can change with the
+   reader's language, but a destination changing would scatter a user's files
+   across two sets of folders. */
+
+"category.applications.name" = "Apps";
+"category.archives.name" = "Archives";
+"category.audio.name" = "Audio";
+"category.code.name" = "Code";
+"category.design.name" = "Design";
+"category.desktoparchive.name" = "Archive par date";
+"category.documents.name" = "Documents";
+"category.ebooks.name" = "Livres numériques";
+"category.fonts.name" = "Polices";
+"category.images.name" = "Images";
+"category.installers.name" = "Programmes d’installation";
+"category.models3d.name" = "Modèles 3D";
+"category.pdfs.name" = "PDF";
+"category.presentations.name" = "Présentations";
+"category.screenshots.name" = "Captures d’écran";
+"category.spreadsheets.name" = "Feuilles de calcul";
+"category.videos.name" = "Vidéos";
+"example.camera-imports.name" = "Imports d’appareil photo";
+"example.contracts.name" = "Contrats";
+"example.contracts.word" = "contrat";
+"example.dated-screenshots.name" = "Captures d’écran par mois";
+"example.drafts.name" = "Brouillons";
+"example.drafts.word" = "-brouillon";
+"example.finals.name" = "PDF définitifs";
+/* "-final" also matches "-finale", and French offices write it too. */
+"example.finals.word" = "-final";
+"example.invoices.name" = "Factures";
+"example.invoices.word" = "facture";
+"example.large-files.name" = "Fichiers volumineux";
+"example.old-installers.name" = "Anciens programmes d’installation";
+"example.receipts.name" = "Reçus";
+"example.receipts.word" = "reçu";
+"example.recent-downloads.name" = "Arrivés cette semaine";
+"example.scans.name" = "Numérisations";
+"example.small-images.name" = "Petites images";
+"example.miniatures.name" = "Miniatures";
+"example.wallpapers.name" = "Fonds d’écran (1920×1080 ou plus)";
+"example.tagged-for-review.name" = "Tag À vérifier";
+"example.tagged-for-review.word" = "À vérifier";

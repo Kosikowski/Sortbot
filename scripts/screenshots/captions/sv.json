@@ -1,0 +1,36 @@
+{
+  "preview": {
+    "title": "Se varje flytt innan den sker, med AI‑hjälp",
+    "subtitle": "Regler sorterar mappen, AI på enheten föreslår bättre platser och du ser planen först.",
+    "footnote": "Förslag kräver Apple Intelligence."
+  },
+  "beforeAfter": {
+    "title": "Röran, och mappen den blir",
+    "subtitle": "Läs planen som en lista, efter mål eller före och efter."
+  },
+  "receipt": {
+    "title": "Ett klick. Varje fil på sin plats.",
+    "subtitle": "Och ett till lägger tillbaka allt."
+  },
+  "history": {
+    "title": "Ångra sorteringar, även efter veckor",
+    "subtitle": "Varje sortering skrivs ner först, så ångra fungerar även efter en omstart."
+  },
+  "menuBar": {
+    "title": "Håller koll på mapparna du väljer",
+    "subtitle": "Den meddelar dig när filer är redo och flyttar aldrig något på egen hand."
+  },
+  "rules": {
+    "title": "Regler som läses som meningar",
+    "subtitle": "Bygg en med menyer, eller beskriv den och låt AI på enheten fylla i den så att du kan kontrollera.",
+    "footnote": "Att beskriva en regel kräver Apple Intelligence."
+  },
+  "folder": {
+    "title": "Varje mapp på sitt eget sätt",
+    "subtitle": "Egna regler, bevakning och en påminnelse när du vill ha en."
+  },
+  "private": {
+    "title": "Släpp en mapp. Mer krävs inte.",
+    "subtitle": "Inget konto, ingen analys, och Sortbot skickar inget till oss."
+  }
+}

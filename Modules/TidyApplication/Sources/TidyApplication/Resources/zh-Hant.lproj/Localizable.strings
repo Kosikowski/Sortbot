@@ -1,0 +1,15 @@
+"Could not be downloaded from the cloud, so it was left where it is" = "無法從雲端下載，因此留在原處";
+"This Mac can't run Apple Intelligence, so rules are written by hand here." = "這部 Mac 無法執行 Apple Intelligence，因此這裡的規則須手動撰寫。";
+"Turn on Apple Intelligence in System Settings to describe rules in your own words." = "請在「系統設定」中開啟 Apple Intelligence，以便用自己的話描述規則。";
+"Apple Intelligence is still getting ready. You can write the rule by hand in the meantime." = "Apple Intelligence 仍在準備中。你可以先手動撰寫規則。";
+"Describing rules in words isn't available in %@ yet, so rules are written by hand here." = "%@ 尚無法用文字描述規則，因此這裡的規則須手動撰寫。";
+"Describing rules in words isn't available right now, so rules are written by hand here." = "目前無法用文字描述規則，因此這裡的規則須手動撰寫。";
+"Looks like a receipt" = "看起來像收據";
+"Looks like an invoice" = "看起來像發票";
+"Looks like a bank statement" = "看起來像銀行對帳單";
+"Looks like a contract" = "看起來像合約";
+"Looks like a ticket or booking" = "看起來像票券或訂位資料";
+"Looks like a manual" = "看起來像手冊";
+"Looks like a report" = "看起來像報告";
+"Looks like a letter" = "看起來像信件";
+"this language" = "此語言";

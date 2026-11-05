@@ -1,0 +1,5 @@
+"Approve Sortbot in System Settings › General › Login Items." = "Keur Sortbot goed in Systeeminstellingen › Algemeen › Inlogonderdelen.";
+"Login item status unavailable (code %lld)." = "Status van inlogonderdeel niet beschikbaar (code %lld).";
+"Move Sortbot to your Applications folder to open it at login." = "Verplaats Sortbot naar je map Apps om het bij het inloggen te openen.";
+"macOS didn't add Sortbot to your login items. Try again, or add it in System Settings › General › Login Items." = "macOS heeft Sortbot niet aan je inlogonderdelen toegevoegd. Probeer het opnieuw of voeg het toe in Systeeminstellingen › Algemeen › Inlogonderdelen.";
+"macOS didn't remove Sortbot from your login items. You can remove it in System Settings › General › Login Items." = "macOS heeft Sortbot niet uit je inlogonderdelen verwijderd. Je kunt het verwijderen in Systeeminstellingen › Algemeen › Inlogonderdelen.";

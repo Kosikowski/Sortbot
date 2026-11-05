@@ -1,0 +1,36 @@
+{
+  "preview": {
+    "title": "Voyez tout avant que ça bouge, aidé par l’IA",
+    "subtitle": "Les règles trient le dossier, l’IA sur l’appareil suggère de meilleures places, et vous voyez d’abord le plan.",
+    "footnote": "Les suggestions nécessitent Apple Intelligence."
+  },
+  "beforeAfter": {
+    "title": "Le désordre, et le dossier qu’il devient",
+    "subtitle": "Lisez le plan en liste, par destination, ou en avant et après."
+  },
+  "receipt": {
+    "title": "Un clic. Chaque fichier à sa place.",
+    "subtitle": "Et un autre remet tout comme avant."
+  },
+  "history": {
+    "title": "Annulez un tri, même des semaines après",
+    "subtitle": "Chaque tri est d’abord consigné : l’annulation survit à un redémarrage."
+  },
+  "menuBar": {
+    "title": "Surveille les dossiers de votre choix",
+    "subtitle": "Sortbot vous prévient quand des fichiers sont prêts, et ne déplace jamais rien de lui-même."
+  },
+  "rules": {
+    "title": "Des règles qui se lisent comme des phrases",
+    "subtitle": "Créez-en une à partir de menus, ou décrivez-la : l’IA sur l’appareil la remplit pour que vous la vérifiiez.",
+    "footnote": "La description d’une règle nécessite Apple Intelligence."
+  },
+  "folder": {
+    "title": "À chaque dossier sa façon de faire",
+    "subtitle": "Ses propres règles, une surveillance, et un rappel quand vous le souhaitez."
+  },
+  "private": {
+    "title": "Déposez un dossier. C’est tout.",
+    "subtitle": "Pas de compte, pas d’analyse, et Sortbot ne nous envoie rien."
+  }
+}

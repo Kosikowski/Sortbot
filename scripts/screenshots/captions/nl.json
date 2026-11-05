@@ -1,0 +1,36 @@
+{
+  "preview": {
+    "title": "Zie elke verplaatsing vooraf, met AI-hulp",
+    "subtitle": "Regels sorteren de map, AI op je Mac stelt betere plekken voor en je ziet eerst het plan.",
+    "footnote": "Voor suggesties is Apple Intelligence vereist."
+  },
+  "beforeAfter": {
+    "title": "De chaos en de map die het wordt",
+    "subtitle": "Lees het plan als lijst, per bestemming of als voor en na."
+  },
+  "receipt": {
+    "title": "Eén klik. Elk bestand op zijn plek.",
+    "subtitle": "En nog één klik zet alles terug."
+  },
+  "history": {
+    "title": "Maak elke sortering ongedaan, ook na weken",
+    "subtitle": "Elke sortering wordt eerst vastgelegd, dus ongedaan maken overleeft een herstart."
+  },
+  "menuBar": {
+    "title": "Houdt de mappen in de gaten die jij kiest",
+    "subtitle": "Het laat weten wanneer bestanden klaarstaan en verplaatst nooit iets uit zichzelf."
+  },
+  "rules": {
+    "title": "Regels die lezen als zinnen",
+    "subtitle": "Bouw er een met menu's, of beschrijf hem en laat AI op je Mac hem invullen, zodat jij hem kunt controleren.",
+    "footnote": "Een regel beschrijven vereist Apple Intelligence."
+  },
+  "folder": {
+    "title": "Elke map op zijn eigen manier",
+    "subtitle": "Eigen regels, in de gaten houden en een herinnering wanneer je die wilt."
+  },
+  "private": {
+    "title": "Sleep een map. Dat is de hele installatie.",
+    "subtitle": "Geen account, geen analyses, en Sortbot stuurt niets naar ons."
+  }
+}

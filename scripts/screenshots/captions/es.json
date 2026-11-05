@@ -1,0 +1,36 @@
+{
+  "preview": {
+    "title": "Ve cada movimiento antes de que ocurra, con IA",
+    "subtitle": "Las reglas clasifican la carpeta, la IA del dispositivo sugiere mejores sitios y tú ves antes el plan.",
+    "footnote": "Las sugerencias requieren Apple Intelligence."
+  },
+  "beforeAfter": {
+    "title": "El desorden y la carpeta en que se convierte",
+    "subtitle": "Lee el plan como lista, por destino o como antes y después."
+  },
+  "receipt": {
+    "title": "Un clic. Cada archivo en su sitio.",
+    "subtitle": "Y otro lo devuelve todo."
+  },
+  "history": {
+    "title": "Deshazlo, incluso semanas después",
+    "subtitle": "Cada clasificación se anota antes, así que deshacer sobrevive a un reinicio."
+  },
+  "menuBar": {
+    "title": "Vigila las carpetas que eliges",
+    "subtitle": "Te avisa cuando hay archivos listos y nunca mueve nada por su cuenta."
+  },
+  "rules": {
+    "title": "Reglas que se leen como frases",
+    "subtitle": "Créala con menús, o descríbela y deja que la IA del dispositivo la rellene para que la revises.",
+    "footnote": "Describir una regla requiere Apple Intelligence."
+  },
+  "folder": {
+    "title": "Cada carpeta, a su manera",
+    "subtitle": "Sus propias reglas, vigilancia y un recordatorio cuando quieras."
+  },
+  "private": {
+    "title": "Suelta una carpeta. Ya está configurado.",
+    "subtitle": "Sin cuenta, sin analíticas, y Sortbot no nos envía nada."
+  }
+}

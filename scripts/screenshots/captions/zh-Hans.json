@@ -1,0 +1,36 @@
+{
+  "preview": {
+    "title": "每次移动前都先看到,AI 辅助",
+    "subtitle": "规则归类文件夹,设备端 AI 建议更合适的位置,你会先看到计划。",
+    "footnote": "建议功能需要 Apple Intelligence。"
+  },
+  "beforeAfter": {
+    "title": "杂乱的文件,和归类后的文件夹",
+    "subtitle": "可按列表、按目标位置或按前后对比查看计划。"
+  },
+  "receipt": {
+    "title": "点按一次,每个文件各就其位。",
+    "subtitle": "再点按一次,一切恢复原样。"
+  },
+  "history": {
+    "title": "撤销任何一次归类,哪怕已过数周",
+    "subtitle": "每次归类都先记录下来,因此重新启动后仍可撤销。"
+  },
+  "menuBar": {
+    "title": "留意你选取的文件夹",
+    "subtitle": "文件准备就绪时告诉你,绝不会自行移动任何内容。"
+  },
+  "rules": {
+    "title": "读起来像句子的规则",
+    "subtitle": "用菜单构建规则,或描述规则,让设备端 AI 填写后由你检查。",
+    "footnote": "描述规则需要 Apple Intelligence。"
+  },
+  "folder": {
+    "title": "每个文件夹,各有各的方式",
+    "subtitle": "专属规则、监视,以及你需要时的提醒。"
+  },
+  "private": {
+    "title": "拖入文件夹,设置就完成了。",
+    "subtitle": "无需账户,没有分析,Sortbot 不向我们发送任何内容。"
+  }
+}

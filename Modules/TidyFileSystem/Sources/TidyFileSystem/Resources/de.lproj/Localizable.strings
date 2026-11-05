@@ -1,0 +1,20 @@
+/* German strings for TidyFileSystem. Keys are the English source. */
+
+"%@ changed after the preview, so it was not replaced" = "%@ wurde nach der Vorschau geändert und daher nicht ersetzt";
+"%@ could not be moved into place. The file it was replacing is in the Trash; use Put Back in the Finder to restore it" = "%@ konnte nicht an den Zielort verschoben werden. Die Datei, die ersetzt werden sollte, liegt im Papierkorb. Verwende „Zurücklegen“ im Finder, um sie wiederherzustellen";
+"%@ could not be moved to the Trash, so it was not replaced" = "%@ konnte nicht in den Papierkorb gelegt werden und wurde daher nicht ersetzt";
+"%@ could only be partly removed after copying. Everything in it is in the copy at %@; what is left of the original is still in %@" = "%1$@ konnte nach dem Kopieren nur teilweise entfernt werden. Der gesamte Inhalt ist in der Kopie unter %2$@. Der Rest des Originals liegt noch in %3$@";
+"%@ is in the Trash. Use Put Back in the Finder to restore it" = "%@ liegt im Papierkorb. Verwende „Zurücklegen“ im Finder, um es wiederherzustellen";
+"%@ is locked or read-only, so it was left where it is" = "%@ ist geschützt oder schreibgeschützt und blieb daher am Ort";
+"%@ is no longer in the Trash, so it could not be put back" = "%@ liegt nicht mehr im Papierkorb und konnte daher nicht zurückgelegt werden";
+"%@ is no longer where the preview found it" = "%@ ist nicht mehr dort, wo die Vorschau es gefunden hat";
+"%@ is no longer where the sort put it, so it could not be put back" = "%@ ist nicht mehr dort, wo die Sortierung es abgelegt hat, und konnte daher nicht zurückgelegt werden";
+"%@ was left where it is: %@ inside it is locked or read-only" = "%1$@ blieb am Ort: %2$@ darin ist geschützt oder schreibgeschützt";
+"%@ was left where it is: its name, or the folders it would go into, are too long for that disk" = "%@ blieb am Ort: Der Name oder die Zielordner sind für dieses Laufwerk zu lang";
+"%@. The %@ it was replacing is in the Trash; use Put Back in the Finder to restore it" = "%1$@. Das ersetzte Objekt %2$@ liegt im Papierkorb. Verwende „Zurücklegen“ im Finder, um es wiederherzustellen";
+"A copy of %@ was left at the destination because the original could not be removed" = "Eine Kopie von %@ blieb am Ziel, weil das Original nicht entfernt werden konnte";
+"A file already exists at %@" = "Unter %@ existiert bereits eine Datei";
+"An incomplete copy of %@ was left at the destination and could not be removed" = "Eine unvollständige Kopie von %@ blieb am Ziel und konnte nicht entfernt werden";
+"The %@ there now is not the one the sort filed, so it was left where it is" = "Das dort jetzt vorhandene Objekt %@ ist nicht das von der Sortierung abgelegte und blieb daher am Ort";
+"The copy of %@ could not be verified, so nothing was deleted" = "Die Kopie von %@ konnte nicht überprüft werden, daher wurde nichts gelöscht";
+"The folder %@ could not be read" = "Der Ordner %@ konnte nicht gelesen werden";

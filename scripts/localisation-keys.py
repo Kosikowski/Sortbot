@@ -18,6 +18,9 @@ import plistlib
 import re
 import sys
 
+# Every language the app ships in. Each one must carry every key.
+LANGUAGES = ("en", "pl", "de", "fr", "es", "it", "pt-BR", "nl", "sv", "tr", "ja", "ko", "zh-Hans", "zh-Hant")
+
 # Call sites that take a localisation key as their first string argument. The
 # match ends at the literal's opening quote; parse_literal takes it from there,
 # because a regex cannot capture a literal whose interpolation nests another
@@ -596,7 +599,7 @@ def main() -> int:
 
         for table, wanted in (("Localizable", used), (PHRASE_TABLE, phrases)):
             where = "" if table == "Localizable" else f" from {table}"
-            for language in ("en", "pl"):
+            for language in LANGUAGES:
                 missing = wanted - catalog_keys(resources, language, table)
                 for key in sorted(missing):
                     print(f"{module} [{language}] missing{where}: {key}", file=sys.stderr)

@@ -1,0 +1,5 @@
+"Approve Sortbot in System Settings › General › Login Items." = "请在“系统设置”›“通用”›“登录项”中批准 Sortbot。";
+"Move Sortbot to your Applications folder to open it at login." = "请将 Sortbot 移到“应用程序”文件夹,以便在登录时打开。";
+"Login item status unavailable (code %lld)." = "登录项状态不可用(代码 %lld)。";
+"macOS didn't add Sortbot to your login items. Try again, or add it in System Settings › General › Login Items." = "macOS 未将 Sortbot 添加到登录项。请重试,或在“系统设置”›“通用”›“登录项”中添加。";
+"macOS didn't remove Sortbot from your login items. You can remove it in System Settings › General › Login Items." = "macOS 未将 Sortbot 从登录项中移除。你可以在“系统设置”›“通用”›“登录项”中移除。";

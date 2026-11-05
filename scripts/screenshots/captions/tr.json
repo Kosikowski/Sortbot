@@ -1,0 +1,36 @@
+{
+  "preview": {
+    "title": "Her taşımayı önceden görün, YZ destekli",
+    "subtitle": "Kurallar klasörü sıralar, aygıttaki YZ daha iyi yerler önerir ve planı önce siz görürsünüz.",
+    "footnote": "Öneriler için Apple Intelligence gerekir."
+  },
+  "beforeAfter": {
+    "title": "Karmaşa ve dönüşeceği klasör",
+    "subtitle": "Planı liste olarak, hedefe göre veya önce ve sonra olarak okuyun."
+  },
+  "receipt": {
+    "title": "Tek tıklama. Her dosya yerinde.",
+    "subtitle": "Bir tıklama daha, her şey eski yerine döner."
+  },
+  "history": {
+    "title": "Her sıralamayı haftalar sonra bile geri alın",
+    "subtitle": "Her sıralama önce kaydedilir, bu nedenle geri alma yeniden başlatmadan etkilenmez."
+  },
+  "menuBar": {
+    "title": "Seçtiğiniz klasörleri izler",
+    "subtitle": "Dosyalar hazır olduğunda size bildirir ve kendi başına asla hiçbir şey taşımaz."
+  },
+  "rules": {
+    "title": "Cümle gibi okunan kurallar",
+    "subtitle": "Menülerden oluşturun veya anlatın; aygıttaki YZ denetlemeniz için doldursun.",
+    "footnote": "Kural anlatmak için Apple Intelligence gerekir."
+  },
+  "folder": {
+    "title": "Her klasöre kendi yöntemi",
+    "subtitle": "Kendine özgü kurallar, izleme ve istediğinizde anımsatıcı."
+  },
+  "private": {
+    "title": "Klasörü bırakın. Kurulum bu kadar.",
+    "subtitle": "Hesap yok, analiz yok ve Sortbot bize hiçbir şey göndermez."
+  }
+}

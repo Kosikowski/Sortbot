@@ -1,0 +1,8 @@
+"%@ could use sorting" = "%@ behöver sorteras";
+"macOS will ask permission to notify you the first time you set a reminder." = "macOS ber om tillåtelse att skicka notiser första gången du ställer in en påminnelse.";
+"macOS would not accept this reminder. Turning it off and on again asks for it afresh." = "macOS accepterade inte den här påminnelsen. Om du stänger av den och slår på den igen begärs den på nytt.";
+"Open Sortbot to see what would move. Nothing has been moved." = "Öppna Sortbot för att se vad som skulle flyttas. Inget har flyttats.";
+"Preview" = "Förhandsvisa";
+"Too many folders have reminders. The ones due soonest are set; the rest are not." = "För många mappar har påminnelser. De som infaller först är inställda, de övriga är det inte.";
+"Turn on notifications for Sortbot in System Settings › Notifications to be reminded." = "Slå på notiser för Sortbot i Systeminställningar › Notiser för att få påminnelser.";
+"macOS couldn't be asked whether Sortbot may notify you, so no reminder is set. Turning a reminder off and on again asks again." = "Det gick inte att fråga macOS om Sortbot får skicka notiser till dig, så ingen påminnelse är inställd. Om du stänger av en påminnelse och slår på den igen frågas det på nytt.";

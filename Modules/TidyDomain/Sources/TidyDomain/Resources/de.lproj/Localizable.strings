@@ -1,0 +1,41 @@
+/* German strings for TidyDomain. Keys are the English source. */
+
+"category.applications.name" = "Apps";
+"category.archives.name" = "Archive";
+"category.audio.name" = "Audio";
+"category.code.name" = "Code";
+"category.design.name" = "Design";
+"category.desktoparchive.name" = "Archiv nach Datum";
+"category.documents.name" = "Dokumente";
+"category.ebooks.name" = "E-Books";
+"category.fonts.name" = "Schriften";
+"category.images.name" = "Bilder";
+"category.installers.name" = "Installationsprogramme";
+"category.models3d.name" = "3D-Modelle";
+"category.pdfs.name" = "PDFs";
+"category.presentations.name" = "Präsentationen";
+"category.screenshots.name" = "Bildschirmfotos";
+"category.spreadsheets.name" = "Tabellen";
+"category.videos.name" = "Videos";
+"example.camera-imports.name" = "Kameraimporte";
+"example.contracts.name" = "Verträge";
+"example.contracts.word" = "vertrag";
+"example.dated-screenshots.name" = "Bildschirmfotos nach Monat";
+"example.drafts.name" = "Entwürfe";
+"example.drafts.word" = "-entwurf";
+"example.finals.name" = "Endgültige PDFs";
+/* The same as the English on purpose: German offices write "Vertrag-final.pdf" too. */
+"example.finals.word" = "-final";
+"example.invoices.name" = "Rechnungen";
+"example.invoices.word" = "rechnung";
+"example.large-files.name" = "Große Dateien";
+"example.miniatures.name" = "Miniaturen";
+"example.old-installers.name" = "Alte Installationsprogramme";
+"example.receipts.name" = "Quittungen";
+"example.receipts.word" = "quittung";
+"example.recent-downloads.name" = "Diese Woche eingetroffen";
+"example.scans.name" = "Scans";
+"example.small-images.name" = "Kleine Bilder";
+"example.tagged-for-review.name" = "Zum Prüfen markiert";
+"example.tagged-for-review.word" = "Prüfen";
+"example.wallpapers.name" = "Hintergrundbilder (1920×1080 oder größer)";

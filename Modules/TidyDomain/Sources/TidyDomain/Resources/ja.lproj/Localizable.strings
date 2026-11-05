@@ -1,0 +1,44 @@
+/* Display names of the built-in categories.
+   Folder names on disk are deliberately NOT localised: only a category's
+   on/off state and destination are persisted, so a name can change with the
+   reader's language, but a destination changing would scatter a user's files
+   across two sets of folders. */
+
+"category.applications.name" = "アプリ";
+"category.archives.name" = "アーカイブ";
+"category.audio.name" = "オーディオ";
+"category.code.name" = "コード";
+"category.design.name" = "デザイン";
+"category.desktoparchive.name" = "日付別にアーカイブ";
+"category.documents.name" = "書類";
+"category.ebooks.name" = "電子書籍";
+"category.fonts.name" = "フォント";
+"category.images.name" = "画像";
+"category.installers.name" = "インストーラ";
+"category.models3d.name" = "3Dモデル";
+"category.pdfs.name" = "PDF";
+"category.presentations.name" = "プレゼンテーション";
+"category.screenshots.name" = "スクリーンショット";
+"category.spreadsheets.name" = "スプレッドシート";
+"category.videos.name" = "ビデオ";
+"example.camera-imports.name" = "カメラの読み込み";
+"example.contracts.name" = "契約書";
+"example.contracts.word" = "契約";
+"example.dated-screenshots.name" = "月別のスクリーンショット";
+"example.drafts.name" = "下書き";
+"example.drafts.word" = "-下書き";
+"example.finals.name" = "最終版PDF";
+"example.finals.word" = "-最終";
+"example.invoices.name" = "請求書";
+"example.invoices.word" = "請求";
+"example.large-files.name" = "大きなファイル";
+"example.old-installers.name" = "古いインストーラ";
+"example.receipts.name" = "領収書";
+"example.receipts.word" = "領収";
+"example.recent-downloads.name" = "今週追加されたもの";
+"example.scans.name" = "スキャン";
+"example.small-images.name" = "小さな画像";
+"example.miniatures.name" = "ミニチュア";
+"example.wallpapers.name" = "壁紙(1920×1080以上)";
+"example.tagged-for-review.name" = "レビュー用タグ付き";
+"example.tagged-for-review.word" = "レビュー";

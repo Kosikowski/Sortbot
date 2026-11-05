@@ -1,0 +1,15 @@
+"Could not be downloaded from the cloud, so it was left where it is" = "No se ha podido descargar de la nube, así que se ha dejado donde está";
+"This Mac can't run Apple Intelligence, so rules are written by hand here." = "Este Mac no puede ejecutar Apple Intelligence, así que aquí las reglas se escriben a mano.";
+"Turn on Apple Intelligence in System Settings to describe rules in your own words." = "Activa Apple Intelligence en Ajustes del Sistema para describir reglas con tus propias palabras.";
+"Apple Intelligence is still getting ready. You can write the rule by hand in the meantime." = "Apple Intelligence aún se está preparando. Mientras tanto, puedes escribir la regla a mano.";
+"Describing rules in words isn't available in %@ yet, so rules are written by hand here." = "Describir reglas con palabras aún no está disponible en %@, así que aquí las reglas se escriben a mano.";
+"Describing rules in words isn't available right now, so rules are written by hand here." = "Describir reglas con palabras no está disponible ahora mismo, así que aquí las reglas se escriben a mano.";
+"Looks like a receipt" = "Parece un recibo";
+"Looks like an invoice" = "Parece una factura";
+"Looks like a bank statement" = "Parece un extracto bancario";
+"Looks like a contract" = "Parece un contrato";
+"Looks like a ticket or booking" = "Parece una entrada o una reserva";
+"Looks like a manual" = "Parece un manual";
+"Looks like a report" = "Parece un informe";
+"Looks like a letter" = "Parece una carta";
+"this language" = "este idioma";

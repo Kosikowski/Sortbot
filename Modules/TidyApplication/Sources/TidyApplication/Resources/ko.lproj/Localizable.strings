@@ -1,0 +1,15 @@
+"Could not be downloaded from the cloud, so it was left where it is" = "클라우드에서 다운로드할 수 없어 그대로 두었습니다";
+"This Mac can't run Apple Intelligence, so rules are written by hand here." = "이 Mac에서는 Apple Intelligence를 실행할 수 없으므로 여기에서는 규칙을 직접 작성합니다.";
+"Turn on Apple Intelligence in System Settings to describe rules in your own words." = "규칙을 말로 설명하려면 시스템 설정에서 Apple Intelligence를 켜십시오.";
+"Apple Intelligence is still getting ready. You can write the rule by hand in the meantime." = "Apple Intelligence가 아직 준비 중입니다. 그동안 규칙을 직접 작성할 수 있습니다.";
+"Describing rules in words isn't available in %@ yet, so rules are written by hand here." = "%@에서는 아직 규칙을 말로 설명할 수 없으므로 여기에서는 규칙을 직접 작성합니다.";
+"Describing rules in words isn't available right now, so rules are written by hand here." = "지금은 규칙을 말로 설명할 수 없으므로 여기에서는 규칙을 직접 작성합니다.";
+"Looks like a receipt" = "영수증으로 보임";
+"Looks like an invoice" = "청구서로 보임";
+"Looks like a bank statement" = "은행 거래 내역서로 보임";
+"Looks like a contract" = "계약서로 보임";
+"Looks like a ticket or booking" = "티켓 또는 예약 내역으로 보임";
+"Looks like a manual" = "설명서로 보임";
+"Looks like a report" = "보고서로 보임";
+"Looks like a letter" = "편지로 보임";
+"this language" = "이 언어";

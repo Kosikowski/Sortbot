@@ -1,0 +1,36 @@
+{
+  "preview": {
+    "title": "Veja cada movimento antes, com ajuda de IA",
+    "subtitle": "As regras ordenam a pasta, a IA no dispositivo sugere lugares melhores e você vê o plano antes.",
+    "footnote": "As sugestões exigem a Apple Intelligence."
+  },
+  "beforeAfter": {
+    "title": "A bagunça e a pasta que ela vira",
+    "subtitle": "Leia o plano como lista, por destino ou como antes e depois."
+  },
+  "receipt": {
+    "title": "Um clique. Cada arquivo em seu lugar.",
+    "subtitle": "E mais um devolve tudo."
+  },
+  "history": {
+    "title": "Desfaça ordenações semanas depois",
+    "subtitle": "Cada ordenação é registrada antes, então o desfazer sobrevive a uma reinicialização."
+  },
+  "menuBar": {
+    "title": "De olho nas pastas que você escolher",
+    "subtitle": "Ele avisa quando há arquivos prontos e nunca move nada por conta própria."
+  },
+  "rules": {
+    "title": "Regras que se leem como frases",
+    "subtitle": "Monte uma com menus ou descreva-a e deixe a IA no dispositivo preenchê-la para você verificar.",
+    "footnote": "Descrever uma regra exige a Apple Intelligence."
+  },
+  "folder": {
+    "title": "Cada pasta do seu jeito",
+    "subtitle": "Regras próprias, observação e um lembrete quando você quiser."
+  },
+  "private": {
+    "title": "Solte uma pasta. Só isso para começar.",
+    "subtitle": "Sem conta, sem análises, e o Sortbot não nos envia nada."
+  }
+}

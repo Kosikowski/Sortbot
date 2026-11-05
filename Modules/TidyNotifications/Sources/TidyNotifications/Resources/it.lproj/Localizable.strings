@@ -1,0 +1,8 @@
+"%@ could use sorting" = "%@: sarebbe utile un ordinamento";
+"macOS will ask permission to notify you the first time you set a reminder." = "macOS ti chiederà il permesso di inviarti notifiche la prima volta che imposti un promemoria.";
+"macOS would not accept this reminder. Turning it off and on again asks for it afresh." = "macOS non ha accettato questo promemoria. Disattivandolo e riattivandolo verrà richiesto di nuovo.";
+"Open Sortbot to see what would move. Nothing has been moved." = "Apri Sortbot per vedere cosa verrebbe spostato. Non è stato spostato nulla.";
+"Preview" = "Anteprima";
+"Too many folders have reminders. The ones due soonest are set; the rest are not." = "Troppe cartelle hanno promemoria. Sono impostati quelli più vicini; gli altri no.";
+"Turn on notifications for Sortbot in System Settings › Notifications to be reminded." = "Per ricevere i promemoria, attiva le notifiche per Sortbot in Impostazioni di Sistema › Notifiche.";
+"macOS couldn't be asked whether Sortbot may notify you, so no reminder is set. Turning a reminder off and on again asks again." = "Non è stato possibile chiedere a macOS se Sortbot può inviarti notifiche, quindi nessun promemoria è impostato. Disattivando e riattivando un promemoria la richiesta viene ripetuta.";

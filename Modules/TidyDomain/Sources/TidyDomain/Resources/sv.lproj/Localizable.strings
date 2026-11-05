@@ -1,0 +1,44 @@
+/* Display names of the built-in categories.
+   Folder names on disk are deliberately NOT localised: only a category's
+   on/off state and destination are persisted, so a name can change with the
+   reader's language, but a destination changing would scatter a user's files
+   across two sets of folders. */
+
+"category.applications.name" = "Appar";
+"category.archives.name" = "Arkiv";
+"category.audio.name" = "Ljud";
+"category.code.name" = "Kod";
+"category.design.name" = "Design";
+"category.desktoparchive.name" = "Arkiv efter datum";
+"category.documents.name" = "Dokument";
+"category.ebooks.name" = "E-böcker";
+"category.fonts.name" = "Typsnitt";
+"category.images.name" = "Bilder";
+"category.installers.name" = "Installationsprogram";
+"category.models3d.name" = "3D-modeller";
+"category.pdfs.name" = "PDF-filer";
+"category.presentations.name" = "Presentationer";
+"category.screenshots.name" = "Skärmavbilder";
+"category.spreadsheets.name" = "Kalkylblad";
+"category.videos.name" = "Videor";
+"example.camera-imports.name" = "Kameraimporter";
+"example.contracts.name" = "Avtal";
+"example.contracts.word" = "avtal";
+"example.dated-screenshots.name" = "Skärmavbilder per månad";
+"example.drafts.name" = "Utkast";
+"example.drafts.word" = "-utkast";
+"example.finals.name" = "Slutliga PDF-filer";
+"example.finals.word" = "-final";
+"example.invoices.name" = "Fakturor";
+"example.invoices.word" = "faktur";
+"example.large-files.name" = "Stora filer";
+"example.old-installers.name" = "Gamla installationsprogram";
+"example.receipts.name" = "Kvitton";
+"example.receipts.word" = "kvitt";
+"example.recent-downloads.name" = "Kom den här veckan";
+"example.scans.name" = "Skanningar";
+"example.small-images.name" = "Små bilder";
+"example.miniatures.name" = "Miniatyrer";
+"example.wallpapers.name" = "Bakgrundsbilder (1920×1080 eller större)";
+"example.tagged-for-review.name" = "Taggade för granskning";
+"example.tagged-for-review.word" = "Granska";

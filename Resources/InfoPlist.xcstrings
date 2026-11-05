@@ -16,6 +16,78 @@
             "state": "translated",
             "value": "Sortbot porządkuje wybrane przez Ciebie foldery. Jeśli wybierzesz folder Dokumenty lub folder w nim, Sortbot odczyta nazwy i informacje o plikach, aby zaplanować, gdzie je umieścić, na przykład fakturę PDF w folderze Finanse. Na potrzeby sugestii może też odczytać krótki fragment tekstu z niektórych plików, na Twoim Macu. Nic nie zostanie przeniesione, dopóki nie zatwierdzisz planu."
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sortiert Ordner, die du auswählst. Wenn du deinen Ordner „Dokumente“ oder einen Ordner darin auswählst, liest Sortbot die Namen und Angaben seiner Dateien, um zu planen, wohin sie kommen, und legt zum Beispiel eine PDF-Rechnung in einem Ordner „Finanzen“ ab. Für Vorschläge kann Sortbot auch einen kurzen Textausschnitt in manchen Dateien lesen, auf deinem Mac. Nichts wird verschoben, bis du den Plan bestätigst."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot trie les dossiers que vous choisissez. Si vous choisissez votre dossier Documents ou un dossier qu’il contient, Sortbot lit les noms et les détails de ses fichiers pour prévoir où ils vont, par exemple classer une facture PDF dans un dossier Finances. Pour les suggestions, Sortbot peut aussi lire un court extrait de texte dans certains fichiers, sur votre Mac. Rien n’est déplacé tant que vous n’approuvez pas le plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot clasifica las carpetas que eliges. Si eliges tu carpeta Documentos o una carpeta dentro de ella, Sortbot lee los nombres y datos de sus archivos para planificar adónde van; por ejemplo, colocar una factura en PDF en una carpeta Finanzas. Para las sugerencias, también puede leer un breve fragmento de texto de algunos archivos, en tu Mac. Nada se mueve hasta que apruebes el plan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot ordina le cartelle che scegli. Se scegli la cartella Documenti o una cartella al suo interno, Sortbot legge i nomi e i dettagli dei suoi file per pianificare dove metterli, ad esempio spostando una fattura PDF in una cartella Finanze. Per i suggerimenti, può anche leggere un breve brano di testo all’interno di alcuni file, sul tuo Mac. Non viene spostato nulla finché non approvi il piano."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Sortbot ordena as pastas que você escolhe. Se você escolher a pasta Documentos ou uma pasta dentro dela, o Sortbot lê os nomes e os detalhes dos arquivos dela para planejar para onde vão, por exemplo, colocar uma fatura em PDF em uma pasta Finanças. Para fazer sugestões, ele também pode ler um pequeno trecho de texto dentro de alguns arquivos, no seu Mac. Nada é movido até você aprovar o plano."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sorteert mappen die je kiest. Als je je map Documenten of een map daarin kiest, leest Sortbot de namen en gegevens van de bestanden om te plannen waar ze heen gaan, bijvoorbeeld een PDF-factuur naar een map Financiën. Voor suggesties kan het ook een kort stukje tekst in sommige bestanden lezen, op je Mac. Er wordt niets verplaatst totdat je het plan goedkeurt."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sorterar mappar som du väljer. Om du väljer mappen Dokument eller en mapp i den läser Sortbot filernas namn och uppgifter för att planera var de ska hamna, till exempel att lägga en PDF-faktura i en mapp som heter Ekonomi. För förslag kan den också läsa en kort textbit i vissa filer, på din Mac. Inget flyttas förrän du godkänner planen."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot seçtiğiniz klasörleri sıralar. Belgeler klasörünüzü veya içindeki bir klasörü seçerseniz Sortbot, nereye gideceklerini planlamak için dosyaların adlarını ve ayrıntılarını okur; örneğin bir PDF faturayı Finans klasörüne yerleştirir. Öneriler için Mac'inizde bazı dosyaların içindeki kısa bir metin parçasını da okuyabilir. Siz planı onaylayana kadar hiçbir şey taşınmaz."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbotは選択したフォルダを分類します。「書類」フォルダまたはその中のフォルダを選択すると、Sortbotはファイルの名前と詳細情報を読み取って移動先を計画します。例えば、PDFの請求書を「経理」フォルダに移動します。提案のために、Mac上で一部のファイル内の短いテキストを読み取る場合もあります。プランを承認するまで何も移動しません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot은 선택한 폴더를 분류합니다. 문서 폴더나 그 안의 폴더를 선택하면 Sortbot이 파일의 이름과 세부 정보를 읽어 파일이 갈 위치를 계획합니다. 예를 들어 PDF 청구서를 재무 폴더로 지정합니다. 제안을 위해 일부 파일 내부의 짧은 텍스트를 Mac에서 읽을 수도 있습니다. 계획을 승인하기 전에는 아무것도 이동되지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot 会归类你选取的文件夹。如果你选取“文稿”文件夹或其中的文件夹,Sortbot 会读取其中文件的名称和详细信息来规划去向,例如把 PDF 发票归入“财务”文件夹。如需提供建议,它还可能在你的 Mac 上读取某些文件内的一小段文本。在你批准计划之前,不会移动任何内容。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot 會分類你選擇的檔案夾。如果你選擇「文件」檔案夾或其中的檔案夾，Sortbot 會讀取其檔案的名稱和詳細資訊，以規劃檔案的去向，例如將 PDF 發票歸入「財務」檔案夾。若要提供建議，它也可能在你的 Mac 上讀取部分檔案內的一小段文字。在你核准計畫前不會搬移任何項目。"
+          }
         }
       }
     },
@@ -32,6 +104,78 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sortbot porządkuje wybrane przez Ciebie foldery. Jeśli wybierzesz Biurko lub folder na nim, Sortbot odczyta nazwy i informacje o plikach, aby zaplanować, gdzie je umieścić, na przykład zrzuty ekranu w folderze Zrzuty ekranu. Na potrzeby sugestii może też odczytać krótki fragment tekstu z niektórych plików, na Twoim Macu. Nic nie zostanie przeniesione, dopóki nie zatwierdzisz planu."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sortiert Ordner, die du auswählst. Wenn du deinen Schreibtisch oder einen Ordner darauf auswählst, liest Sortbot die Namen und Angaben seiner Dateien, um zu planen, wohin sie kommen, und legt zum Beispiel Bildschirmfotos in einem Ordner „Bildschirmfotos“ ab. Für Vorschläge kann Sortbot auch einen kurzen Textausschnitt in manchen Dateien lesen, auf deinem Mac. Nichts wird verschoben, bis du den Plan bestätigst."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot trie les dossiers que vous choisissez. Si vous choisissez votre Bureau ou un dossier qui s’y trouve, Sortbot lit les noms et les détails de ses fichiers pour prévoir où ils vont, par exemple classer des captures d’écran dans un dossier Captures d’écran. Pour les suggestions, Sortbot peut aussi lire un court extrait de texte dans certains fichiers, sur votre Mac. Rien n’est déplacé tant que vous n’approuvez pas le plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot clasifica las carpetas que eliges. Si eliges tu Escritorio o una carpeta que esté en él, Sortbot lee los nombres y datos de sus archivos para planificar adónde van; por ejemplo, colocar capturas de pantalla en una carpeta Capturas de pantalla. Para las sugerencias, también puede leer un breve fragmento de texto de algunos archivos, en tu Mac. Nada se mueve hasta que apruebes el plan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot ordina le cartelle che scegli. Se scegli la Scrivania o una cartella che si trova lì, Sortbot legge i nomi e i dettagli dei suoi file per pianificare dove metterli, ad esempio spostando le istantanee schermo in una cartella Istantanee schermo. Per i suggerimenti, può anche leggere un breve brano di testo all’interno di alcuni file, sul tuo Mac. Non viene spostato nulla finché non approvi il piano."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Sortbot ordena as pastas que você escolhe. Se você escolher a Mesa ou uma pasta nela, o Sortbot lê os nomes e os detalhes dos arquivos dela para planejar para onde vão, por exemplo, colocar capturas de tela em uma pasta Capturas de Tela. Para fazer sugestões, ele também pode ler um pequeno trecho de texto dentro de alguns arquivos, no seu Mac. Nada é movido até você aprovar o plano."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sorteert mappen die je kiest. Als je je bureaublad of een map daarop kiest, leest Sortbot de namen en gegevens van de bestanden om te plannen waar ze heen gaan, bijvoorbeeld schermafbeeldingen naar een map Schermafbeeldingen. Voor suggesties kan het ook een kort stukje tekst in sommige bestanden lezen, op je Mac. Er wordt niets verplaatst totdat je het plan goedkeurt."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sorterar mappar som du väljer. Om du väljer Skrivbord eller en mapp på det läser Sortbot filernas namn och uppgifter för att planera var de ska hamna, till exempel att lägga skärmavbilder i en mapp som heter Skärmavbilder. För förslag kan den också läsa en kort textbit i vissa filer, på din Mac. Inget flyttas förrän du godkänner planen."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot seçtiğiniz klasörleri sıralar. Masaüstünüzü veya üzerindeki bir klasörü seçerseniz Sortbot, nereye gideceklerini planlamak için dosyaların adlarını ve ayrıntılarını okur; örneğin ekran görüntülerini Ekran Görüntüleri klasörüne yerleştirir. Öneriler için Mac'inizde bazı dosyaların içindeki kısa bir metin parçasını da okuyabilir. Siz planı onaylayana kadar hiçbir şey taşınmaz."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbotは選択したフォルダを分類します。デスクトップまたはその上のフォルダを選択すると、Sortbotはファイルの名前と詳細情報を読み取って移動先を計画します。例えば、スクリーンショットを「スクリーンショット」フォルダに移動します。提案のために、Mac上で一部のファイル内の短いテキストを読み取る場合もあります。プランを承認するまで何も移動しません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot은 선택한 폴더를 분류합니다. 데스크탑이나 그 안의 폴더를 선택하면 Sortbot이 파일의 이름과 세부 정보를 읽어 파일이 갈 위치를 계획합니다. 예를 들어 스크린샷을 스크린샷 폴더로 지정합니다. 제안을 위해 일부 파일 내부의 짧은 텍스트를 Mac에서 읽을 수도 있습니다. 계획을 승인하기 전에는 아무것도 이동되지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot 会归类你选取的文件夹。如果你选取“桌面”或其中的文件夹,Sortbot 会读取其中文件的名称和详细信息来规划去向,例如把截屏归入“截屏”文件夹。如需提供建议,它还可能在你的 Mac 上读取某些文件内的一小段文本。在你批准计划之前,不会移动任何内容。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot 會分類你選擇的檔案夾。如果你選擇「桌面」或其中的檔案夾，Sortbot 會讀取其檔案的名稱和詳細資訊，以規劃檔案的去向，例如將截圖歸入「截圖」檔案夾。若要提供建議，它也可能在你的 Mac 上讀取部分檔案內的一小段文字。在你核准計畫前不會搬移任何項目。"
           }
         }
       }
@@ -50,6 +194,78 @@
             "state": "translated",
             "value": "Sortbot porządkuje wybrane przez Ciebie foldery. Jeśli wybierzesz folder Pobrane lub folder w nim, Sortbot odczyta nazwy i informacje o plikach, aby zaplanować, gdzie je umieścić, na przykład stare instalatory w folderze Instalatory. Na potrzeby sugestii może też odczytać krótki fragment tekstu z niektórych plików, na Twoim Macu. Nic nie zostanie przeniesione, dopóki nie zatwierdzisz planu."
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sortiert Ordner, die du auswählst. Wenn du deinen Ordner „Downloads“ oder einen Ordner darin auswählst, liest Sortbot die Namen und Angaben seiner Dateien, um zu planen, wohin sie kommen, und legt zum Beispiel alte Installationsprogramme in einem Ordner „Installationsprogramme“ ab. Für Vorschläge kann Sortbot auch einen kurzen Textausschnitt in manchen Dateien lesen, auf deinem Mac. Nichts wird verschoben, bis du den Plan bestätigst."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot trie les dossiers que vous choisissez. Si vous choisissez votre dossier Téléchargements ou un dossier qu’il contient, Sortbot lit les noms et les détails de ses fichiers pour prévoir où ils vont, par exemple classer d’anciens programmes d’installation dans un dossier Programmes d’installation. Pour les suggestions, Sortbot peut aussi lire un court extrait de texte dans certains fichiers, sur votre Mac. Rien n’est déplacé tant que vous n’approuvez pas le plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot clasifica las carpetas que eliges. Si eliges tu carpeta Descargas o una carpeta dentro de ella, Sortbot lee los nombres y datos de sus archivos para planificar adónde van; por ejemplo, colocar instaladores antiguos en una carpeta Instaladores. Para las sugerencias, también puede leer un breve fragmento de texto de algunos archivos, en tu Mac. Nada se mueve hasta que apruebes el plan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot ordina le cartelle che scegli. Se scegli la cartella Download o una cartella al suo interno, Sortbot legge i nomi e i dettagli dei suoi file per pianificare dove metterli, ad esempio spostando i vecchi programmi di installazione in una cartella Programmi di installazione. Per i suggerimenti, può anche leggere un breve brano di testo all’interno di alcuni file, sul tuo Mac. Non viene spostato nulla finché non approvi il piano."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Sortbot ordena as pastas que você escolhe. Se você escolher a pasta Downloads ou uma pasta dentro dela, o Sortbot lê os nomes e os detalhes dos arquivos dela para planejar para onde vão, por exemplo, colocar instaladores antigos em uma pasta Instaladores. Para fazer sugestões, ele também pode ler um pequeno trecho de texto dentro de alguns arquivos, no seu Mac. Nada é movido até você aprovar o plano."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sorteert mappen die je kiest. Als je je map Downloads of een map daarin kiest, leest Sortbot de namen en gegevens van de bestanden om te plannen waar ze heen gaan, bijvoorbeeld oude installatieprogramma's naar een map Installatieprogramma's. Voor suggesties kan het ook een kort stukje tekst in sommige bestanden lezen, op je Mac. Er wordt niets verplaatst totdat je het plan goedkeurt."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sorterar mappar som du väljer. Om du väljer mappen Hämtade filer eller en mapp i den läser Sortbot filernas namn och uppgifter för att planera var de ska hamna, till exempel att lägga gamla installationsprogram i en mapp som heter Installationsprogram. För förslag kan den också läsa en kort textbit i vissa filer, på din Mac. Inget flyttas förrän du godkänner planen."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot seçtiğiniz klasörleri sıralar. İndirilenler klasörünüzü veya içindeki bir klasörü seçerseniz Sortbot, nereye gideceklerini planlamak için dosyaların adlarını ve ayrıntılarını okur; örneğin eski yükleyicileri Yükleyiciler klasörüne yerleştirir. Öneriler için Mac'inizde bazı dosyaların içindeki kısa bir metin parçasını da okuyabilir. Siz planı onaylayana kadar hiçbir şey taşınmaz."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbotは選択したフォルダを分類します。「ダウンロード」フォルダまたはその中のフォルダを選択すると、Sortbotはファイルの名前と詳細情報を読み取って移動先を計画します。例えば、古いインストーラを「インストーラ」フォルダに移動します。提案のために、Mac上で一部のファイル内の短いテキストを読み取る場合もあります。プランを承認するまで何も移動しません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot은 선택한 폴더를 분류합니다. 다운로드 폴더나 그 안의 폴더를 선택하면 Sortbot이 파일의 이름과 세부 정보를 읽어 파일이 갈 위치를 계획합니다. 예를 들어 오래된 설치 프로그램을 설치 프로그램 폴더로 지정합니다. 제안을 위해 일부 파일 내부의 짧은 텍스트를 Mac에서 읽을 수도 있습니다. 계획을 승인하기 전에는 아무것도 이동되지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot 会归类你选取的文件夹。如果你选取“下载”文件夹或其中的文件夹,Sortbot 会读取其中文件的名称和详细信息来规划去向,例如把旧的安装程序归入“安装程序”文件夹。如需提供建议,它还可能在你的 Mac 上读取某些文件内的一小段文本。在你批准计划之前,不会移动任何内容。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot 會分類你選擇的檔案夾。如果你選擇「下載項目」檔案夾或其中的檔案夾，Sortbot 會讀取其檔案的名稱和詳細資訊，以規劃檔案的去向，例如將舊的安裝程式歸入「安裝程式」檔案夾。若要提供建議，它也可能在你的 Mac 上讀取部分檔案內的一小段文字。在你核准計畫前不會搬移任何項目。"
+          }
         }
       }
     },
@@ -66,6 +282,78 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sortbot nie korzysta z Twojej biblioteki multimediów. Jeśli wybrany folder jest folderem Muzyka lub go zawiera, Sortbot odczyta nazwy i informacje o tych plikach, aby zaplanować, gdzie je umieścić, na przykład luźne pliki audio w folderze Audio. Na potrzeby sugestii może też odczytać krótki fragment tekstu z niektórych plików, na Twoim Macu. Nic nie zostanie przeniesione, dopóki nie zatwierdzisz planu."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot verwendet deine Medienbibliothek nicht. Wenn ein von dir ausgewählter Ordner dein Ordner „Musik“ ist oder ihn enthält, liest Sortbot die Namen und Angaben dieser Dateien, um zu planen, wohin sie kommen, und legt zum Beispiel lose Audiodateien in einem Ordner „Audio“ ab. Für Vorschläge kann Sortbot auch einen kurzen Textausschnitt in manchen Dateien lesen, auf deinem Mac. Nichts wird verschoben, bis du den Plan bestätigst."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot n’utilise pas votre bibliothèque multimédia. Si un dossier que vous choisissez est votre dossier Musique ou le contient, Sortbot lit les noms et les détails de ces fichiers pour prévoir où ils vont, par exemple classer des fichiers audio isolés dans un dossier Audio. Pour les suggestions, Sortbot peut aussi lire un court extrait de texte dans certains fichiers, sur votre Mac. Rien n’est déplacé tant que vous n’approuvez pas le plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot no usa tu biblioteca multimedia. Si una carpeta que eliges es tu carpeta Música o la incluye, Sortbot lee los nombres y datos de esos archivos para planificar adónde van; por ejemplo, colocar archivos de audio sueltos en una carpeta Audio. Para las sugerencias, también puede leer un breve fragmento de texto de algunos archivos, en tu Mac. Nada se mueve hasta que apruebes el plan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot non usa la tua libreria multimediale. Se una cartella che scegli è la cartella Musica o la include, Sortbot legge i nomi e i dettagli di quei file per pianificare dove metterli, ad esempio spostando file audio sparsi in una cartella Audio. Per i suggerimenti, può anche leggere un breve brano di testo all’interno di alcuni file, sul tuo Mac. Non viene spostato nulla finché non approvi il piano."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Sortbot não usa sua biblioteca de mídia. Se uma pasta que você escolher for ou incluir a pasta Música, o Sortbot lê os nomes e os detalhes desses arquivos para planejar para onde vão, por exemplo, colocar arquivos de áudio soltos em uma pasta Áudio. Para fazer sugestões, ele também pode ler um pequeno trecho de texto dentro de alguns arquivos, no seu Mac. Nada é movido até você aprovar o plano."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot gebruikt je mediabibliotheek niet. Als een map die je kiest je map Muziek is of bevat, leest Sortbot de namen en gegevens van die bestanden om te plannen waar ze heen gaan, bijvoorbeeld losse audiobestanden naar een map Audio. Voor suggesties kan het ook een kort stukje tekst in sommige bestanden lezen, op je Mac. Er wordt niets verplaatst totdat je het plan goedkeurt."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot använder inte ditt mediebibliotek. Om en mapp du väljer är eller innehåller mappen Musik läser Sortbot de filernas namn och uppgifter för att planera var de ska hamna, till exempel att lägga lösa ljudfiler i en mapp som heter Ljud. För förslag kan den också läsa en kort textbit i vissa filer, på din Mac. Inget flyttas förrän du godkänner planen."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot ortam arşivinizi kullanmaz. Seçtiğiniz klasör Müzik klasörünüzse veya onu içeriyorsa Sortbot, nereye gideceklerini planlamak için bu dosyaların adlarını ve ayrıntılarını okur; örneğin açıkta duran ses dosyalarını Ses klasörüne yerleştirir. Öneriler için Mac'inizde bazı dosyaların içindeki kısa bir metin parçasını da okuyabilir. Siz planı onaylayana kadar hiçbir şey taşınmaz."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbotはメディアライブラリを使用しません。選択したフォルダが「ミュージック」フォルダである場合、またはそれを含む場合、Sortbotはそれらのファイルの名前と詳細情報を読み取って移動先を計画します。例えば、単独のオーディオファイルを「オーディオ」フォルダに移動します。提案のために、Mac上で一部のファイル内の短いテキストを読み取る場合もあります。プランを承認するまで何も移動しません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot은 미디어 보관함을 사용하지 않습니다. 선택한 폴더가 음악 폴더이거나 음악 폴더를 포함하면 Sortbot이 해당 파일의 이름과 세부 정보를 읽어 파일이 갈 위치를 계획합니다. 예를 들어 흩어진 오디오 파일을 오디오 폴더로 지정합니다. 제안을 위해 일부 파일 내부의 짧은 텍스트를 Mac에서 읽을 수도 있습니다. 계획을 승인하기 전에는 아무것도 이동되지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot 不使用你的媒体资料库。如果你选取的文件夹是或包含“音乐”文件夹,Sortbot 会读取这些文件的名称和详细信息来规划去向,例如把散放的音频文件归入“音频”文件夹。如需提供建议,它还可能在你的 Mac 上读取某些文件内的一小段文本。在你批准计划之前,不会移动任何内容。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot 不會使用你的媒體資料庫。如果你選擇的檔案夾是或包含「音樂」檔案夾，Sortbot 會讀取這些檔案的名稱和詳細資訊，以規劃檔案的去向，例如將零散的音訊檔案歸入「音訊」檔案夾。若要提供建議，它也可能在你的 Mac 上讀取部分檔案內的一小段文字。在你核准計畫前不會搬移任何項目。"
           }
         }
       }
@@ -84,6 +372,78 @@
             "state": "translated",
             "value": "Sortbot porządkuje wybrane przez Ciebie foldery, także na dyskach zewnętrznych. Jeśli wybierzesz dysk lub folder na nim, Sortbot odczyta nazwy i informacje o plikach, aby zaplanować, gdzie je umieścić, na przykład zdjęcia z dysku USB w folderze Obrazy. Na potrzeby sugestii może też odczytać krótki fragment tekstu z niektórych plików, na Twoim Macu. Nic nie zostanie przeniesione, dopóki nie zatwierdzisz planu."
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sortiert Ordner, die du auswählst, auch auf externen Laufwerken. Wenn du ein Laufwerk oder einen Ordner darauf auswählst, liest Sortbot die Namen und Angaben seiner Dateien, um zu planen, wohin sie kommen, und legt zum Beispiel Fotos auf einem USB-Laufwerk in einem Ordner „Bilder“ ab. Für Vorschläge kann Sortbot auch einen kurzen Textausschnitt in manchen Dateien lesen, auf deinem Mac. Nichts wird verschoben, bis du den Plan bestätigst."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot trie les dossiers que vous choisissez, y compris sur des disques externes. Si vous choisissez un disque ou un dossier qui s’y trouve, Sortbot lit les noms et les détails de ses fichiers pour prévoir où ils vont, par exemple classer les photos d’un disque USB dans un dossier Images. Pour les suggestions, Sortbot peut aussi lire un court extrait de texte dans certains fichiers, sur votre Mac. Rien n’est déplacé tant que vous n’approuvez pas le plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot clasifica las carpetas que eliges, también en discos externos. Si eliges un disco o una carpeta que esté en él, Sortbot lee los nombres y datos de sus archivos para planificar adónde van; por ejemplo, colocar fotos de un disco USB en una carpeta Imágenes. Para las sugerencias, también puede leer un breve fragmento de texto de algunos archivos, en tu Mac. Nada se mueve hasta que apruebes el plan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot ordina le cartelle che scegli, anche su unità esterne. Se scegli un’unità o una cartella che si trova su un’unità, Sortbot legge i nomi e i dettagli dei suoi file per pianificare dove metterli, ad esempio spostando le foto di un’unità USB in una cartella Immagini. Per i suggerimenti, può anche leggere un breve brano di testo all’interno di alcuni file, sul tuo Mac. Non viene spostato nulla finché non approvi il piano."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Sortbot ordena as pastas que você escolhe, inclusive em discos externos. Se você escolher um disco ou uma pasta em um deles, o Sortbot lê os nomes e os detalhes dos arquivos para planejar para onde vão, por exemplo, colocar fotos de um disco USB em uma pasta Imagens. Para fazer sugestões, ele também pode ler um pequeno trecho de texto dentro de alguns arquivos, no seu Mac. Nada é movido até você aprovar o plano."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sorteert mappen die je kiest, ook op externe schijven. Als je een schijf of een map daarop kiest, leest Sortbot de namen en gegevens van de bestanden om te plannen waar ze heen gaan, bijvoorbeeld foto's op een USB-schijf naar een map Afbeeldingen. Voor suggesties kan het ook een kort stukje tekst in sommige bestanden lezen, op je Mac. Er wordt niets verplaatst totdat je het plan goedkeurt."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sorterar mappar som du väljer, även på externa enheter. Om du väljer en enhet eller en mapp på en läser Sortbot filernas namn och uppgifter för att planera var de ska hamna, till exempel att lägga bilder på en USB-enhet i en mapp som heter Bilder. För förslag kan den också läsa en kort textbit i vissa filer, på din Mac. Inget flyttas förrän du godkänner planen."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot, harici sürücülerdekiler dahil seçtiğiniz klasörleri sıralar. Bir sürücüyü veya üzerindeki bir klasörü seçerseniz Sortbot, nereye gideceklerini planlamak için dosyaların adlarını ve ayrıntılarını okur; örneğin USB sürücüdeki fotoğrafları Görüntüler klasörüne yerleştirir. Öneriler için Mac'inizde bazı dosyaların içindeki kısa bir metin parçasını da okuyabilir. Siz planı onaylayana kadar hiçbir şey taşınmaz."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbotは、外部ドライブ上のものも含め、選択したフォルダを分類します。ドライブまたはその上のフォルダを選択すると、Sortbotはファイルの名前と詳細情報を読み取って移動先を計画します。例えば、USBドライブ上の写真を「画像」フォルダに移動します。提案のために、Mac上で一部のファイル内の短いテキストを読み取る場合もあります。プランを承認するまで何も移動しません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot은 외장 드라이브를 포함해 선택한 폴더를 분류합니다. 드라이브나 그 안의 폴더를 선택하면 Sortbot이 파일의 이름과 세부 정보를 읽어 파일이 갈 위치를 계획합니다. 예를 들어 USB 드라이브의 사진을 이미지 폴더로 지정합니다. 제안을 위해 일부 파일 내부의 짧은 텍스트를 Mac에서 읽을 수도 있습니다. 계획을 승인하기 전에는 아무것도 이동되지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot 会归类你选取的文件夹,包括外置驱动器上的文件夹。如果你选取驱动器或其中的文件夹,Sortbot 会读取其中文件的名称和详细信息来规划去向,例如把 USB 驱动器上的照片归入“图片”文件夹。如需提供建议,它还可能在你的 Mac 上读取某些文件内的一小段文本。在你批准计划之前,不会移动任何内容。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot 會分類你選擇的檔案夾，包括外接磁碟上的檔案夾。如果你選擇磁碟或其中的檔案夾，Sortbot 會讀取其檔案的名稱和詳細資訊，以規劃檔案的去向，例如將 USB 磁碟上的照片歸入「影像」檔案夾。若要提供建議，它也可能在你的 Mac 上讀取部分檔案內的一小段文字。在你核准計畫前不會搬移任何項目。"
+          }
         }
       }
     },
@@ -101,6 +461,78 @@
             "state": "translated",
             "value": "Sortbot porządkuje wybrane przez Ciebie foldery, także na dyskach sieciowych. Jeśli wybierzesz folder udostępniony, Sortbot odczyta przez sieć nazwy i informacje o plikach, aby zaplanować, gdzie je umieścić, na przykład skany z serwera NAS w folderze Dokumenty. Na potrzeby sugestii może też odczytać krótki fragment tekstu z niektórych plików, na Twoim Macu. Nic nie zostanie przeniesione, dopóki nie zatwierdzisz planu."
           }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sortiert Ordner, die du auswählst, auch auf Netzlaufwerken. Wenn du einen freigegebenen Ordner auswählst, liest Sortbot die Namen und Angaben seiner Dateien über dein Netzwerk, um zu planen, wohin sie kommen, und legt zum Beispiel Scans auf einem NAS in einem Ordner „Dokumente“ ab. Für Vorschläge kann Sortbot auch einen kurzen Textausschnitt in manchen Dateien lesen, auf deinem Mac. Nichts wird verschoben, bis du den Plan bestätigst."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot trie les dossiers que vous choisissez, y compris sur des disques réseau. Si vous choisissez un dossier partagé, Sortbot lit les noms et les détails de ses fichiers via votre réseau pour prévoir où ils vont, par exemple classer les numérisations d’un NAS dans un dossier Documents. Pour les suggestions, Sortbot peut aussi lire un court extrait de texte dans certains fichiers, sur votre Mac. Rien n’est déplacé tant que vous n’approuvez pas le plan."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot clasifica las carpetas que eliges, también en discos de red. Si eliges una carpeta compartida, Sortbot lee los nombres y datos de sus archivos a través de tu red para planificar adónde van; por ejemplo, colocar escaneos de un NAS en una carpeta Documentos. Para las sugerencias, también puede leer un breve fragmento de texto de algunos archivos, en tu Mac. Nada se mueve hasta que apruebes el plan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot ordina le cartelle che scegli, anche su unità di rete. Se scegli una cartella condivisa, Sortbot legge i nomi e i dettagli dei suoi file attraverso la rete per pianificare dove metterli, ad esempio spostando le scansioni di un NAS in una cartella Documenti. Per i suggerimenti, può anche leggere un breve brano di testo all’interno di alcuni file, sul tuo Mac. Non viene spostato nulla finché non approvi il piano."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Sortbot ordena as pastas que você escolhe, inclusive em discos de rede. Se você escolher uma pasta compartilhada, o Sortbot lê os nomes e os detalhes dos arquivos pela rede para planejar para onde vão, por exemplo, colocar digitalizações de um NAS em uma pasta Documentos. Para fazer sugestões, ele também pode ler um pequeno trecho de texto dentro de alguns arquivos, no seu Mac. Nada é movido até você aprovar o plano."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sorteert mappen die je kiest, ook op netwerkschijven. Als je een gedeelde map kiest, leest Sortbot de namen en gegevens van de bestanden via je netwerk om te plannen waar ze heen gaan, bijvoorbeeld scans op een NAS naar een map Documenten. Voor suggesties kan het ook een kort stukje tekst in sommige bestanden lezen, op je Mac. Er wordt niets verplaatst totdat je het plan goedkeurt."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sorterar mappar som du väljer, även på nätverksenheter. Om du väljer en delad mapp läser Sortbot filernas namn och uppgifter via ditt nätverk för att planera var de ska hamna, till exempel att lägga skanningar på en NAS i en mapp som heter Dokument. För förslag kan den också läsa en kort textbit i vissa filer, på din Mac. Inget flyttas förrän du godkänner planen."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot, ağ sürücülerindekiler dahil seçtiğiniz klasörleri sıralar. Paylaşılan bir klasör seçerseniz Sortbot, nereye gideceklerini planlamak için dosyaların adlarını ve ayrıntılarını ağınız üzerinden okur; örneğin NAS üzerindeki taramaları Belgeler klasörüne yerleştirir. Öneriler için Mac'inizde bazı dosyaların içindeki kısa bir metin parçasını da okuyabilir. Siz planı onaylayana kadar hiçbir şey taşınmaz."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbotは、ネットワークドライブ上のものも含め、選択したフォルダを分類します。共有フォルダを選択すると、Sortbotはネットワーク経由でファイルの名前と詳細情報を読み取って移動先を計画します。例えば、NAS上のスキャンを「書類」フォルダに移動します。提案のために、Mac上で一部のファイル内の短いテキストを読み取る場合もあります。プランを承認するまで何も移動しません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot은 네트워크 드라이브를 포함해 선택한 폴더를 분류합니다. 공유 폴더를 선택하면 Sortbot이 네트워크를 통해 파일의 이름과 세부 정보를 읽어 파일이 갈 위치를 계획합니다. 예를 들어 NAS의 스캔 파일을 문서 폴더로 지정합니다. 제안을 위해 일부 파일 내부의 짧은 텍스트를 Mac에서 읽을 수도 있습니다. 계획을 승인하기 전에는 아무것도 이동되지 않습니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot 会归类你选取的文件夹,包括网络驱动器上的文件夹。如果你选取共享文件夹,Sortbot 会通过网络读取其中文件的名称和详细信息来规划去向,例如把 NAS 上的扫描件归入“文稿”文件夹。如需提供建议,它还可能在你的 Mac 上读取某些文件内的一小段文本。在你批准计划之前,不会移动任何内容。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot 會分類你選擇的檔案夾，包括網路磁碟上的檔案夾。如果你選擇共享檔案夾，Sortbot 會透過你的網路讀取其檔案的名稱和詳細資訊，以規劃檔案的去向，例如將 NAS 上的掃描檔歸入「文件」檔案夾。若要提供建議，它也可能在你的 Mac 上讀取部分檔案內的一小段文字。在你核准計畫前不會搬移任何項目。"
+          }
         }
       }
     },
@@ -117,6 +549,78 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sortbot porządkuje wybrane przez Ciebie foldery, także iCloud Drive i inne foldery w chmurze. Jeśli wybierzesz jeden z nich, Sortbot odczyta nazwy i informacje o plikach, aby zaplanować, gdzie je umieścić, na przykład pliki PDF z folderu Dropbox w folderze Dokumenty. Na potrzeby sugestii może też odczytać krótki fragment tekstu z plików znajdujących się już na Twoim Macu. Nic nie zostanie przeniesione, dopóki nie zatwierdzisz planu, a usługa w chmurze zsynchronizuje potem te zmiany."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sortiert Ordner, die du auswählst, auch iCloud Drive und andere Cloud-Ordner. Wenn du einen davon auswählst, liest Sortbot die Namen und Angaben seiner Dateien, um zu planen, wohin sie kommen, und legt zum Beispiel PDFs in einem Dropbox-Ordner in einem Ordner „Dokumente“ ab. Für Vorschläge kann Sortbot auch einen kurzen Textausschnitt in Dateien lesen, die bereits auf deinem Mac sind. Nichts wird verschoben, bis du den Plan bestätigst, und dein Cloud-Dienst synchronisiert die Verschiebungen dann."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot trie les dossiers que vous choisissez, y compris iCloud Drive et d’autres dossiers dans le cloud. Si vous en choisissez un, Sortbot lit les noms et les détails de ses fichiers pour prévoir où ils vont, par exemple classer les PDF d’un dossier Dropbox dans un dossier Documents. Pour les suggestions, Sortbot peut aussi lire un court extrait de texte dans les fichiers déjà présents sur votre Mac. Rien n’est déplacé tant que vous n’approuvez pas le plan, puis votre service cloud synchronise les déplacements."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot clasifica las carpetas que eliges, también iCloud Drive y otras carpetas en la nube. Si eliges una, Sortbot lee los nombres y datos de sus archivos para planificar adónde van; por ejemplo, colocar archivos PDF de una carpeta de Dropbox en una carpeta Documentos. Para las sugerencias, también puede leer un breve fragmento de texto de archivos que ya estén en tu Mac. Nada se mueve hasta que apruebes el plan, y después tu servicio en la nube sincroniza los movimientos."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot ordina le cartelle che scegli, inclusi iCloud Drive e altre cartelle sul cloud. Se ne scegli una, Sortbot legge i nomi e i dettagli dei suoi file per pianificare dove metterli, ad esempio spostando i PDF di una cartella Dropbox in una cartella Documenti. Per i suggerimenti, può anche leggere un breve brano di testo all’interno di file già presenti sul tuo Mac. Non viene spostato nulla finché non approvi il piano, e poi il tuo servizio cloud sincronizza gli spostamenti."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Sortbot ordena as pastas que você escolhe, inclusive o iCloud Drive e outras pastas na nuvem. Se você escolher uma delas, o Sortbot lê os nomes e os detalhes dos arquivos para planejar para onde vão, por exemplo, colocar PDFs de uma pasta do Dropbox em uma pasta Documentos. Para fazer sugestões, ele também pode ler um pequeno trecho de texto dentro de arquivos que já estão no seu Mac. Nada é movido até você aprovar o plano, e depois seu serviço de nuvem sincroniza as movimentações."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sorteert mappen die je kiest, ook iCloud Drive en andere cloudmappen. Als je er een kiest, leest Sortbot de namen en gegevens van de bestanden om te plannen waar ze heen gaan, bijvoorbeeld PDF's in een Dropbox-map naar een map Documenten. Voor suggesties kan het ook een kort stukje tekst lezen in bestanden die al op je Mac staan. Er wordt niets verplaatst totdat je het plan goedkeurt, en je clouddienst synchroniseert de verplaatsingen daarna."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot sorterar mappar som du väljer, även iCloud Drive och andra molnmappar. Om du väljer en av dem läser Sortbot filernas namn och uppgifter för att planera var de ska hamna, till exempel att lägga PDF-filer i en Dropbox-mapp i en mapp som heter Dokument. För förslag kan den också läsa en kort textbit i filer som redan finns på din Mac. Inget flyttas förrän du godkänner planen, och din molntjänst synkroniserar sedan flyttarna."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot, iCloud Drive ve diğer bulut klasörleri dahil seçtiğiniz klasörleri sıralar. Birini seçerseniz Sortbot, nereye gideceklerini planlamak için dosyaların adlarını ve ayrıntılarını okur; örneğin bir Dropbox klasöründeki PDF'leri Belgeler klasörüne yerleştirir. Öneriler için Mac'inizde zaten bulunan dosyaların içindeki kısa bir metin parçasını da okuyabilir. Siz planı onaylayana kadar hiçbir şey taşınmaz; ardından bulut hizmetiniz taşımaları eşzamanlar."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbotは、iCloud Driveやその他のクラウドフォルダも含め、選択したフォルダを分類します。選択すると、Sortbotはファイルの名前と詳細情報を読み取って移動先を計画します。例えば、Dropboxフォルダ内のPDFを「書類」フォルダに移動します。提案のために、Mac上にすでにあるファイル内の短いテキストを読み取る場合もあります。プランを承認するまで何も移動せず、その後クラウドサービスが移動を同期します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot은 iCloud Drive 및 기타 클라우드 폴더를 포함해 선택한 폴더를 분류합니다. 이러한 폴더를 선택하면 Sortbot이 파일의 이름과 세부 정보를 읽어 파일이 갈 위치를 계획합니다. 예를 들어 Dropbox 폴더의 PDF를 문서 폴더로 지정합니다. 제안을 위해 이미 Mac에 있는 파일 내부의 짧은 텍스트를 Mac에서 읽을 수도 있습니다. 계획을 승인하기 전에는 아무것도 이동되지 않으며, 이후 클라우드 서비스가 이동 내용을 동기화합니다."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot 会归类你选取的文件夹,包括 iCloud Drive 和其他云文件夹。如果你选取其中之一,Sortbot 会读取其中文件的名称和详细信息来规划去向,例如把 Dropbox 文件夹中的 PDF 归入“文稿”文件夹。如需提供建议,它还可能读取已在你的 Mac 上的某些文件内的一小段文本。在你批准计划之前,不会移动任何内容,之后由你的云服务同步这些移动。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortbot 會分類你選擇的檔案夾，包括 iCloud 雲碟和其他雲端檔案夾。如果你選擇其中之一，Sortbot 會讀取其檔案的名稱和詳細資訊，以規劃檔案的去向，例如將 Dropbox 檔案夾中的 PDF 歸入「文件」檔案夾。若要提供建議，它也可能讀取已在你的 Mac 上的檔案內的一小段文字。在你核准計畫前不會搬移任何項目，之後你的雲端服務會同步這些搬移。"
           }
         }
       }

@@ -1,0 +1,44 @@
+/* Display names of the built-in categories.
+   Folder names on disk are deliberately NOT localised: only a category's
+   on/off state and destination are persisted, so a name can change with the
+   reader's language, but a destination changing would scatter a user's files
+   across two sets of folders. */
+
+"category.applications.name" = "Apps";
+"category.archives.name" = "Arquivos compactados";
+"category.audio.name" = "Áudio";
+"category.code.name" = "Código";
+"category.design.name" = "Design";
+"category.desktoparchive.name" = "Arquivar por data";
+"category.documents.name" = "Documentos";
+"category.ebooks.name" = "E-books";
+"category.fonts.name" = "Fontes";
+"category.images.name" = "Imagens";
+"category.installers.name" = "Instaladores";
+"category.models3d.name" = "Modelos 3D";
+"category.pdfs.name" = "PDFs";
+"category.presentations.name" = "Apresentações";
+"category.screenshots.name" = "Capturas de Tela";
+"category.spreadsheets.name" = "Planilhas";
+"category.videos.name" = "Vídeos";
+"example.camera-imports.name" = "Importações da câmera";
+"example.contracts.name" = "Contratos";
+"example.contracts.word" = "contrat";
+"example.dated-screenshots.name" = "Capturas de tela por mês";
+"example.drafts.name" = "Rascunhos";
+"example.drafts.word" = "-rascunho";
+"example.finals.name" = "PDFs finais";
+"example.finals.word" = "-final";
+"example.invoices.name" = "Faturas";
+"example.invoices.word" = "fatura";
+"example.large-files.name" = "Arquivos grandes";
+"example.old-installers.name" = "Instaladores antigos";
+"example.receipts.name" = "Recibos";
+"example.receipts.word" = "recibo";
+"example.recent-downloads.name" = "Chegaram Esta Semana";
+"example.scans.name" = "Digitalizações";
+"example.small-images.name" = "Imagens Pequenas";
+"example.miniatures.name" = "Miniaturas";
+"example.wallpapers.name" = "Papéis de parede (1920×1080 ou maiores)";
+"example.tagged-for-review.name" = "Etiquetados para revisão";
+"example.tagged-for-review.word" = "Revisar";

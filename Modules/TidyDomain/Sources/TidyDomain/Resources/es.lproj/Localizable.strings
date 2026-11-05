@@ -1,0 +1,44 @@
+/* Display names of the built-in categories.
+   Folder names on disk are deliberately NOT localised: only a category's
+   on/off state and destination are persisted, so a name can change with the
+   reader's language, but a destination changing would scatter a user's files
+   across two sets of folders. */
+
+"category.applications.name" = "Apps";
+"category.archives.name" = "Archivos comprimidos";
+"category.audio.name" = "Audio";
+"category.code.name" = "Código";
+"category.design.name" = "Diseño";
+"category.desktoparchive.name" = "Archivar por fecha";
+"category.documents.name" = "Documentos";
+"category.ebooks.name" = "Libros electrónicos";
+"category.fonts.name" = "Tipos de letra";
+"category.images.name" = "Imágenes";
+"category.installers.name" = "Instaladores";
+"category.models3d.name" = "Modelos 3D";
+"category.pdfs.name" = "Archivos PDF";
+"category.presentations.name" = "Presentaciones";
+"category.screenshots.name" = "Capturas de pantalla";
+"category.spreadsheets.name" = "Hojas de cálculo";
+"category.videos.name" = "Vídeos";
+"example.camera-imports.name" = "Importaciones de cámara";
+"example.contracts.name" = "Contratos";
+"example.contracts.word" = "contrato";
+"example.dated-screenshots.name" = "Capturas de pantalla por mes";
+"example.drafts.name" = "Borradores";
+"example.drafts.word" = "-borrador";
+"example.finals.name" = "PDF finales";
+"example.finals.word" = "-final";
+"example.invoices.name" = "Facturas";
+"example.invoices.word" = "factura";
+"example.large-files.name" = "Archivos grandes";
+"example.old-installers.name" = "Instaladores antiguos";
+"example.receipts.name" = "Recibos";
+"example.receipts.word" = "recibo";
+"example.recent-downloads.name" = "Llegados esta semana";
+"example.scans.name" = "Escaneos";
+"example.small-images.name" = "Imágenes pequeñas";
+"example.miniatures.name" = "Miniaturas";
+"example.wallpapers.name" = "Fondos de pantalla (1920×1080 o más)";
+"example.tagged-for-review.name" = "Etiquetados para revisar";
+"example.tagged-for-review.word" = "Revisar";

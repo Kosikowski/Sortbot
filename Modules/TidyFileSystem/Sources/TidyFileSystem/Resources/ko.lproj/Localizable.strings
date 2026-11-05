@@ -1,0 +1,21 @@
+"%@ changed after the preview, so it was not replaced" = "미리 보기 후 %@이(가) 변경되어 대치하지 않았습니다";
+"%@ could not be moved into place. The file it was replacing is in the Trash; use Put Back in the Finder to restore it" = "%@을(를) 제자리로 이동할 수 없습니다. 대치되던 파일은 휴지통에 있으며, 복원하려면 Finder에서 되돌려 놓기를 사용하십시오";
+"%@ could not be moved to the Trash, so it was not replaced" = "%@을(를) 휴지통으로 이동할 수 없어 대치하지 않았습니다";
+"%@ is in the Trash. Use Put Back in the Finder to restore it" = "%@은(는) 휴지통에 있습니다. 복원하려면 Finder에서 되돌려 놓기를 사용하십시오";
+"%@ is no longer in the Trash, so it could not be put back" = "%@이(가) 더 이상 휴지통에 없어 되돌릴 수 없습니다";
+"A copy of %@ was left at the destination because the original could not be removed" = "원본을 제거할 수 없어 %@의 사본이 대상 위치에 남아 있습니다";
+"A file already exists at %@" = "%@에 파일이 이미 있습니다";
+"An incomplete copy of %@ was left at the destination and could not be removed" = "%@의 불완전한 사본이 대상 위치에 남아 있으며 제거할 수 없습니다";
+"The copy of %@ could not be verified, so nothing was deleted" = "%@의 사본을 확인할 수 없어 아무것도 삭제하지 않았습니다";
+"The folder %@ could not be read" = "%@ 폴더를 읽을 수 없습니다";
+
+/* Moves that could not start, or could not finish cleanly */
+"%@ is locked or read-only, so it was left where it is" = "%@은(는) 잠겨 있거나 읽기 전용이어서 그대로 두었습니다";
+"%@ was left where it is: %@ inside it is locked or read-only" = "%1$@을(를) 그대로 두었습니다: 그 안의 %2$@이(가) 잠겨 있거나 읽기 전용입니다";
+"%@ could only be partly removed after copying. Everything in it is in the copy at %@; what is left of the original is still in %@" = "%1$@은(는) 복사 후 일부만 제거할 수 있었습니다. 모든 내용은 %2$@의 사본에 있으며, 원본의 나머지는 아직 %3$@에 있습니다";
+"%@ is no longer where the preview found it" = "%@이(가) 더 이상 미리 보기에서 찾은 위치에 없습니다";
+
+"The %@ there now is not the one the sort filed, so it was left where it is" = "현재 그곳에 있는 %@은(는) 분류로 옮긴 파일이 아니므로 그대로 두었습니다";
+"%@ was left where it is: its name, or the folders it would go into, are too long for that disk" = "%@을(를) 그대로 두었습니다: 이름이나 들어갈 폴더 경로가 해당 디스크에 비해 너무 깁니다";
+"%@ is no longer where the sort put it, so it could not be put back" = "%@이(가) 더 이상 분류로 옮긴 위치에 없어 되돌릴 수 없습니다";
+"%@. The %@ it was replacing is in the Trash; use Put Back in the Finder to restore it" = "%1$@. 대치되던 %2$@은(는) 휴지통에 있으며, 복원하려면 Finder에서 되돌려 놓기를 사용하십시오";

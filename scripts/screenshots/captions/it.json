@@ -1,0 +1,36 @@
+{
+  "preview": {
+    "title": "Ogni spostamento in anteprima, aiutato dall’IA",
+    "subtitle": "Le regole ordinano la cartella, l’IA sul dispositivo suggerisce posti migliori e tu vedi prima il piano.",
+    "footnote": "I suggerimenti richiedono Apple Intelligence."
+  },
+  "beforeAfter": {
+    "title": "Il caos e la cartella che ne nasce",
+    "subtitle": "Leggi il piano come elenco, per destinazione o come prima e dopo."
+  },
+  "receipt": {
+    "title": "Un clic. Ogni file al suo posto.",
+    "subtitle": "E un altro rimette tutto com’era."
+  },
+  "history": {
+    "title": "Annulla ogni ordinamento, anche settimane dopo",
+    "subtitle": "Ogni ordinamento viene prima registrato, quindi l’annullamento funziona anche dopo un riavvio."
+  },
+  "menuBar": {
+    "title": "Tiene d’occhio le cartelle che scegli",
+    "subtitle": "Ti avvisa quando i file sono pronti e non sposta mai nulla da solo."
+  },
+  "rules": {
+    "title": "Regole che si leggono come frasi",
+    "subtitle": "Creane una dai menu, oppure descrivila e lascia che l’IA sul dispositivo la compili per farla controllare a te.",
+    "footnote": "Per descrivere una regola serve Apple Intelligence."
+  },
+  "folder": {
+    "title": "Ogni cartella a modo suo",
+    "subtitle": "Regole proprie, monitoraggio e un promemoria quando vuoi."
+  },
+  "private": {
+    "title": "Trascina una cartella. Tutto qui.",
+    "subtitle": "Nessun account, nessuna analisi dei dati, e Sortbot non ci invia nulla."
+  }
+}

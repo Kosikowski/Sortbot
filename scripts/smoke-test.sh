@@ -50,7 +50,7 @@ readonly REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Fixed rather than fresh for each run, so a Mac gains two containers and two
 # Notifications entries at most, and never the development build's.
 readonly SMOKE_ID="com.mateuszkosikowski.Sortbot.smoke-test"
-readonly LANGUAGES=(en pl)
+readonly LANGUAGES=(en pl de fr es it pt-BR nl sv tr ja ko zh-Hans zh-Hant)
 # AppLog's subsystem (Sources/Sortbot/Logging.swift), which the bootstrap line
 # is logged under whatever the bundle identifier.
 readonly SUBSYSTEM="com.mateuszkosikowski.Sortbot"
@@ -247,4 +247,4 @@ for language in "${LANGUAGES[@]}"; do
     launch_in "$language"
 done
 
-echo "PASS: cold launch, bootstrap and quit are clean in en and pl"
+echo "PASS: cold launch, bootstrap and quit are clean in every language"

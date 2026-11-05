@@ -23,9 +23,9 @@
 #                           ASSETCATALOG_COMPILER_APPICON_NAME (a mismatch silently
 #                           produces no icon: actool exits 0)
 #   * Assets.xcassets     — with the AccentColor colorset ("Tidy Mint")
-#   * Localizable.xcstrings — en + pl (localized regions derive from resources;
+#   * Localizable.xcstrings — every shipped language (localized regions derive from resources;
 #                           there is no knownRegions key in XcodeGen)
-#   * AppShortcuts.xcstrings — en + pl, the App Shortcut phrases. App Intents
+#   * AppShortcuts.xcstrings — every shipped language, the App Shortcut phrases. App Intents
 #                           reads them from this table and no other, keyed as
 #                           "Tidy ${folder} with ${applicationName}".
 #   * PrivacyInfo.xcprivacy — the reasons for the required-reason APIs the app

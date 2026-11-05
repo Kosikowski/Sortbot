@@ -1,0 +1,15 @@
+"Could not be downloaded from the cloud, so it was left where it is" = "Kunde inte hämtas från molnet, så den lämnades där den är";
+"This Mac can't run Apple Intelligence, so rules are written by hand here." = "Den här datorn kan inte köra Apple Intelligence, så regler skrivs för hand här.";
+"Turn on Apple Intelligence in System Settings to describe rules in your own words." = "Slå på Apple Intelligence i Systeminställningar för att beskriva regler med egna ord.";
+"Apple Intelligence is still getting ready. You can write the rule by hand in the meantime." = "Apple Intelligence håller fortfarande på att göras redo. Du kan skriva regeln för hand under tiden.";
+"Describing rules in words isn't available in %@ yet, so rules are written by hand here." = "Att beskriva regler med ord är inte tillgängligt på %@ än, så regler skrivs för hand här.";
+"Describing rules in words isn't available right now, so rules are written by hand here." = "Att beskriva regler med ord är inte tillgängligt just nu, så regler skrivs för hand här.";
+"Looks like a receipt" = "Ser ut som ett kvitto";
+"Looks like an invoice" = "Ser ut som en faktura";
+"Looks like a bank statement" = "Ser ut som ett kontoutdrag";
+"Looks like a contract" = "Ser ut som ett avtal";
+"Looks like a ticket or booking" = "Ser ut som en biljett eller bokning";
+"Looks like a manual" = "Ser ut som en manual";
+"Looks like a report" = "Ser ut som en rapport";
+"Looks like a letter" = "Ser ut som ett brev";
+"this language" = "det här språket";

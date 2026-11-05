@@ -1,0 +1,21 @@
+"%@ changed after the preview, so it was not replaced" = "%@はプレビュー後に変更されたため、置き換えませんでした";
+"%@ could not be moved into place. The file it was replacing is in the Trash; use Put Back in the Finder to restore it" = "%@を所定の場所に移動できませんでした。置き換え対象のファイルはゴミ箱にあります。復元するにはFinderの「戻す」を使用してください";
+"%@ could not be moved to the Trash, so it was not replaced" = "%@をゴミ箱に入れられなかったため、置き換えませんでした";
+"%@ is in the Trash. Use Put Back in the Finder to restore it" = "%@はゴミ箱にあります。復元するにはFinderの「戻す」を使用してください";
+"%@ is no longer in the Trash, so it could not be put back" = "%@はゴミ箱になくなったため、元に戻せませんでした";
+"A copy of %@ was left at the destination because the original could not be removed" = "元のファイルを削除できなかったため、%@のコピーが移動先に残っています";
+"A file already exists at %@" = "%@にはすでにファイルがあります";
+"An incomplete copy of %@ was left at the destination and could not be removed" = "%@の不完全なコピーが移動先に残り、削除できませんでした";
+"The copy of %@ could not be verified, so nothing was deleted" = "%@のコピーを検証できなかったため、何も削除していません";
+"The folder %@ could not be read" = "フォルダ%@を読み込めませんでした";
+
+/* Moves that could not start, or could not finish cleanly */
+"%@ is locked or read-only, so it was left where it is" = "%@はロックされているか読み出し専用のため、そのままにしました";
+"%@ was left where it is: %@ inside it is locked or read-only" = "%1$@はそのままにしました: 中の%2$@がロックされているか読み出し専用です";
+"%@ could only be partly removed after copying. Everything in it is in the copy at %@; what is left of the original is still in %@" = "%1$@はコピー後に一部しか削除できませんでした。すべての内容は%2$@のコピーにあります。元のファイルの残りは%3$@にあります";
+"%@ is no longer where the preview found it" = "%@はプレビュー時の場所にありません";
+
+"The %@ there now is not the one the sort filed, so it was left where it is" = "現在そこにある%@は分類で移動したものではないため、そのままにしました";
+"%@ was left where it is: its name, or the folders it would go into, are too long for that disk" = "%@はそのままにしました: 名前または移動先のフォルダがそのディスクには長すぎます";
+"%@ is no longer where the sort put it, so it could not be put back" = "%@は分類で移動した場所にないため、元に戻せませんでした";
+"%@. The %@ it was replacing is in the Trash; use Put Back in the Finder to restore it" = "%1$@。置き換え対象の%2$@はゴミ箱にあります。復元するにはFinderの「戻す」を使用してください";

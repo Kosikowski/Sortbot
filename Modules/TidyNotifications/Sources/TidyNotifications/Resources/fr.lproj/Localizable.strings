@@ -1,0 +1,8 @@
+"%@ could use sorting" = "%@ aurait besoin d’un tri";
+"macOS will ask permission to notify you the first time you set a reminder." = "macOS vous demandera l’autorisation de vous envoyer des notifications la première fois que vous définirez un rappel.";
+"macOS would not accept this reminder. Turning it off and on again asks for it afresh." = "macOS n’a pas accepté ce rappel. Le désactiver puis le réactiver relance la demande.";
+"Open Sortbot to see what would move. Nothing has been moved." = "Ouvrez Sortbot pour voir ce qui serait déplacé. Rien n’a été déplacé.";
+"Preview" = "Aperçu";
+"Too many folders have reminders. The ones due soonest are set; the rest are not." = "Trop de dossiers ont des rappels. Les plus proches sont définis, les autres non.";
+"Turn on notifications for Sortbot in System Settings › Notifications to be reminded." = "Activez les notifications de Sortbot dans Réglages Système › Notifications pour recevoir des rappels.";
+"macOS couldn't be asked whether Sortbot may notify you, so no reminder is set. Turning a reminder off and on again asks again." = "Impossible de demander à macOS si Sortbot peut vous envoyer des notifications : aucun rappel n’est donc défini. Désactiver puis réactiver un rappel relance la demande.";

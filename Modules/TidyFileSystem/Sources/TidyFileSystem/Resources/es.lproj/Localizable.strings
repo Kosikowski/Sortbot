@@ -1,0 +1,21 @@
+"%@ changed after the preview, so it was not replaced" = "%@ cambió después de la vista previa, así que no se ha reemplazado";
+"%@ could not be moved into place. The file it was replacing is in the Trash; use Put Back in the Finder to restore it" = "%@ no se ha podido mover a su sitio. El archivo que iba a reemplazar está en la Papelera; usa Devolver en el Finder para restaurarlo";
+"%@ could not be moved to the Trash, so it was not replaced" = "%@ no se ha podido mover a la Papelera, así que no se ha reemplazado";
+"%@ is in the Trash. Use Put Back in the Finder to restore it" = "%@ está en la Papelera. Usa Devolver en el Finder para restaurarlo";
+"%@ is no longer in the Trash, so it could not be put back" = "%@ ya no está en la Papelera, así que no se ha podido devolver";
+"A copy of %@ was left at the destination because the original could not be removed" = "Se ha dejado una copia de %@ en el destino porque no se ha podido eliminar el original";
+"A file already exists at %@" = "Ya existe un archivo en %@";
+"An incomplete copy of %@ was left at the destination and could not be removed" = "Se ha dejado una copia incompleta de %@ en el destino y no se ha podido eliminar";
+"The copy of %@ could not be verified, so nothing was deleted" = "No se ha podido verificar la copia de %@, así que no se ha eliminado nada";
+"The folder %@ could not be read" = "No se ha podido leer la carpeta %@";
+
+/* Moves that could not start, or could not finish cleanly */
+"%@ is locked or read-only, so it was left where it is" = "%@ está bloqueado o es de solo lectura, así que se ha dejado donde está";
+"%@ was left where it is: %@ inside it is locked or read-only" = "%1$@ se ha dejado donde está: %2$@, que está dentro, está bloqueado o es de solo lectura";
+"%@ could only be partly removed after copying. Everything in it is in the copy at %@; what is left of the original is still in %@" = "%1$@ solo se ha podido eliminar en parte después de copiarlo. Todo su contenido está en la copia de %2$@; lo que queda del original sigue en %3$@";
+"%@ is no longer where the preview found it" = "%@ ya no está donde lo encontró la vista previa";
+
+"The %@ there now is not the one the sort filed, so it was left where it is" = "El %@ que hay ahora allí no es el que colocó la clasificación, así que se ha dejado donde está";
+"%@ was left where it is: its name, or the folders it would go into, are too long for that disk" = "%@ se ha dejado donde está: su nombre, o las carpetas a las que iría, son demasiado largos para ese disco";
+"%@ is no longer where the sort put it, so it could not be put back" = "%@ ya no está donde lo puso la clasificación, así que no se ha podido devolver";
+"%@. The %@ it was replacing is in the Trash; use Put Back in the Finder to restore it" = "%1$@. El %2$@ que iba a reemplazar está en la Papelera; usa Devolver en el Finder para restaurarlo";
