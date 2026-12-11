@@ -126,3 +126,7 @@ Read in order:
 | [docs/05-technical-foundations.md](docs/05-technical-foundations.md) | Sandbox/file-access model, residency & watching architecture, scanning engine, undo journal, on-device AI, testing focus, privacy posture |
 | [docs/06-app-store-screenshots.md](docs/06-app-store-screenshots.md) | How the App Store panels are made: the screenshot configuration, the invented Mac, the UI tests, the composer, and what captions may claim |
 | [docs/TODO.md](docs/TODO.md) | The ledger: every feature in spec 03 §4/§5 audited against the code, what the latest closed review turned into, and the traps worth remembering |
+
+## Licence
+
+Copyright © 2026 Mateusz Kosikowski. All rights reserved. The source is public for reference; using it needs written permission. See [LICENSE](LICENSE).
