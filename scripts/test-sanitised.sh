@@ -8,7 +8,7 @@
 # bundle.
 #
 # Flags after the script's name go to scripts/test-modules.sh. On a Mac without
-# Apple Intelligence, set SORTBOT_SKIP_ON_DEVICE_AI=1, as the nightly run does:
+# Apple Intelligence, set SORTBOT_SKIP_ON_DEVICE_AI=1, as CI does:
 # see that script.
 set -euo pipefail
 cd "$(dirname "$0")/.."

@@ -124,7 +124,7 @@ cd "$REPO_ROOT"
 if [[ "$BUILD" -eq 1 ]]; then
     echo "==> building"
     xcodegen generate >/dev/null
-    # -quiet, not >/dev/null: a nightly failure has to say what failed.
+    # -quiet, not >/dev/null: a failure has to say what failed.
     xcodebuild -project Sortbot.xcodeproj -scheme Sortbot \
         -destination 'platform=macOS' build -quiet
 fi
