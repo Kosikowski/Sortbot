@@ -17,7 +17,7 @@ struct ClassicWindowContent: View {
                     .buttonStyle(.glass)
                     // Esc too: nothing has been decided yet, so there is
                     // nothing to lose by it.
-                    .keyboardShortcut(.cancelAction)
+                    .tidyShortcut(.cancelAction)
             }
 
         case .preview:

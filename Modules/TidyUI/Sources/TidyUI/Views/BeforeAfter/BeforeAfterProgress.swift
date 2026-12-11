@@ -61,7 +61,7 @@ struct BeforeAfterScanningView: View {
                 // to lose by it.
                 Button(module: "Cancel", action: cancel)
                     .tidyButtonStyle(.secondary)
-                    .keyboardShortcut(.cancelAction)
+                    .tidyShortcut(.cancelAction)
                 Button {} label: {
                     BeforeAfterBusyLabel(title: localised("Sort"))
                 }

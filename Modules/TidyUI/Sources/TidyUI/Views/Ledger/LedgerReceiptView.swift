@@ -220,7 +220,7 @@ struct LedgerReceiptView: View {
                     }
                     .tidyButtonStyle(.secondary)
                     .disabled(viewModel.isUndoing)
-                    .keyboardShortcut("z", modifiers: .command)
+                    .tidyShortcut(KeyboardShortcut("z", modifiers: .command))
                 }
                 Button(module: "Show in Finder") {
                     Task { revealFailed = !(await viewModel.revealTidiedFolder()) }

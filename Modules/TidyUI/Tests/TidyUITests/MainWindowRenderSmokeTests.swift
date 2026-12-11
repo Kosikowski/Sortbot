@@ -3142,3 +3142,39 @@ private func until(_ condition: @MainActor () -> Bool) async -> Bool {
     }
     return true
 }
+
+// The tidy as a panel of another app's window, drawn in every state at the
+// width half of a two-panel window leaves it, with its shortcuts off as a
+// host sets them. It shares the Classic layout's views, so what it must say
+// is what Classic says.
+
+extension DrawnWindows {
+    @Suite("The tidy as a panel, drawn", .serialized)
+    @MainActor
+    struct TidyPanelRenderTests {
+        @Test("Each state draws in half a window, and says what it is for")
+        func everyStage() async {
+            for stage in MainWindowPreview.Stage.allCases {
+                let staged = await StagedWindow(stage)
+                let render = WindowRender(
+                    TidyPanelView(viewModel: staged.viewModel)
+                        .environment(\.tidyShortcutsEnabled, false),
+                    size: CGSize(width: 480, height: 600)
+                )
+                defer { render.close() }
+                await staged.settle(render)
+
+                #expect(render.drewSomething, "\(stage)")
+                for expected in staged.expectedTexts(in: .classic) {
+                    #expect(render.shows(expected), "\(stage) should say “\(expected)”")
+                }
+                staged.finish()
+            }
+        }
+
+        @Test("Shortcuts are on unless the host turns them off")
+        func shortcutsDefault() {
+            #expect(EnvironmentValues().tidyShortcutsEnabled)
+        }
+    }
+}

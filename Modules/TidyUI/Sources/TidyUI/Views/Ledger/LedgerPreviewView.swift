@@ -387,7 +387,7 @@ private struct LedgerActionBar: View {
                 Button(module: "Cancel") { viewModel.cancelPlan() }
                     .tidyButtonStyle(.secondary)
                     .controlSize(.large)
-                    .keyboardShortcut(.cancelAction)
+                    .tidyShortcut(.cancelAction)
 
                 Button {
                     Task { await viewModel.tidy() }
@@ -397,7 +397,7 @@ private struct LedgerActionBar: View {
                 }
                 .tidyButtonStyle(.primary)
                 .controlSize(.large)
-                .keyboardShortcut(.return, modifiers: .command)
+                .tidyShortcut(KeyboardShortcut(.return, modifiers: .command))
                 .disabled(!viewModel.canTidy)
                 .help(Text(verbatim: "\(viewModel.primaryActionTitle) (⌘↩)"))
             }

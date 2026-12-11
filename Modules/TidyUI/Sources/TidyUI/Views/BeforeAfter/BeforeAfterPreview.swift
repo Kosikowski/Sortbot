@@ -125,7 +125,7 @@ struct BeforeAfterPreviewView: View {
             // choices: see `MainViewModel.cancelPlan()`.
             Button(module: "Cancel") { viewModel.cancelPlan() }
                 .tidyButtonStyle(.secondary)
-                .keyboardShortcut(.cancelAction)
+                .tidyShortcut(.cancelAction)
             Button {
                 Task { await viewModel.tidy() }
             } label: {
@@ -134,7 +134,7 @@ struct BeforeAfterPreviewView: View {
             }
             .tidyButtonStyle(.primary)
             .disabled(!viewModel.canTidy)
-            .keyboardShortcut(.return, modifiers: .command)
+            .tidyShortcut(KeyboardShortcut(.return, modifiers: .command))
         }
     }
 }

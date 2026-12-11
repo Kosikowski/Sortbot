@@ -394,7 +394,7 @@ struct PreviewView: View {
                 // choices: see `MainViewModel.cancelPlan()`.
                 Button(module: "Cancel") { viewModel.cancelPlan() }
                     .buttonStyle(.glass)
-                    .keyboardShortcut(.cancelAction)
+                    .tidyShortcut(.cancelAction)
 
                 Button {
                     Task { await viewModel.tidy() }
@@ -404,7 +404,7 @@ struct PreviewView: View {
                 .buttonStyle(.glassProminent)
                 .controlSize(.large)
                 .disabled(!viewModel.canTidy)
-                .keyboardShortcut(.return, modifiers: .command)
+                .tidyShortcut(KeyboardShortcut(.return, modifiers: .command))
             }
             .padding(8)
         }

@@ -142,7 +142,7 @@ struct ReceiptView: View {
                     }
                     .buttonStyle(.glass)
                     .disabled(viewModel.isUndoing)
-                    .keyboardShortcut("z", modifiers: .command)
+                    .tidyShortcut(KeyboardShortcut("z", modifiers: .command))
                 }
 
                 Button {

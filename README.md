@@ -37,7 +37,7 @@ targets: [
 
 Pin it to a tag or a revision once one exists that you have tested against; `branch: "main"` follows whatever is pushed.
 
-`TidyWorkflow` is the place to start. Its `AppTidyWorkflow` is the full preview → tidy → undo flow that Sortbot's window drives, built only from protocols you can supply: your own folder access, your own access gate (`TidyAccessGating`; return `.unlocked` to have no paywall), and callbacks in place of Sortbot's menu bar and watch. The lower modules work on their own too: `TidyDomain` plans a tidy with no file access at all, and `TidyApplication`'s `TidyCoordinator` runs one against any `FolderScanning` and `FileMoving`.
+`TidyWorkflow` is the place to start. Its `AppTidyWorkflow` is the full preview → tidy → undo flow that Sortbot's window drives, built only from protocols you can supply: your own folder access, your own access gate (`TidyAccessGating`; return `.unlocked` to have no paywall), and callbacks in place of Sortbot's menu bar and watch. To show it, `TidyUI`'s `TidyPanelView` draws the plan, the tidy and the receipt without Sortbot's window around them; set `tidyShortcutsEnabled` to whether your panel has the keyboard, since SwiftUI shortcuts belong to the whole window. The lower modules work on their own too: `TidyDomain` plans a tidy with no file access at all, and `TidyApplication`'s `TidyCoordinator` runs one against any `FolderScanning` and `FileMoving`.
 
 Requires macOS 26 and Swift 6.2 tools. `scripts/check-package-consumer.sh` builds a throwaway package that depends on this one, to check that the products stay usable from outside.
 

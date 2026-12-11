@@ -204,7 +204,7 @@ struct WorkbenchWindowContent: View {
                 // to lose by it.
                 Button(module: "Cancel") { viewModel.startOver() }
                     .tidyButtonStyle(.secondary)
-                    .keyboardShortcut(.cancelAction)
+                    .tidyShortcut(.cancelAction)
                 WorkbenchBusyButton(title: localised("Sort"))
             }
         case .preview:
@@ -258,7 +258,7 @@ struct WorkbenchWindowContent: View {
             // choices: see `MainViewModel.cancelPlan()`.
             Button(module: "Cancel") { viewModel.cancelPlan() }
                 .tidyButtonStyle(.secondary)
-                .keyboardShortcut(.cancelAction)
+                .tidyShortcut(.cancelAction)
             Button {
                 Task { await viewModel.tidy() }
             } label: {
@@ -267,7 +267,7 @@ struct WorkbenchWindowContent: View {
             }
             .tidyButtonStyle(.primary)
             .disabled(!viewModel.canTidy)
-            .keyboardShortcut(.return, modifiers: .command)
+            .tidyShortcut(KeyboardShortcut(.return, modifiers: .command))
             .help(Text(verbatim: "\(viewModel.primaryActionTitle) (⌘↩)"))
         }
     }
@@ -300,7 +300,7 @@ struct WorkbenchWindowContent: View {
                 }
                 .tidyButtonStyle(.secondary)
                 .disabled(viewModel.isUndoing)
-                .keyboardShortcut("z", modifiers: .command)
+                .tidyShortcut(KeyboardShortcut("z", modifiers: .command))
             }
             Button(module: "Show in Finder") {
                 Task { couldNotReveal = !(await viewModel.revealTidiedFolder()) }

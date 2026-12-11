@@ -88,7 +88,7 @@ private struct LedgerWaitingActionBar: View {
                 // to lose by it.
                 Button(module: "Cancel", action: cancel)
                     .tidyButtonStyle(.secondary)
-                    .keyboardShortcut(.cancelAction)
+                    .tidyShortcut(.cancelAction)
                 Button {} label: {
                     HStack(spacing: 6) {
                         ProgressView()
