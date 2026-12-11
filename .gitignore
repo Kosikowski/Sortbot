@@ -52,3 +52,4 @@ Config/
 # Python tooling
 __pycache__/
 *.pyc
+/.asc
