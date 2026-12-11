@@ -370,7 +370,13 @@ struct CaptureRenameTests {
             ("Captura de pantalla 2026-09-02 a las 4.15.44 p.m..png", "2026-08-29 Captura de pantalla.png"),
             ("Screenshot 2026-09-02 at 4.15.44 pm.png", "2026-08-29 Screenshot.png"),
             ("Screenshot 2026-09-02 at 4.15.44PM.png", "2026-08-29 Screenshot.png"),
-            ("스크린샷 2026-09-02 오후4.15.44.png", "2026-08-29 스크린샷.png")
+            ("스크린샷 2026-09-02 오후4.15.44.png", "2026-08-29 스크린샷.png"),
+            // macOS 27 writes Hindi's twelve-hour time with the part of the
+            // day — morning, afternoon, evening, night — where 26 wrote पू/अ.
+            ("स्क्रीनशॉट 2026-09-02, सुबह 4.15.44 पर.png", "2026-08-29 स्क्रीनशॉट.png"),
+            ("स्क्रीनशॉट 2026-09-02, दोपहर 1.15.44 पर.png", "2026-08-29 स्क्रीनशॉट.png"),
+            ("स्क्रीन रिकॉर्डिंग 2026-09-02, शाम 4.15.44 पर.mov", "2026-08-29 स्क्रीन रिकॉर्डिंग.mov"),
+            ("स्क्रीनशॉट 2026-09-02, रात 10.15.44 पर.png", "2026-08-29 स्क्रीनशॉट.png")
         ]
     )
     func dayPeriodSpacing(name: String, expected: String) {

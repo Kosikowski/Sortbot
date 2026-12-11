@@ -63,7 +63,7 @@
     "hi": {
       "patterns": ["स्क्रीनशॉट*", "स्क्रीन रिकॉर्डिंग*"],
       "connectors": ["पर"],
-      "dayPeriods": {"before": ["पू", "अ"]}
+      "dayPeriods": {"before": ["पू", "अ", "सुबह", "दोपहर", "शाम", "रात"]}
     },
     "hr": {
       "patterns": ["slika zaslona*", "snimka zaslona*"],

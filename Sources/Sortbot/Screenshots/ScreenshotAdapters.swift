@@ -8,6 +8,7 @@ import TidyLoginItem
 import TidyNotifications
 import TidyPersistence
 import TidyUI
+import TidyWorkflow
 import UniformTypeIdentifiers
 
 /// The ports a screenshot run is built on: the invented Mac of `DemoMac`, held

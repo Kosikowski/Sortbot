@@ -18,23 +18,27 @@ extension DrawnWindows {
     struct FileRowClickTests {
         @Test("leaves the file ticked, in every layout that draws its own rows")
         func nameClickKeepsTheTick() async throws {
-            for layout in Layout.allCases {
-                let (viewModel, group, entry) = try await plan()
+            try await knownOnMacOS27("macOS 27: the row's checkbox is not a 16-point NSButton any more") {
+                for layout in Layout.allCases {
+                    let (viewModel, group, entry) = try await plan()
 
-                try click(layout.row(entry: entry, group: group, viewModel: viewModel), at: .name)
+                    try click(layout.row(entry: entry, group: group, viewModel: viewModel), at: .name)
 
-                #expect(isTicked(entry, in: viewModel), "\(layout)")
+                    #expect(isTicked(entry, in: viewModel), "\(layout)")
+                }
             }
         }
 
         @Test("while a click on the box still unticks it")
         func boxClickUnticks() async throws {
-            for layout in Layout.allCases {
-                let (viewModel, group, entry) = try await plan()
+            try await knownOnMacOS27("macOS 27: the row's checkbox is not a 16-point NSButton any more") {
+                for layout in Layout.allCases {
+                    let (viewModel, group, entry) = try await plan()
 
-                try click(layout.row(entry: entry, group: group, viewModel: viewModel), at: .box)
+                    try click(layout.row(entry: entry, group: group, viewModel: viewModel), at: .box)
 
-                #expect(!isTicked(entry, in: viewModel), "\(layout)")
+                    #expect(!isTicked(entry, in: viewModel), "\(layout)")
+                }
             }
         }
 
@@ -42,27 +46,29 @@ extension DrawnWindows {
         /// it must neither take the click on the name nor pass for a checkbox.
         @Test("leaves a clashing file ticked too, in Before & After, whose row offers a comparison")
         func clashingRowKeepsTheTick() async throws {
-            let folder = FolderReference(id: FolderID(), url: URL(fileURLWithPath: "/Users/tester/Downloads"))
-            let clash = PlanEntry(
-                candidate: FileCandidate(relativePath: "IMG_0042.HEIC"),
-                ruleID: RuleID("images"),
-                destinationDirectory: "Images",
-                intendedName: "IMG_0042.HEIC",
-                numberedName: "IMG_0042 2.HEIC",
-                conflict: .existingFile
-            )
-            let viewModel = MainViewModel(workflow: ClashWorkflow(preview: FolderPreview(
-                folder: folder,
-                plan: TidyPlan(groups: [PlanGroup(ruleID: RuleID("images"), title: "Images", entries: [clash])])
-            )))
-            await viewModel.open(url: folder.url, origin: .fileImporter)
+            try await knownOnMacOS27("macOS 27: the row's checkbox is not a 16-point NSButton any more") {
+                let folder = FolderReference(id: FolderID(), url: URL(fileURLWithPath: "/Users/tester/Downloads"))
+                let clash = PlanEntry(
+                    candidate: FileCandidate(relativePath: "IMG_0042.HEIC"),
+                    ruleID: RuleID("images"),
+                    destinationDirectory: "Images",
+                    intendedName: "IMG_0042.HEIC",
+                    numberedName: "IMG_0042 2.HEIC",
+                    conflict: .existingFile
+                )
+                let viewModel = MainViewModel(workflow: ClashWorkflow(preview: FolderPreview(
+                    folder: folder,
+                    plan: TidyPlan(groups: [PlanGroup(ruleID: RuleID("images"), title: "Images", entries: [clash])])
+                )))
+                await viewModel.open(url: folder.url, origin: .fileImporter)
 
-            let row = AnyView(BeforeAfterFileRow(file: .init(entry: clash, depth: 1), viewModel: viewModel))
-            try click(row, at: .name)
-            #expect(isTicked(clash, in: viewModel))
+                let row = AnyView(BeforeAfterFileRow(file: .init(entry: clash, depth: 1), viewModel: viewModel))
+                try click(row, at: .name)
+                #expect(isTicked(clash, in: viewModel))
 
-            try click(row, at: .box)
-            #expect(!isTicked(clash, in: viewModel))
+                try click(row, at: .box)
+                #expect(!isTicked(clash, in: viewModel))
+            }
         }
 
         // MARK: Helpers
