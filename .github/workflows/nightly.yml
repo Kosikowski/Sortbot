@@ -15,7 +15,10 @@ permissions:
 jobs:
   sanitised:
     name: Sanitised tests
-    runs-on: macos-26
+    runs-on: xcode-27
+    # Ad hoc signing and Xcode 27, as in ci.yml, for the same two reasons.
+    env:
+      XCODE_XCCONFIG_FILE: ${{ github.workspace }}/.github/unsigned.xcconfig
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -29,7 +32,10 @@ jobs:
 
   smoke:
     name: Cold-launch smoke test
-    runs-on: macos-26
+    runs-on: xcode-27
+    # Ad hoc signing and Xcode 27, as in ci.yml, for the same two reasons.
+    env:
+      XCODE_XCCONFIG_FILE: ${{ github.workspace }}/.github/unsigned.xcconfig
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

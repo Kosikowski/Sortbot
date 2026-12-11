@@ -1,0 +1,15 @@
+// Signing for CI: ad hoc, no team.
+//
+// project.yml names the Code IT Ltd. team so an archive is signed for the
+// store, and a hosted runner has none of its certificates, so every
+// xcodebuild there stopped at "No signing certificate 'Mac Development'
+// found" before compiling a line. An ad hoc signature is enough to build and
+// to host the tests: the app's entitlements (sandbox, user-selected files,
+// app-scoped bookmarks) are all ones it may carry.
+//
+// Applied to every xcodebuild in the workflow through XCODE_XCCONFIG_FILE,
+// which overrides the project's settings without changing project.yml.
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =
+PROVISIONING_PROFILE_SPECIFIER =

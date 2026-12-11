@@ -24,7 +24,13 @@ jobs:
 
   test:
     name: Build and test
-    runs-on: macos-26
+    # Xcode 27, the toolchain the project is developed on. On macos-26's
+    # Xcode 26.6 the TidyApplication test process aborted part-way through
+    # with "freed pointer was not the last allocation", the Swift runtime's
+    # own check on async task memory; the same tests pass on Xcode 27.
+    runs-on: xcode-27
+    env:
+      XCODE_XCCONFIG_FILE: ${{ github.workspace }}/.github/unsigned.xcconfig
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
@@ -63,7 +69,9 @@ jobs:
   # them, so it adds no time to theirs.
   builds:
     name: Build every configuration
-    runs-on: macos-26
+    runs-on: xcode-27
+    env:
+      XCODE_XCCONFIG_FILE: ${{ github.workspace }}/.github/unsigned.xcconfig
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
