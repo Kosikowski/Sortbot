@@ -27,7 +27,7 @@ cd "$(dirname "$0")/.."
 
 MODULES=(
     TidyDomain TidyApplication TidyFileSystem TidyIntelligence
-    TidyLoginItem TidyNotifications TidyPersistence TidyUI TidyWatch
+    TidyLoginItem TidyNotifications TidyPersistence TidyUI TidyWatch TidyWorkflow
 )
 
 LIMIT_MINUTES=15

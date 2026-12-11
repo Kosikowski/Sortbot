@@ -1,7 +1,7 @@
-import Foundation
-import TidyApplication
-import TidyDomain
-import TidyPersistence
+public import Foundation
+public import TidyApplication
+public import TidyDomain
+public import TidyPersistence
 
 /// Where a tidy files, and how, as the settings currently stand.
 ///
@@ -11,11 +11,11 @@ import TidyPersistence
 /// at launch and quietly fell back to filing in place. So the menu bar could
 /// badge a folder as ready for a tidy the preview would then refuse, and an app
 /// left open overnight counted against yesterday's folder.
-struct Filing {
+public struct Filing {
     /// The folder tidies are filed into, or nil when they stay where they are.
-    let destination: FolderReference?
+    public let destination: FolderReference?
     /// The options a tidy runs with, including today's wrapper directory.
-    let options: TidyOptions
+    public let options: TidyOptions
 
     /// - Parameters:
     ///   - folder: the folder being tidied, whose own destination outranks the
@@ -24,7 +24,7 @@ struct Filing {
     ///     a guess at one.
     ///   - now: read for every preview and every tidy rather than captured
     ///     once — the wrapper folder's name is a date.
-    static func resolve(
+    public static func resolve(
         from state: AppState,
         forFolder folder: FolderID? = nil,
         now: Date

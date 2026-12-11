@@ -15,6 +15,7 @@ xcrun swift test --package-path Modules/TidyDomain  # …and each other module
 scripts/test-modules.sh                            # every package, each against a time limit
 scripts/check-layering.sh                          # module dependencies point inward only
 scripts/check-localisation.sh                      # every string a module says, it has
+scripts/check-package-consumer.sh                  # another package can depend on this one and use TidyWorkflow
 scripts/test-sanitised.sh                          # every package and the app's tests under Thread Sanitizer
 scripts/smoke-test.sh                              # cold-launch gate
 scripts/ui-tests.sh                                # UI tests on the invented Mac; takes over the desktop
@@ -24,7 +25,7 @@ scripts/screenshots.sh                             # App Store panels, English a
 
 Requires Xcode 26+ and XcodeGen ≥ 2.45.1. Use `xcrun swift` so tests run on the same toolchain as Xcode.
 
-Bookmarks and security-scoped access come from [swift-bookmarks](https://github.com/Kosikowski/swift-bookmarks), pinned to `0.2.1` in both `project.yml` and `Modules/TidyFileSystem/Package.swift`. Change the two together.
+Bookmarks and security-scoped access come from [swift-bookmarks](https://github.com/Kosikowski/swift-bookmarks), pinned to `0.2.1` in `project.yml`, `Modules/TidyFileSystem/Package.swift` and `Modules/TidyWorkflow/Package.swift`. Change the three together.
 
 ### Payments
 
@@ -50,7 +51,10 @@ Clean layering, one SPM package per layer, dependencies pointing inward only. Ev
 | `Modules/TidyNotifications` | Infrastructure | `ReminderScheduler` over `UNUserNotificationCenter`, behind a `ReminderBackend` seam |
 | `Modules/TidyPersistence` | Data | `JSONDocumentStore`, `JournalStore`, `AppStateStore` (also the bookmark store) — depends on Domain and Application only |
 | `Modules/TidyUI` | Presentation | `MainViewModel`, `SettingsViewModel` + SwiftUI views, the unlock sheet (`TidyAccess`, `TidyProducts`), behind the `TidyWorkflowProviding` / `SettingsStoring` ports |
-| `Sources/Sortbot` | Composition root | `MenuBarExtra` + `Settings` scenes, `AppDelegate`, `MainWindowController`, `AppComposition`, `AppSettingsStore`, `StoreTidyAccessGate` (the unlock, and the free tidies used) |
+| `Modules/TidyWorkflow` | Composition | `AppTidyWorkflow` (the `TidyWorkflowProviding` the window drives) and its seams (`TidyCoordinating`, `FolderStateStoring`, `BookmarkMaking`, `FinderRevealing`, `SuggestionProviding`, `TidyAccessGating`), `Filing`, `UserHome` — no menu bar, watch, reminders or store, so another app can host the tidy |
+| `Sources/Sortbot` | Composition root | `MenuBarExtra` + `Settings` scenes, `AppDelegate`, `MainWindowController`, `AppComposition` (builds an `AppTidyWorkflow` with the watch, menu bar and store callbacks), `AppSettingsStore`, `StoreTidyAccessGate` (the unlock, and the free tidies used) |
+
+**Using the modules from another app.** The root [`Package.swift`](Package.swift) exposes every module as a library of one package, `Sortbot`, pointing at the same sources as the module manifests. Another app depends on the repository and picks products, e.g. `.product(name: "TidyWorkflow", package: "Sortbot")`. It sets no unsafe flags, which SwiftPM refuses in a dependency. A target added or changed in a module's own `Package.swift` has to be mirrored there; `xcrun swift test` at the root runs every module's tests through it.
 
 **Key decisions (2026-09-02):**
 - **Single release:** 1.0 ships only when the complete feature set (Phase 1 core + Phase 2 extended) is delivered — no MVP-then-update releases.

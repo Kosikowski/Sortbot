@@ -7,6 +7,7 @@ import TidyLoginItem
 import TidyNotifications
 import TidyPersistence
 import TidyUI
+import TidyWorkflow
 @testable import Sortbot
 
 // MARK: Doubles

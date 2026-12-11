@@ -33,6 +33,7 @@ LAYER_OF = {
     "TidyWatch": "infrastructure",
     "TidyPersistence": "data",
     "TidyUI": "presentation",
+    "TidyWorkflow": "composition",
 }
 
 MAY_DEPEND_ON = {
@@ -41,6 +42,9 @@ MAY_DEPEND_ON = {
     "infrastructure": {"domain", "application"},
     "data": {"domain", "application"},
     "presentation": {"domain", "application"},
+    # Composes the layers below into the workflow the window drives, so it may
+    # name any of them; nothing depends on it but the app.
+    "composition": {"domain", "application", "infrastructure", "data", "presentation"},
 }
 
 DEPENDENCY = re.compile(r'\.package\(path:\s*"\.\./([A-Za-z]+)"')

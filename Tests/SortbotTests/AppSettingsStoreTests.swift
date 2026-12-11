@@ -6,6 +6,7 @@ import TidyLoginItem
 import TidyNotifications
 import TidyPersistence
 import TidyUI
+import TidyWorkflow
 @testable import Sortbot
 
 /// A login item that answers instantly, so these tests measure the settings

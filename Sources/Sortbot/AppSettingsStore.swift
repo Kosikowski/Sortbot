@@ -6,6 +6,7 @@ import TidyLoginItem
 import TidyNotifications
 import TidyPersistence
 import TidyUI
+import TidyWorkflow
 
 /// Adapts the persisted app state and the login item to what the settings
 /// window asks for.

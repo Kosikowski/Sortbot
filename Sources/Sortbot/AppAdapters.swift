@@ -8,6 +8,7 @@ import TidyNotifications
 import TidyPersistence
 import TidyUI
 import TidyWatch
+import TidyWorkflow
 
 /// Every system boundary the composition root plugs in, in one place.
 ///

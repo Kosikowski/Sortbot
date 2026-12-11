@@ -1,12 +1,11 @@
 import AppKit
 import Bookmarks
-import Foundation
-import TidyApplication
-import TidyDomain
+public import Foundation
+public import TidyApplication
+public import TidyDomain
 import TidyFileSystem
-import TidyIntelligence
-import TidyPersistence
-import TidyUI
+public import TidyPersistence
+public import TidyUI
 
 /// The seams `AppTidyWorkflow` is built on.
 ///
@@ -18,7 +17,7 @@ import TidyUI
 /// nothing more; the production types satisfy them as they already stand.
 
 /// The coordinator, as the workflow asks for it.
-protocol TidyCoordinating: Sendable {
+public protocol TidyCoordinating: Sendable {
     func preview(
         folder: FolderReference,
         destination: FolderReference?,
@@ -55,7 +54,7 @@ protocol TidyCoordinating: Sendable {
 
 extension TidyCoordinating {
     /// For a coordinator nothing quits under.
-    func holdingQuit<T: Sendable>(_ work: @Sendable () async throws -> T) async rethrows -> T {
+    public func holdingQuit<T: Sendable>(_ work: @Sendable () async throws -> T) async rethrows -> T {
         try await work()
     }
 }
@@ -63,7 +62,7 @@ extension TidyCoordinating {
 extension TidyCoordinator: TidyCoordinating {}
 
 /// The persisted state, as the workflow asks for it.
-protocol FolderStateStoring: Sendable {
+public protocol FolderStateStoring: Sendable {
     func currentState() async -> AppState
     /// `identity` is the directory's own identity on its volume, so a folder
     /// renamed since it was last handed over is still the one remembered.
@@ -82,11 +81,11 @@ protocol FolderStateStoring: Sendable {
 extension AppStateStore: FolderStateStoring {
     /// Spelled out here rather than left to the generic `update`, so the seam
     /// exposes the one change the workflow makes and not the whole state.
-    func addIgnoredPath(_ relativePath: String) throws {
+    public func addIgnoredPath(_ relativePath: String) throws {
         try update { $0.exclusions.ignoredRelativePaths.insert(relativePath) }
     }
 
-    func markUsed(id: FolderID, now: Date) throws {
+    public func markUsed(id: FolderID, now: Date) throws {
         try update { state in
             guard let index = state.folders.firstIndex(where: { $0.id == id }) else { return }
             state.folders[index].lastUsedAt = now
@@ -98,18 +97,20 @@ extension AppStateStore: FolderStateStoring {
 ///
 /// A seam because it is a system side effect: a test asserting the history
 /// offers to open a folder must not open one.
-protocol FinderRevealing: Sendable {
+public protocol FinderRevealing: Sendable {
     func reveal(_ url: URL)
 }
 
-struct WorkspaceFinder: FinderRevealing {
-    func reveal(_ url: URL) {
+public struct WorkspaceFinder: FinderRevealing {
+    public init() {}
+
+    public func reveal(_ url: URL) {
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 }
 
 /// What the app has to say about the files in a plan, if anything.
-protocol SuggestionProviding: Sendable {
+public protocol SuggestionProviding: Sendable {
     var availability: IntelligenceAvailability { get async }
     func suggestions(
         for plan: TidyPlan,
@@ -126,7 +127,7 @@ extension CategorySuggestionService: SuggestionProviding {}
 /// security-scoped bookmark, and giving a URL back stops whatever scope the
 /// system started for it. A test that could do neither could not reach anything
 /// either method guards.
-protocol BookmarkMaking: Sendable {
+public protocol BookmarkMaking: Sendable {
     /// Mints a bookmark and gives the URL's grant back, whether or not the
     /// mint worked.
     func makeBookmark(for url: URL, origin: FolderOrigin) async throws -> Data
@@ -142,14 +143,16 @@ protocol BookmarkMaking: Sendable {
     func isFolder(_ url: URL, origin: FolderOrigin) -> Bool
 }
 
-struct SecurityScopedBookmarks: BookmarkMaking {
+public struct SecurityScopedBookmarks: BookmarkMaking {
     private let grants = FolderGrants()
 
-    func makeBookmark(for url: URL, origin: FolderOrigin) async throws -> Data {
+    public init() {}
+
+    public func makeBookmark(for url: URL, origin: FolderOrigin) async throws -> Data {
         try await grants.makeBookmark(for: Grant(url: url, origin: origin.grantOrigin))
     }
 
-    func setAside(_ url: URL, origin: FolderOrigin) {
+    public func setAside(_ url: URL, origin: FolderOrigin) {
         grants.relinquish(Grant(url: url, origin: origin.grantOrigin))
     }
 
@@ -157,7 +160,7 @@ struct SecurityScopedBookmarks: BookmarkMaking {
     /// panel's never does, so it is started here for the one read and
     /// stopped straight after — a balanced pair, which leaves the grant the
     /// bookmark mint then balances exactly as it was.
-    func identity(of url: URL, origin: FolderOrigin) -> String? {
+    public func identity(of url: URL, origin: FolderOrigin) -> String? {
         let started = origin == .fileImporter && url.startAccessingSecurityScopedResource()
         defer { if started { url.stopAccessingSecurityScopedResource() } }
         return FolderIdentity.of(url)
@@ -166,7 +169,7 @@ struct SecurityScopedBookmarks: BookmarkMaking {
     /// Judged by what a link points at: a link to a folder — `~/Dropbox`
     /// made one by hand, say — reads as no folder at all of itself, and was
     /// turned away.
-    func isFolder(_ url: URL, origin: FolderOrigin) -> Bool {
+    public func isFolder(_ url: URL, origin: FolderOrigin) -> Bool {
         let started = origin == .fileImporter && url.startAccessingSecurityScopedResource()
         defer { if started { url.stopAccessingSecurityScopedResource() } }
         guard let values = try? url.resolvingSymlinksInPath()

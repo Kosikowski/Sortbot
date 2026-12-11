@@ -3,7 +3,7 @@ import Testing
 import TidyDomain
 import TidyPersistence
 import TidyUI
-@testable import Sortbot
+@testable import TidyWorkflow
 
 /// A directory of its own, removed afterwards.
 private struct Scratch: ~Copyable {
@@ -62,24 +62,6 @@ struct StateStoreWorkflowSeamTests {
 
         #expect(await store.currentState().folders == before)
     }
-
-    #if DEBUG
-    @Test("Stand-ins for used tidies add to the count; none asked for adds none")
-    func standInTidies() async throws {
-        let scratch = try Scratch()
-        let store = try AppStateStore(directory: scratch.url)
-
-        try await store.useFreeTidies(0)
-        #expect(await store.freeTidiesUsed().isEmpty)
-
-        try await store.useFreeTidies(2)
-        try await store.useFreeTidies(1)
-        #expect(await store.freeTidiesUsed().count == 3)
-
-        try await store.forgetFreeTidies()
-        #expect(await store.freeTidiesUsed().isEmpty)
-    }
-    #endif
 }
 
 @Suite("SecurityScopedBookmarks — a folder handed over becomes a grant")

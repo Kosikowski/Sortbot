@@ -2,10 +2,9 @@ import Foundation
 import Testing
 import TidyApplication
 import TidyDomain
-import TidyIntelligence
 import TidyPersistence
 import TidyUI
-@testable import Sortbot
+@testable import TidyWorkflow
 
 // MARK: Doubles
 

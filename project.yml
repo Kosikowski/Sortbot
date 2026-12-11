@@ -53,6 +53,8 @@ packages:
     path: Modules/TidyUI
   TidyWatch:
     path: Modules/TidyWatch
+  TidyWorkflow:
+    path: Modules/TidyWorkflow
   # Bookmarks and security-scoped access. Pinned to one release, and to the
   # same one Modules/TidyFileSystem/Package.swift names.
   swift-bookmarks:
@@ -113,6 +115,7 @@ targets:
       - package: TidyPersistence
       - package: TidyUI
       - package: TidyWatch
+      - package: TidyWorkflow
       # The app names a grant's origin; TidyFileSystem does the rest.
       - package: swift-bookmarks
         product: Bookmarks
